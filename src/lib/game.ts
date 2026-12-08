@@ -1,0 +1,169 @@
+// Game rules as plain functions over a plain state object.
+// The Svelte store wraps this; tests can use it directly.
+import { breed as breedGenomes, express, phenotypeKey, phenotypeName, randomWildGenome, type Genome, type Rng } from './genetics'
+import {
+  BREED_POLLEN_COST, MUTATION_RATE, SEED_SELL_VALUE, STARTING_COINS, STARTING_PLOTS, WILD_SEED_COST,
+  discoveryBonus, flowerValue, formatNumber, growSeconds, plotCost, pollenPerSecond,
+} from './economy'
+
+export interface Seed {
+  id: number
+  genome: Genome
+  label: string
+}
+
+export interface Flower {
+  id: number
+  genome: Genome
+  /** Seconds of growth so far; mature once it reaches growSeconds. */
+  growth: number
+}
+
+export interface GameState {
+  version: 1
+  coins: number
+  pollen: number
+  seeds: Seed[]
+  plots: (Flower | null)[]
+  /** Phenotype keys that have bloomed at least once. */
+  codex: string[]
+  nextId: number
+  totalBred: number
+  savedAt: number
+}
+
+/** Result of an action: a message for the player, and whether it succeeded. */
+export interface Outcome {
+  ok: boolean
+  message: string
+}
+
+const fail = (message: string): Outcome => ({ ok: false, message })
+const done = (message: string): Outcome => ({ ok: true, message })
+
+export function newGame(): GameState {
+  // Starter seeds are hidden carriers of white, star petals and spots,
+  // so the very first crosses already reveal surprises.
+  const starter = (color: string, label: string, id: number): Seed => ({
+    id,
+    label,
+    genome: { color: [color, 'w'], petals: ['F', 'e'], size: ['L', 's'], pattern: ['P', 'x'] },
+  })
+  return {
+    version: 1,
+    coins: STARTING_COINS,
+    pollen: 0,
+    seeds: [starter('R', 'Rosy seed', 1), starter('Y', 'Sunny seed', 2), starter('B', 'Azure seed', 3)],
+    plots: Array.from({ length: STARTING_PLOTS }, () => null),
+    codex: [],
+    nextId: 4,
+    totalBred: 0,
+    savedAt: Date.now(),
+  }
+}
+
+export function flowerName(f: Flower | Genome): string {
+  return phenotypeName(express('genome' in f ? f.genome : f))
+}
+
+export function growthProgress(f: Flower): number {
+  return Math.min(1, f.growth / growSeconds(express(f.genome)))
+}
+
+export function isMature(f: Flower | null): f is Flower {
+  return f !== null && growthProgress(f) >= 1
+}
+
+export function totalPollenRate(state: GameState): number {
+  return state.plots.reduce((sum, f) => sum + (isMature(f) ? pollenPerSecond(express(f.genome)) : 0), 0)
+}
+
+/**
+ * Advance time by dt seconds. Exact for any dt (one frame or eight hours offline):
+ * growth is capped at maturity and only the remaining time produces pollen.
+ * Returns messages for new discoveries.
+ */
+export function tick(state: GameState, dt: number): string[] {
+  const messages: string[] = []
+  for (const flower of state.plots) {
+    if (!flower) continue
+    const pheno = express(flower.genome)
+    const total = growSeconds(pheno)
+    let producing = dt
+    if (flower.growth < total) {
+      const remaining = total - flower.growth
+      if (dt < remaining) {
+        flower.growth += dt
+        continue
+      }
+      flower.growth = total
+      producing = dt - remaining
+      const key = phenotypeKey(pheno)
+      if (!state.codex.includes(key)) {
+        const bonus = discoveryBonus(pheno)
+        state.codex.push(key)
+        state.coins += bonus
+        messages.push(`New discovery: ${phenotypeName(pheno)}! +${formatNumber(bonus)} coins`)
+      }
+    }
+    state.pollen += pollenPerSecond(pheno) * producing
+  }
+  return messages
+}
+
+export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
+  const seedIdx = state.seeds.findIndex((s) => s.id === seedId)
+  if (seedIdx < 0) return fail('That seed is gone.')
+  if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
+  const [seed] = state.seeds.splice(seedIdx, 1)
+  state.plots[plotIndex] = { id: seed.id, genome: seed.genome, growth: 0 }
+  return done(`Planted ${seed.label}.`)
+}
+
+export function sellFlower(state: GameState, plotIndex: number): Outcome {
+  const flower = state.plots[plotIndex]
+  if (!isMature(flower)) return fail('Only fully grown flowers can be sold.')
+  const value = flowerValue(express(flower.genome))
+  state.coins += value
+  state.plots[plotIndex] = null
+  return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
+}
+
+export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = Math.random): Outcome {
+  const fa = state.plots[a]
+  const fb = state.plots[b]
+  if (a === b || !isMature(fa) || !isMature(fb)) return fail('Pick two different fully grown flowers.')
+  if (state.pollen < BREED_POLLEN_COST) return fail(`Breeding needs ${BREED_POLLEN_COST} pollen.`)
+  state.pollen -= BREED_POLLEN_COST
+  const seed: Seed = {
+    id: state.nextId++,
+    genome: breedGenomes(fa.genome, fb.genome, MUTATION_RATE, rng),
+    label: `${flowerName(fa)} × ${flowerName(fb)}`,
+  }
+  state.seeds.push(seed)
+  state.totalBred++
+  return done(`Got a new seed: ${seed.label}.`)
+}
+
+export function buyPlot(state: GameState): Outcome {
+  const cost = plotCost(state.plots.length)
+  if (state.coins < cost) return fail(`A new plot costs ${formatNumber(cost)} coins.`)
+  state.coins -= cost
+  state.plots.push(null)
+  return done('Bought a new garden plot.')
+}
+
+export function buyWildSeed(state: GameState, rng: Rng = Math.random): Outcome {
+  if (state.coins < WILD_SEED_COST) return fail(`A wild seed costs ${WILD_SEED_COST} coins.`)
+  state.coins -= WILD_SEED_COST
+  state.seeds.push({ id: state.nextId++, genome: randomWildGenome(rng), label: 'Wild seed' })
+  return done('Bought a wild seed.')
+}
+
+export function sellSeed(state: GameState, seedId: number): Outcome {
+  const idx = state.seeds.findIndex((s) => s.id === seedId)
+  if (idx < 0) return fail('That seed is gone.')
+  state.seeds.splice(idx, 1)
+  state.coins += SEED_SELL_VALUE
+  return done(`Sold a seed for ${SEED_SELL_VALUE} coin.`)
+}

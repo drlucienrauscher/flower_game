@@ -1,0 +1,83 @@
+:root {
+  --bg: #f3efe4;
+  --card: #fffdf7;
+  --text: #2f3a2b;
+  --muted: #7d8774;
+  --leaf: #6aa84f;
+  --leaf-dark: #3f7a2c;
+  --soil: #b08a63;
+  --accent: #d0588f;
+  --accent-soft: #fbe6ef;
+  --bad: #b3412f;
+
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#app {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+
+h2 small {
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.panel {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #d8d0bd;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.small {
+  font-size: 0.78rem;
+  padding: 4px 10px;
+}
