@@ -102,6 +102,37 @@ export function phenotypeName(p: Phenotype): string {
   return parts.join(' ')
 }
 
+const CANONICAL: { [G in GeneName]: Record<string, AllelePair> } = {
+  color: {
+    white: ['w', 'w'], red: ['R', 'R'], yellow: ['Y', 'Y'], blue: ['B', 'B'],
+    orange: ['R', 'Y'], purple: ['R', 'B'], teal: ['Y', 'B'],
+    violet: ['V', 'w'], midnight: ['V', 'V'],
+  },
+  petals: { five: ['F', 'F'], eight: ['e', 'e'], double: ['d', 'd'] },
+  size: { small: ['s', 's'], medium: ['L', 's'], large: ['L', 'L'] },
+  pattern: { plain: ['P', 'P'], spotted: ['x', 'x'], striped: ['z', 'z'] },
+}
+
+/** A standard genome that expresses the given phenotype (used for codex seeds). */
+export function canonicalGenome(p: Phenotype): Genome {
+  return {
+    color: [...CANONICAL.color[p.color]],
+    petals: [...CANONICAL.petals[p.petals]],
+    size: [...CANONICAL.size[p.size]],
+    pattern: [...CANONICAL.pattern[p.pattern]],
+  }
+}
+
+/** Plain deep copy (also safe on Svelte state proxies, unlike structuredClone). */
+export function copyGenome(g: Genome): Genome {
+  return {
+    color: [g.color[0], g.color[1]],
+    petals: [g.petals[0], g.petals[1]],
+    size: [g.size[0], g.size[1]],
+    pattern: [g.pattern[0], g.pattern[1]],
+  }
+}
+
 const pick = <T>(arr: readonly T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)]
 
 function allAlleles(gene: GeneName): string[] {

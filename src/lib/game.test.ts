@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { breed, express, randomWildGenome, GENES, type Genome } from './genetics'
-import { breedFlowers, newGame, plant, sellFlower, tick } from './game'
-import { BREED_POLLEN_COST } from './economy'
+import {
+  breed, canonicalGenome, express, phenotypeKey, randomWildGenome, COLORS, GENES, PATTERNS, PETALS, SIZES, type Genome,
+} from './genetics'
+import { breedFlowers, buyCodexSeed, newGame, plant, sellFlower, takeCutting, tick } from './game'
+import { BREED_POLLEN_COST, CUTTING_POLLEN_COST } from './economy'
 
 const genome = (color: string, petals: string, size: string, pattern: string): Genome => ({
   color: [color[0], color[1]],
@@ -75,6 +77,35 @@ describe('game', () => {
 
     expect(sellFlower(s, 0).ok).toBe(true)
     expect(s.plots[0]).toBeNull()
+  })
+
+  it('cuttings clone the exact genome, hidden genes included', () => {
+    const s = newGame()
+    plant(s, 1, 0)
+    tick(s, 1000)
+    const pollen = s.pollen
+    expect(takeCutting(s, 0).ok).toBe(true)
+    expect(s.pollen).toBe(pollen - CUTTING_POLLEN_COST)
+    const cutting = s.seeds.at(-1)!
+    expect(cutting.genome).toEqual(s.plots[0]!.genome)
+    expect(cutting.genome).not.toBe(s.plots[0]!.genome) // a copy, not shared
+  })
+
+  it('codex seeds can be bought only for discovered types and express that type', () => {
+    const s = newGame()
+    s.coins = 10_000
+    const key = 'purple|double|large|striped'
+    expect(buyCodexSeed(s, key).ok).toBe(false)
+    s.codex.push(key)
+    expect(buyCodexSeed(s, key).ok).toBe(true)
+    expect(phenotypeKey(express(s.seeds.at(-1)!.genome))).toBe(key)
+  })
+
+  it('every phenotype has a canonical genome that expresses it', () => {
+    for (const color of COLORS) for (const petals of PETALS) for (const size of SIZES) for (const pattern of PATTERNS) {
+      const p = { color, petals, size, pattern }
+      expect(express(canonicalGenome(p))).toEqual(p)
+    }
   })
 
   it('a huge time step only produces pollen after maturity', () => {

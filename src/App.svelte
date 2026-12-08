@@ -2,9 +2,12 @@
   import { onMount } from 'svelte'
   import Flower from './lib/Flower.svelte'
   import Plot from './lib/Plot.svelte'
-  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeName } from './lib/genetics'
-  import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, flowerValue, formatNumber, plotCost } from './lib/economy'
-  import { breedFlowers, buyPlot, buyWildSeed, flowerName, isMature, plant, sellFlower, sellSeed, totalPollenRate } from './lib/game'
+  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
+  import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber, plotCost } from './lib/economy'
+  import {
+    breedFlowers, buyCodexSeed, buyPlot, buyWildSeed, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    totalPollenRate,
+  } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
   onMount(startLoop)
@@ -86,6 +89,7 @@
           onplant={() => plantAt(i)}
           onsell={() => sellAt(i)}
           onpick={() => togglePick(i)}
+          oncutting={() => act((s) => takeCutting(s, i))}
         />
       {/each}
     </div>
@@ -144,7 +148,15 @@
       <div class="codex-entry" title={phenotypeName(pheno)}>
         <Flower {pheno} size={56} />
         <span>{phenotypeName(pheno)}</span>
-        <small>{formatNumber(flowerValue(pheno))}c</small>
+        <small>Sells for {formatNumber(flowerValue(pheno))}c</small>
+        <button
+          class="small"
+          disabled={game.coins < codexSeedCost(pheno)}
+          title="Buy a seed of this flower (standard genes, not the original's hidden ones)"
+          onclick={() => act((s) => buyCodexSeed(s, phenotypeKey(pheno)))}
+        >
+          Seed {formatNumber(codexSeedCost(pheno))}c
+        </button>
       </div>
     {/each}
   </div>
@@ -289,6 +301,9 @@
   }
   .codex-entry small {
     color: var(--muted);
+  }
+  .codex-entry button {
+    margin-top: 4px;
   }
   footer {
     margin-top: 16px;

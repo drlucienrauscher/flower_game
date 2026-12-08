@@ -1,7 +1,7 @@
 <script lang="ts">
   import Flower from './Flower.svelte'
   import { express } from './genetics'
-  import { flowerValue, formatNumber, growSeconds, pollenPerSecond } from './economy'
+  import { CUTTING_POLLEN_COST, flowerValue, formatNumber, growSeconds, pollenPerSecond } from './economy'
   import { flowerName, growthProgress, type Flower as FlowerT } from './game'
 
   let {
@@ -11,6 +11,7 @@
     onplant,
     onsell,
     onpick,
+    oncutting,
   }: {
     flower: FlowerT | null
     canPlant: boolean
@@ -18,6 +19,7 @@
     onplant: () => void
     onsell: () => void
     onpick: () => void
+    oncutting: () => void
   } = $props()
 
   const pheno = $derived(flower ? express(flower.genome) : null)
@@ -44,6 +46,9 @@
     <div class="sub">+{formatNumber(pollenPerSecond(pheno))} pollen/s</div>
     <div class="actions">
       <button onclick={onsell}>Sell {formatNumber(flowerValue(pheno))}c</button>
+      <button onclick={oncutting} title="Clone this flower into a seed with identical genes ({CUTTING_POLLEN_COST} pollen)">
+        ✂ Cutting
+      </button>
       <button class:primary={picked} onclick={onpick}>{picked ? 'Picked' : 'Breed'}</button>
     </div>
   {/if}
@@ -96,6 +101,11 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 6px;
+  }
+  .actions button {
+    padding: 5px 9px;
   }
 </style>

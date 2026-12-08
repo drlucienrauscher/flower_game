@@ -14,6 +14,8 @@ const GROW_SECONDS: Record<Size, number> = { small: 6, medium: 9, large: 13 }
 export const BASE_FLOWER_VALUE = 5
 export const MUTATION_RATE = 0.03
 export const BREED_POLLEN_COST = 10
+/** Cuttings are exact clones (hidden genes included), so they cost pollen. */
+export const CUTTING_POLLEN_COST = 5
 export const WILD_SEED_COST = 10
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
@@ -36,6 +38,11 @@ export function growSeconds(p: Phenotype): number {
 /** Bonus coins the first time a phenotype blooms. */
 export function discoveryBonus(p: Phenotype): number {
   return Math.round(flowerValue(p) * 2)
+}
+
+/** Buying a seed of an already-discovered type from the codex. */
+export function codexSeedCost(p: Phenotype): number {
+  return Math.max(15, Math.round(flowerValue(p) * 4))
 }
 
 export function plotCost(ownedPlots: number): number {

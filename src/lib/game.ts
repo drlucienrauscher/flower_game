@@ -1,9 +1,12 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
-import { breed as breedGenomes, express, phenotypeKey, phenotypeName, randomWildGenome, type Genome, type Rng } from './genetics'
 import {
-  BREED_POLLEN_COST, MUTATION_RATE, SEED_SELL_VALUE, STARTING_COINS, STARTING_PLOTS, WILD_SEED_COST,
-  discoveryBonus, flowerValue, formatNumber, growSeconds, plotCost, pollenPerSecond,
+  breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
+  randomWildGenome, type Genome, type Rng,
+} from './genetics'
+import {
+  BREED_POLLEN_COST, CUTTING_POLLEN_COST, MUTATION_RATE, SEED_SELL_VALUE, STARTING_COINS, STARTING_PLOTS, WILD_SEED_COST,
+  codexSeedCost, discoveryBonus, flowerValue, formatNumber, growSeconds, plotCost, pollenPerSecond,
 } from './economy'
 
 export interface Seed {
@@ -143,6 +146,29 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   state.seeds.push(seed)
   state.totalBred++
   return done(`Got a new seed: ${seed.label}.`)
+}
+
+/** Clone a grown flower into a seed with exactly the same genes. */
+export function takeCutting(state: GameState, plotIndex: number): Outcome {
+  const flower = state.plots[plotIndex]
+  if (!isMature(flower)) return fail('Only fully grown flowers can give cuttings.')
+  if (state.pollen < CUTTING_POLLEN_COST) return fail(`A cutting needs ${CUTTING_POLLEN_COST} pollen.`)
+  state.pollen -= CUTTING_POLLEN_COST
+  const label = `${flowerName(flower)} cutting`
+  state.seeds.push({ id: state.nextId++, genome: copyGenome(flower.genome), label })
+  return done(`Took a ${label}.`)
+}
+
+/** Buy a seed of a type already in the codex. Its genes are a standard version, not the original's. */
+export function buyCodexSeed(state: GameState, key: string): Outcome {
+  if (!state.codex.includes(key)) return fail('You have not discovered that flower yet.')
+  const pheno = parsePhenotypeKey(key)
+  const cost = codexSeedCost(pheno)
+  if (state.coins < cost) return fail(`That seed costs ${formatNumber(cost)} coins.`)
+  state.coins -= cost
+  const label = `${phenotypeName(pheno)} seed`
+  state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
+  return done(`Bought a ${label}.`)
 }
 
 export function buyPlot(state: GameState): Outcome {
