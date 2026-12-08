@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 const AUTOSAVE_MS = 10_000
@@ -52,9 +52,9 @@ function loadOrNew(): GameState {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (raw) {
-      const saved = JSON.parse(raw) as GameState | SaveV2 | { version: 1 }
-      if (saved.version === 3) return saved
-      if (saved.version === 2) return migrateSave(saved)
+      const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | { version: 1 }
+      if (saved.version === 4) return saved
+      if (saved.version === 2 || saved.version === 3) return migrateSave(saved)
       // Version 1 used a different color system (white/violet/midnight alleles) that doesn't map over.
       replacedOldSave = true
     }

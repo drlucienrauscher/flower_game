@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  breed, canonicalGenome, express, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
+  breed, canonicalGenome, express, findSizeGrowth, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
   RECIPES, SIZES, type Color, type Genome,
 } from './genetics'
 import {
@@ -12,10 +12,13 @@ import {
   pollenPerSecond,
 } from './economy'
 
-const genome = (c1: Color, c2: Color, petals = 'FF', size = 'Ls', pattern = 'PP'): Genome => ({
+/** Size letters: s small, m medium, L large. */
+const SIZE_LETTER: Record<string, string> = { s: 'small', m: 'medium', L: 'large' }
+
+const genome = (c1: Color, c2: Color, petals = 'FF', size = 'mm', pattern = 'PP'): Genome => ({
   color: [c1, c2],
   petals: [petals[0], petals[1]],
-  size: [size[0], size[1]],
+  size: [SIZE_LETTER[size[0]], SIZE_LETTER[size[1]]],
   pattern: [pattern[0], pattern[1]],
 })
 
@@ -36,6 +39,8 @@ describe('express', () => {
   it('handles petal, size and pattern dominance', () => {
     expect(express(genome('red', 'red', 'ed', 'ss', 'xz'))).toEqual({ color: 'red', petals: 'eight', size: 'small', pattern: 'spotted' })
     expect(express(genome('red', 'red', 'dd', 'LL', 'zz'))).toEqual({ color: 'red', petals: 'double', size: 'large', pattern: 'striped' })
+    expect(express(genome('red', 'red', 'FF', 'sm')).size).toBe('medium') // the larger size shows
+    expect(express(genome('red', 'red', 'FF', 'Ls')).size).toBe('large')
   })
 })
 
@@ -80,6 +85,39 @@ describe('color recipes', () => {
     }
     expect(orange / 10_000).toBeGreaterThan(0.42)
     expect(orange / 10_000).toBeLessThan(0.55)
+  })
+})
+
+describe('size growth', () => {
+  it('a pure pair may grow one size up, bigger steps being rarer', () => {
+    expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'ss'), 0, () => 0.3).size).toEqual(['medium', 'medium'])
+    expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'ss'), 0, () => 0.5).size).toEqual(['small', 'small'])
+    expect(breed(genome('red', 'red', 'FF', 'mm'), genome('red', 'red', 'FF', 'mm'), 0, () => 0.3).size).toEqual(['medium', 'medium'])
+    expect(breed(genome('red', 'red', 'FF', 'mm'), genome('red', 'red', 'FF', 'mm'), 0, () => 0.1).size).toEqual(['large', 'large'])
+  })
+
+  it('mixed pairs and large pairs never grow', () => {
+    expect(findSizeGrowth('small', 'medium')).toBeUndefined()
+    expect(findSizeGrowth('large', 'large')).toBeUndefined()
+    expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'mm'), 0, () => 0).size).toEqual(['small', 'medium'])
+  })
+
+  it('a medium that carries small can still have small children', () => {
+    const child = breed(genome('red', 'red', 'FF', 'ms'), genome('red', 'red', 'FF', 'ss'), 0, seq(0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9))
+    expect(express(child).size).toBe('small')
+  })
+
+  it('small x small gives medium about 40% of the time', () => {
+    let medium = 0
+    for (let i = 0; i < 10_000; i++) {
+      if (express(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'ss'), MUTATION_RATE)).size === 'medium') medium++
+    }
+    expect(medium / 10_000).toBeGreaterThan(0.36)
+    expect(medium / 10_000).toBeLessThan(0.44)
+  })
+
+  it('every starter seed is small', () => {
+    expect(newGame().seeds.every((s) => express(s.genome).size === 'small')).toBe(true)
   })
 })
 
@@ -158,7 +196,7 @@ describe('game', () => {
   it('a huge time step only produces pollen after maturity', () => {
     const s = newGame()
     plant(s, 1, 3)
-    tick(s, 9) // medium flower: matures at exactly 9s, no pollen yet
+    tick(s, 6) // small starter: matures at exactly 6 growth, no pollen yet
     expect(s.pollen).toBe(0)
   })
 })
@@ -181,7 +219,7 @@ describe('grow time', () => {
 
   it('offline catch-up grows for the full time but caps pollen', () => {
     const s = newGame()
-    plant(s, 1, 3) // medium red: 9 s
+    plant(s, 1, 3) // small red: 6 growth
     tick(s, 10_000, 100)
     expect(isMature(s.plots[3])).toBe(true)
     expect(s.pollen).toBeCloseTo(pollenPerSecond(express(s.plots[3]!.genome)) * 100)
@@ -262,23 +300,26 @@ describe('field and neighbours', () => {
 
   it('migrates version 2 saves onto the field', () => {
     const { unlocked: _, ...base } = newGame()
-    const flower = (id: number) => ({ id, genome: genome('red', 'red'), growth: 5 })
+    // Version 2 genomes used L / s size alleles; Ls (medium) becomes a pure medium pair.
+    const oldGenome = { ...genome('red', 'red'), size: ['L', 's'] as [string, string] }
+    const flower = (id: number) => ({ id, genome: oldGenome, growth: 5 })
+    const migrated = (id: number) => ({ id, genome: { ...oldGenome, size: ['medium', 'medium'] }, growth: 5 })
     const old: SaveV2 = {
       ...base, version: 2, nextId: 100,
       plots: [flower(1), null, flower(2), flower(3), null, null, null, null, null, null, flower(4)],
     }
     const s = migrateSave(old)
-    expect(s.version).toBe(3)
+    expect(s.version).toBe(4)
     expect(s.plots.length).toBe(9)
     expect(s.unlocked.every(Boolean)).toBe(true)
-    expect(s.plots[3]).toEqual(flower(1)) // middle row first, growth kept
-    expect(s.plots[5]).toEqual(flower(2))
-    expect(s.plots[1]).toEqual(flower(3))
+    expect(s.plots[3]).toEqual(migrated(1)) // middle row first, growth kept
+    expect(s.plots[5]).toEqual(migrated(2))
+    expect(s.plots[1]).toEqual(migrated(3))
     expect(s.seeds.at(-1)!.id).toBe(100) // the 11th plot did not fit, so it became a seed
     expect(s.nextId).toBe(101)
 
     const small = migrateSave({ ...old, plots: [flower(1), null, null] })
     expect(small.unlocked.filter(Boolean).length).toBe(3)
-    expect(small.plots[3]).toEqual(flower(1))
+    expect(small.plots[3]).toEqual(migrated(1))
   })
 })

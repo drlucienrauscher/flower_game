@@ -69,8 +69,9 @@ export const GENES = {
   color: { common: ['red', 'yellow', 'blue'], rare: [] },
   // F = five petals (dominant), e = eight petals, d = double bloom (rare, recessive).
   petals: { common: ['F', 'e'], rare: ['d'] },
-  // Incomplete dominance: LL large, Ls medium, ss small.
-  size: { common: ['L', 's'], rare: [] },
+  // Size alleles are size names. Only small occurs naturally; a pure pair can grow one size
+  // up while breeding (see SIZE_GROWTH).
+  size: { common: ['small'], rare: [] },
   // P = plain (dominant), x = spotted, z = striped (rare, recessive).
   pattern: { common: ['P', 'x'], rare: ['z'] },
 } as const
@@ -93,7 +94,17 @@ export interface Phenotype {
 }
 
 export const PETALS: Petals[] = ['five', 'eight', 'double']
+/** Sizes from smallest to largest. */
 export const SIZES: Size[] = ['small', 'medium', 'large']
+
+/**
+ * Size growth: a child that inherits two copies of the same size may grow into a pure pair
+ * of the next size up, with these odds. Bigger steps are rarer. Mixed pairs never grow.
+ */
+export const SIZE_GROWTH: { from: Size; to: Size; chance: number }[] = [
+  { from: 'small', to: 'medium', chance: 0.4 },
+  { from: 'medium', to: 'large', chance: 0.12 },
+]
 export const PATTERNS: Pattern[] = ['plain', 'spotted', 'striped']
 export const TOTAL_PHENOTYPES = COLORS.length * PETALS.length * SIZES.length * PATTERNS.length
 
@@ -111,9 +122,9 @@ function petalsOf(pair: AllelePair): Petals {
   return 'double'
 }
 
-function sizeOf(pair: AllelePair): Size {
-  const large = pair.filter((a) => a === 'L').length
-  return large === 2 ? 'large' : large === 1 ? 'medium' : 'small'
+/** The larger size allele shows, so a medium flower can still carry (and pass on) small. */
+function sizeOf([a, b]: AllelePair): Size {
+  return SIZES.indexOf(a as Size) >= SIZES.indexOf(b as Size) ? (a as Size) : (b as Size)
 }
 
 function patternOf(pair: AllelePair): Pattern {
@@ -153,18 +164,17 @@ export function phenotypeName(p: Phenotype): string {
   return parts.join(' ')
 }
 
-const CANONICAL: { [G in Exclude<GeneName, 'color'>]: Record<string, AllelePair> } = {
+const CANONICAL: { [G in Exclude<GeneName, 'color' | 'size'>]: Record<string, AllelePair> } = {
   petals: { five: ['F', 'F'], eight: ['e', 'e'], double: ['d', 'd'] },
-  size: { small: ['s', 's'], medium: ['L', 's'], large: ['L', 'L'] },
   pattern: { plain: ['P', 'P'], spotted: ['x', 'x'], striped: ['z', 'z'] },
 }
 
-/** A standard genome that expresses the given phenotype (used for codex seeds). Colors are pure pairs. */
+/** A standard genome that expresses the given phenotype (used for codex seeds). Colors and sizes are pure pairs. */
 export function canonicalGenome(p: Phenotype): Genome {
   return {
     color: [p.color, p.color],
     petals: [...CANONICAL.petals[p.petals]],
-    size: [...CANONICAL.size[p.size]],
+    size: [p.size, p.size],
     pattern: [...CANONICAL.pattern[p.pattern]],
   }
 }
@@ -199,6 +209,10 @@ export function copyGenome(g: Genome): Genome {
   }
 }
 
+export function findSizeGrowth(x: string, y: string) {
+  return x === y ? SIZE_GROWTH.find((g) => g.from === x) : undefined
+}
+
 const pick = <T>(arr: readonly T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)]
 
 function allAlleles(gene: GeneName): string[] {
@@ -208,7 +222,8 @@ function allAlleles(gene: GeneName): string[] {
 /**
  * Inherit one random allele per gene from each parent; each allele may mutate into any
  * natural allele of that gene. Then, if the two color alleles form a recipe, they fuse into
- * a pure pair of the result color with the recipe's chance.
+ * a pure pair of the result color with the recipe's chance; and if the two size alleles
+ * match, they may grow into a pure pair of the next size up.
  */
 export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Math.random): Genome {
   const child = {} as Genome
@@ -222,6 +237,10 @@ export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Mat
   const recipe = findRecipe(child.color[0], child.color[1])
   if (recipe && rng() < RECIPE_CHANCE[COLOR_TIER[recipe.result]]) {
     child.color = [recipe.result, recipe.result]
+  }
+  const growth = findSizeGrowth(child.size[0], child.size[1])
+  if (growth && rng() < growth.chance) {
+    child.size = [growth.to, growth.to]
   }
   return child
 }
