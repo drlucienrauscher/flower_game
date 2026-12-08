@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  breed, canonicalGenome, express, findSizeGrowth, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
+  breed, canonicalGenome, express, findTraitGrowth, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
   RECIPES, SIZES, type Color, type Genome,
 } from './genetics'
 import {
@@ -12,14 +12,16 @@ import {
   pollenPerSecond,
 } from './economy'
 
-/** Size letters: s small, m medium, L large. */
+/** Trait letters, for compact genomes in tests. */
+const PETAL_LETTER: Record<string, string> = { F: 'five', e: 'eight', d: 'double' }
 const SIZE_LETTER: Record<string, string> = { s: 'small', m: 'medium', L: 'large' }
+const PATTERN_LETTER: Record<string, string> = { P: 'plain', x: 'spotted', z: 'striped' }
 
 const genome = (c1: Color, c2: Color, petals = 'FF', size = 'mm', pattern = 'PP'): Genome => ({
   color: [c1, c2],
-  petals: [petals[0], petals[1]],
+  petals: [PETAL_LETTER[petals[0]], PETAL_LETTER[petals[1]]],
   size: [SIZE_LETTER[size[0]], SIZE_LETTER[size[1]]],
-  pattern: [pattern[0], pattern[1]],
+  pattern: [PATTERN_LETTER[pattern[0]], PATTERN_LETTER[pattern[1]]],
 })
 
 /** Deterministic RNG cycling through given values. */
@@ -36,8 +38,9 @@ describe('express', () => {
     expect(express(genome('red', 'rainbow')).color).toBe('rainbow')
   })
 
-  it('handles petal, size and pattern dominance', () => {
-    expect(express(genome('red', 'red', 'ed', 'ss', 'xz'))).toEqual({ color: 'red', petals: 'eight', size: 'small', pattern: 'spotted' })
+  it('shows the higher step of petals, size and pattern', () => {
+    expect(express(genome('red', 'red', 'Fe', 'ss', 'Px'))).toEqual({ color: 'red', petals: 'eight', size: 'small', pattern: 'spotted' })
+    expect(express(genome('red', 'red', 'ed', 'ss', 'xz'))).toEqual({ color: 'red', petals: 'double', size: 'small', pattern: 'striped' })
     expect(express(genome('red', 'red', 'dd', 'LL', 'zz'))).toEqual({ color: 'red', petals: 'double', size: 'large', pattern: 'striped' })
     expect(express(genome('red', 'red', 'FF', 'sm')).size).toBe('medium') // the larger size shows
     expect(express(genome('red', 'red', 'FF', 'Ls')).size).toBe('large')
@@ -88,7 +91,7 @@ describe('color recipes', () => {
   })
 })
 
-describe('size growth', () => {
+describe('trait ladders', () => {
   it('a pure pair may grow one size up, bigger steps being rarer', () => {
     expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'ss'), 0, () => 0.3).size).toEqual(['medium', 'medium'])
     expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'ss'), 0, () => 0.5).size).toEqual(['small', 'small'])
@@ -96,9 +99,20 @@ describe('size growth', () => {
     expect(breed(genome('red', 'red', 'FF', 'mm'), genome('red', 'red', 'FF', 'mm'), 0, () => 0.1).size).toEqual(['large', 'large'])
   })
 
-  it('mixed pairs and large pairs never grow', () => {
-    expect(findSizeGrowth('small', 'medium')).toBeUndefined()
-    expect(findSizeGrowth('large', 'large')).toBeUndefined()
+  it('petals and pattern climb the same way', () => {
+    expect(findTraitGrowth('petals', 'five', 'five')).toEqual({ to: 'eight', chance: 0.4 })
+    expect(findTraitGrowth('petals', 'eight', 'eight')).toEqual({ to: 'double', chance: 0.12 })
+    expect(findTraitGrowth('pattern', 'plain', 'plain')).toEqual({ to: 'spotted', chance: 0.4 })
+    expect(findTraitGrowth('pattern', 'spotted', 'spotted')).toEqual({ to: 'striped', chance: 0.12 })
+    const child = breed(genome('red', 'red', 'ee', 'ss', 'xx'), genome('red', 'red', 'ee', 'ss', 'xx'), 0, () => 0.1)
+    expect(express(child)).toEqual({ color: 'red', petals: 'double', size: 'medium', pattern: 'striped' })
+  })
+
+  it('mixed pairs and top steps never grow', () => {
+    expect(findTraitGrowth('size', 'small', 'medium')).toBeUndefined()
+    expect(findTraitGrowth('size', 'large', 'large')).toBeUndefined()
+    expect(findTraitGrowth('petals', 'double', 'double')).toBeUndefined()
+    expect(findTraitGrowth('pattern', 'striped', 'striped')).toBeUndefined()
     expect(breed(genome('red', 'red', 'FF', 'ss'), genome('red', 'red', 'FF', 'mm'), 0, () => 0).size).toEqual(['small', 'medium'])
   })
 
@@ -116,23 +130,25 @@ describe('size growth', () => {
     expect(medium / 10_000).toBeLessThan(0.44)
   })
 
-  it('every starter seed is small', () => {
-    expect(newGame().seeds.every((s) => express(s.genome).size === 'small')).toBe(true)
+  it('every starter seed is basic apart from its color', () => {
+    for (const seed of newGame().seeds) {
+      expect(express(seed.genome)).toMatchObject({ petals: 'five', size: 'small', pattern: 'plain' })
+    }
   })
 })
 
 describe('breed', () => {
-  it('two carriers can produce recessive offspring', () => {
-    const carrier = genome('red', 'red', 'Fe', 'Ls', 'Px')
+  it('a child can show the lower step its parents only carried', () => {
+    const carrier = genome('red', 'red', 'eF', 'Ls', 'xP') // shows eight, large, spotted
     const child = breed(carrier, carrier, 0, seq(0.9))
-    expect(express(child)).toEqual({ color: 'red', petals: 'eight', size: 'small', pattern: 'spotted' })
+    expect(express(child)).toEqual({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' })
   })
 
-  it('wild genomes contain only primaries and no rare alleles', () => {
+  it('wild genomes are primaries and basic otherwise', () => {
     for (let i = 0; i < 200; i++) {
       const g = randomWildGenome()
       expect(g.color.every((a) => COLOR_TIER[a as Color] === 1)).toBe(true)
-      expect(g.petals).not.toContain('d')
+      expect(express(g)).toMatchObject({ petals: 'five', size: 'small', pattern: 'plain' })
     }
   })
 })
@@ -300,16 +316,17 @@ describe('field and neighbours', () => {
 
   it('migrates version 2 saves onto the field', () => {
     const { unlocked: _, ...base } = newGame()
-    // Version 2 genomes used L / s size alleles; Ls (medium) becomes a pure medium pair.
-    const oldGenome = { ...genome('red', 'red'), size: ['L', 's'] as [string, string] }
+    // Version 2 genomes used letter alleles; each becomes a pure pair of what it showed.
+    const oldGenome: Genome = { color: ['red', 'red'], petals: ['F', 'e'], size: ['L', 's'], pattern: ['x', 'z'] }
     const flower = (id: number) => ({ id, genome: oldGenome, growth: 5 })
-    const migrated = (id: number) => ({ id, genome: { ...oldGenome, size: ['medium', 'medium'] }, growth: 5 })
+    const newGenome: Genome = { color: ['red', 'red'], petals: ['five', 'five'], size: ['medium', 'medium'], pattern: ['spotted', 'spotted'] }
+    const migrated = (id: number) => ({ id, genome: newGenome, growth: 5 })
     const old: SaveV2 = {
       ...base, version: 2, nextId: 100,
       plots: [flower(1), null, flower(2), flower(3), null, null, null, null, null, null, flower(4)],
     }
     const s = migrateSave(old)
-    expect(s.version).toBe(4)
+    expect(s.version).toBe(5)
     expect(s.plots.length).toBe(9)
     expect(s.unlocked.every(Boolean)).toBe(true)
     expect(s.plots[3]).toEqual(migrated(1)) // middle row first, growth kept
@@ -321,5 +338,17 @@ describe('field and neighbours', () => {
     const small = migrateSave({ ...old, plots: [flower(1), null, null] })
     expect(small.unlocked.filter(Boolean).length).toBe(3)
     expect(small.plots[3]).toEqual(migrated(1))
+  })
+
+  it('migrates version 4 petal and pattern letters without changing looks', () => {
+    const s = newGame()
+    const g: Genome = { color: ['blue', 'blue'], petals: ['e', 'd'], size: ['large', 'small'], pattern: ['z', 'z'] }
+    s.plots[4] = { id: 50, genome: g, growth: 3 }
+    const before = express({ ...g, petals: ['eight', 'eight'], pattern: ['striped', 'striped'] })
+    const out = migrateSave({ ...s, version: 4 })
+    expect(out.version).toBe(5)
+    expect(out.plots[4]!.genome.size).toEqual(['large', 'small']) // already in the new format
+    expect(express(out.plots[4]!.genome)).toEqual(before)
+    expect(out.seeds.map((seed) => seed.genome.petals)).toEqual(newGame().seeds.map((seed) => seed.genome.petals))
   })
 })

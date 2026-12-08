@@ -2,7 +2,7 @@
 // The Svelte store wraps this; tests can use it directly.
 import {
   breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
-  randomWildGenome, similarity, type Genome, type Phenotype, type Rng,
+  randomWildGenome, similarity, TRAIT_LADDERS, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
   BASE_GROWTH_RATE, BREED_POLLEN_COST, CUTTING_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
@@ -24,7 +24,7 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 4
+  version: 5
   coins: number
   pollen: number
   seeds: Seed[]
@@ -60,16 +60,16 @@ const STARTING_CELLS = [3, 4, 5]
 const MIGRATION_ORDER = [3, 4, 5, 1, 7, 0, 2, 6, 8]
 
 export function newGame(): GameState {
-  // Starter seeds are pure primaries (so a first cross can already fuse a secondary color)
-  // and hidden carriers of star petals and spots, so early crosses reveal surprises. They start
-  // small; bigger sizes have to be bred (see SIZE_GROWTH).
+  // Starter seeds are pure primaries (so a first cross can already fuse a secondary color) and
+  // fully basic otherwise: five petals, small, plain. Every other trait has to be bred
+  // (see TRAIT_LADDERS).
   const starter = (color: string, label: string, id: number): Seed => ({
     id,
     label,
-    genome: { color: [color, color], petals: ['F', 'e'], size: ['small', 'small'], pattern: ['P', 'x'] },
+    genome: { color: [color, color], petals: ['five', 'five'], size: ['small', 'small'], pattern: ['plain', 'plain'] },
   })
   return {
-    version: 4,
+    version: 5,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
@@ -285,24 +285,46 @@ export interface SaveV3 extends Omit<GameState, 'version'> {
   version: 3
 }
 
-/** Old L/s size pairs become pure pairs of the size they showed, so nothing changes look. */
-function convertSize(g: Genome): Genome {
-  const large = g.size.filter((a) => a === 'L').length
-  const size = (['small', 'medium', 'large'] as const)[large]
-  return { ...copyGenome(g), size: [size, size] }
+/** A version 4 save: petal alleles were F > e > d and pattern alleles P > x > z. */
+export interface SaveV4 extends Omit<GameState, 'version'> {
+  version: 4
 }
 
 /**
- * Bring an older save up to the current version (4):
+ * Old letter alleles become pure pairs of the trait they showed, so nothing changes look
+ * (hidden carriers are lost). Genes already in the new format are left alone.
+ */
+function convertGenome(g: Genome, version: number): Genome {
+  const out = copyGenome(g)
+  const isNew = (gene: LadderGene) => g[gene].every((a) => TRAIT_LADDERS[gene].steps.includes(a))
+  if (version <= 3 && !isNew('size')) {
+    const large = g.size.filter((a) => a === 'L').length
+    const size = (['small', 'medium', 'large'] as const)[large]
+    out.size = [size, size]
+  }
+  if (version <= 4 && !isNew('petals')) {
+    const petals = g.petals.includes('F') ? 'five' : g.petals.includes('e') ? 'eight' : 'double'
+    out.petals = [petals, petals]
+  }
+  if (version <= 4 && !isNew('pattern')) {
+    const pattern = g.pattern.includes('P') ? 'plain' : g.pattern.includes('x') ? 'spotted' : 'striped'
+    out.pattern = [pattern, pattern]
+  }
+  return out
+}
+
+/**
+ * Bring an older save up to the current version (5):
  * - version 2 to 3: plots move onto the 3x3 field, middle row first; a cleared cell is given for
  *   each old plot, and flowers that don't fit (more than 9 plots) become seeds. Growth carries
  *   over unchanged (old seconds and growth points are the same scale).
- * - version 3 to 4: size alleles become size names (see convertSize).
+ * - versions 3 and 4: letter alleles for size, petals and pattern become trait names
+ *   (see convertGenome).
  */
-export function migrateSave(old: SaveV2 | SaveV3): GameState {
-  const seeds = old.seeds.map((s) => ({ ...s, genome: convertSize(s.genome) }))
-  const oldPlots = old.plots.map((f) => f && { ...f, genome: convertSize(f.genome) })
-  if (old.version === 3) return { ...old, version: 4, seeds, plots: oldPlots }
+export function migrateSave(old: SaveV2 | SaveV3 | SaveV4): GameState {
+  const seeds = old.seeds.map((s) => ({ ...s, genome: convertGenome(s.genome, old.version) }))
+  const oldPlots = old.plots.map((f) => f && { ...f, genome: convertGenome(f.genome, old.version) })
+  if (old.version !== 2) return { ...old, version: 5, seeds, plots: oldPlots }
 
   const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
   const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
@@ -313,5 +335,5 @@ export function migrateSave(old: SaveV2 | SaveV3): GameState {
     if (i < cells) plots[MIGRATION_ORDER[i]] = flower
     else if (flower) seeds.push({ id: nextId++, genome: flower.genome, label: `${flowerName(flower)} seed` })
   })
-  return { ...old, version: 4, seeds, plots, unlocked, nextId }
+  return { ...old, version: 5, seeds, plots, unlocked, nextId }
 }

@@ -67,13 +67,11 @@ export const GENES = {
   // Color alleles are color names. Only primaries occur naturally (wild seeds, mutation);
   // every other color comes from fusing a recipe pair while breeding.
   color: { common: ['red', 'yellow', 'blue'], rare: [] },
-  // F = five petals (dominant), e = eight petals, d = double bloom (rare, recessive).
-  petals: { common: ['F', 'e'], rare: ['d'] },
-  // Size alleles are size names. Only small occurs naturally; a pure pair can grow one size
-  // up while breeding (see SIZE_GROWTH).
+  // Petals, size and pattern alleles are trait names. Only the first step of each ladder occurs
+  // naturally; a pure pair can grow one step up while breeding (see TRAIT_LADDERS).
+  petals: { common: ['five'], rare: [] },
   size: { common: ['small'], rare: [] },
-  // P = plain (dominant), x = spotted, z = striped (rare, recessive).
-  pattern: { common: ['P', 'x'], rare: ['z'] },
+  pattern: { common: ['plain'], rare: [] },
 } as const
 
 export type GeneName = keyof typeof GENES
@@ -93,19 +91,24 @@ export interface Phenotype {
   pattern: Pattern
 }
 
+/** Each trait's steps from basic to rarest. */
 export const PETALS: Petals[] = ['five', 'eight', 'double']
-/** Sizes from smallest to largest. */
 export const SIZES: Size[] = ['small', 'medium', 'large']
+export const PATTERNS: Pattern[] = ['plain', 'spotted', 'striped']
+
+export type LadderGene = 'petals' | 'size' | 'pattern'
 
 /**
- * Size growth: a child that inherits two copies of the same size may grow into a pure pair
- * of the next size up, with these odds. Bigger steps are rarer. Mixed pairs never grow.
+ * Trait ladders: a child that inherits two copies of the same step may grow into a pure pair of
+ * the next step up. `chances[i]` is the chance to climb from steps[i] to steps[i + 1], so higher
+ * steps are rarer. Mixed pairs never grow, and the higher step of a pair is the one that shows.
  */
-export const SIZE_GROWTH: { from: Size; to: Size; chance: number }[] = [
-  { from: 'small', to: 'medium', chance: 0.4 },
-  { from: 'medium', to: 'large', chance: 0.12 },
-]
-export const PATTERNS: Pattern[] = ['plain', 'spotted', 'striped']
+export const TRAIT_LADDERS: Record<LadderGene, { steps: readonly string[]; chances: readonly number[] }> = {
+  petals: { steps: PETALS, chances: [0.4, 0.12] },
+  size: { steps: SIZES, chances: [0.4, 0.12] },
+  pattern: { steps: PATTERNS, chances: [0.4, 0.12] },
+}
+export const LADDER_GENES = Object.keys(TRAIT_LADDERS) as LadderGene[]
 export const TOTAL_PHENOTYPES = COLORS.length * PETALS.length * SIZES.length * PATTERNS.length
 
 /** The higher-tier allele shows; within a tier, the one listed first in COLORS. */
@@ -116,29 +119,18 @@ function colorOf([a, b]: AllelePair): Color {
   return COLORS.indexOf(ca) <= COLORS.indexOf(cb) ? ca : cb
 }
 
-function petalsOf(pair: AllelePair): Petals {
-  if (pair.includes('F')) return 'five'
-  if (pair.includes('e')) return 'eight'
-  return 'double'
-}
-
-/** The larger size allele shows, so a medium flower can still carry (and pass on) small. */
-function sizeOf([a, b]: AllelePair): Size {
-  return SIZES.indexOf(a as Size) >= SIZES.indexOf(b as Size) ? (a as Size) : (b as Size)
-}
-
-function patternOf(pair: AllelePair): Pattern {
-  if (pair.includes('P')) return 'plain'
-  if (pair.includes('x')) return 'spotted'
-  return 'striped'
+/** The higher step of a ladder pair shows, so a flower can carry (and pass on) a lower step. */
+function topStep(gene: LadderGene, [a, b]: AllelePair): string {
+  const steps = TRAIT_LADDERS[gene].steps
+  return steps.indexOf(a) >= steps.indexOf(b) ? a : b
 }
 
 export function express(genome: Genome): Phenotype {
   return {
     color: colorOf(genome.color),
-    petals: petalsOf(genome.petals),
-    size: sizeOf(genome.size),
-    pattern: patternOf(genome.pattern),
+    petals: topStep('petals', genome.petals) as Petals,
+    size: topStep('size', genome.size) as Size,
+    pattern: topStep('pattern', genome.pattern) as Pattern,
   }
 }
 
@@ -164,18 +156,13 @@ export function phenotypeName(p: Phenotype): string {
   return parts.join(' ')
 }
 
-const CANONICAL: { [G in Exclude<GeneName, 'color' | 'size'>]: Record<string, AllelePair> } = {
-  petals: { five: ['F', 'F'], eight: ['e', 'e'], double: ['d', 'd'] },
-  pattern: { plain: ['P', 'P'], spotted: ['x', 'x'], striped: ['z', 'z'] },
-}
-
-/** A standard genome that expresses the given phenotype (used for codex seeds). Colors and sizes are pure pairs. */
+/** A standard genome that expresses the given phenotype (used for codex seeds): every gene a pure pair. */
 export function canonicalGenome(p: Phenotype): Genome {
   return {
     color: [p.color, p.color],
-    petals: [...CANONICAL.petals[p.petals]],
+    petals: [p.petals, p.petals],
     size: [p.size, p.size],
-    pattern: [...CANONICAL.pattern[p.pattern]],
+    pattern: [p.pattern, p.pattern],
   }
 }
 
@@ -209,8 +196,12 @@ export function copyGenome(g: Genome): Genome {
   }
 }
 
-export function findSizeGrowth(x: string, y: string) {
-  return x === y ? SIZE_GROWTH.find((g) => g.from === x) : undefined
+/** The step a pure ladder pair can grow into, and the chance, or undefined if it can't grow. */
+export function findTraitGrowth(gene: LadderGene, x: string, y: string): { to: string; chance: number } | undefined {
+  if (x !== y) return undefined
+  const { steps, chances } = TRAIT_LADDERS[gene]
+  const i = steps.indexOf(x)
+  return i >= 0 && i < chances.length ? { to: steps[i + 1], chance: chances[i] } : undefined
 }
 
 const pick = <T>(arr: readonly T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)]
@@ -222,8 +213,8 @@ function allAlleles(gene: GeneName): string[] {
 /**
  * Inherit one random allele per gene from each parent; each allele may mutate into any
  * natural allele of that gene. Then, if the two color alleles form a recipe, they fuse into
- * a pure pair of the result color with the recipe's chance; and if the two size alleles
- * match, they may grow into a pure pair of the next size up.
+ * a pure pair of the result color with the recipe's chance; and for petals, size and pattern,
+ * two matching alleles may grow into a pure pair of the next step up.
  */
 export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Math.random): Genome {
   const child = {} as Genome
@@ -238,9 +229,9 @@ export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Mat
   if (recipe && rng() < RECIPE_CHANCE[COLOR_TIER[recipe.result]]) {
     child.color = [recipe.result, recipe.result]
   }
-  const growth = findSizeGrowth(child.size[0], child.size[1])
-  if (growth && rng() < growth.chance) {
-    child.size = [growth.to, growth.to]
+  for (const gene of LADDER_GENES) {
+    const growth = findTraitGrowth(gene, child[gene][0], child[gene][1])
+    if (growth && rng() < growth.chance) child[gene] = [growth.to, growth.to]
   }
   return child
 }
