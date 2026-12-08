@@ -21,6 +21,8 @@
     oncutting,
     onpick,
     onfinish,
+    moving,
+    onmove,
   }: {
     index: number | null
     /** Label of the seed selected in the bag, if any. */
@@ -32,6 +34,9 @@
     oncutting: () => void
     onpick: () => void
     onfinish: () => void
+    /** True while this flower is waiting for a patch to move to. */
+    moving: boolean
+    onmove: () => void
   } = $props()
 
   const flower = $derived(index !== null ? game.plots[index] : null)
@@ -54,6 +59,12 @@
     return f && isMature(f) ? flowerName(f) : 'Sprout'
   }
 </script>
+
+{#snippet moveButton()}
+  <button class="small" class:primary={moving} onclick={onmove} title="Replant on another patch, keeping its growth; swaps if that patch has a flower">
+    {moving ? 'Cancel move' : 'Move'}
+  </button>
+{/snippet}
 
 <div class="panel details">
   {#if index === null}
@@ -108,14 +119,17 @@
       </table>
       <p class="hint">Blooms in about {formatDuration((needed - flower.growth) / rate.total)} at this rate.</p>
       {@const cost = finishCost(flower)}
-      <button
-        class="primary"
-        disabled={game.pollen < cost}
-        title="Spend pollen to make this flower bloom now (1 pollen per 60 growth left)"
-        onclick={onfinish}
-      >
-        Finish now <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}
-      </button>
+      <div class="actions">
+        <button
+          class="primary"
+          disabled={game.pollen < cost}
+          title="Spend pollen to make this flower bloom now (1 pollen per 60 growth left)"
+          onclick={onfinish}
+        >
+          Finish now <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}
+        </button>
+        {@render moveButton()}
+      </div>
       {#if game.pollen < cost}
         <p class="hint short">You need {formatNumber(Math.ceil(cost - game.pollen))} more pollen.</p>
       {/if}
@@ -131,6 +145,7 @@
         <button class="small" class:primary={picked} onclick={onpick} title="Pick for breeding">
           <PixelSprite grid={ICONS.heart} scale={2} />{picked ? 'Picked' : 'Breed'}
         </button>
+        {@render moveButton()}
       </div>
       <p class="hint">Grown flowers still speed up similar neighbours.</p>
     {/if}

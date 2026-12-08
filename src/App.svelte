@@ -9,7 +9,7 @@
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    breedFlowers, buyCodexSeed, buyWildSeed, finishGrowth, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    breedFlowers, buyCodexSeed, buyWildSeed, finishGrowth, moveFlower, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -19,6 +19,8 @@
   let selectedSeed = $state<number | null>(null)
   let picks = $state<number[]>([])
   let selectedPlot = $state<number | null>(4)
+  /** Patch whose flower is being moved; the next patch clicked is where it goes. */
+  let movingFrom = $state<number | null>(null)
 
   // Drop picks whose flower was sold or replaced.
   const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
@@ -34,10 +36,28 @@
     if (act((s) => plant(s, selectedSeed!, plotIndex))) selectedSeed = null
   }
 
-  /** Clicking a patch plants the selected seed there if it can, otherwise selects the patch. */
+  /**
+   * Clicking a patch finishes a move if one is under way, plants the selected seed there if it
+   * can, and otherwise just selects the patch.
+   */
   function clickPlot(plotIndex: number) {
+    if (movingFrom !== null) {
+      const from = movingFrom
+      movingFrom = null
+      if (plotIndex !== from && act((s) => moveFlower(s, from, plotIndex))) {
+        // Breeding picks follow their flowers.
+        picks = picks.map((p) => (p === from ? plotIndex : p === plotIndex ? from : p))
+      }
+      selectedPlot = plotIndex
+      return
+    }
     selectedPlot = plotIndex
     if (selectedSeed !== null && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
+  }
+
+  function toggleMove(plotIndex: number) {
+    movingFrom = movingFrom === plotIndex ? null : plotIndex
+    selectedSeed = null
   }
 
   function togglePick(plotIndex: number) {
@@ -90,7 +110,12 @@
 <main>
   <section class="garden-area">
     <div class="breed-bar panel">
-      {#if validPicks.length === 2}
+      {#if movingFrom !== null}
+        <span class="hint">
+          Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
+        </span>
+        <button onclick={() => (movingFrom = null)}>Cancel</button>
+      {:else if validPicks.length === 2}
         <PixelSprite grid={ICONS.heart} scale={3} />
         <span>
           <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
@@ -109,7 +134,7 @@
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} picks={validPicks} plantMode={selectedSeed !== null} onselect={clickPlot} />
+      <Field selected={selectedPlot} picks={validPicks} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
@@ -122,6 +147,8 @@
           onpick={() => togglePick(i)}
           oncutting={() => act((s) => takeCutting(s, i))}
           onfinish={() => act((s) => finishGrowth(s, i))}
+          moving={movingFrom === i}
+          onmove={() => toggleMove(i)}
         />
       {/if}
     </div>
@@ -136,7 +163,10 @@
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
           <li>
-            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => (selectedSeed = selectedSeed === seed.id ? null : seed.id)}>
+            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => {
+              selectedSeed = selectedSeed === seed.id ? null : seed.id
+              movingFrom = null
+            }}>
               <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
           </li>

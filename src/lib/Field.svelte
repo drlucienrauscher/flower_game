@@ -5,7 +5,7 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import { formatNumber } from './economy'
-  import { growthProgress, growthRate, nextPlotCost } from './game'
+  import { growthProgress, growthRate, nextPlotCost, rateIfMoved } from './game'
   import { game } from './store.svelte'
   import { formatRate } from './format'
 
@@ -13,17 +13,23 @@
     selected,
     picks,
     plantMode,
+    movingFrom,
     onselect,
   }: {
     selected: number | null
     picks: number[]
     plantMode: boolean
+    /** Patch whose flower is being moved, if any: other cleared patches become targets. */
+    movingFrom: number | null
     onselect: (index: number) => void
   } = $props()
 
   const clearCost = $derived(nextPlotCost(game))
   // Neighbours boosting the selected flower get a label showing how much they add.
-  const selectedBoosts = $derived(selected !== null ? growthRate(game, selected).boosts : [])
+  const selectedBoosts = $derived(selected !== null && movingFrom === null ? growthRate(game, selected).boosts : [])
+  // While moving a growing flower, each target shows the growth rate it would have there.
+  const movingGrows = $derived(movingFrom !== null && !!game.plots[movingFrom] && growthProgress(game.plots[movingFrom]!) < 1)
+  const isTarget = (i: number) => movingFrom !== null && i !== movingFrom && game.unlocked[i]
 
   function onkey(e: KeyboardEvent, i: number) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -45,7 +51,8 @@
         class:soil={unlocked}
         class:grass={!unlocked}
         class:selected={selected === i}
-        class:plantable={plantMode && unlocked && !flower}
+        class:plantable={(plantMode && unlocked && !flower) || isTarget(i)}
+        class:moving={movingFrom === i}
         class:boosted={rate !== null && rate.boosts.length > 0}
         role="button"
         tabindex="0"
@@ -74,6 +81,11 @@
         {/if}
         {#if boost}
           <div class="chip boost">+{formatRate(boost.bonus)}</div>
+        {/if}
+        {#if movingGrows && isTarget(i)}
+          <div class="chip target">{flower ? 'Swap' : 'Move'}: +{formatRate(rateIfMoved(game, movingFrom!, i))}/s</div>
+        {:else if movingFrom !== null && isTarget(i)}
+          <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
         {/if}
       </div>
     {/each}
@@ -175,6 +187,10 @@
       inset 0 0 0 3px #ffe066,
       inset 0 3px 0 0 #a87448;
   }
+  .tile.moving .plant {
+    opacity: 0.5;
+    transform: translateY(-6px);
+  }
   .tile.boosted .plant {
     animation: sway 1.6s steps(2) infinite;
   }
@@ -215,6 +231,13 @@
     bottom: 6px;
     left: 50%;
     transform: translateX(-50%);
+  }
+  .chip.target {
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #7a5a10e0;
+    color: #ffe066;
   }
   .chip.boost {
     top: 6px;

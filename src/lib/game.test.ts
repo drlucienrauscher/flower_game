@@ -4,7 +4,7 @@ import {
   RECIPES, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  breedFlowers, buyCodexSeed, finishCost, finishGrowth, growthRate, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
+  breedFlowers, buyCodexSeed, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
   unlockPlot, type GameState, type SaveV2,
 } from './game'
 import {
@@ -385,5 +385,48 @@ describe('finishing with pollen', () => {
     const g = canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' })
     s.plots[4] = { id: 99, genome: g, growth: 300 }
     expect(finishCost(s.plots[4]!)).toBe(5)
+  })
+})
+
+describe('moving flowers', () => {
+  const g = genome('red', 'red')
+
+  it('replants onto an empty cleared patch, keeping growth', () => {
+    const s = newGame()
+    s.plots[3] = { id: 1, genome: g, growth: 4 }
+    expect(moveFlower(s, 3, 5).ok).toBe(true)
+    expect(s.plots[3]).toBeNull()
+    expect(s.plots[5]).toEqual({ id: 1, genome: g, growth: 4 })
+  })
+
+  it('swaps with a flower already there', () => {
+    const s = newGame()
+    const other = genome('blue', 'blue')
+    s.plots[3] = { id: 1, genome: g, growth: 4 }
+    s.plots[4] = { id: 2, genome: other, growth: 7 }
+    expect(moveFlower(s, 3, 4).ok).toBe(true)
+    expect(s.plots[3]!.id).toBe(2)
+    expect(s.plots[4]!.id).toBe(1)
+  })
+
+  it('refuses locked patches, empty sources and the same patch', () => {
+    const s = newGame()
+    s.plots[3] = { id: 1, genome: g, growth: 4 }
+    expect(moveFlower(s, 3, 0).ok).toBe(false) // overgrown
+    expect(moveFlower(s, 4, 5).ok).toBe(false) // nothing there
+    expect(moveFlower(s, 3, 3).ok).toBe(false)
+    expect(s.plots[3]!.id).toBe(1)
+  })
+
+  it('previews the growth rate at the destination without changing the field', () => {
+    const s = newGame()
+    s.unlocked.fill(true)
+    s.plots[0] = { id: 1, genome: g, growth: 0 }
+    s.plots[4] = { id: 2, genome: g, growth: 0 }
+    s.plots[8] = { id: 3, genome: g, growth: 0 }
+    expect(growthRate(s, 0).total).toBeCloseTo(1 + NEIGHBOR_BOOST) // corner: only the centre is close
+    expect(rateIfMoved(s, 0, 5)).toBeCloseTo(1 + 2 * NEIGHBOR_BOOST) // next to centre and corner 8
+    expect(s.plots[0]!.id).toBe(1)
+    expect(s.plots[5]).toBeNull()
   })
 })

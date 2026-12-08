@@ -218,6 +218,29 @@ export function plant(state: GameState, seedId: number, plotIndex: number): Outc
   return done(`Planted ${seed.label}.`)
 }
 
+/**
+ * Replant a flower on another cleared patch, keeping its growth. If a flower already stands
+ * there, the two swap places.
+ */
+export function moveFlower(state: GameState, from: number, to: number): Outcome {
+  const flower = state.plots[from]
+  if (!flower) return fail('There is no flower to move there.')
+  if (from === to) return fail('Pick a different patch.')
+  if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
+  const other = state.plots[to]
+  state.plots[to] = flower
+  state.plots[from] = other
+  const name = isMature(flower) ? flowerName(flower) : 'Sprout'
+  return done(other ? `Swapped ${name} with ${isMature(other) ? flowerName(other) : 'a sprout'}.` : `Replanted ${name}.`)
+}
+
+/** Growth rate the flower at `from` would have after moving (or swapping) to `to`. */
+export function rateIfMoved(state: GameState, from: number, to: number): number {
+  const plots = [...state.plots]
+  ;[plots[from], plots[to]] = [plots[to], plots[from]]
+  return growthRate({ ...state, plots }, to).total
+}
+
 export function sellFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be sold.')
