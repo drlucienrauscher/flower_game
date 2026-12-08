@@ -11,20 +11,32 @@ const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-/** Size stretches or shrinks the tier's grow time (small 6 s / medium 9 s / large 13 s at tier 1). */
+/*
+ * Growth: a flower blooms once it has collected enough growth points. Every planted flower
+ * gains BASE_GROWTH_RATE points per second, plus a bonus from each genetically similar
+ * neighbour on the field (up to 8 around it).
+ */
+export const BASE_GROWTH_RATE = 1
+/** Growth per second a genetically identical neighbour adds; scaled by similarity squared. */
+export const NEIGHBOR_BOOST = 0.5
+
+/** Size stretches or shrinks the growth needed (small 6 / medium 9 / large 13 at tier 1). */
 const SIZE_GROW_FACTOR: Record<Size, number> = { small: 6 / 9, medium: 1, large: 13 / 9 }
 /**
- * Grow time of a MEDIUM flower by color tier. Rarer colors take much longer;
- * tier 5 is set so the rarest flower (a large rainbow) takes exactly one year.
- * Speed-ups to buy are planned to make the top tiers reachable.
+ * Growth points a MEDIUM flower needs, by color tier. At the base rate one point takes one
+ * second, so tier 5 is set for the rarest flower (a large rainbow) to take a year unboosted.
  */
-const TIER_GROW_SECONDS: Record<Tier, number> = {
+const TIER_GROWTH_NEEDED: Record<Tier, number> = {
   1: 9,
   2: 45,
   3: 10 * MINUTE,
   4: 8 * HOUR,
   5: (365 * DAY) / SIZE_GROW_FACTOR.large,
 }
+
+/** The field is a square grid; plots start locked except the middle row. */
+export const FIELD_SIDE = 3
+export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
 export const MUTATION_RATE = 0.03
@@ -47,8 +59,13 @@ export function pollenPerSecond(p: Phenotype): number {
   return flowerValue(p) / 25
 }
 
-export function growSeconds(p: Phenotype): number {
-  return TIER_GROW_SECONDS[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
+export function growthNeeded(p: Phenotype): number {
+  return TIER_GROWTH_NEEDED[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
+}
+
+/** Extra growth per second one neighbour gives, from its genetic similarity (0-1). */
+export function neighborBonus(similarity: number): number {
+  return NEIGHBOR_BOOST * similarity * similarity
 }
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */

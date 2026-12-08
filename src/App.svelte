@@ -2,14 +2,15 @@
   import { onMount } from 'svelte'
   import Flower from './lib/Flower.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
-  import Plot from './lib/Plot.svelte'
+  import Field from './lib/Field.svelte'
+  import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber, plotCost } from './lib/economy'
+  import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    breedFlowers, buyCodexSeed, buyPlot, buyWildSeed, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
-    totalPollenRate,
+    breedFlowers, buyCodexSeed, buyWildSeed, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -17,11 +18,12 @@
 
   let selectedSeed = $state<number | null>(null)
   let picks = $state<number[]>([])
+  let selectedPlot = $state<number | null>(4)
 
   // Drop picks whose flower was sold or replaced.
   const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
   const pollenRate = $derived(totalPollenRate(game))
-  const nextPlotCost = $derived(plotCost(game.plots.length))
+  const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const codex = $derived(
     game.codex.map(parsePhenotypeKey).sort((a, b) => flowerValue(a) - flowerValue(b)),
   )
@@ -30,6 +32,12 @@
   function plantAt(plotIndex: number) {
     if (selectedSeed === null) return
     if (act((s) => plant(s, selectedSeed!, plotIndex))) selectedSeed = null
+  }
+
+  /** Clicking a patch plants the selected seed there if it can, otherwise selects the patch. */
+  function clickPlot(plotIndex: number) {
+    selectedPlot = plotIndex
+    if (selectedSeed !== null && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
   }
 
   function togglePick(plotIndex: number) {
@@ -50,6 +58,7 @@
     if (confirm('Start over? This deletes your garden and codex.')) {
       selectedSeed = null
       picks = []
+      selectedPlot = 4
       resetGame()
     }
   }
@@ -93,24 +102,27 @@
       {:else}
         <span class="hint">
           {selectedSeed !== null
-            ? 'Click "Plant here" on an empty plot.'
-            : 'Pick two grown flowers with "Breed" to cross them into a new seed.'}
+            ? 'Click an empty patch of soil to plant your seed.'
+            : 'Similar flowers side by side grow faster. Pick two grown flowers with "Breed" to cross them.'}
         </span>
       {/if}
     </div>
 
     <div class="garden">
-      {#each game.plots as flower, i (i)}
-        <Plot
-          {flower}
-          canPlant={selectedSeed !== null}
+      <Field selected={selectedPlot} picks={validPicks} plantMode={selectedSeed !== null} onselect={clickPlot} />
+      {#if selectedPlot !== null}
+        {@const i = selectedPlot}
+        <PlotPanel
+          index={i}
+          {seedLabel}
           picked={validPicks.includes(i)}
           onplant={() => plantAt(i)}
+          onclear={() => act((s) => unlockPlot(s, i))}
           onsell={() => sellAt(i)}
           onpick={() => togglePick(i)}
           oncutting={() => act((s) => takeCutting(s, i))}
         />
-      {/each}
+      {/if}
     </div>
   </section>
 
@@ -142,10 +154,6 @@
         <button disabled={game.coins < WILD_SEED_COST} onclick={() => act((s) => buyWildSeed(s))}>
           <PixelSprite grid={ICONS.seed} scale={3} />
           <span>Wild seed<small><PixelSprite grid={ICONS.coin} scale={2} />{WILD_SEED_COST}</small></span>
-        </button>
-        <button disabled={game.coins < nextPlotCost} onclick={() => act(buyPlot)}>
-          <span class="plot-icon"></span>
-          <span>New plot<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(nextPlotCost)}</small></span>
         </button>
       </div>
     </section>
@@ -265,9 +273,13 @@
     min-height: 52px;
   }
   .garden {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     gap: calc(5 * var(--p));
+  }
+  .garden > :global(.details) {
+    flex: 1 1 240px;
   }
   aside {
     display: flex;
@@ -311,14 +323,6 @@
     align-items: center;
     gap: var(--p);
     font-size: 0.75rem;
-  }
-  .plot-icon {
-    width: 24px;
-    height: 24px;
-    background: var(--tile-soil);
-    background-size: 48px 24px;
-    box-shadow: 0 0 0 var(--p) var(--ink);
-    margin: var(--p);
   }
   .log {
     list-style: none;

@@ -2,11 +2,12 @@
 // The Svelte store wraps this; tests can use it directly.
 import {
   breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
-  randomWildGenome, type Genome, type Phenotype, type Rng,
+  randomWildGenome, similarity, type Genome, type Phenotype, type Rng,
 } from './genetics'
 import {
-  BREED_POLLEN_COST, CUTTING_POLLEN_COST, MUTATION_RATE, SEED_SELL_VALUE, STARTING_COINS, STARTING_PLOTS, WILD_SEED_COST,
-  codexSeedCost, discoveryBonus, flowerValue, formatNumber, growSeconds, plotCost, pollenPerSecond,
+  BASE_GROWTH_RATE, BREED_POLLEN_COST, CUTTING_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
+  STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, neighborBonus,
+  plotCost, pollenPerSecond,
 } from './economy'
 
 export interface Seed {
@@ -18,16 +19,19 @@ export interface Seed {
 export interface Flower {
   id: number
   genome: Genome
-  /** Seconds of growth so far; mature once it reaches growSeconds. */
+  /** Growth points so far; mature once it reaches growthNeeded. */
   growth: number
 }
 
 export interface GameState {
-  version: 2
+  version: 3
   coins: number
   pollen: number
   seeds: Seed[]
+  /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
+  /** Which field cells have been cleared for planting. */
+  unlocked: boolean[]
   /** Phenotype keys that have bloomed at least once. */
   codex: string[]
   nextId: number
@@ -50,6 +54,11 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
+/** The middle row starts cleared. */
+const STARTING_CELLS = [3, 4, 5]
+/** Order cells are cleared in when migrating an old save (middle row, then the rest). */
+const MIGRATION_ORDER = [3, 4, 5, 1, 7, 0, 2, 6, 8]
+
 export function newGame(): GameState {
   // Starter seeds are pure primaries (so a first cross can already fuse a secondary color)
   // and hidden carriers of star petals, size and spots, so early crosses reveal surprises.
@@ -59,11 +68,12 @@ export function newGame(): GameState {
     genome: { color: [color, color], petals: ['F', 'e'], size: ['L', 's'], pattern: ['P', 'x'] },
   })
   return {
-    version: 2,
+    version: 3,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
-    plots: Array.from({ length: STARTING_PLOTS }, () => null),
+    plots: Array.from({ length: FIELD_CELLS }, () => null),
+    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
     codex: [],
     nextId: 4,
     totalBred: 0,
@@ -76,7 +86,51 @@ export function flowerName(f: Flower | Genome): string {
 }
 
 export function growthProgress(f: Flower): number {
-  return Math.min(1, f.growth / growSeconds(express(f.genome)))
+  return Math.min(1, f.growth / growthNeeded(express(f.genome)))
+}
+
+/** Indices of the up to 8 cells around a field cell. */
+export function neighbors(index: number): number[] {
+  const row = Math.floor(index / FIELD_SIDE)
+  const col = index % FIELD_SIDE
+  const out: number[] = []
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const r = row + dr
+      const c = col + dc
+      if ((dr || dc) && r >= 0 && r < FIELD_SIDE && c >= 0 && c < FIELD_SIDE) out.push(r * FIELD_SIDE + c)
+    }
+  }
+  return out
+}
+
+export interface NeighborBoost {
+  index: number
+  similarity: number
+  bonus: number
+}
+
+export interface GrowthRate {
+  base: number
+  boosts: NeighborBoost[]
+  total: number
+}
+
+/** Growth points per second for the flower in a cell: base rate plus a boost from each similar neighbour. */
+export function growthRate(state: GameState, index: number): GrowthRate {
+  const flower = state.plots[index]
+  const boosts: NeighborBoost[] = []
+  if (flower) {
+    for (const n of neighbors(index)) {
+      const other = state.plots[n]
+      if (!other) continue
+      const sim = similarity(flower.genome, other.genome)
+      const bonus = neighborBonus(sim)
+      if (bonus > 0) boosts.push({ index: n, similarity: sim, bonus })
+    }
+  }
+  const total = BASE_GROWTH_RATE + boosts.reduce((sum, b) => sum + b.bonus, 0)
+  return { base: BASE_GROWTH_RATE, boosts, total }
 }
 
 export function isMature(f: Flower | null): f is Flower {
@@ -96,19 +150,21 @@ export function totalPollenRate(state: GameState): number {
  */
 export function tick(state: GameState, dt: number, maxProducing = Infinity): Discovery[] {
   const discoveries: Discovery[] = []
-  for (const flower of state.plots) {
-    if (!flower) continue
+  // Rates depend only on which flowers stand where, so they hold for the whole step.
+  const rates = state.plots.map((_, i) => growthRate(state, i).total)
+  state.plots.forEach((flower, i) => {
+    if (!flower) return
     const pheno = express(flower.genome)
-    const total = growSeconds(pheno)
+    const total = growthNeeded(pheno)
     let producing = dt
     if (flower.growth < total) {
-      const remaining = total - flower.growth
-      if (dt < remaining) {
-        flower.growth += dt
-        continue
+      const timeLeft = (total - flower.growth) / rates[i]
+      if (dt < timeLeft) {
+        flower.growth += dt * rates[i]
+        return
       }
       flower.growth = total
-      producing = dt - remaining
+      producing = dt - timeLeft
       const key = phenotypeKey(pheno)
       if (!state.codex.includes(key)) {
         const bonus = discoveryBonus(pheno)
@@ -118,7 +174,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity): Dis
       }
     }
     state.pollen += pollenPerSecond(pheno) * Math.min(producing, maxProducing)
-  }
+  })
   return discoveries
 }
 
@@ -129,6 +185,7 @@ export function discoveryMessage(d: Discovery): string {
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
   const seedIdx = state.seeds.findIndex((s) => s.id === seedId)
   if (seedIdx < 0) return fail('That seed is gone.')
+  if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
   state.plots[plotIndex] = { id: seed.id, genome: seed.genome, growth: 0 }
@@ -183,12 +240,23 @@ export function buyCodexSeed(state: GameState, key: string): Outcome {
   return done(`Bought a ${label}.`)
 }
 
-export function buyPlot(state: GameState): Outcome {
-  const cost = plotCost(state.plots.length)
-  if (state.coins < cost) return fail(`A new plot costs ${formatNumber(cost)} coins.`)
+export function unlockedCount(state: GameState): number {
+  return state.unlocked.filter(Boolean).length
+}
+
+/** Cost to clear the next field cell (grows with how many are already cleared). */
+export function nextPlotCost(state: GameState): number {
+  return plotCost(unlockedCount(state))
+}
+
+export function unlockPlot(state: GameState, index: number): Outcome {
+  if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
+  if (state.unlocked[index]) return fail('That patch is already cleared.')
+  const cost = nextPlotCost(state)
+  if (state.coins < cost) return fail(`Clearing a patch costs ${formatNumber(cost)} coins.`)
   state.coins -= cost
-  state.plots.push(null)
-  return done('Bought a new garden plot.')
+  state.unlocked[index] = true
+  return done('Cleared a new patch of the field.')
 }
 
 export function buyWildSeed(state: GameState, rng: Rng = Math.random): Outcome {
@@ -204,4 +272,28 @@ export function sellSeed(state: GameState, seedId: number): Outcome {
   state.seeds.splice(idx, 1)
   state.coins += SEED_SELL_VALUE
   return done(`Sold a seed for ${SEED_SELL_VALUE} coin.`)
+}
+
+/** A version 2 save: plots were a plain list that grew one at a time. */
+export interface SaveV2 extends Omit<GameState, 'version' | 'unlocked'> {
+  version: 2
+}
+
+/**
+ * Move a version 2 save onto the 3x3 field. Plots are placed middle row first; a cleared
+ * cell is given for each old plot, and flowers that don't fit (more than 9 plots) become seeds.
+ * Growth carries over unchanged (old seconds and new growth points are the same scale).
+ */
+export function migrateSave(old: SaveV2): GameState {
+  const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
+  const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
+  const seeds = old.seeds.map((s) => ({ ...s }))
+  let nextId = old.nextId
+  const cells = Math.min(FIELD_CELLS, Math.max(STARTING_CELLS.length, old.plots.length))
+  for (let i = 0; i < cells; i++) unlocked[MIGRATION_ORDER[i]] = true
+  old.plots.forEach((flower, i) => {
+    if (i < cells) plots[MIGRATION_ORDER[i]] = flower
+    else if (flower) seeds.push({ id: nextId++, genome: flower.genome, label: `${flowerName(flower)} seed` })
+  })
+  return { ...old, version: 3, seeds, plots, unlocked, nextId }
 }

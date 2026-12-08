@@ -114,9 +114,39 @@ const PAPER = sprite([
   'pppppppp',
 ], { p: '#f4e4c1', s: '#ead6ac' })
 
+const FENCE_COLORS = { o: '#2b1d14', P: '#9a6438', L: '#c08a52', R: '#b07a46' }
+
+/** Horizontal fence: a post with two rails running right. */
+const FENCE_H = sprite([
+  '.oo.....',
+  'oLPo....',
+  'oLPooooo',
+  'oLPRRRRR',
+  'oLPooooo',
+  'oLPo....',
+  'oLPooooo',
+  'oLPRRRRR',
+  'oLPooooo',
+  'oooo....',
+], FENCE_COLORS)
+
+/** Vertical fence: a post cap with a rail running down. */
+const FENCE_V = sprite([
+  'oooooo',
+  'oLPPPo',
+  'oLPPPo',
+  'oooooo',
+  '.oRRo.',
+  '.oRRo.',
+  '.oRRo.',
+  '.oRRo.',
+], FENCE_COLORS)
+
 /** Expose tiles to CSS as custom properties. */
 export function installTiles(root: HTMLElement) {
   root.style.setProperty('--tile-grass', `url("${toDataUri(GRASS)}")`)
   root.style.setProperty('--tile-soil', `url("${toDataUri(SOIL)}")`)
   root.style.setProperty('--tile-paper', `url("${toDataUri(PAPER)}")`)
+  root.style.setProperty('--tile-fence-h', `url("${toDataUri(FENCE_H)}")`)
+  root.style.setProperty('--tile-fence-v', `url("${toDataUri(FENCE_V)}")`)
 }
