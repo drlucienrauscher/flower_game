@@ -1,15 +1,30 @@
 // Balancing numbers live here so tuning the game never touches game logic.
-import type { Color, Pattern, Petals, Phenotype, Size } from './genetics'
+import { COLOR_TIER, type Pattern, type Petals, type Phenotype, type Size, type Tier } from './genetics'
 
-const COLOR_MULT: Record<Color, number> = {
-  white: 1.2, red: 1, yellow: 1, blue: 1,
-  orange: 1.5, purple: 1.5, teal: 1.5,
-  violet: 4, midnight: 10,
-}
+/** Value multiplier by color tier: harder colors are worth more. */
+const TIER_MULT: Record<Tier, number> = { 1: 1, 2: 1.5, 3: 2.5, 4: 5, 5: 12 }
 const PETAL_MULT: Record<Petals, number> = { five: 1, eight: 1.6, double: 5 }
 const SIZE_MULT: Record<Size, number> = { small: 0.8, medium: 1, large: 1.4 }
 const PATTERN_MULT: Record<Pattern, number> = { plain: 1, spotted: 1.8, striped: 6 }
-const GROW_SECONDS: Record<Size, number> = { small: 6, medium: 9, large: 13 }
+
+const MINUTE = 60
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+/** Size stretches or shrinks the tier's grow time (small 6 s / medium 9 s / large 13 s at tier 1). */
+const SIZE_GROW_FACTOR: Record<Size, number> = { small: 6 / 9, medium: 1, large: 13 / 9 }
+/**
+ * Grow time of a MEDIUM flower by color tier. Rarer colors take much longer;
+ * tier 5 is set so the rarest flower (a large rainbow) takes exactly one year.
+ * Speed-ups to buy are planned to make the top tiers reachable.
+ */
+const TIER_GROW_SECONDS: Record<Tier, number> = {
+  1: 9,
+  2: 45,
+  3: 10 * MINUTE,
+  4: 8 * HOUR,
+  5: (365 * DAY) / SIZE_GROW_FACTOR.large,
+}
 
 export const BASE_FLOWER_VALUE = 5
 export const MUTATION_RATE = 0.03
@@ -20,10 +35,11 @@ export const WILD_SEED_COST = 10
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3
+/** Offline pollen is capped at this much time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
 export function flowerValue(p: Phenotype): number {
-  return BASE_FLOWER_VALUE * COLOR_MULT[p.color] * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
+  return BASE_FLOWER_VALUE * TIER_MULT[COLOR_TIER[p.color]] * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
 }
 
 /** Mature flowers produce pollen; rarer flowers produce more. */
@@ -32,7 +48,16 @@ export function pollenPerSecond(p: Phenotype): number {
 }
 
 export function growSeconds(p: Phenotype): number {
-  return GROW_SECONDS[p.size]
+  return TIER_GROW_SECONDS[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
+}
+
+/** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds))
+  if (s < MINUTE) return `${s}s`
+  if (s < HOUR) return `${Math.floor(s / MINUTE)}m ${s % MINUTE}s`
+  if (s < DAY) return `${Math.floor(s / HOUR)}h ${Math.floor((s % HOUR) / MINUTE)}m`
+  return `${Math.floor(s / DAY)}d ${Math.floor((s % DAY) / HOUR)}h`
 }
 
 /** Bonus coins the first time a phenotype blooms. */

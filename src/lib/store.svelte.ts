@@ -5,6 +5,9 @@ import { discoveryMessage, newGame, tick, type Discovery, type GameState, type O
 const SAVE_KEY = 'flower-game-save-v1'
 const AUTOSAVE_MS = 10_000
 
+/** Set when a save from an older version had to be replaced; announced once the loop starts. */
+let replacedOldSave = false // declared before `game` so loadOrNew() can set it
+
 export const game = $state<GameState>(loadOrNew())
 
 export interface Notice {
@@ -50,7 +53,9 @@ function loadOrNew(): GameState {
     const raw = localStorage.getItem(SAVE_KEY)
     if (raw) {
       const saved = JSON.parse(raw) as GameState
-      if (saved.version === 1) return saved
+      if (saved.version === 2) return saved
+      // Version 1 used a different color system (white/violet/midnight alleles) that doesn't map over.
+      replacedOldSave = true
     }
   } catch (e) {
     console.warn('Could not load save, starting fresh.', e)
@@ -73,11 +78,16 @@ export function resetGame() {
 
 /** Starts the game loop and autosave; returns a cleanup function. */
 export function startLoop(): () => void {
-  // Catch up on time passed while the game was closed.
-  const away = Math.min((Date.now() - game.savedAt) / 1000, MAX_OFFLINE_SECONDS)
+  if (replacedOldSave) {
+    replacedOldSave = false
+    notify('Flower colors were reworked, so your garden started fresh.')
+  }
+  // Catch up on time passed while the game was closed: flowers grow for the full time,
+  // but pollen is only earned for up to MAX_OFFLINE_SECONDS.
+  const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
   if (away > 5) {
     const pollenBefore = game.pollen
-    announce(tick(game, away))
+    announce(tick(game, away, MAX_OFFLINE_SECONDS))
     notify(`While you were away your garden made ${formatNumber(game.pollen - pollenBefore)} pollen.`)
   }
 
@@ -98,8 +108,8 @@ export function startLoop(): () => void {
       hiddenAt = performance.now()
       save()
     } else if (hiddenAt) {
-      const gap = Math.min((performance.now() - hiddenAt) / 1000, MAX_OFFLINE_SECONDS)
-      announce(tick(game, gap))
+      const gap = (performance.now() - hiddenAt) / 1000
+      announce(tick(game, gap, MAX_OFFLINE_SECONDS))
       last = performance.now()
     }
   }

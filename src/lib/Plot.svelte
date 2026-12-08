@@ -3,7 +3,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { express } from './genetics'
-  import { CUTTING_POLLEN_COST, flowerValue, formatNumber, growSeconds, pollenPerSecond } from './economy'
+  import { CUTTING_POLLEN_COST, flowerValue, formatDuration, formatNumber, growSeconds, pollenPerSecond } from './economy'
   import { flowerName, growthProgress, type Flower as FlowerT } from './game'
 
   let {
@@ -53,7 +53,7 @@
           <span class:filled={progress * SEGMENTS > i}></span>
         {/each}
       </div>
-      <div class="sub">{Math.ceil(growSeconds(pheno) - flower.growth)}s left</div>
+      <div class="sub">{formatDuration(growSeconds(pheno) - flower.growth)} left</div>
     {:else}
       <div class="name">{flowerName(flower)}</div>
       <div class="sub"><PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno))}/s</div>

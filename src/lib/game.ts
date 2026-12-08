@@ -23,7 +23,7 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 1
+  version: 2
   coins: number
   pollen: number
   seeds: Seed[]
@@ -51,18 +51,18 @@ const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
 export function newGame(): GameState {
-  // Starter seeds are hidden carriers of white, star petals and spots,
-  // so the very first crosses already reveal surprises.
+  // Starter seeds are pure primaries (so a first cross can already fuse a secondary color)
+  // and hidden carriers of star petals, size and spots, so early crosses reveal surprises.
   const starter = (color: string, label: string, id: number): Seed => ({
     id,
     label,
-    genome: { color: [color, 'w'], petals: ['F', 'e'], size: ['L', 's'], pattern: ['P', 'x'] },
+    genome: { color: [color, color], petals: ['F', 'e'], size: ['L', 's'], pattern: ['P', 'x'] },
   })
   return {
-    version: 1,
+    version: 2,
     coins: STARTING_COINS,
     pollen: 0,
-    seeds: [starter('R', 'Rosy seed', 1), starter('Y', 'Sunny seed', 2), starter('B', 'Azure seed', 3)],
+    seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
     plots: Array.from({ length: STARTING_PLOTS }, () => null),
     codex: [],
     nextId: 4,
@@ -88,11 +88,13 @@ export function totalPollenRate(state: GameState): number {
 }
 
 /**
- * Advance time by dt seconds. Exact for any dt (one frame or eight hours offline):
+ * Advance time by dt seconds. Exact for any dt (one frame or months offline):
  * growth is capped at maturity and only the remaining time produces pollen.
+ * `maxProducing` caps how many of those seconds earn pollen (used for offline catch-up),
+ * while growth always uses the full dt, so long-growing flowers progress in real time.
  * Returns the flower types discovered during this step.
  */
-export function tick(state: GameState, dt: number): Discovery[] {
+export function tick(state: GameState, dt: number, maxProducing = Infinity): Discovery[] {
   const discoveries: Discovery[] = []
   for (const flower of state.plots) {
     if (!flower) continue
@@ -115,7 +117,7 @@ export function tick(state: GameState, dt: number): Discovery[] {
         discoveries.push({ pheno, bonus })
       }
     }
-    state.pollen += pollenPerSecond(pheno) * producing
+    state.pollen += pollenPerSecond(pheno) * Math.min(producing, maxProducing)
   }
   return discoveries
 }

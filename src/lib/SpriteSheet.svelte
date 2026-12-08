@@ -16,6 +16,8 @@
     <Flower pheno={{ color: 'blue', petals: 'eight', size: 'large', pattern: 'spotted' }} scale={9} />
     <Flower pheno={{ color: 'purple', petals: 'double', size: 'large', pattern: 'striped' }} scale={9} />
     <Flower pheno={{ color: 'white', petals: 'five', size: 'small', pattern: 'spotted' }} scale={9} />
+    <Flower pheno={{ color: 'rainbow', petals: 'double', size: 'large', pattern: 'plain' }} scale={9} />
+    <Flower pheno={{ color: 'rainbow', petals: 'five', size: 'large', pattern: 'plain' }} scale={9} />
   </div>
   {#each PETALS as petals}
     {#each SIZES as size}
@@ -23,7 +25,7 @@
         {#each COLORS as color}<Flower pheno={{ color, petals, size, pattern: 'plain' }} scale={3} />{/each}
         {#each PATTERNS.slice(1) as pattern}
           <Flower pheno={{ color: 'purple', petals, size, pattern }} scale={3} />
-          <Flower pheno={{ color: 'midnight', petals, size, pattern }} scale={3} />
+          <Flower pheno={{ color: 'rainbow', petals, size, pattern }} scale={3} />
         {/each}
       </div>
     {/each}
