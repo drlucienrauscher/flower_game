@@ -3,8 +3,8 @@
 import type { Color, Phenotype } from './genetics'
 import { createGrid, mirror, setPixel, sprite, stamp, type PixelGrid } from './pixel'
 
-export const SPRITE_W = 21
-export const SPRITE_H = 26
+export const SPRITE_W = 23
+export const SPRITE_H = 24
 
 interface Ramp {
   outline: string
@@ -30,11 +30,11 @@ const GOLD_CENTER: Ramp = { outline: '#6a4010', shade: '#c07818', base: '#f0b030
 const BROWN_CENTER: Ramp = { outline: '#2e1808', shade: '#5a3010', base: '#8a5020', light: '#c08040', accent: '' }
 const STEM = { o: '#1e4a20', g: '#4caa3c', l: '#8ad860', s: '#2e7a2a' }
 
-const HEAD_RADIUS = { small: 5.2, medium: 6.4, large: 7.6 }
-const CENTER_RADIUS = { small: 1.4, medium: 1.8, large: 2.2 }
+const HEAD_RADIUS = { small: 6.4, medium: 7.4, large: 8.6 }
+const CENTER_RADIUS = { small: 1.8, medium: 2.1, large: 2.5 }
 
-const CX = 10
-const CY = 9
+const CX = 11
+const CY = 10
 
 interface Rosette {
   petals: number
@@ -151,7 +151,7 @@ function drawLeaves(grid: PixelGrid, y: number, scale: 'tiny' | 'full') {
     return
   }
   stamp(grid, LEAF, CX - 7, y)
-  stamp(grid, mirror(LEAF), CX + 1, y - 4)
+  stamp(grid, mirror(LEAF), CX + 1, y - 1)
 }
 
 function drawBud(grid: PixelGrid, top: number, ramp: Ramp) {
@@ -190,17 +190,17 @@ export function drawFlower(p: Phenotype, stage: GrowthStage = 3): PixelGrid {
     drawStem(grid, bottom - 3, bottom)
     drawLeaves(grid, bottom - 2, 'tiny')
   } else if (stage === 1) {
-    drawStem(grid, bottom - 10, bottom)
-    drawLeaves(grid, bottom - 6, 'full')
+    drawStem(grid, bottom - 8, bottom)
+    drawLeaves(grid, bottom - 4, 'full')
   } else if (stage === 2) {
     drawStem(grid, CY + 4, bottom)
-    drawLeaves(grid, bottom - 8, 'full')
+    drawLeaves(grid, bottom - 4, 'full')
     drawBud(grid, CY - 1, ramp)
   } else {
     const radius = HEAD_RADIUS[p.size]
     const centerR = CENTER_RADIUS[p.size]
     drawStem(grid, CY + Math.floor(radius) - 1, bottom)
-    drawLeaves(grid, bottom - 8, 'full')
+    drawLeaves(grid, bottom - 4, 'full')
 
     const rosettes: Rosette[] =
       p.petals === 'double'

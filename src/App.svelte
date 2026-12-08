@@ -203,7 +203,7 @@
     padding: calc(2 * var(--p)) calc(5 * var(--p)) calc(2 * var(--p)) calc(3 * var(--p));
   }
   .logo {
-    height: 34px;
+    height: 40px;
     overflow: hidden;
   }
   h1 {
