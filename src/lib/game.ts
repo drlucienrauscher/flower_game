@@ -6,7 +6,7 @@ import {
 } from './genetics'
 import {
   BASE_GROWTH_RATE, BREED_POLLEN_COST, CUTTING_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, neighborBonus,
+  STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
   plotCost, pollenPerSecond,
 } from './economy'
 
@@ -49,6 +49,8 @@ export interface Discovery {
 export interface Outcome {
   ok: boolean
   message: string
+  /** Flower types the action made bloom for the first time. */
+  discoveries?: Discovery[]
 }
 
 const fail = (message: string): Outcome => ({ ok: false, message })
@@ -166,17 +168,40 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity): Dis
       }
       flower.growth = total
       producing = dt - timeLeft
-      const key = phenotypeKey(pheno)
-      if (!state.codex.includes(key)) {
-        const bonus = discoveryBonus(pheno)
-        state.codex.push(key)
-        state.coins += bonus
-        discoveries.push({ pheno, bonus })
-      }
+      const found = recordBloom(state, pheno)
+      if (found) discoveries.push(found)
     }
     state.pollen += pollenPerSecond(pheno) * Math.min(producing, maxProducing)
   })
   return discoveries
+}
+
+/** A flower just bloomed: add its type to the codex and pay the bonus if it is new. */
+function recordBloom(state: GameState, pheno: Phenotype): Discovery | null {
+  const key = phenotypeKey(pheno)
+  if (state.codex.includes(key)) return null
+  const bonus = discoveryBonus(pheno)
+  state.codex.push(key)
+  state.coins += bonus
+  return { pheno, bonus }
+}
+
+/** Pollen it would cost to finish growing this flower right now. */
+export function finishCost(f: Flower): number {
+  return finishGrowthCost(growthNeeded(express(f.genome)) - f.growth)
+}
+
+/** Spend pollen to make a growing flower bloom immediately. */
+export function finishGrowth(state: GameState, plotIndex: number): Outcome {
+  const flower = state.plots[plotIndex]
+  if (!flower || growthProgress(flower) >= 1) return fail('Only growing flowers can be finished.')
+  const cost = finishCost(flower)
+  if (state.pollen < cost) return fail(`Finishing this flower needs ${formatNumber(cost)} pollen.`)
+  state.pollen -= cost
+  const pheno = express(flower.genome)
+  flower.growth = growthNeeded(pheno)
+  const found = recordBloom(state, pheno)
+  return { ok: true, message: `${phenotypeName(pheno)} bloomed early.`, discoveries: found ? [found] : [] }
 }
 
 export function discoveryMessage(d: Discovery): string {

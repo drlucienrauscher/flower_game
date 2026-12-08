@@ -45,6 +45,7 @@ export function dismissDiscovery() {
 export function act(fn: (s: GameState) => Outcome): boolean {
   const out = fn(game)
   notify(out.message, out.ok)
+  if (out.discoveries) announce(out.discoveries)
   return out.ok
 }
 

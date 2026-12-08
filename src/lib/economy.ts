@@ -63,6 +63,14 @@ export function growthNeeded(p: Phenotype): number {
   return TIER_GROWTH_NEEDED[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
 }
 
+/** Growth points one pollen buys when finishing a flower early (one minute of base growth). */
+export const GROWTH_PER_POLLEN = 60
+
+/** Pollen to finish the remaining growth now; at least 1. */
+export function finishGrowthCost(remainingGrowth: number): number {
+  return Math.max(1, Math.ceil(remainingGrowth / GROWTH_PER_POLLEN))
+}
+
 /** Extra growth per second one neighbour gives, from its genetic similarity (0-1). */
 export function neighborBonus(similarity: number): number {
   return NEIGHBOR_BOOST * similarity * similarity

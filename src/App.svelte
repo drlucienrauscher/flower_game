@@ -9,7 +9,7 @@
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    breedFlowers, buyCodexSeed, buyWildSeed, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    breedFlowers, buyCodexSeed, buyWildSeed, finishGrowth, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -121,6 +121,7 @@
           onsell={() => sellAt(i)}
           onpick={() => togglePick(i)}
           oncutting={() => act((s) => takeCutting(s, i))}
+          onfinish={() => act((s) => finishGrowth(s, i))}
         />
       {/if}
     </div>

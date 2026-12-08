@@ -161,6 +161,17 @@ button.primary:hover:not(:disabled) {
   background: #ea6088;
 }
 
+/* Keep disabled primary buttons looking disabled (button.primary would otherwise win). */
+button.primary:disabled {
+  color: #a08a6a;
+  background: var(--paper-shade);
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 #6a5a48,
+    0 var(--p) 0 0 #6a5a48,
+    calc(-1 * var(--p)) 0 0 0 #6a5a48,
+    var(--p) 0 0 0 #6a5a48;
+}
+
 button.small {
   font-size: 0.8rem;
   padding: calc(1.5 * var(--p)) calc(2 * var(--p));

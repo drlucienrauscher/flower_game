@@ -68,7 +68,7 @@
             <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>
           {/if}
         {:else if !unlocked}
-          <div class="sign">Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
+          <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
         {:else if plantMode}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
@@ -249,6 +249,9 @@
       0 0 0 3px var(--ink),
       inset 3px 3px 0 0 var(--wood-light),
       inset -3px -3px 0 0 var(--wood-shade);
+  }
+  .sign.short {
+    filter: grayscale(0.8) brightness(0.85);
   }
   .sign span {
     display: flex;

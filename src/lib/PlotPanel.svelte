@@ -7,7 +7,7 @@
   import {
     CUTTING_POLLEN_COST, FIELD_SIDE, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond,
   } from './economy'
-  import { flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
+  import { finishCost, flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
   import { game } from './store.svelte'
   import { formatGrowth, formatRate } from './format'
 
@@ -20,6 +20,7 @@
     onsell,
     oncutting,
     onpick,
+    onfinish,
   }: {
     index: number | null
     /** Label of the seed selected in the bag, if any. */
@@ -30,6 +31,7 @@
     onsell: () => void
     oncutting: () => void
     onpick: () => void
+    onfinish: () => void
   } = $props()
 
   const flower = $derived(index !== null ? game.plots[index] : null)
@@ -67,6 +69,9 @@
     <button class="primary" disabled={game.coins < clearCost} onclick={onclear}>
       Clear <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}
     </button>
+    {#if game.coins < clearCost}
+      <p class="hint short">You need {formatNumber(Math.ceil(clearCost - game.coins))} more coins. Sell grown flowers to earn some.</p>
+    {/if}
   {:else if !flower || !pheno}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -102,6 +107,18 @@
         </tbody>
       </table>
       <p class="hint">Blooms in about {formatDuration((needed - flower.growth) / rate.total)} at this rate.</p>
+      {@const cost = finishCost(flower)}
+      <button
+        class="primary"
+        disabled={game.pollen < cost}
+        title="Spend pollen to make this flower bloom now (1 pollen per 60 growth left)"
+        onclick={onfinish}
+      >
+        Finish now <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}
+      </button>
+      {#if game.pollen < cost}
+        <p class="hint short">You need {formatNumber(Math.ceil(cost - game.pollen))} more pollen.</p>
+      {/if}
     {:else}
       <p class="sub"><PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno))} pollen/s</p>
       <div class="actions">
@@ -129,6 +146,9 @@
   }
   .details h2 {
     margin-bottom: 0;
+  }
+  .short {
+    color: var(--bad);
   }
   .details > button {
     align-self: flex-start;

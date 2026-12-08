@@ -4,11 +4,11 @@ import {
   RECIPES, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  breedFlowers, buyCodexSeed, growthRate, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
+  breedFlowers, buyCodexSeed, finishCost, finishGrowth, growthRate, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
   unlockPlot, type GameState, type SaveV2,
 } from './game'
 import {
-  BREED_POLLEN_COST, CUTTING_POLLEN_COST, MUTATION_RATE, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
+  BREED_POLLEN_COST, CUTTING_POLLEN_COST, GROWTH_PER_POLLEN, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
   pollenPerSecond,
 } from './economy'
 
@@ -350,5 +350,40 @@ describe('field and neighbours', () => {
     expect(out.plots[4]!.genome.size).toEqual(['large', 'small']) // already in the new format
     expect(express(out.plots[4]!.genome)).toEqual(before)
     expect(out.seeds.map((seed) => seed.genome.petals)).toEqual(newGame().seeds.map((seed) => seed.genome.petals))
+  })
+})
+
+describe('finishing with pollen', () => {
+  it('costs 1 pollen per 60 growth left, at least 1', () => {
+    expect(finishGrowthCost(0.5)).toBe(1)
+    expect(finishGrowthCost(GROWTH_PER_POLLEN)).toBe(1)
+    expect(finishGrowthCost(GROWTH_PER_POLLEN + 1)).toBe(2)
+    expect(finishGrowthCost(8 * 3600)).toBe(480)
+  })
+
+  it('makes a growing flower bloom now, records the discovery and charges pollen', () => {
+    const s = newGame()
+    s.plots[4] = { id: 99, genome: canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' }), growth: 0 }
+    const cost = finishCost(s.plots[4]!)
+    expect(cost).toBe(10) // 600 growth for a medium tier-3 flower
+    expect(finishGrowth(s, 4).ok).toBe(false) // no pollen yet
+    s.pollen = 25
+    const coins = s.coins
+    const out = finishGrowth(s, 4)
+    expect(out.ok).toBe(true)
+    expect(s.pollen).toBe(15)
+    expect(isMature(s.plots[4])).toBe(true)
+    expect(out.discoveries!.map((d) => d.pheno.color)).toEqual(['teal'])
+    expect(s.codex).toContain('teal|five|medium|plain')
+    expect(s.coins).toBeGreaterThan(coins)
+    expect(finishGrowth(s, 4).ok).toBe(false) // already grown
+    expect(finishGrowth(s, 0).ok).toBe(false) // empty patch
+  })
+
+  it('gets cheaper as the flower grows', () => {
+    const s = newGame()
+    const g = canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' })
+    s.plots[4] = { id: 99, genome: g, growth: 300 }
+    expect(finishCost(s.plots[4]!)).toBe(5)
   })
 })
