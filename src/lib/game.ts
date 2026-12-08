@@ -2,7 +2,7 @@
 // The Svelte store wraps this; tests can use it directly.
 import {
   breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
-  randomWildGenome, type Genome, type Rng,
+  randomWildGenome, type Genome, type Phenotype, type Rng,
 } from './genetics'
 import {
   BREED_POLLEN_COST, CUTTING_POLLEN_COST, MUTATION_RATE, SEED_SELL_VALUE, STARTING_COINS, STARTING_PLOTS, WILD_SEED_COST,
@@ -33,6 +33,12 @@ export interface GameState {
   nextId: number
   totalBred: number
   savedAt: number
+}
+
+/** A flower type blooming for the first time. */
+export interface Discovery {
+  pheno: Phenotype
+  bonus: number
 }
 
 /** Result of an action: a message for the player, and whether it succeeded. */
@@ -84,10 +90,10 @@ export function totalPollenRate(state: GameState): number {
 /**
  * Advance time by dt seconds. Exact for any dt (one frame or eight hours offline):
  * growth is capped at maturity and only the remaining time produces pollen.
- * Returns messages for new discoveries.
+ * Returns the flower types discovered during this step.
  */
-export function tick(state: GameState, dt: number): string[] {
-  const messages: string[] = []
+export function tick(state: GameState, dt: number): Discovery[] {
+  const discoveries: Discovery[] = []
   for (const flower of state.plots) {
     if (!flower) continue
     const pheno = express(flower.genome)
@@ -106,12 +112,16 @@ export function tick(state: GameState, dt: number): string[] {
         const bonus = discoveryBonus(pheno)
         state.codex.push(key)
         state.coins += bonus
-        messages.push(`New discovery: ${phenotypeName(pheno)}! +${formatNumber(bonus)} coins`)
+        discoveries.push({ pheno, bonus })
       }
     }
     state.pollen += pollenPerSecond(pheno) * producing
   }
-  return messages
+  return discoveries
+}
+
+export function discoveryMessage(d: Discovery): string {
+  return `New discovery: ${phenotypeName(d.pheno)}! +${formatNumber(d.bonus)} coins`
 }
 
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {

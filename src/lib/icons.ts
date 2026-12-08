@@ -54,6 +54,13 @@ export const ICONS: Record<string, PixelGrid> = {
     'owwwwwwo',
     '.ooooooo',
   ], { o: '#2b1d14', r: '#b8404a', l: '#e8707a', y: '#f6d040', w: '#f4e4c1' }),
+  sparkle: sprite([
+    '..o..',
+    '..w..',
+    'owywo',
+    '..w..',
+    '..o..',
+  ], { o: '#f6d040', w: '#ffffff', y: '#fff2a0' }),
   heart: sprite([
     '.oo.oo..',
     'orrorro.',

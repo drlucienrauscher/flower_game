@@ -3,6 +3,7 @@
   import Flower from './lib/Flower.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import Plot from './lib/Plot.svelte'
+  import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber, plotCost } from './lib/economy'
@@ -53,6 +54,8 @@
     }
   }
 </script>
+
+<DiscoveryPopup />
 
 <header>
   <div class="title panel">

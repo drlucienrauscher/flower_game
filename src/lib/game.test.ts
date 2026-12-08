@@ -62,7 +62,8 @@ describe('game', () => {
 
     const coinsBefore = s.coins
     const messages = tick(s, 1000)
-    expect(messages.length).toBe(2) // red and yellow discovered
+    expect(messages.map((d) => d.pheno.color)).toEqual(['red', 'yellow'])
+    expect(messages.every((d) => d.bonus > 0)).toBe(true)
     expect(s.codex.length).toBe(2)
     expect(s.coins).toBeGreaterThan(coinsBefore)
     expect(s.pollen).toBeGreaterThan(BREED_POLLEN_COST)

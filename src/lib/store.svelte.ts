@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { newGame, tick, type GameState, type Outcome } from './game'
+import { discoveryMessage, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 const AUTOSAVE_MS = 10_000
@@ -18,6 +18,24 @@ let noticeId = 0
 export function notify(text: string, ok = true) {
   notices.unshift({ id: noticeId++, text, ok })
   notices.length = Math.min(notices.length, 6)
+}
+
+export interface QueuedDiscovery extends Discovery {
+  id: number
+}
+/** Discoveries waiting to be shown in the pop-up, oldest first. */
+export const discoveries = $state<QueuedDiscovery[]>([])
+let discoveryId = 0
+
+function announce(found: Discovery[]) {
+  for (const d of found) {
+    notify(discoveryMessage(d))
+    discoveries.push({ ...d, id: discoveryId++ })
+  }
+}
+
+export function dismissDiscovery() {
+  discoveries.shift()
 }
 
 /** Run a game action against the reactive state and show its message. */
@@ -49,6 +67,7 @@ export function resetGame() {
   localStorage.removeItem(SAVE_KEY)
   Object.assign(game, newGame())
   notices.length = 0
+  discoveries.length = 0
   notify('Started a new garden.')
 }
 
@@ -58,7 +77,7 @@ export function startLoop(): () => void {
   const away = Math.min((Date.now() - game.savedAt) / 1000, MAX_OFFLINE_SECONDS)
   if (away > 5) {
     const pollenBefore = game.pollen
-    tick(game, away).forEach((m) => notify(m))
+    announce(tick(game, away))
     notify(`While you were away your garden made ${formatNumber(game.pollen - pollenBefore)} pollen.`)
   }
 
@@ -67,7 +86,7 @@ export function startLoop(): () => void {
   const loop = (now: number) => {
     const dt = Math.min((now - last) / 1000, 1) // big gaps (hidden tab) are handled by the visibility catch-up
     last = now
-    tick(game, dt).forEach((m) => notify(m))
+    announce(tick(game, dt))
     frame = requestAnimationFrame(loop)
   }
   frame = requestAnimationFrame(loop)
@@ -80,7 +99,7 @@ export function startLoop(): () => void {
       save()
     } else if (hiddenAt) {
       const gap = Math.min((performance.now() - hiddenAt) / 1000, MAX_OFFLINE_SECONDS)
-      tick(game, gap).forEach((m) => notify(m))
+      announce(tick(game, gap))
       last = performance.now()
     }
   }
