@@ -1,18 +1,31 @@
+/* Pixel-art UI. Every border and offset is a multiple of --p (one "screen pixel"). */
 :root {
-  --bg: #f3efe4;
-  --card: #fffdf7;
-  --text: #2f3a2b;
-  --muted: #7d8774;
-  --leaf: #6aa84f;
-  --leaf-dark: #3f7a2c;
-  --soil: #b08a63;
-  --accent: #d0588f;
-  --accent-soft: #fbe6ef;
-  --bad: #b3412f;
+  --p: 3px;
 
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --ink: #2b1d14;
+  --paper: #f4e4c1;
+  --paper-light: #fff6dc;
+  --paper-shade: #d9bf8c;
+  --wood: #9a6438;
+  --wood-light: #c08a52;
+  --wood-shade: #6a4024;
+  --text: #2b1d14;
+  --muted: #7a5a3a;
+  --leaf: #4caa3c;
+  --leaf-dark: #2e7a2a;
+  --accent: #e0507a;
+  --accent-light: #ff8aa8;
+  --accent-shade: #a02c50;
+  --bad: #b3312f;
+
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 18px;
+  line-height: 1.25;
   color: var(--text);
-  background: var(--bg);
+  background: #6bb04a var(--tile-grass) repeat;
+  background-size: 64px; /* 4 screen px per tile pixel, matching flower sprites */
+  image-rendering: pixelated;
+  -webkit-font-smoothing: none;
 }
 
 * {
@@ -21,28 +34,57 @@
 
 body {
   margin: 0;
+  min-height: 100vh;
 }
 
 #app {
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 20px;
+  padding: calc(6 * var(--p));
+}
+
+h1,
+h2 {
+  font-weight: 700;
+  margin: 0;
 }
 
 h2 {
-  margin: 0 0 10px;
-  font-size: 1.05rem;
+  font-size: 1.15rem;
+  margin-bottom: calc(3 * var(--p));
+  display: flex;
+  align-items: center;
+  gap: calc(2 * var(--p));
 }
 
 h2 small {
-  font-weight: normal;
+  font-weight: 400;
   color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/*
+ * Pixel box: outline drawn with box-shadows that leave the corners empty (a notched pixel corner),
+ * plus an inset bevel for light (top-left) and shade (bottom-right).
+ */
+.pixel-box,
+.panel {
+  position: relative;
+  background: var(--paper) var(--tile-paper) repeat;
+  background-size: calc(8 * var(--p));
+  margin: var(--p);
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 var(--ink),
+    0 var(--p) 0 0 var(--ink),
+    calc(-1 * var(--p)) 0 0 0 var(--ink),
+    var(--p) 0 0 0 var(--ink),
+    inset var(--p) var(--p) 0 0 var(--paper-light),
+    inset calc(-1 * var(--p)) calc(-1 * var(--p)) 0 0 var(--paper-shade),
+    0 calc(3 * var(--p)) 0 0 #00000030;
 }
 
 .panel {
-  background: var(--card);
-  border-radius: 14px;
-  padding: 14px;
+  padding: calc(4 * var(--p));
 }
 
 .hint {
@@ -53,31 +95,84 @@ h2 small {
 
 button {
   font: inherit;
-  font-size: 0.85rem;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1.5px solid #d8d0bd;
-  background: #fff;
+  font-size: 0.9rem;
+  line-height: 1;
   color: var(--text);
+  background: var(--paper-light);
+  border: none;
+  padding: calc(2 * var(--p)) calc(3 * var(--p));
+  margin: var(--p);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.5 * var(--p));
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 var(--ink),
+    0 var(--p) 0 0 var(--ink),
+    calc(-1 * var(--p)) 0 0 0 var(--ink),
+    var(--p) 0 0 0 var(--ink),
+    inset calc(-1 * var(--p)) calc(-1 * var(--p)) 0 0 var(--paper-shade),
+    0 calc(2 * var(--p)) 0 0 var(--ink);
+  position: relative;
+  top: 0;
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: #fffbea;
+}
+
+button:active:not(:disabled) {
+  top: calc(2 * var(--p));
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 var(--ink),
+    0 var(--p) 0 0 var(--ink),
+    calc(-1 * var(--p)) 0 0 0 var(--ink),
+    var(--p) 0 0 0 var(--ink),
+    inset var(--p) var(--p) 0 0 var(--paper-shade);
 }
 
 button:disabled {
-  opacity: 0.5;
   cursor: not-allowed;
+  color: #a08a6a;
+  background: var(--paper-shade);
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 #6a5a48,
+    0 var(--p) 0 0 #6a5a48,
+    calc(-1 * var(--p)) 0 0 0 #6a5a48,
+    var(--p) 0 0 0 #6a5a48;
+  top: calc(2 * var(--p));
 }
 
 button.primary {
   background: var(--accent);
-  border-color: var(--accent);
   color: #fff;
+  box-shadow:
+    0 calc(-1 * var(--p)) 0 0 var(--ink),
+    0 var(--p) 0 0 var(--ink),
+    calc(-1 * var(--p)) 0 0 0 var(--ink),
+    var(--p) 0 0 0 var(--ink),
+    inset var(--p) var(--p) 0 0 var(--accent-light),
+    inset calc(-1 * var(--p)) calc(-1 * var(--p)) 0 0 var(--accent-shade),
+    0 calc(2 * var(--p)) 0 0 var(--ink);
+}
+
+button.primary:hover:not(:disabled) {
+  background: #ea6088;
 }
 
 button.small {
-  font-size: 0.78rem;
-  padding: 4px 10px;
+  font-size: 0.8rem;
+  padding: calc(1.5 * var(--p)) calc(2 * var(--p));
+}
+
+::-webkit-scrollbar {
+  width: calc(4 * var(--p));
+}
+::-webkit-scrollbar-track {
+  background: var(--paper-shade);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--wood);
+  border: var(--p) solid var(--ink);
 }

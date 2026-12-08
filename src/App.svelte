@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Flower from './lib/Flower.svelte'
+  import PixelSprite from './lib/PixelSprite.svelte'
   import Plot from './lib/Plot.svelte'
+  import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber, plotCost } from './lib/economy'
   import {
@@ -22,6 +24,7 @@
   const codex = $derived(
     game.codex.map(parsePhenotypeKey).sort((a, b) => flowerValue(a) - flowerValue(b)),
   )
+  const LOGO = { color: 'red', petals: 'five', size: 'large', pattern: 'plain' } as const
 
   function plantAt(plotIndex: number) {
     if (selectedSeed === null) return
@@ -52,23 +55,36 @@
 </script>
 
 <header>
-  <h1>🌸 Bloomcraft</h1>
+  <div class="title panel">
+    <div class="logo"><Flower pheno={LOGO} scale={2} /></div>
+    <h1>Bloomcraft</h1>
+  </div>
   <div class="stats">
-    <div class="stat"><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
-    <div class="stat"><span>Pollen</span><strong>{formatNumber(game.pollen)}</strong><small>+{formatNumber(pollenRate)}/s</small></div>
-    <div class="stat"><span>Codex</span><strong>{game.codex.length}/{TOTAL_PHENOTYPES}</strong></div>
+    <div class="stat panel">
+      <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
+      <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
+    </div>
+    <div class="stat panel">
+      <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
+      <div><span>Pollen <em>+{formatNumber(pollenRate)}/s</em></span><strong>{formatNumber(game.pollen)}</strong></div>
+    </div>
+    <div class="stat panel">
+      <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
+      <div><span>Codex</span><strong>{game.codex.length}/{TOTAL_PHENOTYPES}</strong></div>
+    </div>
   </div>
 </header>
 
 <main>
   <section class="garden-area">
-    <div class="breed-bar">
+    <div class="breed-bar panel">
       {#if validPicks.length === 2}
+        <PixelSprite grid={ICONS.heart} scale={3} />
         <span>
-          Breed <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
+          <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
         </span>
         <button class="primary" disabled={game.pollen < BREED_POLLEN_COST} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
-          Breed ({BREED_POLLEN_COST} pollen)
+          Breed <PixelSprite grid={ICONS.pollen} scale={2} />{BREED_POLLEN_COST}
         </button>
         <button onclick={() => (picks = [])}>Clear</button>
       {:else}
@@ -97,21 +113,23 @@
 
   <aside>
     <section class="panel">
-      <h2>Seed bag <small>({game.seeds.length})</small></h2>
+      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small>({game.seeds.length})</small></h2>
       {#if game.seeds.length === 0}
         <p class="hint">No seeds. Breed flowers or buy wild seeds.</p>
       {/if}
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
           <li>
-            <button class="seed" class:selected={selectedSeed === seed.id} onclick={() => (selectedSeed = selectedSeed === seed.id ? null : seed.id)}>
-              <span class="seed-icon">🌰</span>{seed.label}
+            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => (selectedSeed = selectedSeed === seed.id ? null : seed.id)}>
+              <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
           </li>
         {/each}
       </ul>
       {#if selectedSeed !== null}
-        <button class="small" onclick={sellSelectedSeed}>Sell selected seed ({SEED_SELL_VALUE}c)</button>
+        <button class="small" onclick={sellSelectedSeed}>
+          Sell seed <PixelSprite grid={ICONS.coin} scale={2} />{SEED_SELL_VALUE}
+        </button>
       {/if}
     </section>
 
@@ -119,10 +137,12 @@
       <h2>Shop</h2>
       <div class="shop">
         <button disabled={game.coins < WILD_SEED_COST} onclick={() => act((s) => buyWildSeed(s))}>
-          Wild seed <small>{WILD_SEED_COST}c</small>
+          <PixelSprite grid={ICONS.seed} scale={3} />
+          <span>Wild seed<small><PixelSprite grid={ICONS.coin} scale={2} />{WILD_SEED_COST}</small></span>
         </button>
         <button disabled={game.coins < nextPlotCost} onclick={() => act(buyPlot)}>
-          New plot <small>{formatNumber(nextPlotCost)}c</small>
+          <span class="plot-icon"></span>
+          <span>New plot<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(nextPlotCost)}</small></span>
         </button>
       </div>
     </section>
@@ -139,23 +159,23 @@
 </main>
 
 <section class="panel codex">
-  <h2>Codex <small>{game.codex.length} of {TOTAL_PHENOTYPES} discovered</small></h2>
+  <h2><PixelSprite grid={ICONS.book} scale={3} />Codex <small>{game.codex.length} of {TOTAL_PHENOTYPES} discovered</small></h2>
   {#if codex.length === 0}
     <p class="hint">Grow flowers to fill your codex. Each new kind gives a coin bonus.</p>
   {/if}
   <div class="codex-grid">
     {#each codex as pheno}
       <div class="codex-entry" title={phenotypeName(pheno)}>
-        <Flower {pheno} size={56} />
-        <span>{phenotypeName(pheno)}</span>
-        <small>Sells for {formatNumber(flowerValue(pheno))}c</small>
+        <Flower {pheno} scale={2} />
+        <span class="codex-name">{phenotypeName(pheno)}</span>
+        <small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}</small>
         <button
           class="small"
           disabled={game.coins < codexSeedCost(pheno)}
           title="Buy a seed of this flower (standard genes, not the original's hidden ones)"
           onclick={() => act((s) => buyCodexSeed(s, phenotypeKey(pheno)))}
         >
-          Seed {formatNumber(codexSeedCost(pheno))}c
+          <PixelSprite grid={ICONS.seed} scale={2} />{formatNumber(codexSeedCost(pheno))}
         </button>
       </div>
     {/each}
@@ -164,7 +184,7 @@
 
 <footer>
   <button class="small" onclick={confirmReset}>Reset game</button>
-  <span class="hint">Seeds bred: {game.totalBred} · Autosaves every 10s</span>
+  <span class="footnote">Seeds bred: {game.totalBred} · Autosaves every 10s</span>
 </footer>
 
 <style>
@@ -173,121 +193,153 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: calc(4 * var(--p));
+    margin-bottom: calc(6 * var(--p));
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--p));
+    padding: calc(2 * var(--p)) calc(5 * var(--p)) calc(2 * var(--p)) calc(3 * var(--p));
+  }
+  .logo {
+    height: 34px;
+    overflow: hidden;
   }
   h1 {
-    margin: 0;
-    font-size: 1.8rem;
+    font-size: 2rem;
+    color: var(--accent-shade);
+    text-shadow: 3px 3px 0 var(--paper-shade);
   }
   .stats {
     display: flex;
-    gap: 10px;
+    gap: calc(4 * var(--p));
+    flex-wrap: wrap;
   }
   .stat {
-    background: var(--card);
-    border-radius: 12px;
-    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--p));
+    padding: calc(2 * var(--p)) calc(4 * var(--p));
+    min-width: 150px;
+  }
+  .stat div {
     display: flex;
     flex-direction: column;
-    min-width: 90px;
   }
   .stat span {
     font-size: 0.75rem;
     color: var(--muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+  }
+  .stat em {
+    font-style: normal;
+    color: var(--leaf-dark);
+    text-transform: none;
   }
   .stat strong {
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     font-variant-numeric: tabular-nums;
-  }
-  .stat small {
-    color: var(--leaf-dark);
-    font-size: 0.75rem;
   }
   main {
     display: grid;
-    grid-template-columns: 1fr 300px;
-    gap: 16px;
+    grid-template-columns: 1fr 320px;
+    gap: calc(6 * var(--p));
     align-items: start;
   }
-  @media (max-width: 800px) {
+  @media (max-width: 860px) {
     main {
       grid-template-columns: 1fr;
     }
   }
   .breed-bar {
-    background: var(--card);
-    border-radius: 12px;
-    padding: 10px 14px;
-    margin-bottom: 12px;
+    padding: calc(3 * var(--p)) calc(4 * var(--p));
+    margin-bottom: calc(5 * var(--p));
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: calc(3 * var(--p));
     flex-wrap: wrap;
-    min-height: 40px;
+    min-height: 52px;
   }
   .garden {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: calc(5 * var(--p));
   }
   aside {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: calc(5 * var(--p));
   }
   .seeds {
     list-style: none;
-    padding: 0;
-    margin: 0 0 8px;
+    padding: var(--p);
+    margin: 0 0 calc(2 * var(--p));
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    max-height: 260px;
+    gap: calc(2 * var(--p));
+    max-height: 280px;
     overflow-y: auto;
   }
   .seed {
-    width: 100%;
+    width: calc(100% - 2 * var(--p));
+    justify-content: flex-start;
     text-align: left;
-    font-size: 0.85rem;
-  }
-  .seed.selected {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-  }
-  .seed-icon {
-    margin-right: 6px;
+    font-size: 0.8rem;
   }
   .shop {
     display: flex;
-    gap: 8px;
+    gap: calc(3 * var(--p));
   }
   .shop button {
     flex: 1;
+    flex-direction: column;
+    padding: calc(3 * var(--p));
+  }
+  .shop button > span {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    gap: var(--p);
+  }
+  .shop small,
+  .codex-entry small {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--p);
+    font-size: 0.75rem;
+  }
+  .plot-icon {
+    width: 24px;
+    height: 24px;
+    background: var(--tile-soil);
+    background-size: 48px 24px;
+    box-shadow: 0 0 0 var(--p) var(--ink);
+    margin: var(--p);
   }
   .log {
     list-style: none;
     padding: 0;
     margin: 0;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: calc(1.5 * var(--p));
+  }
+  .log li::before {
+    content: '› ';
+    color: var(--leaf-dark);
   }
   .log li.bad {
     color: var(--bad);
   }
   .codex {
-    margin-top: 16px;
+    margin-top: calc(6 * var(--p));
   }
   .codex-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: calc(3 * var(--p));
   }
   .codex-entry {
     display: flex;
@@ -295,20 +347,23 @@
     align-items: center;
     text-align: center;
     font-size: 0.75rem;
-    background: var(--bg);
-    border-radius: 10px;
-    padding: 6px;
+    background: var(--paper-light);
+    box-shadow: 0 0 0 var(--p) var(--paper-shade);
+    padding: calc(2 * var(--p));
+    gap: var(--p);
   }
-  .codex-entry small {
-    color: var(--muted);
-  }
-  .codex-entry button {
-    margin-top: 4px;
+  .codex-name {
+    min-height: 2.5em;
   }
   footer {
-    margin-top: 16px;
+    margin-top: calc(6 * var(--p));
     display: flex;
-    gap: 12px;
+    gap: calc(4 * var(--p));
     align-items: center;
+  }
+  .footnote {
+    color: #fff;
+    text-shadow: 2px 2px 0 var(--ink);
+    font-size: 0.85rem;
   }
 </style>
