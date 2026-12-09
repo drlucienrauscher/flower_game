@@ -75,7 +75,7 @@ export const HIVES: Hive[] = [
 ]
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
-export const SEED_BAG_SIZE = 20
+export const SEED_BAG_SIZE = 5
 /** Most grown flowers the storage can hold. Stored flowers make no pollen. */
 export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
