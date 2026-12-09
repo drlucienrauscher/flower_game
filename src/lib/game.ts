@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, BOOST_SECONDS, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE, MARKET_PEAK,
-  SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
+  HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
   discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond, tulipMarket,
   type CanId, type WateringCan,
 } from './economy'
@@ -35,7 +35,7 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 10
+  version: 11
   coins: number
   pollen: number
   seeds: Seed[]
@@ -53,6 +53,8 @@ export interface GameState {
   cans: Partial<Record<CanId, number>>
   /** Skill ranks learned in the skill tree. */
   skills: SkillRanks
+  /** Index into HIVES of the hive owned; it caps how much pollen the garden holds. */
+  hive: number
   /** Game seconds played, offline included: drives the tulip market. */
   clock: number
   savedAt: number
@@ -81,7 +83,7 @@ export const STARTING_CELLS = [11, 12, 13]
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 10,
+    version: 11,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter(1, 'common-daisy'), starter(2, 'red-tulip'), starter(3, 'dog-rose')],
@@ -93,6 +95,7 @@ export function newGame(): GameState {
     totalBred: 0,
     cans: {},
     skills: {},
+    hive: 0,
     clock: 0,
     savedAt: Date.now(),
   }
@@ -122,6 +125,11 @@ export const boostSeconds = (state: GameState) => BOOST_SECONDS + boostSecondsBo
 export const canRefill = (state: GameState) => CAN_REFILL_SECONDS * refillMult(state.skills)
 /** The tulip market's price multiplier right now. */
 export const marketNow = (state: GameState) => tulipMarket(state.clock)
+
+/** Most pollen the garden can hold with its hive. */
+export const pollenCapacity = (state: GameState) => HIVES[state.hive].capacity
+
+export const hiveFull = (state: GameState) => state.pollen >= pollenCapacity(state)
 
 /** Coins a grown flower sells for, with skills and (for tulips) the market. */
 export function saleValue(state: GameState, id: SpeciesId): number {
@@ -266,6 +274,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   }
   const base = state.plots.map((f) => (f ? pollenPerSecond(f.species) * pollenMult(state.skills) : 0))
   const budget = state.plots.map(() => maxProducing)
+  let made = 0
   const cuts = [...new Set([0, ...grownAt.filter((t) => t > 0 && t < dt), dt])].sort((a, b) => a - b)
   for (let k = 0; k + 1 < cuts.length; k++) {
     const [from, to] = [cuts[k], cuts[k + 1]]
@@ -275,9 +284,11 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
       if (!g) return
       const seconds = Math.min(to - from, budget[i])
       budget[i] -= seconds
-      state.pollen += base[i] * mult[i] * seconds
+      made += base[i] * mult[i] * seconds
     })
   }
+  // Pollen beyond the hive's capacity is lost. (A save holding more than that keeps it until spent.)
+  if (state.pollen < pollenCapacity(state)) state.pollen = Math.min(pollenCapacity(state), state.pollen + made)
   spreadDaisies(state, dt, rng)
   return discoveries
 }
@@ -313,6 +324,16 @@ export function buyCan(state: GameState, id: CanId): Outcome {
   state.coins -= can.cost
   state.cans[id] = 0
   return done(`Bought the ${can.name}.`)
+}
+
+/** Upgrade to the next hive, for coins. Hives are bought in order. */
+export function buyHive(state: GameState): Outcome {
+  const next = HIVES[state.hive + 1]
+  if (!next) return fail('You already own the biggest hive.')
+  if (state.coins < next.cost) return fail(`The ${next.name} costs ${formatNumber(next.cost)} coins.`)
+  state.coins -= next.cost
+  state.hive++
+  return done(`Bought the ${next.name}: it holds ${formatNumber(next.capacity)} pollen.`)
 }
 
 /**
@@ -393,6 +414,9 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   if (a === b || !isMature(fa) || !isMature(fb)) return fail('Pick two different fully grown flowers.')
   if (bagFull(state)) return fail(BAG_FULL)
   const cost = breedCost(fa.species, fb.species)
+  if (cost > pollenCapacity(state)) {
+    return fail(`Breeding these needs ${formatNumber(cost)} pollen, more than your ${HIVES[state.hive].name} holds. Buy a bigger hive in the shop.`)
+  }
   if (state.pollen < cost) return fail(`Breeding these needs ${formatNumber(cost)} pollen.`)
   state.pollen -= cost
   const ctx = { hybridMult: hybridMult(state.skills), met: hybridNeedsMet(state) }

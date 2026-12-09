@@ -57,6 +57,26 @@ export const BREED_POLLEN_COST = 10
 export const TIER_POLLEN_GROWTH = 3
 /** Pollen per second of a tier-1 flower, before its family's factor. */
 const BASE_POLLEN_RATE = 0.2
+/** A beehive: it holds the garden's pollen, and pollen made while it is full is lost. */
+export interface Hive {
+  name: string
+  /** Coins to upgrade to this hive (the first one comes with the garden). */
+  cost: number
+  /** Most pollen it holds. */
+  capacity: number
+}
+
+/**
+ * Hives in upgrade order; GameState.hive is the index of the one owned. The starting skep holds
+ * enough for any cross up to tier 3 parents (90 pollen); tier 4 parents (270) need the wooden hive.
+ */
+export const HIVES: Hive[] = [
+  { name: 'Straw skep', cost: 0, capacity: 100 },
+  { name: 'Wooden hive', cost: 150, capacity: 400 },
+  { name: 'Bee house', cost: 1_500, capacity: 1_500 },
+  { name: 'Apiary', cost: 15_000, capacity: 5_000 },
+]
+
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 20
 /** Most grown flowers the storage can hold. Stored flowers make no pollen. */

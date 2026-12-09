@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The shop menu: the free unknown seed and the watering cans, opened from the header.
+  // The shop menu: the free unknown seed, the watering cans and the hives, opened from the header.
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, boostSeconds, buyCan, canPower, canRefill, takeUnknownSeed } from './game'
+  import { HIVES, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, boostSeconds, buyCan, buyHive, canPower, canRefill, takeUnknownSeed } from './game'
   import { act, game } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -30,7 +30,7 @@
       <div class="shop">
         <button
           disabled={bagFull(game)}
-          title="A free seed of a basic color. Which one? Plant it and see."
+          title="A free seed of a wild flower. Which one? Plant it and see."
           onclick={() => act((s) => takeUnknownSeed(s))}
         >
           <span class="shop-flower unknown"><PixelSprite grid={ICONS.seed} scale={4} /></span>
@@ -51,6 +51,26 @@
           >
             <span class="can tier-{can.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
             <span>{can.name}<small>×{formatNumber(canPower(game, can))} speed for {formatDuration(boostSeconds(game))}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
+          </button>
+        {/each}
+      </div>
+    </section>
+
+    <section>
+      <h3>Hives</h3>
+      <p class="hint">Your hive holds your pollen. Once it is full, new pollen is lost, so spend it or buy a bigger hive.</p>
+      <div class="shop">
+        {#each HIVES as hive, i (hive.name)}
+          {@const owned = i <= game.hive}
+          {@const next = i === game.hive + 1}
+          <button
+            class:current={i === game.hive}
+            disabled={!next || game.coins < hive.cost}
+            title={owned ? `You own this hive${i < game.hive ? ' (replaced by a bigger one)' : ''}.` : next ? `Upgrade to hold ${formatNumber(hive.capacity)} pollen.` : 'Buy the hives before it first.'}
+            onclick={() => act((s) => buyHive(s))}
+          >
+            <span class="hive tier-{i}"><PixelSprite grid={ICONS.pollen} scale={4} /></span>
+            <span>{hive.name}<small>Holds {formatNumber(hive.capacity)}</small><small>{#if i === game.hive}In use{:else if owned}Replaced{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(hive.cost)}{/if}</small></span>
           </button>
         {/each}
       </div>
@@ -118,6 +138,21 @@
   }
   .can.tier-gold {
     filter: hue-rotate(210deg) saturate(2) brightness(1.1);
+  }
+  .hive.tier-0 {
+    filter: grayscale(0.6);
+  }
+  .hive.tier-2 {
+    filter: hue-rotate(-25deg) saturate(1.4);
+  }
+  .hive.tier-3 {
+    filter: hue-rotate(-45deg) saturate(1.8) brightness(1.05);
+  }
+  .shop button.current {
+    outline: var(--p) solid var(--leaf-dark);
+  }
+  section > .hint {
+    margin: 0;
   }
   .shop-flower {
     height: 36px;

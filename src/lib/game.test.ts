@@ -7,10 +7,11 @@ import {
   bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull,
-  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, marketNow, hybridNeedsMet, type GameState,
+  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, marketNow, hybridNeedsMet, buyHive, hiveFull, pollenCapacity,
+  type GameState,
 } from './game'
 import {
-  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, MARKET_PEAK, SEED_BAG_SIZE,
+  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, MARKET_PEAK, SEED_BAG_SIZE,
   SEED_SELL_VALUE, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
   plotCost, pollenPerSecond, tulipMarket,
 } from './economy'
@@ -288,6 +289,51 @@ describe('family mechanics', () => {
     while (marketNow(s) < MARKET_PEAK) s.clock += 1
     expect(breedFlowers(s, 11, 12, luck).ok).toBe(true)
     expect(s.seeds.at(-1)!.species).toBe('semper-augustus')
+  })
+})
+
+describe('hives', () => {
+  it('cap the pollen the garden holds; pollen made while full is lost', () => {
+    const s = field({ 10: ['dog-rose', true], 11: ['dog-rose', true] })
+    expect(pollenCapacity(s)).toBe(HIVES[0].capacity)
+    tick(s, 1e5, Infinity, noLuck)
+    expect(s.pollen).toBe(HIVES[0].capacity)
+    expect(hiveFull(s)).toBe(true)
+    s.pollen -= 30
+    tick(s, 1e5, Infinity, noLuck)
+    expect(s.pollen).toBe(HIVES[0].capacity)
+  })
+
+  it('a save holding more than the cap keeps it, but gains nothing until it drops below', () => {
+    const s = field({ 10: ['dog-rose', true] })
+    s.pollen = 500
+    tick(s, 100, Infinity, noLuck)
+    expect(s.pollen).toBe(500)
+  })
+
+  it('are bought in order for coins and raise the cap', () => {
+    const s = newGame()
+    expect(buyHive(s).ok).toBe(false) // no coins
+    s.coins = 100_000
+    for (let i = 1; i < HIVES.length; i++) {
+      expect(buyHive(s).ok).toBe(true)
+      expect(pollenCapacity(s)).toBe(HIVES[i].capacity)
+    }
+    expect(buyHive(s).ok).toBe(false) // biggest already
+    expect(s.coins).toBe(100_000 - HIVES.reduce((sum, h) => sum + h.cost, 0))
+  })
+
+  it('the starting skep holds any cross up to tier 3 parents; tier 4 parents need a bigger hive', () => {
+    expect(HIVES[0].capacity).toBeGreaterThanOrEqual(breedCost('tudor-rose', 'tudor-rose'))
+    const s = field({ 11: ['black-baccara', true], 12: ['tudor-rose', true] })
+    s.pollen = HIVES[0].capacity
+    const out = breedFlowers(s, 11, 12, noLuck)
+    expect(out.ok).toBe(false)
+    expect(out.message).toContain('bigger hive')
+    s.coins = HIVES[1].cost
+    buyHive(s)
+    s.pollen = 300
+    expect(breedFlowers(s, 11, 12, noLuck).ok).toBe(true)
   })
 })
 

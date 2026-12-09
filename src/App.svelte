@@ -10,11 +10,11 @@
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
+  import { HIVES, SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
     bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, marketNow, nextPlotCost, totalPollenRate, unlockPlot,
+    canClear, hiveFull, marketNow, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -178,9 +178,9 @@
       <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
       <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
     </div>
-    <div class="stat panel">
+    <div class="stat panel" class:full={hiveFull(game)} title={hiveFull(game) ? `Your ${HIVES[game.hive].name} is full: new pollen is lost until you spend some or buy a bigger hive.` : `Your ${HIVES[game.hive].name} holds ${formatNumber(pollenCapacity(game))} pollen.`}>
       <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
-      <div><span>Pollen <em>+{formatNumber(pollenRate)}/s</em></span><strong>{formatNumber(game.pollen)}</strong></div>
+      <div><span>Pollen {#if hiveFull(game)}<em class="full-tag">hive full</em>{:else}<em>+{formatNumber(pollenRate)}/s</em>{/if}</span><strong>{formatNumber(game.pollen)}<small>/{formatNumber(pollenCapacity(game))}</small></strong></div>
     </div>
     <div class="stat panel" title="Tulips sell for this many times their price right now. The market rises and crashes; sell at the top.">
       <span class="market" class:up={market >= 1}>{market >= 1 ? '▲' : '▼'}</span>
@@ -403,6 +403,16 @@
   .stat strong {
     font-size: 1.4rem;
     font-variant-numeric: tabular-nums;
+  }
+  .stat strong small {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .stat em.full-tag {
+    color: var(--bad);
+  }
+  .stat.full strong {
+    color: var(--bad);
   }
   main {
     display: grid;

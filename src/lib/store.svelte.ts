@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, hiveFull, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -73,7 +73,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 10) return saved as GameState
+    if (saved.version === 11) return saved as GameState
+    // Version 10 had no hives: start with the straw skep and keep everything else.
+    if (saved.version === 10) {
+      backupSave(raw, 'version 10, before hives')
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'hive'>), version: 11, hive: 0 }
+    }
     // Versions up to 9 grew colors instead of species; they can't be carried over.
     backupSave(raw, `version ${saved.version}, from before flower families`)
   } catch (e) {
@@ -115,7 +120,8 @@ export function startLoop(): () => void {
   if (away > 5) {
     const pollenBefore = game.pollen
     announce(tick(game, away, MAX_OFFLINE_SECONDS))
-    notify(`While you were away your garden made ${formatNumber(game.pollen - pollenBefore)} pollen.`)
+    const made = formatNumber(Math.max(0, game.pollen - pollenBefore))
+    notify(`While you were away your garden made ${made} pollen${hiveFull(game) ? ' and filled your hive' : ''}.`)
   }
 
   let last = performance.now()
