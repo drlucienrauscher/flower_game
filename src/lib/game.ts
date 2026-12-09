@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, BOOST_SECONDS, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
-  HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
+  HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
   discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond,
   type CanId, type WateringCan,
 } from './economy'
@@ -84,12 +84,13 @@ export function newGame(): GameState {
     version: 11,
     coins: STARTING_COINS,
     pollen: 0,
-    seeds: [starter(1, 'common-daisy'), starter(2, 'red-tulip'), starter(3, 'dog-rose')],
+    // Every garden starts with a single daisy; the other families are bought in the shop.
+    seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
     storage: [],
     unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
     codex: [],
-    nextId: 4,
+    nextId: 2,
     totalBred: 0,
     cans: {},
     skills: {},
@@ -479,15 +480,19 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   return done('Cleared a new patch of the field.')
 }
 
-/** Take a free unknown seed: one of the wild species; which one shows when it blooms. */
-export function takeUnknownSeed(state: GameState, rng: Rng = Math.random): Outcome {
+/** Buy a seed from the shop (SHOP_SEEDS); the Common Daisy is free, so a garden never runs out. */
+export function buySeed(state: GameState, id: SpeciesId): Outcome {
+  const offer = SHOP_SEEDS.find((o) => o.species === id)
+  if (!offer) return fail('The shop does not sell that seed.')
   if (bagFull(state)) return fail(BAG_FULL)
-  const s = WILD_SPECIES[Math.floor(rng() * WILD_SPECIES.length)]
-  state.seeds.push({ id: state.nextId++, species: s, label: 'Unknown seed' })
-  return done('Took an unknown seed.')
+  const name = species(id).name
+  if (state.coins < offer.cost) return fail(`A ${name} seed costs ${formatNumber(offer.cost)} coins.`)
+  state.coins -= offer.cost
+  state.seeds.push({ id: state.nextId++, species: id, label: `${name} seed` })
+  return done(offer.cost ? `Bought a ${name} seed.` : `Took a free ${name} seed.`)
 }
 
-/** What a seed sells for: nothing if it is of a wild species (the shop gives those away), otherwise SEED_SELL_VALUE. */
+/** What a seed sells for: nothing if it is of a wild species (the shop's seeds), otherwise SEED_SELL_VALUE. */
 export function seedValue(seed: Seed): number {
   return WILD_SPECIES.includes(seed.species) ? 0 : SEED_SELL_VALUE
 }

@@ -4,7 +4,7 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom,
+  bagFull, breedFlowers, buySeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, pollenCapacity,
@@ -12,7 +12,7 @@ import {
 } from './game'
 import {
   BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
-  SEED_SELL_VALUE, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
+  SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
   plotCost, pollenPerSecond,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
@@ -157,10 +157,13 @@ describe('sports', () => {
 describe('game', () => {
   it('grows, discovers, produces pollen, breeds and sells', () => {
     const s = newGame()
-    expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy', 'red-tulip', 'dog-rose'])
-    expect(plant(s, 1, 11).ok).toBe(true)
-    expect(plant(s, 2, 12).ok).toBe(true)
-    expect(plant(s, 3, 13).ok).toBe(true)
+    expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy']) // every garden starts with one daisy
+    s.coins = 1000
+    expect(buySeed(s, 'red-tulip').ok).toBe(true)
+    expect(buySeed(s, 'dog-rose').ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 11).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
     expect(sellFlower(s, 11).ok).toBe(false) // not grown yet
 
     const coinsBefore = s.coins
@@ -455,9 +458,9 @@ describe('moving flowers', () => {
 describe('seeds', () => {
   it('the seed bag holds at most SEED_BAG_SIZE seeds', () => {
     const s = newGame()
-    while (s.seeds.length < SEED_BAG_SIZE) expect(takeUnknownSeed(s).ok).toBe(true)
+    while (s.seeds.length < SEED_BAG_SIZE) expect(buySeed(s, 'common-daisy').ok).toBe(true)
     expect(bagFull(s)).toBe(true)
-    expect(takeUnknownSeed(s).ok).toBe(false)
+    expect(buySeed(s, 'common-daisy').ok).toBe(false)
     s.plots[11] = { id: 90, species: 'dog-rose', growth: 1e9 }
     s.plots[12] = { id: 91, species: 'dog-rose', growth: 1e9 }
     s.pollen = 100
@@ -465,18 +468,21 @@ describe('seeds', () => {
     expect(s.pollen).toBe(100)
   })
 
-  it('the free unknown seed is a hidden wild species, worth nothing; bred species sell for a coin', () => {
+  it('the shop sells the wild species for coins, daisies free; their seeds are worth nothing', () => {
+    expect(SHOP_SEEDS.map((o) => o.species).sort()).toEqual([...WILD_SPECIES].sort())
+    expect(SHOP_SEEDS.find((o) => o.species === 'common-daisy')!.cost).toBe(0)
     const s = newGame()
     s.coins = 0
-    const got = [0, 0.3, 0.6, 0.9].map((r) => {
-      expect(takeUnknownSeed(s, () => r).ok).toBe(true)
-      const seed = s.seeds.at(-1)!
-      expect(seed.label).toBe('Unknown seed')
-      expect(seedValue(seed)).toBe(0)
-      return seed.species
-    })
-    expect(got).toEqual(WILD_SPECIES)
-    expect(sellSeed(s, s.seeds.at(-1)!.id).ok).toBe(true)
+    expect(buySeed(s, 'red-tulip').ok).toBe(false) // can't afford it
+    expect(buySeed(s, 'red-rose').ok).toBe(false) // not sold
+    expect(buySeed(s, 'common-daisy').ok).toBe(true)
+    s.coins = 100
+    expect(buySeed(s, 'dog-rose').ok).toBe(true)
+    expect(s.coins).toBe(0)
+    const seed = s.seeds.at(-1)!
+    expect(seed).toMatchObject({ species: 'dog-rose', label: 'Dog Rose seed' })
+    expect(seedValue(seed)).toBe(0)
+    expect(sellSeed(s, seed.id).ok).toBe(true)
     expect(s.coins).toBe(0)
     expect(seedValue({ id: 1, label: '', species: 'red-rose' })).toBe(SEED_SELL_VALUE)
   })

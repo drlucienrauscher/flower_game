@@ -43,6 +43,17 @@ export const BREED_POLLEN_COST = 10
 export const TIER_POLLEN_GROWTH = 3
 /** Pollen per second of a tier-1 flower, before its family's factor. */
 const BASE_POLLEN_RATE = 0.2
+/**
+ * Seeds the shop sells, in shelf order. Every garden starts with one Common Daisy; the other
+ * families are bought here with coins earned from selling flowers.
+ */
+export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [
+  { species: 'common-daisy', cost: 0 },
+  { species: 'red-tulip', cost: 30 },
+  { species: 'yellow-tulip', cost: 30 },
+  { species: 'dog-rose', cost: 100 },
+]
+
 /** A beehive: it holds the garden's pollen, and pollen made while it is full is lost. */
 export interface Hive {
   name: string

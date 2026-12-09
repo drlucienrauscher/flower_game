@@ -272,7 +272,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Breed flowers or take a free unknown seed from the shop.</p>
+        <p class="hint">No seeds. Breed flowers, or get seeds in the shop: daisies are free.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
       {/if}

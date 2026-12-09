@@ -74,6 +74,11 @@ function loadOrNew(): GameState {
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
     if (saved.version === 11) return saved as GameState
+    // A short-lived test build had bees and called itself version 12; drop the bee and carry on.
+    if (saved.version === 12) {
+      const { bee: _bee, ...rest } = saved as unknown as GameState & { bee?: unknown }
+      return { ...rest, version: 11 }
+    }
     // Version 10 had no hives: start with the straw skep and keep everything else.
     if (saved.version === 10) {
       backupSave(raw, 'version 10, before hives')

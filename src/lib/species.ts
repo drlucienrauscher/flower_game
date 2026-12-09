@@ -198,7 +198,7 @@ export const family = (id: FamilyId): Family => FAMILIES.find((f) => f.id === id
 export const familyOf = (id: SpeciesId): FamilyId => species(id).family
 export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.family === f)
 
-/** Species that grow wild: the starting seeds and the free unknown seed are these. */
+/** Species that grow wild: the starting daisy and the seeds the shop sells are these. */
 export const WILD_SPECIES: SpeciesId[] = ['common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose']
 
 export interface Hybrid {

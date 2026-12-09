@@ -1,10 +1,12 @@
 <script lang="ts">
-  // The shop menu: the free unknown seed, the watering cans and the hives, opened from the header.
+  // The shop menu: seeds, watering cans and hives, opened from the header.
+  import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { HIVES, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, boostSeconds, buyCan, buyHive, canPower, canRefill, takeUnknownSeed } from './game'
+  import { HIVES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, boostSeconds, buyCan, buyHive, canPower, canRefill, buySeed } from './game'
   import { act, game } from './store.svelte'
+  import { family, familyOf, species } from './species'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -28,14 +30,16 @@
       <h3>Seeds</h3>
       {#if bagFull(game)}<p class="hint short">Your seed bag is full. Plant or sell a seed to make room.</p>{/if}
       <div class="shop">
-        <button
-          disabled={bagFull(game)}
-          title="A free seed of a wild flower. Which one? Plant it and see."
-          onclick={() => act((s) => takeUnknownSeed(s))}
-        >
-          <span class="shop-flower unknown"><PixelSprite grid={ICONS.seed} scale={4} /></span>
-          <span>Unknown seed<small>Free</small></span>
-        </button>
+        {#each SHOP_SEEDS as offer (offer.species)}
+          <button
+            disabled={bagFull(game) || game.coins < offer.cost}
+            title="{family(familyOf(offer.species)).name}: {family(familyOf(offer.species)).mechanic}"
+            onclick={() => act((s) => buySeed(s, offer.species))}
+          >
+            <span class="shop-flower"><Flower species={offer.species} scale={2} /></span>
+            <span>{species(offer.species).name}<small>{#if offer.cost}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(offer.cost)}{:else}Free{/if}</small></span>
+          </button>
+        {/each}
       </div>
     </section>
 
@@ -157,10 +161,6 @@
   .shop-flower {
     height: 36px;
     overflow: hidden;
-  }
-  .shop-flower.unknown {
-    display: flex;
-    align-items: center;
   }
   .shop button {
     flex: 1 1 100px;
