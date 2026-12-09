@@ -5,9 +5,12 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import {
-    BASE_GROWTH_RATE, WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
+    WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
   } from './economy'
-  import { canClear, canGrowth, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue, storageFull } from './game'
+  import {
+    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue, storageFull,
+    timeToBloom,
+  } from './game'
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
@@ -59,8 +62,8 @@
     <h2>Field</h2>
     <p class="hint">Click a patch of the field to look at it.</p>
     <p class="hint">
-      Every flower grows <b>1 growth/s</b>. Water growing flowers with cans from the tool shop to
-      add growth in chunks.
+      Every flower grows <b>1 growth/s</b>. Water growing flowers with cans from the shop to make
+      them grow faster for a while.
     </p>
   {:else if !game.unlocked[index]}
     <h2>Overgrown patch</h2>
@@ -94,24 +97,30 @@
 
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
-      <p class="hint">Blooms in {formatDuration((needed - flower.growth) / BASE_GROWTH_RATE)}.</p>
+      <p class="hint">Blooms in {formatDuration(timeToBloom(flower))}.</p>
+      {#if flower.boost}
+        <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> for {formatDuration(flower.boost.left)} more</p>
+      {/if}
       {#if ownedCans.length}
         <div class="actions">
           {#each ownedCans as can (can.id)}
             {@const wait = game.cans[can.id] ?? 0}
+            {@const weaker = !!flower.boost && flower.boost.power > canPower(game, can)}
             <button
-              class:primary={wait <= 0}
-              disabled={wait > 0}
-              title="Adds {formatDuration(canGrowth(game, can))} of growth, then refills for {formatDuration(canRefill(game, can))}"
+              class:primary={wait <= 0 && !weaker}
+              disabled={wait > 0 || weaker}
+              title={weaker
+                ? 'A stronger watering is still working on this flower'
+                : `Grows ${formatNumber(canPower(game, can))}× as fast for ${formatDuration(boostSeconds(game))}, then refills for ${formatDuration(canRefill(game))}`}
               onclick={() => onwater(can.id)}
             >
               <PixelSprite grid={ICONS.can} scale={2} />{can.name}
-              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `+${formatDuration(canGrowth(game, can))}`}</small>
+              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `×${formatNumber(canPower(game, can))}`}</small>
             </button>
           {/each}
         </div>
       {:else}
-        <p class="hint">Buy a watering can in the tool shop to speed growing flowers up.</p>
+        <p class="hint">Buy a watering can in the shop to speed growing flowers up.</p>
       {/if}
       <div class="actions">{@render moveButton()}</div>
     {:else}

@@ -13,9 +13,13 @@ const DAY = 24 * HOUR
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
- * gains BASE_GROWTH_RATE points per second. Watering cans add growth in chunks.
+ * gains BASE_GROWTH_RATE points per second. A watering can speeds that up for a while.
  */
 export const BASE_GROWTH_RATE = 1
+/** How long one watering speeds a flower up (before skills). */
+export const BOOST_SECONDS = MINUTE
+/** How long every can takes to refill after use (before skills). */
+export const CAN_REFILL_SECONDS = 30
 
 /** Size stretches or shrinks the growth needed (small 6 / medium 9 / large 13 at tier 1). */
 const SIZE_GROW_FACTOR: Record<Size, number> = { small: 6 / 9, medium: 1, large: 13 / 9 }
@@ -82,21 +86,19 @@ export interface WateringCan {
   name: string
   /** Coins to buy, once. */
   cost: number
-  /** Growth points one watering adds (seconds of base growth). */
-  growth: number
-  /** Seconds the can needs to refill after use. */
-  refill: number
+  /** While a watering lasts, the flower grows this many times faster. */
+  power: number
 }
 
 /**
- * Watering cans, cheapest first. Each tier gives 10-12x the growth of the one before for 10x the
- * price, and refills in a fraction of the growth it adds, so owning more cans means more watering.
+ * Watering cans, cheapest first. They all last BOOST_SECONDS and refill in CAN_REFILL_SECONDS;
+ * only their power differs.
  */
 export const WATERING_CANS: WateringCan[] = [
-  { id: 'tin', name: 'Tin can', cost: 50, growth: MINUTE, refill: 30 },
-  { id: 'copper', name: 'Copper can', cost: 500, growth: 10 * MINUTE, refill: 2 * MINUTE },
-  { id: 'silver', name: 'Silver can', cost: 5_000, growth: 2 * HOUR, refill: 10 * MINUTE },
-  { id: 'gold', name: 'Gold can', cost: 50_000, growth: DAY, refill: 30 * MINUTE },
+  { id: 'tin', name: 'Tin can', cost: 50, power: 2 },
+  { id: 'copper', name: 'Copper can', cost: 500, power: 5 },
+  { id: 'silver', name: 'Silver can', cost: 5_000, power: 20 },
+  { id: 'gold', name: 'Gold can', cost: 50_000, power: 100 },
 ]
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */

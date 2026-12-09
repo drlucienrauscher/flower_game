@@ -3,7 +3,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, canGrowth, canRefill, takeUnknownSeed } from './game'
+  import { bagFull, boostSeconds, buyCan, canPower, canRefill, takeUnknownSeed } from './game'
   import { act, game } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -46,11 +46,11 @@
           {@const owned = can.id in game.cans}
           <button
             disabled={owned || game.coins < can.cost}
-            title="Adds {formatDuration(canGrowth(game, can))} of growth to a growing flower, then refills for {formatDuration(canRefill(game, can))}. Bought once, used forever."
+            title="A watered flower grows {formatNumber(canPower(game, can))}× as fast for {formatDuration(boostSeconds(game))}; the can then refills for {formatDuration(canRefill(game))}. Bought once, used forever."
             onclick={() => act((s) => buyCan(s, can.id))}
           >
             <span class="can tier-{can.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{can.name}<small>+{formatDuration(canGrowth(game, can))} / {formatDuration(canRefill(game, can))}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
+            <span>{can.name}<small>×{formatNumber(canPower(game, can))} speed for {formatDuration(boostSeconds(game))}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
           </button>
         {/each}
       </div>

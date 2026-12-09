@@ -230,7 +230,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
+              : 'Water growing flowers with cans from the shop to speed them up. Press Breed, then click two grown flowers to cross them.'}
         </span>
         <button
           disabled={!clearable}

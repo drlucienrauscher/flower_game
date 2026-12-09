@@ -4,8 +4,8 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { express } from './genetics'
-  import { BASE_GROWTH_RATE, FIELD_SIDE, breedCost, formatDuration, formatNumber, growthNeeded } from './economy'
-  import { canClear, growthProgress, isMature, nextPlotCost, pollenMultipliers } from './game'
+  import { FIELD_SIDE, breedCost, formatDuration, formatNumber } from './economy'
+  import { canClear, growthProgress, isMature, nextPlotCost, pollenMultipliers, timeToBloom } from './game'
   import { game } from './store.svelte'
 
   let {
@@ -76,8 +76,11 @@
           {#if progress < 1}
             <div class="chip growing">
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
-              {formatDuration((growthNeeded(express(flower.genome)) - flower.growth) / BASE_GROWTH_RATE)}
+              {formatDuration(timeToBloom(flower))}
             </div>
+            {#if flower.boost}
+              <div class="chip boost" title="Watered: growing faster for a while">×{formatNumber(flower.boost.power)}</div>
+            {/if}
           {/if}
           {#if multipliers[i] > 1}
             <div class="chip bonus">×{multipliers[i]}</div>
@@ -246,6 +249,12 @@
     left: 6px;
     background: #2e7a2ae0;
     color: #d8ffb0;
+  }
+  .chip.boost {
+    top: 6px;
+    left: 6px;
+    background: #1f5f8ae0;
+    color: #c8ecff;
   }
   .chip.target.short {
     background: #6a2020e0;

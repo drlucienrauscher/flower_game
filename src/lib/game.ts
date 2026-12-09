@@ -5,14 +5,14 @@ import {
   TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
-  BASE_GROWTH_RATE, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
+  BASE_GROWTH_RATE, BOOST_SECONDS, CAN_REFILL_SECONDS, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE, formatDuration,
   SEED_BAG_SIZE, STARTING_COINS, STORAGE_SIZE, UNKNOWN_SEED_COLORS, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
   type WateringCan, plotCost, pollenPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  mutationBonus, mutationColors, nextRankCost, pointsSpent, pollenMult, prerequisiteMet, refillMult, saleMult, skill,
-  waterGrowthMult, type SkillId, type SkillRanks,
+  boostPowerMult, boostSecondsBonus, mutationBonus, mutationColors, nextRankCost, pointsSpent, pollenMult, prerequisiteMet,
+  refillMult, saleMult, skill, type SkillId, type SkillRanks,
 } from './skills'
 
 export interface Seed {
@@ -26,6 +26,8 @@ export interface Flower {
   genome: Genome
   /** Growth points so far; mature once it reaches growthNeeded. */
   growth: number
+  /** From a watering: the flower grows `power` times faster for `left` more seconds. */
+  boost?: { power: number; left: number }
 }
 
 export interface GameState {
@@ -112,10 +114,12 @@ export function learnSkill(state: GameState, id: SkillId): Outcome {
   return done(`Learned ${s.name}${s.maxRank > 1 ? ` (rank ${state.skills[id]})` : ''}.`)
 }
 
-/** Growth one watering with this can adds, with skills. */
-export const canGrowth = (state: GameState, can: WateringCan) => can.growth * waterGrowthMult(state.skills)
-/** Seconds this can takes to refill, with skills. */
-export const canRefill = (state: GameState, can: WateringCan) => can.refill * refillMult(state.skills)
+/** How many times faster this can makes a flower grow, with skills. */
+export const canPower = (state: GameState, can: WateringCan) => can.power * boostPowerMult(state.skills)
+/** Seconds one watering lasts, with skills (the same for every can). */
+export const boostSeconds = (state: GameState) => BOOST_SECONDS + boostSecondsBonus(state.skills)
+/** Seconds a can takes to refill, with skills (the same for every can). */
+export const canRefill = (state: GameState) => CAN_REFILL_SECONDS * refillMult(state.skills)
 /** Coins a grown flower sells for, with skills. */
 export const saleValue = (state: GameState, p: Phenotype) => Math.round(flowerValue(p) * saleMult(state.skills))
 
@@ -129,6 +133,26 @@ export function growthProgress(f: Flower): number {
 
 export function isMature(f: Flower | null): f is Flower {
   return f !== null && growthProgress(f) >= 1
+}
+
+/** Seconds until a flower blooms, counting the rest of its watering boost; 0 once grown. */
+export function timeToBloom(f: Flower): number {
+  const need = (growthNeeded(express(f.genome)) - f.growth) / BASE_GROWTH_RATE
+  if (need <= 0) return 0
+  const b = f.boost
+  if (!b || b.left <= 0) return need
+  return need <= b.power * b.left ? need / b.power : b.left + (need - b.power * b.left)
+}
+
+/** Grow a flower for dt seconds (it must not reach maturity), using up its boost. */
+function grow(f: Flower, dt: number) {
+  const b = f.boost
+  const boosted = b ? Math.min(dt, b.left) : 0
+  f.growth += BASE_GROWTH_RATE * ((b ? b.power : 1) * boosted + (dt - boosted))
+  if (b) {
+    b.left -= boosted
+    if (b.left <= 0) delete f.boost
+  }
 }
 
 /**
@@ -169,12 +193,13 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity): Dis
     const pheno = express(flower.genome)
     const total = growthNeeded(pheno)
     if (flower.growth >= total) return 0
-    const timeLeft = (total - flower.growth) / BASE_GROWTH_RATE
+    const timeLeft = timeToBloom(flower)
     if (dt < timeLeft) {
-      flower.growth += dt * BASE_GROWTH_RATE
+      grow(flower, dt)
       return Infinity
     }
     flower.growth = total
+    delete flower.boost
     const found = recordBloom(state, pheno)
     if (found) discoveries.push(found)
     return timeLeft
@@ -209,7 +234,7 @@ function recordBloom(state: GameState, pheno: Phenotype): Discovery | null {
 /** Buy a watering can. Each tier is bought once and comes filled. */
 export function buyCan(state: GameState, id: CanId): Outcome {
   const can = WATERING_CANS.find((c) => c.id === id)
-  if (!can) return fail('The tool shop does not sell that.')
+  if (!can) return fail('The shop does not sell that.')
   if (id in state.cans) return fail(`You already own the ${can.name}.`)
   if (state.coins < can.cost) return fail(`The ${can.name} costs ${formatNumber(can.cost)} coins.`)
   state.coins -= can.cost
@@ -217,20 +242,24 @@ export function buyCan(state: GameState, id: CanId): Outcome {
   return done(`Bought the ${can.name}.`)
 }
 
-/** Water a growing flower: adds the can's growth at once, then the can needs time to refill. */
+/**
+ * Water a growing flower: it grows the can's power times faster for boostSeconds, then the can
+ * needs time to refill. Watering again restarts the boost at the new can's power, but never
+ * swaps a stronger boost that is still running for a weaker one.
+ */
 export function water(state: GameState, plotIndex: number, id: CanId): Outcome {
   const can = WATERING_CANS.find((c) => c.id === id)
   if (!can || !(id in state.cans)) return fail('You do not own that watering can.')
   if (state.cans[id]! > 0) return fail(`The ${can.name} is still refilling.`)
   const flower = state.plots[plotIndex]
   if (!flower || growthProgress(flower) >= 1) return fail('Only growing flowers need water.')
-  const pheno = express(flower.genome)
-  const total = growthNeeded(pheno)
-  flower.growth = Math.min(total, flower.growth + canGrowth(state, can))
-  state.cans[id] = canRefill(state, can)
-  if (flower.growth < total) return done(`Watered with the ${can.name}.`)
-  const found = recordBloom(state, pheno)
-  return { ok: true, message: `Watered with the ${can.name}. ${phenotypeName(pheno)} bloomed!`, discoveries: found ? [found] : [] }
+  const power = canPower(state, can)
+  if (flower.boost && flower.boost.left > 0 && flower.boost.power > power) {
+    return fail(`A stronger watering (×${formatNumber(flower.boost.power)}) is still working on this flower.`)
+  }
+  flower.boost = { power, left: boostSeconds(state) }
+  state.cans[id] = canRefill(state)
+  return done(`Watered with the ${can.name}: growing ×${formatNumber(power)} for ${formatDuration(boostSeconds(state))}.`)
 }
 
 export function discoveryMessage(d: Discovery): string {

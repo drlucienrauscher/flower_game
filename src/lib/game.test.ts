@@ -4,12 +4,12 @@ import {
   RECIPES, MUTANT_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, canGrowth, canRefill, saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
+  bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom, saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
   unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
   type GameState, type SaveV2, type SaveV6, type SaveV7, type SaveV8,
 } from './game'
 import {
-  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, STORAGE_SIZE, MUTATION_RATE, flowerValue, WATERING_CANS, formatDuration, growthNeeded, plotCost,
+  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, STORAGE_SIZE, MUTATION_RATE, flowerValue, WATERING_CANS, formatDuration, growthNeeded, plotCost,
   breedCost, pollenPerSecond,
 } from './economy'
 import { COLOR_SHAPE, SHAPE_BONUS, TETROMINOES } from './shapes'
@@ -420,42 +420,72 @@ describe('watering cans', () => {
     expect(s.coins).toBe(1000 - WATERING_CANS[0].cost)
   })
 
-  it('add a chunk of growth, then need to refill before the next use', () => {
+  it('speed a flower up for BOOST_SECONDS, then need CAN_REFILL_SECONDS to refill', () => {
     const s = newGame()
     s.cans = { tin: 0 }
     s.plots[12] = { id: 99, genome: teal, growth: 0 }
     expect(water(s, 12, 'copper').ok).toBe(false) // not owned
     expect(water(s, 12, 'tin').ok).toBe(true)
-    expect(s.plots[12]!.growth).toBe(60)
-    expect(s.cans.tin).toBe(30)
+    expect(s.plots[12]!.growth).toBe(0) // nothing added at once
+    expect(s.plots[12]!.boost).toEqual({ power: 2, left: BOOST_SECONDS })
+    expect(s.cans.tin).toBe(CAN_REFILL_SECONDS)
     expect(water(s, 12, 'tin').ok).toBe(false) // still refilling
     tick(s, 30)
     expect(s.cans.tin).toBe(0)
-    expect(s.plots[12]!.growth).toBeCloseTo(90)
-    expect(water(s, 12, 'tin').ok).toBe(true)
-    expect(s.plots[12]!.growth).toBeCloseTo(150)
+    expect(s.plots[12]!.growth).toBeCloseTo(60) // 30 s at x2
+    // A step past the end of the boost: 30 s at x2, then 60 s at x1.
+    tick(s, 90)
+    expect(s.plots[12]!.growth).toBeCloseTo(60 + 60 + 60)
+    expect(s.plots[12]!.boost).toBeUndefined()
   })
 
-  it('can finish a flower, recording the discovery; grown flowers and empty patches refuse', () => {
+  it('never finish a flower at once, but bring the bloom forward, exactly across a long step', () => {
     const s = newGame()
-    s.cans = { copper: 0, tin: 0 }
-    s.plots[12] = { id: 99, genome: teal, growth: 0 }
+    s.cans = { gold: 0, tin: 0 }
+    s.plots[12] = { id: 99, genome: teal, growth: 0 } // needs 600
+    expect(water(s, 12, 'gold').ok).toBe(true) // x100: 600 points in 6 s
+    expect(isMature(s.plots[12])).toBe(false)
+    expect(timeToBloom(s.plots[12]!)).toBeCloseTo(6)
     const coins = s.coins
-    const out = water(s, 12, 'copper') // +600 = exactly enough
-    expect(out.ok).toBe(true)
-    expect(isMature(s.plots[12])).toBe(true)
-    expect(out.discoveries!.map((d) => d.pheno.color)).toEqual(['teal'])
+    const found = tick(s, 100)
+    expect(found.map((d) => d.pheno.color)).toEqual(['teal'])
     expect(s.coins).toBeGreaterThan(coins)
+    expect(isMature(s.plots[12])).toBe(true)
+    expect(s.plots[12]!.boost).toBeUndefined()
     expect(water(s, 12, 'tin').ok).toBe(false) // already grown
     expect(water(s, 0, 'tin').ok).toBe(false) // empty patch
     expect(s.cans.tin).toBe(0) // a refused watering doesn't use the can
+    // A boost shorter than the growth left: 60 s at x2 (120 points), then the rest at x1.
+    const t = newGame()
+    t.cans = { tin: 0 }
+    t.plots[12] = { id: 98, genome: teal, growth: 0 }
+    water(t, 12, 'tin')
+    expect(timeToBloom(t.plots[12]!)).toBeCloseTo(60 + 480)
   })
 
-  it('each tier adds more growth for its price', () => {
+  it('keep a stronger boost that is still running; an equal or stronger can restarts it', () => {
+    const s = newGame()
+    s.cans = { tin: 0, copper: 0, silver: 0 }
+    s.plots[12] = { id: 99, genome: genome('silver', 'silver'), growth: 0 }
+    expect(water(s, 12, 'copper').ok).toBe(true)
+    tick(s, 40)
+    expect(water(s, 12, 'tin').ok).toBe(false) // weaker
+    expect(s.cans.tin).toBe(0)
+    expect(s.plots[12]!.boost).toEqual({ power: 5, left: 20 })
+    expect(water(s, 12, 'silver').ok).toBe(true)
+    expect(s.plots[12]!.boost).toEqual({ power: 20, left: BOOST_SECONDS })
+    tick(s, BOOST_SECONDS)
+    expect(water(s, 12, 'tin').ok).toBe(true) // the silver boost wore off
+  })
+
+  it('each tier is more powerful for its price, and all cans share the boost time and refill', () => {
     for (let i = 1; i < WATERING_CANS.length; i++) {
-      expect(WATERING_CANS[i].growth).toBeGreaterThan(WATERING_CANS[i - 1].growth)
+      expect(WATERING_CANS[i].power).toBeGreaterThan(WATERING_CANS[i - 1].power)
       expect(WATERING_CANS[i].cost).toBeGreaterThan(WATERING_CANS[i - 1].cost)
     }
+    expect(WATERING_CANS.map((c) => c.power)).toEqual([2, 5, 20, 100])
+    expect(CAN_REFILL_SECONDS).toBe(30)
+    expect(BOOST_SECONDS).toBe(60)
   })
 
   it('version 6 saves migrate with no cans', () => {
@@ -714,17 +744,20 @@ describe('skill tree', () => {
     s.unlocked.fill(true)
     s.plots[12] = { id: 50, genome: g, growth: 1e9 }
     const pollen0 = totalPollenRate(s)
-    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler'] as const) expect(learnSkill(s, id).ok).toBe(true)
-    expect(canGrowth(s, tin)).toBeCloseTo(tin.growth * 1.5)
-    expect(canRefill(s, tin)).toBeCloseTo(tin.refill * 0.85)
+    for (const id of ['deep-soak', 'deep-soak', 'long-soak', 'long-soak', 'quick-refill', 'busy-bees', 'haggler'] as const) {
+      expect(learnSkill(s, id).ok).toBe(true)
+    }
+    expect(canPower(s, tin)).toBeCloseTo(tin.power * 1.5)
+    expect(boostSeconds(s)).toBe(BOOST_SECONDS + 60)
+    expect(canRefill(s)).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
     expect(totalPollenRate(s)).toBeCloseTo(pollen0 * 1.2)
     expect(saleValue(s, express(g))).toBe(Math.round(flowerValue(express(g)) * 1.2))
-    // Watering uses the boosted numbers (a slow tier-4 flower, so one watering does not finish it).
+    // Watering uses the boosted numbers.
     s.cans.tin = 0
     s.plots[13] = { id: 51, genome: genome('silver', 'silver'), growth: 0 }
     expect(water(s, 13, 'tin').ok).toBe(true)
-    expect(s.plots[13]!.growth).toBeCloseTo(tin.growth * 1.5)
-    expect(s.cans.tin).toBeCloseTo(tin.refill * 0.85)
+    expect(s.plots[13]!.boost).toEqual({ power: tin.power * 1.5, left: BOOST_SECONDS + 60 })
+    expect(s.cans.tin).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
   })
 
   it('migrates a version 7 save with no skills learned', () => {

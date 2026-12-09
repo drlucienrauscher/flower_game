@@ -4,7 +4,7 @@ import type { Color } from './genetics'
 
 export type SkillId =
   | 'wild-genes' | 'white-mutation' | 'black-mutation'
-  | 'deep-soak' | 'quick-refill'
+  | 'deep-soak' | 'long-soak' | 'quick-refill'
   | 'busy-bees' | 'haggler'
 
 export type BranchId = 'genetics' | 'watering' | 'garden'
@@ -45,7 +45,12 @@ export const SKILLS: Skill[] = [
   },
   {
     id: 'deep-soak', branch: 'watering', name: 'Deep soak',
-    effect: '+25% growth from every watering', maxRank: 3, cost: [1, 2, 3],
+    effect: 'Watered flowers grow 25% faster still', maxRank: 3, cost: [1, 2, 3],
+  },
+  {
+    id: 'long-soak', branch: 'watering', name: 'Long soak',
+    effect: 'Each watering lasts 30s longer', maxRank: 3, cost: [1, 2, 3],
+    requires: { id: 'deep-soak', rank: 1 },
   },
   {
     id: 'quick-refill', branch: 'watering', name: 'Quick refill',
@@ -95,7 +100,10 @@ export function mutationColors(r: SkillRanks): Color[] {
   if (rankOf(r, 'black-mutation')) extra.push('black')
   return extra
 }
-export const waterGrowthMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
+/** Multiplies every can's power. */
+export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
+/** Seconds added to every watering's boost. */
+export const boostSecondsBonus = (r: SkillRanks) => 30 * rankOf(r, 'long-soak')
 export const refillMult = (r: SkillRanks) => 1 - 0.15 * rankOf(r, 'quick-refill')
 export const pollenMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'busy-bees')
 export const saleMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'haggler')
