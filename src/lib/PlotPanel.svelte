@@ -5,11 +5,11 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import {
-    FIELD_SIDE, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond,
+    BASE_GROWTH_RATE, WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
   } from './economy'
-  import { canClear, finishCost, flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
+  import { canClear, flowerName, growthProgress, nextPlotCost } from './game'
   import { game } from './store.svelte'
-  import { formatGrowth, formatRate } from './format'
+  import { formatGrowth } from './format'
 
   let {
     index,
@@ -19,7 +19,7 @@
     onclear,
     onsell,
     onpick,
-    onfinish,
+    onwater,
     moving,
     onmove,
   }: {
@@ -31,7 +31,7 @@
     onclear: () => void
     onsell: () => void
     onpick: () => void
-    onfinish: () => void
+    onwater: (can: CanId) => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
     onmove: () => void
@@ -40,22 +40,9 @@
   const flower = $derived(index !== null ? game.plots[index] : null)
   const pheno = $derived(flower ? express(flower.genome) : null)
   const progress = $derived(flower ? growthProgress(flower) : 0)
-  const rate = $derived(index !== null ? growthRate(game, index) : null)
   const needed = $derived(pheno ? growthNeeded(pheno) : 0)
   const clearCost = $derived(nextPlotCost(game))
-
-  const DIRECTIONS = [['top-left', 'top', 'top-right'], ['left', '', 'right'], ['bottom-left', 'bottom', 'bottom-right']]
-  /** Where neighbour n sits relative to the selected cell. */
-  function direction(n: number): string {
-    const dr = Math.floor(n / FIELD_SIDE) - Math.floor(index! / FIELD_SIDE)
-    const dc = (n % FIELD_SIDE) - (index! % FIELD_SIDE)
-    return DIRECTIONS[dr + 1][dc + 1]
-  }
-
-  function neighborName(n: number): string {
-    const f = game.plots[n]
-    return f && isMature(f) ? flowerName(f) : 'Sprout'
-  }
+  const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
 </script>
 
 {#snippet moveButton()}
@@ -69,8 +56,8 @@
     <h2>Field</h2>
     <p class="hint">Click a patch of the field to look at it.</p>
     <p class="hint">
-      Every flower grows <b>1 growth/s</b>. Each neighbour (including diagonals) adds more the more
-      genetically similar it is, so plant related flowers next to each other.
+      Every flower grows <b>1 growth/s</b>. Water growing flowers with cans from the tool shop to
+      add growth in chunks.
     </p>
   {:else if !game.unlocked[index]}
     <h2>Overgrown patch</h2>
@@ -105,36 +92,28 @@
       </div>
     </div>
 
-    {#if progress < 1 && rate}
+    {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
-      <table class="rates">
-        <tbody>
-          <tr><td>Base</td><td>+{formatRate(rate.base)}</td></tr>
-          {#each rate.boosts as b (b.index)}
-            <tr class="boost">
-              <td>{neighborName(b.index)} <small>{direction(b.index)} · {Math.round(b.similarity * 100)}% alike</small></td>
-              <td>+{formatRate(b.bonus)}</td>
-            </tr>
+      <p class="hint">Blooms in {formatDuration((needed - flower.growth) / BASE_GROWTH_RATE)}.</p>
+      {#if ownedCans.length}
+        <div class="actions">
+          {#each ownedCans as can (can.id)}
+            {@const wait = game.cans[can.id] ?? 0}
+            <button
+              class:primary={wait <= 0}
+              disabled={wait > 0}
+              title="Adds {formatDuration(can.growth)} of growth, then refills for {formatDuration(can.refill)}"
+              onclick={() => onwater(can.id)}
+            >
+              <PixelSprite grid={ICONS.can} scale={2} />{can.name}
+              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `+${formatDuration(can.growth)}`}</small>
+            </button>
           {/each}
-          <tr class="total"><td>Growth per second</td><td>+{formatRate(rate.total)}</td></tr>
-        </tbody>
-      </table>
-      <p class="hint">Blooms in about {formatDuration((needed - flower.growth) / rate.total)} at this rate.</p>
-      {@const cost = finishCost(flower)}
-      <div class="actions">
-        <button
-          class="primary"
-          disabled={game.pollen < cost}
-          title="Spend pollen to make this flower bloom now (1 pollen per 60 growth left)"
-          onclick={onfinish}
-        >
-          Finish now <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}
-        </button>
-        {@render moveButton()}
-      </div>
-      {#if game.pollen < cost}
-        <p class="hint short">You need {formatNumber(Math.ceil(cost - game.pollen))} more pollen.</p>
+        </div>
+      {:else}
+        <p class="hint">Buy a watering can in the tool shop to speed growing flowers up.</p>
       {/if}
+      <div class="actions">{@render moveButton()}</div>
     {:else}
       <p class="sub"><PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno))} pollen/s</p>
       <div class="actions">
@@ -146,7 +125,6 @@
         </button>
         {@render moveButton()}
       </div>
-      <p class="hint">Grown flowers still speed up similar neighbours.</p>
     {/if}
   {/if}
 </div>
@@ -196,30 +174,9 @@
     height: 100%;
     background: var(--leaf);
   }
-  .rates {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8rem;
+  .actions small {
+    margin-left: var(--p);
     font-variant-numeric: tabular-nums;
-  }
-  .rates td {
-    padding: var(--p) 0;
-    vertical-align: top;
-  }
-  .rates td:last-child {
-    text-align: right;
-    white-space: nowrap;
-  }
-  .rates small {
-    display: block;
-    color: var(--muted);
-  }
-  .rates .boost td:last-child {
-    color: var(--leaf-dark);
-  }
-  .rates .total td {
-    border-top: var(--p) solid var(--paper-shade);
-    font-weight: 700;
   }
   .sub {
     margin: 0;

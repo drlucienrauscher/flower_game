@@ -204,26 +204,6 @@ export function canonicalGenome(p: Phenotype): Genome {
   }
 }
 
-/**
- * How genetically alike two flowers are, from 0 (nothing shared) to 1 (identical genes).
- * For each gene, count the alleles the two pairs share (0-2, order ignored), then
- * average over every gene, so new genes are included automatically.
- */
-export function similarity(a: Genome, b: Genome): number {
-  let shared = 0
-  for (const gene of GENE_NAMES) {
-    const rest = [...b[gene]]
-    for (const allele of a[gene]) {
-      const i = rest.indexOf(allele)
-      if (i >= 0) {
-        shared++
-        rest.splice(i, 1)
-      }
-    }
-  }
-  return shared / (2 * GENE_NAMES.length)
-}
-
 /** Plain deep copy (also safe on Svelte state proxies, unlike structuredClone). */
 export function copyGenome(g: Genome): Genome {
   return {

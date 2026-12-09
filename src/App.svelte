@@ -7,9 +7,9 @@
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, express, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { breedCost, SEED_BAG_SIZE, SHOP_SEEDS, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { breedCost, SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    bagFull, breedFlowers, buyCodexSeed, buyShopSeed, finishGrowth, moveFlower, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    bagFull, breedFlowers, buyCodexSeed, buyCan, buyShopSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -131,7 +131,7 @@
         <span class="hint">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : 'Similar flowers side by side grow faster. Pick two grown flowers with "Breed" to cross them.'}
+            : 'Water growing flowers with cans from the tool shop. Pick two grown flowers with "Breed" to cross them.'}
         </span>
       {/if}
     </div>
@@ -148,7 +148,7 @@
           onclear={() => act((s) => unlockPlot(s, i))}
           onsell={() => sellAt(i)}
           onpick={() => togglePick(i)}
-          onfinish={() => act((s) => finishGrowth(s, i))}
+          onwater={(can) => act((s) => water(s, i, can))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
         />
@@ -205,6 +205,23 @@
           >
             <span class="shop-flower"><Flower {pheno} scale={2} /></span>
             <span>{color[0].toUpperCase() + color.slice(1)} seed<small>{#if cost}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(cost)}{:else}Free{/if}</small></span>
+          </button>
+        {/each}
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2><PixelSprite grid={ICONS.can} scale={3} />Tool shop</h2>
+      <div class="shop">
+        {#each WATERING_CANS as can (can.id)}
+          {@const owned = can.id in game.cans}
+          <button
+            disabled={owned || game.coins < can.cost}
+            title="Adds {formatDuration(can.growth)} of growth to a growing flower, then refills for {formatDuration(can.refill)}. Bought once, used forever."
+            onclick={() => act((s) => buyCan(s, can.id))}
+          >
+            <span class="can tier-{can.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
+            <span>{can.name}<small>+{formatDuration(can.growth)} / {formatDuration(can.refill)}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
           </button>
         {/each}
       </div>
@@ -362,6 +379,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: calc(3 * var(--p));
+  }
+  .can.tier-copper {
+    filter: hue-rotate(185deg) saturate(1.4);
+  }
+  .can.tier-silver {
+    filter: grayscale(1) brightness(1.15);
+  }
+  .can.tier-gold {
+    filter: hue-rotate(210deg) saturate(2) brightness(1.1);
   }
   .shop-flower {
     height: 36px;

@@ -13,12 +13,9 @@ const DAY = 24 * HOUR
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
- * gains BASE_GROWTH_RATE points per second, plus a bonus from each genetically similar
- * neighbour on the field (up to 8 around it).
+ * gains BASE_GROWTH_RATE points per second. Watering cans add growth in chunks.
  */
 export const BASE_GROWTH_RATE = 1
-/** Growth per second a genetically identical neighbour adds; scaled by similarity squared. */
-export const NEIGHBOR_BOOST = 0.5
 
 /** Size stretches or shrinks the growth needed (small 6 / medium 9 / large 13 at tier 1). */
 const SIZE_GROW_FACTOR: Record<Size, number> = { small: 6 / 9, medium: 1, large: 13 / 9 }
@@ -84,26 +81,40 @@ export function growthNeeded(p: Phenotype): number {
   return TIER_GROWTH_NEEDED[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
 }
 
-/** Growth points one pollen buys when finishing a flower early (one minute of base growth). */
-export const GROWTH_PER_POLLEN = 60
+export type CanId = 'tin' | 'copper' | 'silver' | 'gold'
 
-/** Pollen to finish the remaining growth now; at least 1. */
-export function finishGrowthCost(remainingGrowth: number): number {
-  return Math.max(1, Math.ceil(remainingGrowth / GROWTH_PER_POLLEN))
+export interface WateringCan {
+  id: CanId
+  name: string
+  /** Coins to buy, once. */
+  cost: number
+  /** Growth points one watering adds (seconds of base growth). */
+  growth: number
+  /** Seconds the can needs to refill after use. */
+  refill: number
 }
 
-/** Extra growth per second one neighbour gives, from its genetic similarity (0-1). */
-export function neighborBonus(similarity: number): number {
-  return NEIGHBOR_BOOST * similarity * similarity
-}
+/**
+ * Watering cans, cheapest first. Each tier gives 10-12x the growth of the one before for 10x the
+ * price, and refills in a fraction of the growth it adds, so owning more cans means more watering.
+ */
+export const WATERING_CANS: WateringCan[] = [
+  { id: 'tin', name: 'Tin can', cost: 50, growth: MINUTE, refill: 30 },
+  { id: 'copper', name: 'Copper can', cost: 500, growth: 10 * MINUTE, refill: 2 * MINUTE },
+  { id: 'silver', name: 'Silver can', cost: 5_000, growth: 2 * HOUR, refill: 10 * MINUTE },
+  { id: 'gold', name: 'Gold can', cost: 50_000, growth: DAY, refill: 30 * MINUTE },
+]
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds))
+  // Two units, dropping the smaller one when it is zero ("30m", not "30m 0s").
+  const two = (big: number, bigUnit: string, small: number, smallUnit: string) =>
+    small ? `${big}${bigUnit} ${small}${smallUnit}` : `${big}${bigUnit}`
   if (s < MINUTE) return `${s}s`
-  if (s < HOUR) return `${Math.floor(s / MINUTE)}m ${s % MINUTE}s`
-  if (s < DAY) return `${Math.floor(s / HOUR)}h ${Math.floor((s % HOUR) / MINUTE)}m`
-  return `${Math.floor(s / DAY)}d ${Math.floor((s % DAY) / HOUR)}h`
+  if (s < HOUR) return two(Math.floor(s / MINUTE), 'm', s % MINUTE, 's')
+  if (s < DAY) return two(Math.floor(s / HOUR), 'h', Math.floor((s % HOUR) / MINUTE), 'm')
+  return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
 }
 
 /** Bonus coins the first time a phenotype blooms. */

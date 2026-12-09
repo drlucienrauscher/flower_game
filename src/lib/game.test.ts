@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  breed, canonicalGenome, express, findTraitGrowth, similarity, findRecipe, phenotypeKey, COLORS, COLOR_TIER, PATTERNS, PETALS,
+  breed, canonicalGenome, express, findTraitGrowth, findRecipe, phenotypeKey, COLORS, COLOR_TIER, PATTERNS, PETALS,
   RECIPES, SHOP_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  bagFull, breedFlowers, buyCodexSeed, buyShopSeed, seedValue, sellSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, tick,
-  unlockPlot, type GameState, type SaveV2,
+  bagFull, breedFlowers, buyCodexSeed, buyShopSeed, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
+  unlockPlot, type GameState, type SaveV2, type SaveV6,
 } from './game'
 import {
-  BREED_POLLEN_COST, GROWTH_PER_POLLEN, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
+  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, WATERING_CANS, formatDuration, growthNeeded, plotCost,
   breedCost, pollenPerSecond,
 } from './economy'
 
@@ -256,11 +256,12 @@ describe('grow time', () => {
     expect(formatDuration(9)).toBe('9s')
     expect(formatDuration(270)).toBe('4m 30s')
     expect(formatDuration(8 * 3600 + 60)).toBe('8h 1m')
-    expect(formatDuration(365 * 86400)).toBe('365d 0h')
+    expect(formatDuration(365 * 86400)).toBe('365d')
+    expect(formatDuration(30 * 60)).toBe('30m')
   })
 })
 
-describe('field and neighbours', () => {
+describe('field', () => {
   /** A game with the given genomes planted (cell index -> genome), all cells cleared. */
   const field = (cells: Record<number, Genome>): GameState => {
     const s = newGame()
@@ -269,47 +270,15 @@ describe('field and neighbours', () => {
     return s
   }
 
-  it('similarity counts shared gene copies', () => {
-    const a = genome('red', 'red')
-    expect(similarity(a, a)).toBe(1)
-    expect(similarity(a, genome('red', 'blue'))).toBeCloseTo(7 / 8)
-    expect(similarity(genome('red', 'red', 'FF', 'LL', 'PP'), genome('blue', 'blue', 'dd', 'ss', 'zz'))).toBe(0)
-    // Order of the two copies does not matter.
-    expect(similarity(genome('red', 'blue'), genome('blue', 'red'))).toBe(1)
-  })
-
-  it('finds the 8 cells around the middle and 3 around a corner', () => {
-    expect(neighbors(12).sort((a, b) => a - b)).toEqual([6, 7, 8, 11, 13, 16, 17, 18])
-    expect(neighbors(0).sort((a, b) => a - b)).toEqual([1, 5, 6])
-    expect(neighbors(2).sort((a, b) => a - b)).toEqual([1, 3, 6, 7, 8])
-  })
-
-  it('a lone flower grows at the base rate; identical neighbours add the full boost', () => {
-    const g = genome('red', 'red')
-    expect(growthRate(field({ 12: g }), 12).total).toBe(1)
-    const full = field(Object.fromEntries(Array.from({ length: 25 }, (_, i) => i).map((i) => [i, g])))
-    expect(growthRate(full, 12).total).toBeCloseTo(1 + 8 * NEIGHBOR_BOOST)
-    expect(growthRate(full, 0).total).toBeCloseTo(1 + 3 * NEIGHBOR_BOOST)
-  })
-
-  it('less similar neighbours boost less, and unrelated ones not at all', () => {
-    const s = field({ 12: genome('red', 'red', 'FF', 'LL'), 11: genome('red', 'blue', 'FF', 'LL'), 13: genome('blue', 'blue', 'dd', 'ss', 'zz') })
-    const rate = growthRate(s, 12)
-    expect(rate.boosts.map((b) => b.index)).toEqual([11])
-    expect(rate.total).toBeCloseTo(1 + neighborBonus(7 / 8))
-  })
-
-  it('tick grows boosted flowers faster, exactly, even across maturity', () => {
+  it('every flower grows at the base rate, whatever stands around it', () => {
     const g = genome('red', 'red', 'FF', 'LL', 'PP') // large red: needs 13 growth
-    const s = field({ 11: g, 12: g })
-    const rate = 1 + NEIGHBOR_BOOST
+    const s = field({ 11: g, 12: g, 13: g })
     tick(s, 2)
-    expect(s.plots[11]!.growth).toBeCloseTo(2 * rate)
-    // One big step: matures after 13 / rate seconds, then produces pollen for the rest.
-    const t = field({ 11: g, 12: g })
+    for (const i of [11, 12, 13]) expect(s.plots[i]!.growth).toBeCloseTo(2)
+    // One big step: matures after 13 s, then produces pollen for the rest.
+    const t = field({ 12: g })
     tick(t, 100)
-    const each = pollenPerSecond(express(g)) * (100 - 13 / rate)
-    expect(t.pollen).toBeCloseTo(2 * each)
+    expect(t.pollen).toBeCloseTo(pollenPerSecond(express(g)) * (100 - 13))
   })
 
   it('planting needs a cleared patch; clearing costs coins and gets pricier', () => {
@@ -356,7 +325,7 @@ describe('field and neighbours', () => {
       plots: [flower(1), null, flower(2), flower(3), null, null, null, null, null, null, flower(4)],
     }
     const s = migrateSave(old)
-    expect(s.version).toBe(6)
+    expect(s.version).toBe(7)
     expect(s.plots.length).toBe(25)
     expect(s.unlocked.filter(Boolean).length).toBe(9) // the old 3x3, now in the centre
     expect(s.plots[11]).toEqual(migrated(1)) // middle row first, growth kept
@@ -378,7 +347,7 @@ describe('field and neighbours', () => {
     const unlocked = plots.map((_, i) => i >= 3 && i <= 5)
     const before = express({ ...g, petals: ['eight', 'eight'], pattern: ['striped', 'striped'] })
     const out = migrateSave({ ...s, version: 4, plots, unlocked })
-    expect(out.version).toBe(6)
+    expect(out.version).toBe(7)
     expect(out.plots[12]!.genome.size).toEqual(['large', 'small']) // already in the new format
     expect(express(out.plots[12]!.genome)).toEqual(before)
     expect(out.seeds.map((seed) => seed.genome.petals)).toEqual(newGame().seeds.map((seed) => seed.genome.petals))
@@ -392,7 +361,7 @@ describe('field and neighbours', () => {
     plots[8] = { id: 2, genome: g, growth: 9 }
     const unlocked = plots.map((_, i) => i !== 6)
     const out = migrateSave({ ...s, version: 5, plots, unlocked })
-    expect(out.version).toBe(6)
+    expect(out.version).toBe(7)
     expect(out.plots[6]).toEqual(plots[0])
     expect(out.plots[18]).toEqual(plots[8])
     expect(out.unlocked.filter(Boolean).length).toBe(8)
@@ -401,38 +370,64 @@ describe('field and neighbours', () => {
   })
 })
 
-describe('finishing with pollen', () => {
-  it('costs 1 pollen per 60 growth left, at least 1', () => {
-    expect(finishGrowthCost(0.5)).toBe(1)
-    expect(finishGrowthCost(GROWTH_PER_POLLEN)).toBe(1)
-    expect(finishGrowthCost(GROWTH_PER_POLLEN + 1)).toBe(2)
-    expect(finishGrowthCost(8 * 3600)).toBe(480)
+describe('watering cans', () => {
+  const teal = canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' }) // 600 growth
+
+  it('are bought once each, for coins', () => {
+    const s = newGame()
+    expect(buyCan(s, 'tin').ok).toBe(false) // 10 coins is not enough
+    s.coins = 1000
+    expect(buyCan(s, 'tin').ok).toBe(true)
+    expect(s.coins).toBe(1000 - WATERING_CANS[0].cost)
+    expect(s.cans).toEqual({ tin: 0 })
+    expect(buyCan(s, 'tin').ok).toBe(false) // already owned
+    expect(s.coins).toBe(1000 - WATERING_CANS[0].cost)
   })
 
-  it('makes a growing flower bloom now, records the discovery and charges pollen', () => {
+  it('add a chunk of growth, then need to refill before the next use', () => {
     const s = newGame()
-    s.plots[12] = { id: 99, genome: canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' }), growth: 0 }
-    const cost = finishCost(s.plots[12]!)
-    expect(cost).toBe(10) // 600 growth for a medium tier-3 flower
-    expect(finishGrowth(s, 12).ok).toBe(false) // no pollen yet
-    s.pollen = 25
+    s.cans = { tin: 0 }
+    s.plots[12] = { id: 99, genome: teal, growth: 0 }
+    expect(water(s, 12, 'copper').ok).toBe(false) // not owned
+    expect(water(s, 12, 'tin').ok).toBe(true)
+    expect(s.plots[12]!.growth).toBe(60)
+    expect(s.cans.tin).toBe(30)
+    expect(water(s, 12, 'tin').ok).toBe(false) // still refilling
+    tick(s, 30)
+    expect(s.cans.tin).toBe(0)
+    expect(s.plots[12]!.growth).toBeCloseTo(90)
+    expect(water(s, 12, 'tin').ok).toBe(true)
+    expect(s.plots[12]!.growth).toBeCloseTo(150)
+  })
+
+  it('can finish a flower, recording the discovery; grown flowers and empty patches refuse', () => {
+    const s = newGame()
+    s.cans = { copper: 0, tin: 0 }
+    s.plots[12] = { id: 99, genome: teal, growth: 0 }
     const coins = s.coins
-    const out = finishGrowth(s, 12)
+    const out = water(s, 12, 'copper') // +600 = exactly enough
     expect(out.ok).toBe(true)
-    expect(s.pollen).toBe(15)
     expect(isMature(s.plots[12])).toBe(true)
     expect(out.discoveries!.map((d) => d.pheno.color)).toEqual(['teal'])
-    expect(s.codex).toContain('teal|five|medium|plain')
     expect(s.coins).toBeGreaterThan(coins)
-    expect(finishGrowth(s, 12).ok).toBe(false) // already grown
-    expect(finishGrowth(s, 0).ok).toBe(false) // empty patch
+    expect(water(s, 12, 'tin').ok).toBe(false) // already grown
+    expect(water(s, 0, 'tin').ok).toBe(false) // empty patch
+    expect(s.cans.tin).toBe(0) // a refused watering doesn't use the can
   })
 
-  it('gets cheaper as the flower grows', () => {
-    const s = newGame()
-    const g = canonicalGenome({ color: 'teal', petals: 'five', size: 'medium', pattern: 'plain' })
-    s.plots[12] = { id: 99, genome: g, growth: 300 }
-    expect(finishCost(s.plots[12]!)).toBe(5)
+  it('each tier adds more growth for its price', () => {
+    for (let i = 1; i < WATERING_CANS.length; i++) {
+      expect(WATERING_CANS[i].growth).toBeGreaterThan(WATERING_CANS[i - 1].growth)
+      expect(WATERING_CANS[i].cost).toBeGreaterThan(WATERING_CANS[i - 1].cost)
+    }
+  })
+
+  it('version 6 saves migrate with no cans', () => {
+    const { cans: _, ...rest } = newGame()
+    const old: SaveV6 = { ...rest, version: 6 }
+    const out = migrateSave(old)
+    expect(out.version).toBe(7)
+    expect(out.cans).toEqual({})
   })
 })
 
@@ -464,18 +459,6 @@ describe('moving flowers', () => {
     expect(moveFlower(s, 12, 13).ok).toBe(false) // nothing there
     expect(moveFlower(s, 11, 11).ok).toBe(false)
     expect(s.plots[11]!.id).toBe(1)
-  })
-
-  it('previews the growth rate at the destination without changing the field', () => {
-    const s = newGame()
-    s.unlocked.fill(true)
-    s.plots[0] = { id: 1, genome: g, growth: 0 }
-    s.plots[6] = { id: 2, genome: g, growth: 0 }
-    s.plots[12] = { id: 3, genome: g, growth: 0 }
-    expect(growthRate(s, 0).total).toBeCloseTo(1 + NEIGHBOR_BOOST) // corner: only cell 6 is close
-    expect(rateIfMoved(s, 0, 7)).toBeCloseTo(1 + 2 * NEIGHBOR_BOOST) // next to both 6 and 12
-    expect(s.plots[0]!.id).toBe(1)
-    expect(s.plots[7]).toBeNull()
   })
 })
 

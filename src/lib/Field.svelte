@@ -1,13 +1,12 @@
 <script lang="ts">
-  // The fenced 3x3 field. Flowers stand right in the soil; click a patch to inspect it.
+  // The fenced 5x5 field. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { express } from './genetics'
-  import { FIELD_SIDE, formatNumber } from './economy'
-  import { canClear, growthProgress, growthRate, nextPlotCost, rateIfMoved } from './game'
+  import { BASE_GROWTH_RATE, FIELD_SIDE, formatDuration, formatNumber, growthNeeded } from './economy'
+  import { canClear, growthProgress, nextPlotCost } from './game'
   import { game } from './store.svelte'
-  import { formatRate } from './format'
 
   let {
     selected,
@@ -25,10 +24,6 @@
   } = $props()
 
   const clearCost = $derived(nextPlotCost(game))
-  // Neighbours boosting the selected flower get a label showing how much they add.
-  const selectedBoosts = $derived(selected !== null && movingFrom === null ? growthRate(game, selected).boosts : [])
-  // While moving a growing flower, each target shows the growth rate it would have there.
-  const movingGrows = $derived(movingFrom !== null && !!game.plots[movingFrom] && growthProgress(game.plots[movingFrom]!) < 1)
   const isTarget = (i: number) => movingFrom !== null && i !== movingFrom && game.unlocked[i]
 
   function onkey(e: KeyboardEvent, i: number) {
@@ -44,8 +39,6 @@
     {#each game.plots as flower, i (i)}
       {@const unlocked = game.unlocked[i]}
       {@const progress = flower ? growthProgress(flower) : 0}
-      {@const rate = flower && progress < 1 ? growthRate(game, i) : null}
-      {@const boost = selectedBoosts.find((b) => b.index === i)}
       <div
         class="tile"
         class:soil={unlocked}
@@ -54,7 +47,6 @@
         class:selected={selected === i}
         class:plantable={(plantMode && unlocked && !flower) || isTarget(i)}
         class:moving={movingFrom === i}
-        class:boosted={rate !== null && rate.boosts.length > 0}
         role="button"
         tabindex="0"
         aria-label={unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
@@ -66,10 +58,10 @@
             <div class="shadow"></div>
             <Flower pheno={express(flower.genome)} {progress} scale={3} />
           </div>
-          {#if rate}
+          {#if progress < 1}
             <div class="chip growing">
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
-              +{formatRate(rate.total)}/s
+              {formatDuration((growthNeeded(express(flower.genome)) - flower.growth) / BASE_GROWTH_RATE)}
             </div>
           {/if}
           {#if picks.includes(i)}
@@ -80,12 +72,7 @@
         {:else if plantMode}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
-        {#if boost}
-          <div class="chip boost">+{formatRate(boost.bonus)}</div>
-        {/if}
-        {#if movingGrows && isTarget(i)}
-          <div class="chip target">{flower ? 'Swap' : 'Move'}: +{formatRate(rateIfMoved(game, movingFrom!, i))}/s</div>
-        {:else if movingFrom !== null && isTarget(i)}
+        {#if isTarget(i)}
           <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
         {/if}
       </div>
@@ -195,14 +182,6 @@
     opacity: 0.5;
     transform: translateY(-6px);
   }
-  .tile.boosted .plant {
-    animation: sway 1.6s steps(2) infinite;
-  }
-  @keyframes sway {
-    50% {
-      transform: translateY(-3px);
-    }
-  }
 
   .plant {
     position: relative;
@@ -242,11 +221,6 @@
     transform: translateX(-50%);
     background: #7a5a10e0;
     color: #ffe066;
-  }
-  .chip.boost {
-    top: 6px;
-    left: 6px;
-    background: var(--leaf-dark);
   }
   .bar {
     width: 30px;
