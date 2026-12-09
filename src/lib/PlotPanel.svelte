@@ -7,7 +7,7 @@
   import {
     BASE_GROWTH_RATE, WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
   } from './economy'
-  import { canClear, canGrowth, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue } from './game'
+  import { canClear, canGrowth, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue, storageFull } from './game'
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
@@ -20,6 +20,7 @@
     onplant,
     onbuyplots,
     onsell,
+    onstore,
     onwater,
     moving,
     onmove,
@@ -31,6 +32,8 @@
     /** Enter buy-plots mode. */
     onbuyplots: () => void
     onsell: () => void
+    /** Move this grown flower into storage. */
+    onstore: () => void
     onwater: (can: CanId) => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
@@ -120,6 +123,14 @@
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, pheno))}
+        </button>
+        <button
+          class="small"
+          onclick={onstore}
+          disabled={storageFull(game)}
+          title={storageFull(game) ? 'Your storage is full. Plant or sell a stored flower first.' : 'Keep this flower in storage for later; it makes no pollen there'}
+        >
+          Store
         </button>
         {@render moveButton()}
       </div>

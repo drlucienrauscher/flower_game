@@ -4,11 +4,12 @@ import {
   RECIPES, MUTANT_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  bagFull, breedFlowers, buyCodexSeed, takeUnknownSeed, learnSkill, skillPoints, canGrowth, canRefill, saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
-  unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, type GameState, type SaveV2, type SaveV6, type SaveV7,
+  bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, canGrowth, canRefill, saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
+  unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
+  type GameState, type SaveV2, type SaveV6, type SaveV7, type SaveV8,
 } from './game'
 import {
-  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, MUTATION_RATE, flowerValue, WATERING_CANS, formatDuration, growthNeeded, plotCost,
+  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, STORAGE_SIZE, MUTATION_RATE, flowerValue, WATERING_CANS, formatDuration, growthNeeded, plotCost,
   breedCost, pollenPerSecond,
 } from './economy'
 import { COLOR_SHAPE, SHAPE_BONUS, TETROMINOES } from './shapes'
@@ -179,14 +180,47 @@ describe('game', () => {
     expect(s.plots[11]).toBeNull()
   })
 
-  it('codex seeds can be bought only for discovered types and express that type', () => {
+  it('stores grown flowers off the field, where they make no pollen, and plants or sells them later', () => {
     const s = newGame()
-    s.coins = 10_000
-    const key = 'purple|double|large|striped'
-    expect(buyCodexSeed(s, key).ok).toBe(false)
-    s.codex.push(key)
-    expect(buyCodexSeed(s, key).ok).toBe(true)
-    expect(phenotypeKey(express(s.seeds.at(-1)!.genome))).toBe(key)
+    const carrier: Genome = { color: ['red', 'blue'], petals: ['eight', 'five'], size: ['small', 'small'], pattern: ['plain', 'plain'] }
+    s.plots[11] = { id: 80, genome: carrier, growth: 0 }
+    expect(storeFlower(s, 11).ok).toBe(false) // still growing
+    expect(storeFlower(s, 12).ok).toBe(false) // empty patch
+    tick(s, 1e9)
+    expect(storeFlower(s, 11).ok).toBe(true)
+    expect(s.plots[11]).toBeNull()
+    expect(s.storage.map((f) => f.id)).toEqual([80])
+    // Nothing on the field, so no pollen, however long it waits.
+    const pollen = s.pollen
+    tick(s, 1e6)
+    expect(s.pollen).toBe(pollen)
+    expect(totalPollenRate(s)).toBe(0)
+    // Back on the field fully grown, hidden genes intact; only on a cleared, empty patch.
+    expect(unstoreFlower(s, 80, 0).ok).toBe(false) // overgrown
+    s.plots[13] = { id: 81, genome: carrier, growth: 0 }
+    expect(unstoreFlower(s, 80, 13).ok).toBe(false) // occupied
+    expect(unstoreFlower(s, 80, 12).ok).toBe(true)
+    expect(isMature(s.plots[12])).toBe(true)
+    expect(s.plots[12]!.genome).toEqual(carrier)
+    expect(s.storage).toEqual([])
+    // Selling from storage pays the field price.
+    expect(storeFlower(s, 12).ok).toBe(true)
+    const coins = s.coins
+    expect(sellStoredFlower(s, 80).ok).toBe(true)
+    expect(s.coins).toBe(coins + saleValue(s, express(carrier)))
+    expect(s.storage).toEqual([])
+    expect(sellStoredFlower(s, 80).ok).toBe(false)
+  })
+
+  it('the storage holds at most STORAGE_SIZE flowers', () => {
+    const s = newGame()
+    s.unlocked.fill(true)
+    const red = canonicalGenome({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' })
+    for (let i = 0; i <= STORAGE_SIZE; i++) s.plots[i] = { id: 100 + i, genome: red, growth: 1e9 }
+    for (let i = 0; i < STORAGE_SIZE; i++) expect(storeFlower(s, i).ok).toBe(true)
+    expect(storageFull(s)).toBe(true)
+    expect(storeFlower(s, STORAGE_SIZE).ok).toBe(false)
+    expect(s.plots[STORAGE_SIZE]).not.toBeNull()
   })
 
   it('every phenotype has a canonical genome that expresses it', () => {
@@ -327,7 +361,7 @@ describe('field', () => {
       plots: [flower(1), null, flower(2), flower(3), null, null, null, null, null, null, flower(4)],
     }
     const s = migrateSave(old)
-    expect(s.version).toBe(8)
+    expect(s.version).toBe(9)
     expect(s.plots.length).toBe(25)
     expect(s.unlocked.filter(Boolean).length).toBe(9) // the old 3x3, now in the centre
     expect(s.plots[11]).toEqual(migrated(1)) // middle row first, growth kept
@@ -349,7 +383,7 @@ describe('field', () => {
     const unlocked = plots.map((_, i) => i >= 3 && i <= 5)
     const before = express({ ...g, petals: ['eight', 'eight'], pattern: ['striped', 'striped'] })
     const out = migrateSave({ ...s, version: 4, plots, unlocked })
-    expect(out.version).toBe(8)
+    expect(out.version).toBe(9)
     expect(out.plots[12]!.genome.size).toEqual(['large', 'small']) // already in the new format
     expect(express(out.plots[12]!.genome)).toEqual(before)
     expect(out.seeds.map((seed) => seed.genome.petals)).toEqual(newGame().seeds.map((seed) => seed.genome.petals))
@@ -363,7 +397,7 @@ describe('field', () => {
     plots[8] = { id: 2, genome: g, growth: 9 }
     const unlocked = plots.map((_, i) => i !== 6)
     const out = migrateSave({ ...s, version: 5, plots, unlocked })
-    expect(out.version).toBe(8)
+    expect(out.version).toBe(9)
     expect(out.plots[6]).toEqual(plots[0])
     expect(out.plots[18]).toEqual(plots[8])
     expect(out.unlocked.filter(Boolean).length).toBe(8)
@@ -428,7 +462,7 @@ describe('watering cans', () => {
     const { cans: _, ...rest } = newGame()
     const old: SaveV6 = { ...rest, version: 6 }
     const out = migrateSave(old)
-    expect(out.version).toBe(8)
+    expect(out.version).toBe(9)
     expect(out.cans).toEqual({})
   })
 })
@@ -518,9 +552,6 @@ describe('mutation colors', () => {
     while (s.seeds.length < SEED_BAG_SIZE) expect(takeUnknownSeed(s).ok).toBe(true)
     expect(bagFull(s)).toBe(true)
     expect(takeUnknownSeed(s).ok).toBe(false)
-    expect(s.coins).toBe(10_000)
-    s.codex.push('red|five|small|plain')
-    expect(buyCodexSeed(s, 'red|five|small|plain').ok).toBe(false)
     expect(s.coins).toBe(10_000)
     // Grown flowers can't be bred into a full bag, and keep their pollen.
     const seedId = s.seeds[0].id
@@ -700,7 +731,16 @@ describe('skill tree', () => {
     const { skills: _, ...rest } = newGame()
     const old: SaveV7 = { ...rest, version: 7 }
     const out = migrateSave(old)
-    expect(out.version).toBe(8)
+    expect(out.version).toBe(9)
     expect(out.skills).toEqual({})
+  })
+
+  it('migrates a version 8 save with an empty storage', () => {
+    const { storage: _, ...rest } = newGame()
+    const old: SaveV8 = { ...rest, version: 8 }
+    const out = migrateSave(old)
+    expect(out.version).toBe(9)
+    expect(out.storage).toEqual([])
+    expect(out.plots).toEqual(old.plots)
   })
 })

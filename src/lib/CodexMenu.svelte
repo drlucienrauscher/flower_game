@@ -9,9 +9,9 @@
     COLORS, COLOR_TIER, PATTERNS, PETALS, SIZES, TOTAL_PHENOTYPES, phenotypeKey, phenotypeName,
     type Color, type Phenotype, type Tier,
   } from './genetics'
-  import { codexSeedCost, formatNumber } from './economy'
-  import { bagFull, buyCodexSeed, saleValue } from './game'
-  import { act, game } from './store.svelte'
+  import { formatNumber } from './economy'
+  import { saleValue } from './game'
+  import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { TIER_RARITY, rarityOf } from './rarity'
 
@@ -74,16 +74,8 @@
           <span><PixelSprite grid={ICONS.coin} scale={2} />Sells for {formatNumber(saleValue(game, p))}</span>
         </div>
         <ShapeIcon color={p.color} cell={8} />
-        <button
-          class="primary"
-          disabled={game.coins < codexSeedCost(p) || bagFull(game)}
-          title="Buy a seed of this flower (standard genes, not the original's hidden ones)"
-          onclick={() => act((s) => buyCodexSeed(s, phenotypeKey(p)))}
-        >
-          <PixelSprite grid={ICONS.seed} scale={2} />Seed {formatNumber(codexSeedCost(p))}
-        </button>
       {:else}
-        <p class="hint">Grow flowers to fill your codex; each new kind pays a coin bonus. Click a discovered flower to buy its seed.</p>
+        <p class="hint">Grow flowers to fill your codex; each new kind pays a coin bonus. Click a discovered flower to look at it.</p>
       {/if}
     </div>
 

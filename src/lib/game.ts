@@ -1,12 +1,12 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
+  breed as breedGenomes, canonicalGenome, copyGenome, express, phenotypeKey, phenotypeName,
   TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
   BASE_GROWTH_RATE, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  SEED_BAG_SIZE, STARTING_COINS, UNKNOWN_SEED_COLORS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
+  SEED_BAG_SIZE, STARTING_COINS, STORAGE_SIZE, UNKNOWN_SEED_COLORS, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
   type WateringCan, plotCost, pollenPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -29,12 +29,14 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 8
+  version: 9
   coins: number
   pollen: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
+  /** Grown flowers kept off the field (at most STORAGE_SIZE). They neither grow nor make pollen. */
+  storage: Flower[]
   /** Which field cells have been cleared for planting. */
   unlocked: boolean[]
   /** Phenotype keys that have bloomed at least once. */
@@ -78,11 +80,12 @@ export function newGame(): GameState {
     genome: { color: [color, color], petals: ['five', 'five'], size: ['small', 'small'], pattern: ['plain', 'plain'] },
   })
   return {
-    version: 8,
+    version: 9,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
+    storage: [],
     unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
     codex: [],
     nextId: 4,
@@ -294,17 +297,43 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   return done(`Got a new seed: ${seed.label}.`)
 }
 
-/** Buy a seed of a type already in the codex. Its genes are a standard version, not the original's. */
-export function buyCodexSeed(state: GameState, key: string): Outcome {
-  if (!state.codex.includes(key)) return fail('You have not discovered that flower yet.')
-  if (bagFull(state)) return fail(BAG_FULL)
-  const pheno = parsePhenotypeKey(key)
-  const cost = codexSeedCost(pheno)
-  if (state.coins < cost) return fail(`That seed costs ${formatNumber(cost)} coins.`)
-  state.coins -= cost
-  const label = `${phenotypeName(pheno)} seed`
-  state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
-  return done(`Bought a ${label}.`)
+/** True when the storage can't take another flower. */
+export function storageFull(state: GameState): boolean {
+  return state.storage.length >= STORAGE_SIZE
+}
+
+/**
+ * Lift a grown flower off the field into storage. It keeps its genes (hidden ones included) but
+ * makes no pollen until it is planted again.
+ */
+export function storeFlower(state: GameState, plotIndex: number): Outcome {
+  const flower = state.plots[plotIndex]
+  if (!isMature(flower)) return fail('Only fully grown flowers can be stored.')
+  if (storageFull(state)) return fail(`Your storage is full (${STORAGE_SIZE} flowers). Plant or sell one first.`)
+  state.storage.push(flower)
+  state.plots[plotIndex] = null
+  return done(`Stored ${flowerName(flower)}.`)
+}
+
+/** Plant a stored flower back on an empty cleared patch, fully grown. */
+export function unstoreFlower(state: GameState, flowerId: number, plotIndex: number): Outcome {
+  const idx = state.storage.findIndex((f) => f.id === flowerId)
+  if (idx < 0) return fail('That flower is no longer in storage.')
+  if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
+  if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
+  const [flower] = state.storage.splice(idx, 1)
+  state.plots[plotIndex] = flower
+  return done(`Planted ${flowerName(flower)} from storage.`)
+}
+
+/** Sell a stored flower for the same price as on the field. */
+export function sellStoredFlower(state: GameState, flowerId: number): Outcome {
+  const idx = state.storage.findIndex((f) => f.id === flowerId)
+  if (idx < 0) return fail('That flower is no longer in storage.')
+  const [flower] = state.storage.splice(idx, 1)
+  const value = saleValue(state, express(flower.genome))
+  state.coins += value
+  return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
 }
 
 export function unlockedCount(state: GameState): number {
@@ -414,8 +443,13 @@ function convertGenome(g: Genome, version: number): Genome {
   return out
 }
 
+/** A version 8 save: no storage yet (and seeds could still be bought from the codex). */
+export interface SaveV8 extends Omit<GameState, 'version' | 'storage'> {
+  version: 8
+}
+
 /** A version 7 save: no skill tree yet. */
-export interface SaveV7 extends Omit<GameState, 'version' | 'skills'> {
+export interface SaveV7 extends Omit<SaveV8, 'version' | 'skills'> {
   version: 7
 }
 
@@ -440,7 +474,7 @@ function fromOldField(i: number): number {
 }
 
 /**
- * Bring an older save up to the current version (7):
+ * Bring an older save up to the current version (9):
  * - version 2: plots were a list; they go onto the old 3x3 layout, middle row first, one cleared
  *   cell per old plot; flowers that don't fit (more than 9 plots) become seeds. Growth carries over
  *   unchanged (old seconds and growth points are the same scale).
@@ -451,10 +485,12 @@ function fromOldField(i: number): number {
  * - versions 2 to 6: no watering cans are owned yet.
  * - versions 2 to 7: no skills are learned yet (skill points come from the codex, so they are
  *   there already).
+ * - versions 2 to 8: the storage starts empty.
  */
-export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7): GameState {
-  if (old.version === 7) return { ...old, version: 8, skills: {} }
-  if (old.version === 6) return { ...old, version: 8, cans: {}, skills: {} }
+export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | SaveV8): GameState {
+  if (old.version === 8) return { ...old, version: 9, storage: [] }
+  if (old.version === 7) return { ...old, version: 9, skills: {}, storage: [] }
+  if (old.version === 6) return { ...old, version: 9, cans: {}, skills: {}, storage: [] }
   const seeds = old.seeds.map((s) => ({ ...s, genome: convertGenome(s.genome, old.version) }))
   const oldPlots = old.plots.map((f) => f && { ...f, genome: convertGenome(f.genome, old.version) })
   let nextId = old.nextId
@@ -477,5 +513,5 @@ export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | Sa
   const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
   small.forEach((flower, i) => (plots[fromOldField(i)] = flower))
   smallUnlocked.forEach((u, i) => (unlocked[fromOldField(i)] = u))
-  return { ...old, version: 8, seeds, plots, unlocked, nextId, cans: {}, skills: {} }
+  return { ...old, version: 9, seeds, plots, unlocked, nextId, cans: {}, skills: {}, storage: [] }
 }

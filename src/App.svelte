@@ -9,10 +9,11 @@
   import SkillTree from './lib/SkillTree.svelte'
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES } from './lib/genetics'
-  import { SEED_BAG_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
+  import { TOTAL_PHENOTYPES, express } from './lib/genetics'
+  import { SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
     bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
     canClear, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -20,6 +21,8 @@
   onMount(startLoop)
 
   let selectedSeed = $state<number | null>(null)
+  /** Stored flower picked to plant back on the field (by flower id). */
+  let selectedStored = $state<number | null>(null)
   let picks = $state<number[]>([])
   let selectedPlot = $state<number | null>(12)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
@@ -36,7 +39,10 @@
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
   const pollenRate = $derived(totalPollenRate(game))
-  const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
+  const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
+  /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
+  const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
+  const planting = $derived(selectedSeed !== null || storedFlower !== null)
   let codexOpen = $state(false)
   let skillsOpen = $state(false)
   let shopOpen = $state(false)
@@ -44,6 +50,10 @@
   const LOGO = { color: 'red', petals: 'five', size: 'large', pattern: 'plain' } as const
 
   function plantAt(plotIndex: number) {
+    if (storedFlower) {
+      if (act((s) => unstoreFlower(s, storedFlower.id, plotIndex))) selectedStored = null
+      return
+    }
     if (selectedSeed === null) return
     if (act((s) => plant(s, selectedSeed!, plotIndex))) selectedSeed = null
   }
@@ -77,12 +87,13 @@
       return
     }
     selectedPlot = plotIndex
-    if (selectedSeed !== null && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
+    if (planting && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
   }
 
   function toggleMove(plotIndex: number) {
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
+    selectedStored = null
     stopBreeding()
     buyingPlots = false
   }
@@ -92,6 +103,7 @@
     picks = []
     movingFrom = null
     selectedSeed = null
+    selectedStored = null
     buyingPlots = false
   }
 
@@ -99,7 +111,27 @@
     buyingPlots = true
     movingFrom = null
     selectedSeed = null
+    selectedStored = null
     stopBreeding()
+  }
+
+  /** Pick a seed or a stored flower to plant (clicking the picked one again un-picks it). */
+  function pickToPlant(kind: 'seed' | 'stored', id: number) {
+    const seedId = kind === 'seed' && selectedSeed !== id ? id : null
+    const storedId = kind === 'stored' && selectedStored !== id ? id : null
+    selectedSeed = seedId
+    selectedStored = storedId
+    movingFrom = null
+    stopBreeding()
+    buyingPlots = false
+  }
+
+  function storeAt(plotIndex: number) {
+    if (act((s) => storeFlower(s, plotIndex))) picks = picks.filter((p) => p !== plotIndex)
+  }
+
+  function sellStored(id: number) {
+    if (act((s) => sellStoredFlower(s, id)) && selectedStored === id) selectedStored = null
   }
 
   function stopBreeding() {
@@ -122,6 +154,7 @@
   function reset() {
     confirmingReset = false
     selectedSeed = null
+    selectedStored = null
     movingFrom = null
     stopBreeding()
     buyingPlots = false
@@ -195,7 +228,9 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
+            : storedFlower
+              ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
+              : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
         </span>
         <button
           disabled={!clearable}
@@ -216,7 +251,7 @@
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} picks={validPicks} {breeding} {buyingPlots} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
+      <Field selected={selectedPlot} picks={validPicks} {breeding} {buyingPlots} plantMode={planting} {movingFrom} onselect={clickPlot} />
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
@@ -225,6 +260,7 @@
           onplant={() => plantAt(i)}
           onbuyplots={startBuyingPlots}
           onsell={() => sellAt(i)}
+          onstore={() => storeAt(i)}
           onwater={(can) => act((s) => water(s, i, can))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
@@ -244,12 +280,7 @@
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
           <li>
-            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => {
-              selectedSeed = selectedSeed === seed.id ? null : seed.id
-              movingFrom = null
-              stopBreeding()
-              buyingPlots = false
-            }}>
+            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => pickToPlant('seed', seed.id)}>
               <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
           </li>
@@ -268,6 +299,26 @@
           </button>
         {/if}
       {/if}
+    </section>
+
+    <section class="panel">
+      <h2>Storage <small class:full={storageFull(game)}>({game.storage.length}/{STORAGE_SIZE})</small></h2>
+      {#if game.storage.length === 0}
+        <p class="hint">Store grown flowers here to keep them for later. Stored flowers make no pollen.</p>
+      {/if}
+      <ul class="stored">
+        {#each game.storage as f (f.id)}
+          {@const pheno = express(f.genome)}
+          <li>
+            <button class="seed" class:primary={selectedStored === f.id} title="Pick to plant it back on the field" onclick={() => pickToPlant('stored', f.id)}>
+              <span class="stored-flower"><Flower {pheno} scale={1} /></span><span>{flowerName(f)}</span>
+            </button>
+            <button class="small" title="Sell this flower" onclick={() => sellStored(f.id)}>
+              <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, pheno))}
+            </button>
+          </li>
+        {/each}
+      </ul>
     </section>
 
     <section class="panel">
@@ -402,6 +453,29 @@
     justify-content: flex-start;
     text-align: left;
     font-size: 0.8rem;
+  }
+  .stored {
+    list-style: none;
+    padding: var(--p);
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(2 * var(--p));
+  }
+  .stored li {
+    display: flex;
+    gap: calc(2 * var(--p));
+    align-items: stretch;
+  }
+  .stored .seed {
+    flex: 1;
+    min-width: 0;
+  }
+  .stored-flower {
+    height: 20px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: flex-start;
   }
   .log {
     list-style: none;

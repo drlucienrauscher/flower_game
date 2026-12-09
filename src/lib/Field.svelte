@@ -87,7 +87,7 @@
           {/if}
         {:else if buyingPlots && canClear(game, i)}
           <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
-        {:else if plantMode}
+        {:else if plantMode && unlocked}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
         {#if isTarget(i)}

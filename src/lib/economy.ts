@@ -45,6 +45,8 @@ export const TIER_POLLEN_GROWTH = 3
 const BASE_POLLEN_RATE = 0.2
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 20
+/** Most grown flowers the storage can hold. Stored flowers make no pollen. */
+export const STORAGE_SIZE = 6
 /** The free unknown seed turns out to be one of these, at random (pure, basic traits). */
 export const UNKNOWN_SEED_COLORS: Color[] = ['red', 'yellow', 'blue']
 export const SEED_SELL_VALUE = 1
@@ -112,11 +114,6 @@ export function formatDuration(seconds: number): string {
 /** Bonus coins the first time a phenotype blooms. */
 export function discoveryBonus(p: Phenotype): number {
   return Math.round(flowerValue(p) * 2)
-}
-
-/** Buying a seed of an already-discovered type from the codex. */
-export function codexSeedCost(p: Phenotype): number {
-  return Math.max(15, Math.round(flowerValue(p) * 4))
 }
 
 export function plotCost(ownedPlots: number): number {

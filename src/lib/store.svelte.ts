@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type SaveV4, type SaveV5, type SaveV6, type SaveV7, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type SaveV4, type SaveV5, type SaveV6, type SaveV7, type SaveV8, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -72,11 +72,11 @@ function loadOrNew(): GameState {
   const raw = localStorage.getItem(SAVE_KEY)
   if (!raw) return newGame()
   try {
-    const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | { version: number }
-    if (saved.version === 8) return saved as GameState
-    if (saved.version === 2 || saved.version === 3 || saved.version === 4 || saved.version === 5 || saved.version === 6 || saved.version === 7) {
+    const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | SaveV8 | { version: number }
+    if (saved.version === 9) return saved as GameState
+    if (saved.version >= 2 && saved.version <= 8) {
       backupSave(raw, `migrated from version ${saved.version}`)
-      return migrateSave(saved as SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7)
+      return migrateSave(saved as SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | SaveV8)
     }
     // Version 1 (an old color system) or a version this code doesn't know.
     backupSave(raw, `unknown version ${saved.version}`)
