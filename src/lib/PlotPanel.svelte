@@ -5,7 +5,7 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import {
-    CUTTING_POLLEN_COST, FIELD_SIDE, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond,
+    FIELD_SIDE, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond,
   } from './economy'
   import { canClear, finishCost, flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
   import { game } from './store.svelte'
@@ -18,7 +18,6 @@
     onplant,
     onclear,
     onsell,
-    oncutting,
     onpick,
     onfinish,
     moving,
@@ -31,7 +30,6 @@
     onplant: () => void
     onclear: () => void
     onsell: () => void
-    oncutting: () => void
     onpick: () => void
     onfinish: () => void
     /** True while this flower is waiting for a patch to move to. */
@@ -142,9 +140,6 @@
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}
-        </button>
-        <button class="small" onclick={oncutting} title="Clone into a seed with identical genes">
-          <PixelSprite grid={ICONS.scissors} scale={2} />Cut <PixelSprite grid={ICONS.pollen} scale={2} />{CUTTING_POLLEN_COST}
         </button>
         <button class="small" class:primary={picked} onclick={onpick} title="Pick for breeding">
           <PixelSprite grid={ICONS.heart} scale={2} />{picked ? 'Picked' : 'Breed'}

@@ -1,5 +1,5 @@
 // Balancing numbers live here so tuning the game never touches game logic.
-import { COLOR_TIER, type Pattern, type Petals, type Phenotype, type Size, type Tier } from './genetics'
+import { COLOR_TIER, type Color, type Pattern, type Petals, type Phenotype, type Size, type Tier } from './genetics'
 
 /** Value multiplier by color tier: harder colors are worth more. */
 const TIER_MULT: Record<Tier, number> = { 1: 1, 2: 1.5, 3: 2.5, 4: 5, 5: 12 }
@@ -41,11 +41,18 @@ export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 export const BASE_FLOWER_VALUE = 5
 export const MUTATION_RATE = 0.03
 export const BREED_POLLEN_COST = 10
-/** Cuttings are exact clones (hidden genes included), so they cost pollen. */
-export const CUTTING_POLLEN_COST = 5
-export const WILD_SEED_COST = 10
-/** Price of a shop flower seed (white or black, tier 3). */
+/** Most seeds the bag can hold. Plant or sell seeds to make room. */
+export const SEED_BAG_SIZE = 20
+/** Price of a white or black seed (tier 3). */
 export const SHOP_SEED_COST = 250
+/** Seeds the shop sells, in shelf order, with their price in coins. The primaries are free. */
+export const SHOP_SEEDS: { color: Color; cost: number }[] = [
+  { color: 'red', cost: 0 },
+  { color: 'yellow', cost: 0 },
+  { color: 'blue', cost: 0 },
+  { color: 'white', cost: SHOP_SEED_COST },
+  { color: 'black', cost: SHOP_SEED_COST },
+]
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3

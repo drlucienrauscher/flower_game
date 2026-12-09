@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  breed, canonicalGenome, express, findTraitGrowth, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
+  breed, canonicalGenome, express, findTraitGrowth, similarity, findRecipe, phenotypeKey, COLORS, COLOR_TIER, PATTERNS, PETALS,
   RECIPES, SHOP_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  breedFlowers, buyCodexSeed, buyShopSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
+  bagFull, breedFlowers, buyCodexSeed, buyShopSeed, seedValue, sellSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, tick,
   unlockPlot, type GameState, type SaveV2,
 } from './game'
 import {
-  BREED_POLLEN_COST, CUTTING_POLLEN_COST, GROWTH_PER_POLLEN, SHOP_SEED_COST, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
+  BREED_POLLEN_COST, GROWTH_PER_POLLEN, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
   pollenPerSecond,
 } from './economy'
 
@@ -148,13 +148,6 @@ describe('breed', () => {
     expect(express(child)).toEqual({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' })
   })
 
-  it('wild genomes are primaries and basic otherwise', () => {
-    for (let i = 0; i < 200; i++) {
-      const g = randomWildGenome()
-      expect(g.color.every((a) => COLOR_TIER[a as Color] === 1)).toBe(true)
-      expect(express(g)).toMatchObject({ petals: 'five', size: 'small', pattern: 'plain' })
-    }
-  })
 })
 
 describe('game', () => {
@@ -182,18 +175,6 @@ describe('game', () => {
 
     expect(sellFlower(s, 11).ok).toBe(true)
     expect(s.plots[11]).toBeNull()
-  })
-
-  it('cuttings clone the exact genome, hidden genes included', () => {
-    const s = newGame()
-    plant(s, 1, 11)
-    tick(s, 1000)
-    const pollen = s.pollen
-    expect(takeCutting(s, 11).ok).toBe(true)
-    expect(s.pollen).toBe(pollen - CUTTING_POLLEN_COST)
-    const cutting = s.seeds.at(-1)!
-    expect(cutting.genome).toEqual(s.plots[11]!.genome)
-    expect(cutting.genome).not.toBe(s.plots[11]!.genome) // a copy, not shared
   })
 
   it('codex seeds can be bought only for discovered types and express that type', () => {
@@ -513,5 +494,55 @@ describe('shop colors', () => {
     expect(express(seed.genome)).toEqual({ color: 'black', petals: 'five', size: 'small', pattern: 'plain' })
     expect(seed.genome.color).toEqual(['black', 'black'])
     expect(buyShopSeed(s, 'teal').ok).toBe(false) // not sold
+  })
+
+  it('the seed bag holds at most SEED_BAG_SIZE seeds; nothing is charged when it is full', () => {
+    const s = newGame()
+    s.coins = 10_000
+    while (s.seeds.length < SEED_BAG_SIZE) expect(buyShopSeed(s, 'red').ok).toBe(true)
+    expect(bagFull(s)).toBe(true)
+    expect(buyShopSeed(s, 'red').ok).toBe(false)
+    expect(buyShopSeed(s, 'white').ok).toBe(false)
+    expect(s.coins).toBe(10_000)
+    s.codex.push('red|five|small|plain')
+    expect(buyCodexSeed(s, 'red|five|small|plain').ok).toBe(false)
+    expect(s.coins).toBe(10_000)
+    // Grown flowers can't be bred into a full bag, and keep their pollen.
+    const seedId = s.seeds[0].id
+    expect(plant(s, seedId, 11).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
+    tick(s, 1e9)
+    expect(buyShopSeed(s, 'red').ok).toBe(true) // planting made room
+    expect(buyShopSeed(s, 'red').ok).toBe(true)
+    const pollen = s.pollen
+    expect(breedFlowers(s, 11, 12).ok).toBe(false)
+    expect(s.pollen).toBe(pollen)
+    expect(s.seeds).toHaveLength(SEED_BAG_SIZE)
+  })
+
+  it('copies of free shop seeds sell for nothing; other seeds still sell for a coin', () => {
+    const s = newGame() // starters are pure basic primaries, the same as the free shop seeds
+    s.coins = 0
+    for (const seed of s.seeds) expect(seedValue(seed)).toBe(0)
+    expect(buyShopSeed(s, 'red').ok).toBe(true)
+    expect(sellSeed(s, s.seeds.at(-1)!.id).ok).toBe(true)
+    expect(s.coins).toBe(0)
+    // A red-looking carrier, a bred trait or a paid shop color is still worth a coin.
+    expect(seedValue({ id: 1, label: '', genome: { ...canonicalGenome({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' }), color: ['yellow', 'red'] } })).toBe(SEED_SELL_VALUE)
+    expect(seedValue({ id: 2, label: '', genome: canonicalGenome({ color: 'red', petals: 'eight', size: 'small', pattern: 'plain' }) })).toBe(SEED_SELL_VALUE)
+    s.coins = 1000
+    expect(buyShopSeed(s, 'white').ok).toBe(true)
+    expect(seedValue(s.seeds.at(-1)!)).toBe(SEED_SELL_VALUE)
+  })
+
+  it('the three primaries are free, pure and basic', () => {
+    const s = newGame()
+    s.coins = 0
+    for (const c of ['red', 'yellow', 'blue'] as Color[]) {
+      expect(buyShopSeed(s, c).ok).toBe(true)
+      expect(s.seeds.at(-1)!.genome.color).toEqual([c, c])
+      expect(express(s.seeds.at(-1)!.genome)).toEqual({ color: c, petals: 'five', size: 'small', pattern: 'plain' })
+    }
+    expect(s.coins).toBe(0)
   })
 })

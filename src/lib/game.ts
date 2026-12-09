@@ -2,11 +2,11 @@
 // The Svelte store wraps this; tests can use it directly.
 import {
   breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
-  randomWildGenome, similarity, SHOP_COLORS, TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
+  similarity, TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
-  BASE_GROWTH_RATE, BREED_POLLEN_COST, CUTTING_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  SHOP_SEED_COST, STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
+  BASE_GROWTH_RATE, BREED_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
+  SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
   plotCost, pollenPerSecond,
 } from './economy'
 
@@ -248,10 +248,18 @@ export function sellFlower(state: GameState, plotIndex: number): Outcome {
   return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
 }
 
+/** True when the seed bag can't take another seed. */
+export function bagFull(state: GameState): boolean {
+  return state.seeds.length >= SEED_BAG_SIZE
+}
+
+const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell a seed first.`
+
 export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = Math.random): Outcome {
   const fa = state.plots[a]
   const fb = state.plots[b]
   if (a === b || !isMature(fa) || !isMature(fb)) return fail('Pick two different fully grown flowers.')
+  if (bagFull(state)) return fail(BAG_FULL)
   if (state.pollen < BREED_POLLEN_COST) return fail(`Breeding needs ${BREED_POLLEN_COST} pollen.`)
   state.pollen -= BREED_POLLEN_COST
   const seed: Seed = {
@@ -264,20 +272,10 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   return done(`Got a new seed: ${seed.label}.`)
 }
 
-/** Clone a grown flower into a seed with exactly the same genes. */
-export function takeCutting(state: GameState, plotIndex: number): Outcome {
-  const flower = state.plots[plotIndex]
-  if (!isMature(flower)) return fail('Only fully grown flowers can give cuttings.')
-  if (state.pollen < CUTTING_POLLEN_COST) return fail(`A cutting needs ${CUTTING_POLLEN_COST} pollen.`)
-  state.pollen -= CUTTING_POLLEN_COST
-  const label = `${flowerName(flower)} cutting`
-  state.seeds.push({ id: state.nextId++, genome: copyGenome(flower.genome), label })
-  return done(`Took a ${label}.`)
-}
-
 /** Buy a seed of a type already in the codex. Its genes are a standard version, not the original's. */
 export function buyCodexSeed(state: GameState, key: string): Outcome {
   if (!state.codex.includes(key)) return fail('You have not discovered that flower yet.')
+  if (bagFull(state)) return fail(BAG_FULL)
   const pheno = parsePhenotypeKey(key)
   const cost = codexSeedCost(pheno)
   if (state.coins < cost) return fail(`That seed costs ${formatNumber(cost)} coins.`)
@@ -326,28 +324,38 @@ export function unlockPlot(state: GameState, index: number): Outcome {
 
 /** Buy a seed of a shop color: a pure color pair with basic traits (five petals, small, plain). */
 export function buyShopSeed(state: GameState, color: Color): Outcome {
-  if (!SHOP_COLORS.includes(color)) return fail('The shop does not sell that flower.')
-  if (state.coins < SHOP_SEED_COST) return fail(`That seed costs ${formatNumber(SHOP_SEED_COST)} coins.`)
-  state.coins -= SHOP_SEED_COST
+  const item = SHOP_SEEDS.find((s) => s.color === color)
+  if (!item) return fail('The shop does not sell that flower.')
+  if (bagFull(state)) return fail(BAG_FULL)
+  if (state.coins < item.cost) return fail(`That seed costs ${formatNumber(item.cost)} coins.`)
+  state.coins -= item.cost
   const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const
   const label = `${color[0].toUpperCase() + color.slice(1)} seed`
   state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
-  return done(`Bought a ${label}.`)
+  return done(item.cost ? `Bought a ${label}.` : `Took a free ${label}.`)
 }
 
-export function buyWildSeed(state: GameState, rng: Rng = Math.random): Outcome {
-  if (state.coins < WILD_SEED_COST) return fail(`A wild seed costs ${WILD_SEED_COST} coins.`)
-  state.coins -= WILD_SEED_COST
-  state.seeds.push({ id: state.nextId++, genome: randomWildGenome(rng), label: 'Wild seed' })
-  return done('Bought a wild seed.')
+/** What a seed sells for: nothing if the shop gives the same seed away for free, otherwise SEED_SELL_VALUE. */
+export function seedValue(seed: Seed): number {
+  const free = SHOP_SEEDS.some(
+    (item) => item.cost === 0 && sameGenome(seed.genome, canonicalGenome({ color: item.color, petals: 'five', size: 'small', pattern: 'plain' })),
+  )
+  return free ? 0 : SEED_SELL_VALUE
 }
 
+function sameGenome(a: Genome, b: Genome): boolean {
+  const same = (x: readonly string[], y: readonly string[]) => [...x].sort().join() === [...y].sort().join()
+  return same(a.color, b.color) && same(a.petals, b.petals) && same(a.size, b.size) && same(a.pattern, b.pattern)
+}
+
+/** Sell a seed, or throw it away if it is worth nothing (a copy of a free shop seed). */
 export function sellSeed(state: GameState, seedId: number): Outcome {
   const idx = state.seeds.findIndex((s) => s.id === seedId)
   if (idx < 0) return fail('That seed is gone.')
+  const value = seedValue(state.seeds[idx])
   state.seeds.splice(idx, 1)
-  state.coins += SEED_SELL_VALUE
-  return done(`Sold a seed for ${SEED_SELL_VALUE} coin.`)
+  state.coins += value
+  return done(value ? `Sold a seed for ${value} coin.` : 'Threw away a seed. The shop gives these away, so it is worth nothing.')
 }
 
 /** A version 2 save: plots were a plain list that grew one at a time. */

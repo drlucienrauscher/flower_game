@@ -102,7 +102,7 @@ export function findRecipe(x: string, y: string): Recipe | undefined {
 }
 
 export const GENES = {
-  // Color alleles are color names. Only primaries occur naturally (wild seeds, mutation);
+  // Color alleles are color names. Only primaries occur naturally (starters, free shop seeds, mutation);
   // every other color comes from fusing a recipe pair while breeding.
   color: { common: ['red', 'yellow', 'blue'], rare: [] },
   // Petals, size and pattern alleles are trait names. Only the first step of each ladder occurs
@@ -272,14 +272,4 @@ export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Mat
     if (growth && rng() < growth.chance) child[gene] = [growth.to, growth.to]
   }
   return child
-}
-
-/** A wild seed: random natural alleles only, so rare traits must be bred for. */
-export function randomWildGenome(rng: Rng = Math.random): Genome {
-  const g = {} as Genome
-  for (const gene of GENE_NAMES) {
-    const common = GENES[gene].common
-    g[gene] = [pick(common, rng), pick(common, rng)]
-  }
-  return g
 }

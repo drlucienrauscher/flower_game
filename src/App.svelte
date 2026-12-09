@@ -6,10 +6,10 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
-  import { SHOP_COLORS, TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { BREED_POLLEN_COST, SEED_SELL_VALUE, SHOP_SEED_COST, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
+  import { BREED_POLLEN_COST, SEED_BAG_SIZE, SHOP_SEEDS, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    breedFlowers, buyCodexSeed, buyShopSeed, buyWildSeed, finishGrowth, moveFlower, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    bagFull, breedFlowers, buyCodexSeed, buyShopSeed, finishGrowth, moveFlower, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -120,7 +120,7 @@
         <span>
           <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
         </span>
-        <button class="primary" disabled={game.pollen < BREED_POLLEN_COST} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
+        <button class="primary" disabled={game.pollen < BREED_POLLEN_COST || bagFull(game)} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
           Breed <PixelSprite grid={ICONS.pollen} scale={2} />{BREED_POLLEN_COST}
         </button>
         <button onclick={() => (picks = [])}>Clear</button>
@@ -145,7 +145,6 @@
           onclear={() => act((s) => unlockPlot(s, i))}
           onsell={() => sellAt(i)}
           onpick={() => togglePick(i)}
-          oncutting={() => act((s) => takeCutting(s, i))}
           onfinish={() => act((s) => finishGrowth(s, i))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
@@ -156,9 +155,11 @@
 
   <aside>
     <section class="panel">
-      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small>({game.seeds.length})</small></h2>
+      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Breed flowers or buy wild seeds.</p>
+        <p class="hint">No seeds. Breed flowers or take free seeds from the shop.</p>
+      {:else if bagFull(game)}
+        <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
       {/if}
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
@@ -173,28 +174,34 @@
         {/each}
       </ul>
       {#if selectedSeed !== null}
-        <button class="small" onclick={sellSelectedSeed}>
-          Sell seed <PixelSprite grid={ICONS.coin} scale={2} />{SEED_SELL_VALUE}
-        </button>
+        {@const seed = game.seeds.find((s) => s.id === selectedSeed)}
+        {#if seed}
+          {@const value = seedValue(seed)}
+          <button
+            class="small"
+            onclick={sellSelectedSeed}
+            title={value ? 'Sell this seed' : 'Free shop seeds are worth nothing, so this throws it away'}
+          >
+            {#if value}Sell seed <PixelSprite grid={ICONS.coin} scale={2} />{value}{:else}Throw away{/if}
+          </button>
+        {/if}
       {/if}
     </section>
 
     <section class="panel">
       <h2>Shop</h2>
       <div class="shop">
-        <button disabled={game.coins < WILD_SEED_COST} onclick={() => act((s) => buyWildSeed(s))}>
-          <PixelSprite grid={ICONS.seed} scale={3} />
-          <span>Wild seed<small><PixelSprite grid={ICONS.coin} scale={2} />{WILD_SEED_COST}</small></span>
-        </button>
-        {#each SHOP_COLORS as color (color)}
+        {#each SHOP_SEEDS as { color, cost } (color)}
           {@const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const}
           <button
-            disabled={game.coins < SHOP_SEED_COST}
-            title="A pure {color} seed (tier 3). Cross it with other colors for light or dark versions of them."
+            disabled={game.coins < cost || bagFull(game)}
+            title={cost
+              ? `A pure ${color} seed (tier 3). Cross it with other colors for light or dark versions of them.`
+              : `A pure ${color} seed, free. It carries no hidden colors.`}
             onclick={() => act((s) => buyShopSeed(s, color))}
           >
             <span class="shop-flower"><Flower {pheno} scale={2} /></span>
-            <span>{color[0].toUpperCase() + color.slice(1)} seed<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(SHOP_SEED_COST)}</small></span>
+            <span>{color[0].toUpperCase() + color.slice(1)} seed<small>{#if cost}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(cost)}{:else}Free{/if}</small></span>
           </button>
         {/each}
       </div>
@@ -224,7 +231,7 @@
         <small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}</small>
         <button
           class="small"
-          disabled={game.coins < codexSeedCost(pheno)}
+          disabled={game.coins < codexSeedCost(pheno) || bagFull(game)}
           title="Buy a seed of this flower (standard genes, not the original's hidden ones)"
           onclick={() => act((s) => buyCodexSeed(s, phenotypeKey(pheno)))}
         >
@@ -241,6 +248,10 @@
 </footer>
 
 <style>
+  .short,
+  small.full {
+    color: var(--bad);
+  }
   header {
     display: flex;
     align-items: center;
