@@ -4,19 +4,22 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { express } from './genetics'
-  import { BASE_GROWTH_RATE, FIELD_SIDE, formatDuration, formatNumber, growthNeeded } from './economy'
-  import { canClear, growthProgress, nextPlotCost } from './game'
+  import { BASE_GROWTH_RATE, FIELD_SIDE, breedCost, formatDuration, formatNumber, growthNeeded } from './economy'
+  import { canClear, growthProgress, isMature, nextPlotCost } from './game'
   import { game } from './store.svelte'
 
   let {
     selected,
     picks,
+    breeding,
     plantMode,
     movingFrom,
     onselect,
   }: {
     selected: number | null
     picks: number[]
+    /** Breed mode: grown flowers are pickable, and once one is picked the rest show their cost. */
+    breeding: boolean
     plantMode: boolean
     /** Patch whose flower is being moved, if any: other cleared patches become targets. */
     movingFrom: number | null
@@ -25,6 +28,15 @@
 
   const clearCost = $derived(nextPlotCost(game))
   const isTarget = (i: number) => movingFrom !== null && i !== movingFrom && game.unlocked[i]
+  const breedable = (i: number) => breeding && isMature(game.plots[i])
+  /** Pollen cost of crossing the picked flower with the one on patch i, or null if there is no pick. */
+  function costWithPick(i: number): number | null {
+    if (!breeding || picks.length !== 1 || picks[0] === i) return null
+    const a = game.plots[picks[0]]
+    const b = game.plots[i]
+    if (!a || !b || !isMature(b)) return null
+    return breedCost(express(a.genome), express(b.genome))
+  }
 
   function onkey(e: KeyboardEvent, i: number) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -45,7 +57,7 @@
         class:grass={!unlocked}
         class:wild={!unlocked && !canClear(game, i)}
         class:selected={selected === i}
-        class:plantable={(plantMode && unlocked && !flower) || isTarget(i)}
+        class:plantable={(plantMode && unlocked && !flower) || isTarget(i) || breedable(i)}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
@@ -74,6 +86,10 @@
         {/if}
         {#if isTarget(i)}
           <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
+        {/if}
+        {#if costWithPick(i) !== null}
+          {@const cost = costWithPick(i)!}
+          <div class="chip target" class:short={game.pollen < cost}><PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}</div>
         {/if}
       </div>
     {/each}
@@ -221,6 +237,10 @@
     transform: translateX(-50%);
     background: #7a5a10e0;
     color: #ffe066;
+  }
+  .chip.target.short {
+    background: #6a2020e0;
+    color: #ffb0a0;
   }
   .bar {
     width: 30px;

@@ -6,8 +6,8 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES, express, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { breedCost, SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
+  import { SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
     bagFull, breedFlowers, buyCodexSeed, buyCan, buyShopSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     totalPollenRate, unlockPlot,
@@ -22,11 +22,12 @@
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
+  /** Breed mode: clicking grown flowers picks parents; the second pick breeds them. */
+  let breeding = $state(false)
+
   // Drop picks whose flower was sold or replaced.
   const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
-  const pairCost = $derived(
-    validPicks.length === 2 ? breedCost(express(game.plots[validPicks[0]]!.genome), express(game.plots[validPicks[1]]!.genome)) : 0,
-  )
+  const grownCount = $derived(game.plots.filter(isMature).length)
   const pollenRate = $derived(totalPollenRate(game))
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const codex = $derived(
@@ -44,6 +45,14 @@
    * can, and otherwise just selects the patch.
    */
   function clickPlot(plotIndex: number) {
+    if (breeding) {
+      selectedPlot = plotIndex
+      if (!isMature(game.plots[plotIndex])) return
+      if (validPicks.includes(plotIndex)) picks = []
+      else if (validPicks.length === 0) picks = [plotIndex]
+      else if (act((s) => breedFlowers(s, validPicks[0], plotIndex))) picks = []
+      return
+    }
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
@@ -61,11 +70,19 @@
   function toggleMove(plotIndex: number) {
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
+    stopBreeding()
   }
 
-  function togglePick(plotIndex: number) {
-    if (validPicks.includes(plotIndex)) picks = validPicks.filter((i) => i !== plotIndex)
-    else picks = [...validPicks, plotIndex].slice(-2)
+  function startBreeding() {
+    breeding = true
+    picks = []
+    movingFrom = null
+    selectedSeed = null
+  }
+
+  function stopBreeding() {
+    breeding = false
+    picks = []
   }
 
   function sellAt(plotIndex: number) {
@@ -80,7 +97,7 @@
   function confirmReset() {
     if (confirm('Start over? This deletes your garden and codex.')) {
       selectedSeed = null
-      picks = []
+      stopBreeding()
       selectedPlot = 12
       resetGame()
     }
@@ -118,36 +135,45 @@
           Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
-      {:else if validPicks.length === 2}
+      {:else if breeding}
         <PixelSprite grid={ICONS.heart} scale={3} />
-        <span>
-          <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
+        <span class="grow">
+          {#if bagFull(game)}
+            Your seed bag is full. Plant or sell a seed first.
+          {:else if validPicks.length === 0}
+            Click a grown flower to pick the first parent.
+          {:else}
+            <b>{flowerName(game.plots[validPicks[0]]!)}</b> × … click a second grown flower to breed. Each shows its pollen cost.
+          {/if}
         </span>
-        <button class="primary" disabled={game.pollen < pairCost || bagFull(game)} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
-          Breed <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(pairCost)}
-        </button>
-        <button onclick={() => (picks = [])}>Clear</button>
+        <button class="primary" onclick={stopBreeding}>Done</button>
       {:else}
-        <span class="hint">
+        <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : 'Water growing flowers with cans from the tool shop. Pick two grown flowers with "Breed" to cross them.'}
+            : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
         </span>
+        <button
+          class="primary"
+          disabled={grownCount < 2}
+          title={grownCount < 2 ? 'You need two grown flowers to breed.' : 'Pick two grown flowers to cross'}
+          onclick={startBreeding}
+        >
+          <PixelSprite grid={ICONS.heart} scale={2} />Breed
+        </button>
       {/if}
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} picks={validPicks} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
+      <Field selected={selectedPlot} picks={validPicks} {breeding} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
           index={i}
           {seedLabel}
-          picked={validPicks.includes(i)}
           onplant={() => plantAt(i)}
           onclear={() => act((s) => unlockPlot(s, i))}
           onsell={() => sellAt(i)}
-          onpick={() => togglePick(i)}
           onwater={(can) => act((s) => water(s, i, can))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
@@ -170,6 +196,7 @@
             <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => {
               selectedSeed = selectedSeed === seed.id ? null : seed.id
               movingFrom = null
+              stopBreeding()
             }}>
               <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
@@ -344,6 +371,9 @@
     gap: calc(3 * var(--p));
     flex-wrap: wrap;
     min-height: 52px;
+  }
+  .breed-bar .grow {
+    flex: 1;
   }
   .garden {
     display: flex;

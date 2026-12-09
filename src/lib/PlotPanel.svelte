@@ -14,11 +14,9 @@
   let {
     index,
     seedLabel,
-    picked,
     onplant,
     onclear,
     onsell,
-    onpick,
     onwater,
     moving,
     onmove,
@@ -26,11 +24,9 @@
     index: number | null
     /** Label of the seed selected in the bag, if any. */
     seedLabel: string | null
-    picked: boolean
     onplant: () => void
     onclear: () => void
     onsell: () => void
-    onpick: () => void
     onwater: (can: CanId) => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
@@ -119,9 +115,6 @@
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}
-        </button>
-        <button class="small" class:primary={picked} onclick={onpick} title="Pick for breeding">
-          <PixelSprite grid={ICONS.heart} scale={2} />{picked ? 'Picked' : 'Breed'}
         </button>
         {@render moveButton()}
       </div>
