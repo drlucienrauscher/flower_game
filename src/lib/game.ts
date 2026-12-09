@@ -24,7 +24,7 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 5
+  version: 6
   coins: number
   pollen: number
   seeds: Seed[]
@@ -57,9 +57,7 @@ const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
 /** The middle row starts cleared. */
-const STARTING_CELLS = [3, 4, 5]
-/** Order cells are cleared in when migrating an old save (middle row, then the rest). */
-const MIGRATION_ORDER = [3, 4, 5, 1, 7, 0, 2, 6, 8]
+export const STARTING_CELLS = [11, 12, 13]
 
 export function newGame(): GameState {
   // Starter seeds are pure primaries (so a first cross can already fuse a secondary color) and
@@ -71,7 +69,7 @@ export function newGame(): GameState {
     genome: { color: [color, color], petals: ['five', 'five'], size: ['small', 'small'], pattern: ['plain', 'plain'] },
   })
   return {
-    version: 5,
+    version: 6,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
@@ -361,27 +359,53 @@ function convertGenome(g: Genome, version: number): Genome {
   return out
 }
 
+/** A version 5 save: the field was 3x3. */
+export interface SaveV5 extends Omit<GameState, 'version'> {
+  version: 5
+}
+
+/** The old 3x3 field (versions 3 to 5), and the order version 2 plots were placed on it. */
+const OLD_SIDE = 3
+const OLD_PLACEMENT = [3, 4, 5, 1, 7, 0, 2, 6, 8]
+
+/** Where a cell of the old 3x3 field lands on the current field: centred. */
+function fromOldField(i: number): number {
+  const offset = (FIELD_SIDE - OLD_SIDE) / 2
+  return (Math.floor(i / OLD_SIDE) + offset) * FIELD_SIDE + (i % OLD_SIDE) + offset
+}
+
 /**
- * Bring an older save up to the current version (5):
- * - version 2 to 3: plots move onto the 3x3 field, middle row first; a cleared cell is given for
- *   each old plot, and flowers that don't fit (more than 9 plots) become seeds. Growth carries
- *   over unchanged (old seconds and growth points are the same scale).
+ * Bring an older save up to the current version (6):
+ * - version 2: plots were a list; they go onto the old 3x3 layout, middle row first, one cleared
+ *   cell per old plot; flowers that don't fit (more than 9 plots) become seeds. Growth carries over
+ *   unchanged (old seconds and growth points are the same scale).
  * - versions 3 and 4: letter alleles for size, petals and pattern become trait names
  *   (see convertGenome).
+ * - versions 2 to 5: the 3x3 field moves to the centre of the 5x5 field, keeping every flower
+ *   and cleared patch.
  */
-export function migrateSave(old: SaveV2 | SaveV3 | SaveV4): GameState {
+export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5): GameState {
   const seeds = old.seeds.map((s) => ({ ...s, genome: convertGenome(s.genome, old.version) }))
   const oldPlots = old.plots.map((f) => f && { ...f, genome: convertGenome(f.genome, old.version) })
-  if (old.version !== 2) return { ...old, version: 5, seeds, plots: oldPlots }
-
+  let nextId = old.nextId
+  let small: (Flower | null)[]
+  let smallUnlocked: boolean[]
+  if (old.version === 2) {
+    small = Array.from({ length: OLD_SIDE * OLD_SIDE }, () => null)
+    smallUnlocked = small.map(() => false)
+    const cells = Math.min(small.length, Math.max(STARTING_CELLS.length, oldPlots.length))
+    for (let i = 0; i < cells; i++) smallUnlocked[OLD_PLACEMENT[i]] = true
+    oldPlots.forEach((flower, i) => {
+      if (i < cells) small[OLD_PLACEMENT[i]] = flower
+      else if (flower) seeds.push({ id: nextId++, genome: flower.genome, label: `${flowerName(flower)} seed` })
+    })
+  } else {
+    small = oldPlots
+    smallUnlocked = old.unlocked
+  }
   const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
   const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
-  let nextId = old.nextId
-  const cells = Math.min(FIELD_CELLS, Math.max(STARTING_CELLS.length, oldPlots.length))
-  for (let i = 0; i < cells; i++) unlocked[MIGRATION_ORDER[i]] = true
-  oldPlots.forEach((flower, i) => {
-    if (i < cells) plots[MIGRATION_ORDER[i]] = flower
-    else if (flower) seeds.push({ id: nextId++, genome: flower.genome, label: `${flowerName(flower)} seed` })
-  })
-  return { ...old, version: 5, seeds, plots, unlocked, nextId }
+  small.forEach((flower, i) => (plots[fromOldField(i)] = flower))
+  smallUnlocked.forEach((u, i) => (unlocked[fromOldField(i)] = u))
+  return { ...old, version: 6, seeds, plots, unlocked, nextId }
 }

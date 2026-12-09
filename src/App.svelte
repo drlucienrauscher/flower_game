@@ -18,7 +18,7 @@
 
   let selectedSeed = $state<number | null>(null)
   let picks = $state<number[]>([])
-  let selectedPlot = $state<number | null>(4)
+  let selectedPlot = $state<number | null>(12)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
@@ -78,7 +78,7 @@
     if (confirm('Start over? This deletes your garden and codex.')) {
       selectedSeed = null
       picks = []
-      selectedPlot = 4
+      selectedPlot = 12
       resetGame()
     }
   }

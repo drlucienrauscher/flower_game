@@ -1,8 +1,11 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type SaveV4, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type SaveV4, type SaveV5, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
+/** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
+const BACKUP_KEY = 'flower-game-save-backups'
+const MAX_BACKUPS = 5
 const AUTOSAVE_MS = 10_000
 
 /** Set when a save from an older version had to be replaced; announced once the loop starts. */
@@ -49,19 +52,39 @@ export function act(fn: (s: GameState) => Outcome): boolean {
   return out.ok
 }
 
-function loadOrNew(): GameState {
+/**
+ * Keep a copy of a raw save before it gets migrated, replaced or reset, so a bug can never
+ * lose progress for good. Read them from the browser console with:
+ *   JSON.parse(localStorage.getItem('flower-game-save-backups'))
+ */
+function backupSave(raw: string, reason: string) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
-    if (raw) {
-      const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | SaveV4 | { version: 1 }
-      if (saved.version === 5) return saved
-      if (saved.version === 2 || saved.version === 3 || saved.version === 4) return migrateSave(saved)
-      // Version 1 used a different color system (white/violet/midnight alleles) that doesn't map over.
-      replacedOldSave = true
+    const list: { at: string; reason: string; save: string }[] = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? '[]')
+    if (list[0]?.save === raw) return
+    list.unshift({ at: new Date().toISOString(), reason, save: raw })
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(list.slice(0, MAX_BACKUPS)))
+  } catch (e) {
+    console.warn('Could not back up the save.', e)
+  }
+}
+
+function loadOrNew(): GameState {
+  const raw = localStorage.getItem(SAVE_KEY)
+  if (!raw) return newGame()
+  try {
+    const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | SaveV4 | SaveV5 | { version: number }
+    if (saved.version === 6) return saved as GameState
+    if (saved.version === 2 || saved.version === 3 || saved.version === 4 || saved.version === 5) {
+      backupSave(raw, `migrated from version ${saved.version}`)
+      return migrateSave(saved as SaveV2 | SaveV3 | SaveV4 | SaveV5)
     }
+    // Version 1 (an old color system) or a version this code doesn't know.
+    backupSave(raw, `unknown version ${saved.version}`)
   } catch (e) {
     console.warn('Could not load save, starting fresh.', e)
+    backupSave(raw, 'could not be read')
   }
+  replacedOldSave = true
   return newGame()
 }
 
@@ -71,6 +94,8 @@ export function save() {
 }
 
 export function resetGame() {
+  const raw = localStorage.getItem(SAVE_KEY)
+  if (raw) backupSave(raw, 'reset by the player')
   localStorage.removeItem(SAVE_KEY)
   Object.assign(game, newGame())
   notices.length = 0
@@ -79,10 +104,14 @@ export function resetGame() {
 }
 
 /** Starts the game loop and autosave; returns a cleanup function. */
+/** Stops the running loop, if any; only one loop may run and autosave at a time. */
+let stopLoop: (() => void) | null = null
+
 export function startLoop(): () => void {
+  stopLoop?.()
   if (replacedOldSave) {
     replacedOldSave = false
-    notify('Flower colors were reworked, so your garden started fresh.')
+    notify('Your saved garden could not be loaded, so a new one was started. The old save was backed up.', false)
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but pollen is only earned for up to MAX_OFFLINE_SECONDS.
@@ -119,10 +148,24 @@ export function startLoop(): () => void {
   const interval = setInterval(save, AUTOSAVE_MS)
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('beforeunload', save)
-  return () => {
+  const stop = () => {
     cancelAnimationFrame(frame)
     clearInterval(interval)
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('beforeunload', save)
+    if (stopLoop === stop) stopLoop = null
   }
+  stopLoop = stop
+  return stop
+}
+
+// The game loop and autosave live in this module. Hot-swapping it (or anything it imports, like
+// the game rules) would leave the old copy running and autosaving next to the new one, which can
+// overwrite progress. Instead the old copy stops its loop and saves once, then the page reloads.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    stopLoop?.()
+    save()
+  })
+  import.meta.hot.accept(() => location.reload())
 }

@@ -4,7 +4,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { express } from './genetics'
-  import { formatNumber } from './economy'
+  import { FIELD_SIDE, formatNumber } from './economy'
   import { growthProgress, growthRate, nextPlotCost, rateIfMoved } from './game'
   import { game } from './store.svelte'
   import { formatRate } from './format'
@@ -40,7 +40,7 @@
 </script>
 
 <div class="fence">
-  <div class="field">
+  <div class="field" style="--side: {FIELD_SIDE}">
     {#each game.plots as flower, i (i)}
       {@const unlocked = game.unlocked[i]}
       {@const progress = flower ? growthProgress(flower) : 0}
@@ -63,7 +63,7 @@
         {#if flower}
           <div class="plant">
             <div class="shadow"></div>
-            <Flower pheno={express(flower.genome)} {progress} scale={4} />
+            <Flower pheno={express(flower.genome)} {progress} scale={3} />
           </div>
           {#if rate}
             <div class="chip growing">
@@ -119,8 +119,8 @@
   .field {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(3, 144px);
-    grid-auto-rows: 144px;
+    grid-template-columns: repeat(var(--side), 100px);
+    grid-auto-rows: 100px;
     gap: 6px;
     padding: 6px;
     background: #4f9038;
@@ -143,12 +143,12 @@
   }
   @media (max-width: 560px) {
     .field {
-      grid-template-columns: repeat(3, 100px);
-      grid-auto-rows: 112px;
+      grid-template-columns: repeat(var(--side), 60px);
+      grid-auto-rows: 64px;
     }
     .plant :global(svg) {
-      width: 69px;
-      height: 72px;
+      width: 46px;
+      height: 48px;
     }
   }
 
@@ -202,14 +202,14 @@
 
   .plant {
     position: relative;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .shadow {
     position: absolute;
     left: 50%;
     bottom: -3px;
-    width: 48px;
-    height: 9px;
+    width: 36px;
+    height: 6px;
     transform: translateX(-50%);
     background: #00000040;
   }
@@ -219,7 +219,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 0.7rem;
+    font-size: 0.6rem;
     line-height: 1;
     padding: 3px 4px;
     color: #fff;

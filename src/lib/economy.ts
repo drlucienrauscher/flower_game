@@ -34,8 +34,8 @@ const TIER_GROWTH_NEEDED: Record<Tier, number> = {
   5: (365 * DAY) / SIZE_GROW_FACTOR.large,
 }
 
-/** The field is a square grid; plots start locked except the middle row. */
-export const FIELD_SIDE = 3
+/** The field is a square grid; plots start locked except the three in the middle of the centre row. */
+export const FIELD_SIDE = 5
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
@@ -96,7 +96,7 @@ export function codexSeedCost(p: Phenotype): number {
 }
 
 export function plotCost(ownedPlots: number): number {
-  return Math.round(25 * Math.pow(1.6, ownedPlots - STARTING_PLOTS))
+  return Math.round(25 * Math.pow(1.3, ownedPlots - STARTING_PLOTS))
 }
 
 export function formatNumber(n: number): string {
