@@ -1,11 +1,5 @@
 // Balancing numbers live here so tuning the game never touches game logic.
-import { COLOR_TIER, type Color, type Pattern, type Petals, type Phenotype, type Size, type Tier } from './genetics'
-
-/** Value multiplier by color tier: harder colors are worth more. */
-const TIER_MULT: Record<Tier, number> = { 1: 1, 2: 1.5, 3: 2.5, 4: 5, 5: 12 }
-const PETAL_MULT: Record<Petals, number> = { five: 1, eight: 1.6, double: 5 }
-const SIZE_MULT: Record<Size, number> = { small: 0.8, medium: 1, large: 1.4 }
-const PATTERN_MULT: Record<Pattern, number> = { plain: 1, spotted: 1.8, striped: 6 }
+import { familyOf, species, type FamilyId, type SpeciesId, type Tier } from './species'
 
 const MINUTE = 60
 const HOUR = 60 * MINUTE
@@ -21,18 +15,35 @@ export const BOOST_SECONDS = MINUTE
 /** How long every can takes to refill after use (before skills). */
 export const CAN_REFILL_SECONDS = 30
 
-/** Size stretches or shrinks the growth needed (small 6 / medium 9 / large 13 at tier 1). */
-const SIZE_GROW_FACTOR: Record<Size, number> = { small: 6 / 9, medium: 1, large: 13 / 9 }
-/**
- * Growth points a MEDIUM flower needs, by color tier. At the base rate one point takes one
- * second, so tier 5 is set for the rarest flower (a large rainbow) to take a year unboosted.
+/** Growth points a species needs by tier (one point is one second at the base rate), before its family's factor. */
+const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 15, 2: 90, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
+/** Value multiplier by tier: rarer species are worth more. */
+const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
+
+/** How each family bends the tier numbers: daisies are quick and cheap, roses slow and dear. */
+const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; pollen: number }> = {
+  daisy: { growth: 0.5, value: 0.6, pollen: 1 },
+  tulip: { growth: 1, value: 1.5, pollen: 0.8 },
+  rose: { growth: 2, value: 2, pollen: 1.3 },
+}
+
+/** Other flowers beside a grown rose grow this much slower (thorns). */
+export const THORN_SLOWDOWN = 0.25
+/** A grown daisy seeds a Common Daisy into an empty patch beside it about once in this many seconds. */
+export const DAISY_SPREAD_SECONDS = 3 * MINUTE
+
+/*
+ * The tulip market: a multiplier on tulip sale prices that drifts with game time, made of a slow
+ * and a quicker wave, between about x0.2 and x2.
  */
-const TIER_GROWTH_NEEDED: Record<Tier, number> = {
-  1: 9,
-  2: 45,
-  3: 10 * MINUTE,
-  4: 8 * HOUR,
-  5: (365 * DAY) / SIZE_GROW_FACTOR.large,
+const MARKET_SLOW = { period: 10 * MINUTE, size: 0.6 }
+const MARKET_FAST = { period: 2.5 * MINUTE, size: 0.25 }
+/** The market counts as at its peak (for Semper Augustus) from this multiplier up. */
+export const MARKET_PEAK = 1.5
+
+export function tulipMarket(clock: number): number {
+  const wave = ({ period, size }: { period: number; size: number }) => size * Math.sin((2 * Math.PI * clock) / period)
+  return Math.round((1 + wave(MARKET_SLOW) + wave(MARKET_FAST)) * 100) / 100
 }
 
 /** The field is a square grid; plots start locked except the three in the middle of the centre row. */
@@ -40,43 +51,42 @@ export const FIELD_SIDE = 5
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
-export const MUTATION_RATE = 0.03
 /** Pollen to breed two tier-1 flowers. Each tier up (of the higher parent) multiplies it by TIER_POLLEN_GROWTH. */
 export const BREED_POLLEN_COST = 10
-/** Pollen output and breeding cost both multiply by this per color tier, so a flower earns its own breed in about a minute at any tier. */
+/** Pollen output and breeding cost both multiply by this per tier, so a flower earns its own breed in about a minute at any tier. */
 export const TIER_POLLEN_GROWTH = 3
-/** Pollen per second of a medium, plain, five-petal tier-1 flower. */
+/** Pollen per second of a tier-1 flower, before its family's factor. */
 const BASE_POLLEN_RATE = 0.2
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 20
 /** Most grown flowers the storage can hold. Stored flowers make no pollen. */
 export const STORAGE_SIZE = 6
-/** The free unknown seed turns out to be one of these, at random (pure, basic traits). */
-export const UNKNOWN_SEED_COLORS: Color[] = ['red', 'yellow', 'blue']
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3
 /** Offline pollen is capped at this much time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
-export function flowerValue(p: Phenotype): number {
-  return BASE_FLOWER_VALUE * TIER_MULT[COLOR_TIER[p.color]] * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
+const tierScale = (id: SpeciesId) => TIER_POLLEN_GROWTH ** (species(id).tier - 1)
+const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
+
+/** Coins a grown flower sells for before skills (and, for tulips, before the market). */
+export function flowerValue(id: SpeciesId): number {
+  return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }
 
-const tierScale = (p: Phenotype) => TIER_POLLEN_GROWTH ** (COLOR_TIER[p.color] - 1)
-
-/** Mature flowers produce pollen: x3 per color tier, times the same petal, size and pattern multipliers as value. */
-export function pollenPerSecond(p: Phenotype): number {
-  return BASE_POLLEN_RATE * tierScale(p) * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
+/** Mature flowers produce pollen: x3 per tier, times the family's factor. */
+export function pollenPerSecond(id: SpeciesId): number {
+  return BASE_POLLEN_RATE * tierScale(id) * factors(id).pollen
 }
 
 /** Pollen to breed two flowers: BREED_POLLEN_COST x3 per tier of the higher-tier parent (10, 30, 90, 270, 810). */
-export function breedCost(a: Phenotype, b: Phenotype): number {
+export function breedCost(a: SpeciesId, b: SpeciesId): number {
   return BREED_POLLEN_COST * Math.max(tierScale(a), tierScale(b))
 }
 
-export function growthNeeded(p: Phenotype): number {
-  return TIER_GROWTH_NEEDED[COLOR_TIER[p.color]] * SIZE_GROW_FACTOR[p.size]
+export function growthNeeded(id: SpeciesId): number {
+  return TIER_GROWTH_NEEDED[species(id).tier] * factors(id).growth
 }
 
 export type CanId = 'tin' | 'copper' | 'silver' | 'gold'
@@ -113,9 +123,9 @@ export function formatDuration(seconds: number): string {
   return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
 }
 
-/** Bonus coins the first time a phenotype blooms. */
-export function discoveryBonus(p: Phenotype): number {
-  return Math.round(flowerValue(p) * 2)
+/** Bonus coins the first time a species blooms. */
+export function discoveryBonus(id: SpeciesId): number {
+  return Math.round(flowerValue(id) * 2)
 }
 
 export function plotCost(ownedPlots: number): number {

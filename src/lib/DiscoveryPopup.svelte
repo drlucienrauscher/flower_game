@@ -3,7 +3,7 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { phenotypeName } from './genetics'
+  import { species } from './species'
   import { formatNumber } from './economy'
   import { discoveries, dismissDiscovery } from './store.svelte'
 
@@ -27,11 +27,12 @@
         <span class="sparkle s1"><PixelSprite grid={ICONS.sparkle} scale={3} /></span>
         <span class="sparkle s2"><PixelSprite grid={ICONS.sparkle} scale={2} /></span>
         <span class="sparkle s3"><PixelSprite grid={ICONS.sparkle} scale={3} /></span>
-        <Flower pheno={current.pheno} scale={3} />
+        <Flower species={current.species} scale={3} />
       </div>
       <div class="text">
         <span class="banner">New flower!</span>
-        <strong>{phenotypeName(current.pheno)}</strong>
+        <strong>{species(current.species).name}</strong>
+        <span class="lore">{species(current.species).lore}</span>
         <span class="bonus"><PixelSprite grid={ICONS.coin} scale={2} />+{formatNumber(current.bonus)} discovery bonus</span>
         {#if waiting > 0}<span class="more">+{waiting} more…</span>{/if}
       </div>
@@ -115,6 +116,11 @@
   }
   strong {
     font-size: 1.2rem;
+  }
+  .lore {
+    font-size: 0.8rem;
+    font-style: italic;
+    max-width: 260px;
   }
   .bonus,
   .more {

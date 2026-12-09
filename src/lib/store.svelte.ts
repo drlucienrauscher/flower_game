@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, migrateSave, newGame, tick, type SaveV2, type SaveV3, type SaveV4, type SaveV5, type SaveV6, type SaveV7, type SaveV8, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -8,7 +8,7 @@ const BACKUP_KEY = 'flower-game-save-backups'
 const MAX_BACKUPS = 5
 const AUTOSAVE_MS = 10_000
 
-/** Set when a save from an older version had to be replaced; announced once the loop starts. */
+/** Set when a save could not be kept (too old or unreadable); announced once the loop starts. */
 let replacedOldSave = false // declared before `game` so loadOrNew() can set it
 
 export const game = $state<GameState>(loadOrNew())
@@ -72,14 +72,10 @@ function loadOrNew(): GameState {
   const raw = localStorage.getItem(SAVE_KEY)
   if (!raw) return newGame()
   try {
-    const saved = JSON.parse(raw) as GameState | SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | SaveV8 | { version: number }
-    if (saved.version === 9) return saved as GameState
-    if (saved.version >= 2 && saved.version <= 8) {
-      backupSave(raw, `migrated from version ${saved.version}`)
-      return migrateSave(saved as SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7 | SaveV8)
-    }
-    // Version 1 (an old color system) or a version this code doesn't know.
-    backupSave(raw, `unknown version ${saved.version}`)
+    const saved = JSON.parse(raw) as GameState | { version: number }
+    if (saved.version === 10) return saved as GameState
+    // Versions up to 9 grew colors instead of species; they can't be carried over.
+    backupSave(raw, `version ${saved.version}, from before flower families`)
   } catch (e) {
     console.warn('Could not load save, starting fresh.', e)
     backupSave(raw, 'could not be read')
@@ -111,7 +107,7 @@ export function startLoop(): () => void {
   stopLoop?.()
   if (replacedOldSave) {
     replacedOldSave = false
-    notify('Your saved garden could not be loaded, so a new one was started. The old save was backed up.', false)
+    notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but pollen is only earned for up to MAX_OFFLINE_SECONDS.

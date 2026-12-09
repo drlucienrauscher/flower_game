@@ -1,15 +1,15 @@
 <script lang="ts">
-  // A tiny picture of a color's pollen shape: filled squares in the flower's petal color.
-  import type { Color } from './genetics'
-  import { petalSwatch } from './flowerSprite'
-  import { COLOR_SHAPE } from './shapes'
+  // A tiny picture of a family's pollen shape: filled squares in the family's color.
+  import type { FamilyId } from './species'
+  import { familySwatch } from './flowerSprite'
+  import { FAMILY_SHAPE } from './shapes'
 
-  let { color, cell = 9 }: { color: Color; cell?: number } = $props()
+  let { family, cell = 9 }: { family: FamilyId; cell?: number } = $props()
 
-  const shape = $derived(COLOR_SHAPE[color])
+  const shape = $derived(FAMILY_SHAPE[family])
   const rows = $derived(Math.max(...shape.cells.map(([r]) => r)) + 1)
   const cols = $derived(Math.max(...shape.cells.map(([, c]) => c)) + 1)
-  const swatch = $derived(petalSwatch(color))
+  const swatch = $derived(familySwatch(family))
 </script>
 
 <span

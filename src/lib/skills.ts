@@ -1,9 +1,8 @@
 // The skill tree: meta progression bought with skill points. Every bloom in the codex is worth
 // one point, so points can't be farmed; they only come from discovering new flowers.
-import type { Color } from './genetics'
 
 export type SkillId =
-  | 'wild-genes' | 'white-mutation' | 'black-mutation'
+  | 'wild-genes' | 'cross-pollination'
   | 'deep-soak' | 'long-soak' | 'quick-refill'
   | 'busy-bees' | 'haggler'
 
@@ -31,16 +30,11 @@ export const BRANCHES: { id: BranchId; name: string }[] = [
 export const SKILLS: Skill[] = [
   {
     id: 'wild-genes', branch: 'genetics', name: 'Wild genes',
-    effect: '+1% chance per gene copy to mutate when breeding', maxRank: 3, cost: [1, 2, 3],
+    effect: 'Sports are 20% more likely', maxRank: 3, cost: [1, 2, 3],
   },
   {
-    id: 'white-mutation', branch: 'genetics', name: 'Pale bloom',
-    effect: 'Color mutations can turn white', maxRank: 1, cost: [3],
-    requires: { id: 'wild-genes', rank: 1 },
-  },
-  {
-    id: 'black-mutation', branch: 'genetics', name: 'Dark bloom',
-    effect: 'Color mutations can turn black', maxRank: 1, cost: [3],
+    id: 'cross-pollination', branch: 'genetics', name: 'Cross-pollination',
+    effect: 'Hybrids are 20% more likely', maxRank: 3, cost: [1, 2, 3],
     requires: { id: 'wild-genes', rank: 1 },
   },
   {
@@ -92,14 +86,10 @@ export function prerequisiteMet(ranks: SkillRanks, id: SkillId): boolean {
 
 // Effects. All take the learned ranks, so the rules stay plain functions.
 
-export const mutationBonus = (r: SkillRanks) => 0.01 * rankOf(r, 'wild-genes')
-/** Extra colors a mutated color allele can become. */
-export function mutationColors(r: SkillRanks): Color[] {
-  const extra: Color[] = []
-  if (rankOf(r, 'white-mutation')) extra.push('white')
-  if (rankOf(r, 'black-mutation')) extra.push('black')
-  return extra
-}
+/** Multiplies every sport chance. */
+export const sportMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'wild-genes')
+/** Multiplies every hybrid chance. */
+export const hybridMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'cross-pollination')
 /** Multiplies every can's power. */
 export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
 /** Seconds added to every watering's boost. */

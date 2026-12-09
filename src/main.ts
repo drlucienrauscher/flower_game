@@ -11,7 +11,7 @@ installTiles(document.documentElement)
 
 // Pixel flower favicon.
 const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-if (icon) icon.href = toDataUri(drawFlower({ color: 'red', petals: 'five', size: 'large', pattern: 'plain' }).slice(0, 17))
+if (icon) icon.href = toDataUri(drawFlower('red-rose').slice(0, 17))
 
 const showSprites = import.meta.env.DEV && new URLSearchParams(location.search).has('sprites')
 

@@ -3,9 +3,8 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { express } from './genetics'
   import { FIELD_SIDE, breedCost, formatDuration, formatNumber } from './economy'
-  import { canClear, growthProgress, isMature, nextPlotCost, pollenMultipliers, timeToBloom } from './game'
+  import { canClear, growthProgress, isMature, nextPlotCost, plotTimeToBloom, pollenMultipliers } from './game'
   import { game } from './store.svelte'
 
   let {
@@ -39,7 +38,7 @@
     const a = game.plots[picks[0]]
     const b = game.plots[i]
     if (!a || !b || !isMature(b)) return null
-    return breedCost(express(a.genome), express(b.genome))
+    return breedCost(a.species, b.species)
   }
 
   function onkey(e: KeyboardEvent, i: number) {
@@ -71,12 +70,12 @@
         {#if flower}
           <div class="plant">
             <div class="shadow"></div>
-            <Flower pheno={express(flower.genome)} {progress} scale={3} />
+            <Flower species={flower.species} {progress} scale={3} />
           </div>
           {#if progress < 1}
             <div class="chip growing">
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
-              {formatDuration(timeToBloom(flower))}
+              {formatDuration(plotTimeToBloom(game, i))}
             </div>
             {#if flower.boost}
               <div class="chip boost" title="Watered: growing faster for a while">×{formatNumber(flower.boost.power)}</div>

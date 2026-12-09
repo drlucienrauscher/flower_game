@@ -9,12 +9,12 @@
   import SkillTree from './lib/SkillTree.svelte'
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES, express } from './lib/genetics'
+  import { SPECIES } from './lib/species'
   import { SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
     bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, nextPlotCost, totalPollenRate, unlockPlot,
+    canClear, marketNow, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -39,6 +39,7 @@
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
   const pollenRate = $derived(totalPollenRate(game))
+  const market = $derived(marketNow(game))
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -47,7 +48,6 @@
   let skillsOpen = $state(false)
   let shopOpen = $state(false)
   const cansOwned = $derived(WATERING_CANS.filter((c) => c.id in game.cans).length)
-  const LOGO = { color: 'red', petals: 'five', size: 'large', pattern: 'plain' } as const
 
   function plantAt(plotIndex: number) {
     if (storedFlower) {
@@ -170,7 +170,7 @@
 
 <header>
   <div class="title panel">
-    <div class="logo"><Flower pheno={LOGO} scale={2} /></div>
+    <div class="logo"><Flower species="red-rose" scale={2} /></div>
     <h1>Bloomcraft</h1>
   </div>
   <div class="stats">
@@ -182,9 +182,13 @@
       <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
       <div><span>Pollen <em>+{formatNumber(pollenRate)}/s</em></span><strong>{formatNumber(game.pollen)}</strong></div>
     </div>
+    <div class="stat panel" title="Tulips sell for this many times their price right now. The market rises and crashes; sell at the top.">
+      <span class="market" class:up={market >= 1}>{market >= 1 ? '▲' : '▼'}</span>
+      <div><span>Tulip market</span><strong>×{market.toFixed(2)}</strong></div>
+    </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
-      <div><span>Codex</span><strong>{game.codex.length}/{TOTAL_PHENOTYPES}</strong></div>
+      <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
     </button>
     <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the skill tree" onclick={() => (skillsOpen = true)}>
       <PixelSprite grid={ICONS.sparkle} scale={4} label="Skills" />
@@ -308,13 +312,12 @@
       {/if}
       <ul class="stored">
         {#each game.storage as f (f.id)}
-          {@const pheno = express(f.genome)}
           <li>
             <button class="seed" class:primary={selectedStored === f.id} title="Pick to plant it back on the field" onclick={() => pickToPlant('stored', f.id)}>
-              <span class="stored-flower"><Flower {pheno} scale={1} /></span><span>{flowerName(f)}</span>
+              <span class="stored-flower"><Flower species={f.species} scale={1} /></span><span>{flowerName(f)}</span>
             </button>
             <button class="small" title="Sell this flower" onclick={() => sellStored(f.id)}>
-              <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, pheno))}
+              <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, f.species))}
             </button>
           </li>
         {/each}
@@ -492,6 +495,15 @@
   }
   .log li.bad {
     color: var(--bad);
+  }
+  .market {
+    font-size: 1.6rem;
+    color: var(--bad);
+    width: 32px;
+    text-align: center;
+  }
+  .market.up {
+    color: var(--leaf-dark);
   }
   .codex-button.has-points strong {
     color: var(--accent);

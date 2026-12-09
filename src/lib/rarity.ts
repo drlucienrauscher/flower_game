@@ -1,6 +1,6 @@
-// Player-facing rarity levels. The rules work in color tiers (COLOR_TIER); players only ever
-// see these names and colors.
-import { COLOR_TIER, type Color, type Tier } from './genetics'
+// Player-facing rarity levels. The rules work in species tiers; players only ever see these
+// names and colors.
+import { species, type SpeciesId, type Tier } from './species'
 
 export interface Rarity {
   id: 'common' | 'rare' | 'super-rare' | 'epic' | 'mythic' | 'legendary'
@@ -21,7 +21,7 @@ export const RARITIES: Rarity[] = [
 
 const byId = (id: Rarity['id']) => RARITIES.find((r) => r.id === id)!
 
-/** Rarity of each color tier. Mythic is free for a future level between epic and rainbow. */
+/** Rarity of each tier. Mythic is free for a future level between epic and legendary. */
 export const TIER_RARITY: Record<Tier, Rarity> = {
   1: byId('common'),
   2: byId('rare'),
@@ -30,4 +30,4 @@ export const TIER_RARITY: Record<Tier, Rarity> = {
   5: byId('legendary'),
 }
 
-export const rarityOf = (c: Color): Rarity => TIER_RARITY[COLOR_TIER[c]]
+export const rarityOf = (id: SpeciesId): Rarity => TIER_RARITY[species(id).tier]

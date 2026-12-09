@@ -3,13 +3,13 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { express } from './genetics'
+  import { family, familyOf, species } from './species'
   import {
-    WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
+    THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue, storageFull,
-    timeToBloom,
+    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, marketNow, plotPollenRates, plotTimeToBloom,
+    pollenMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -44,9 +44,9 @@
   } = $props()
 
   const flower = $derived(index !== null ? game.plots[index] : null)
-  const pheno = $derived(flower ? express(flower.genome) : null)
   const progress = $derived(flower ? growthProgress(flower) : 0)
-  const needed = $derived(pheno ? growthNeeded(pheno) : 0)
+  const needed = $derived(flower ? growthNeeded(flower.species) : 0)
+  const fam = $derived(flower ? family(familyOf(flower.species)) : null)
   const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
   const multiplier = $derived(index !== null ? pollenMultipliers(game)[index] : 1)
 </script>
@@ -75,7 +75,7 @@
     {:else}
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
-  {:else if !flower || !pheno}
+  {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
       <button class="primary" onclick={onplant}><PixelSprite grid={ICONS.seed} scale={2} />Plant {seedLabel}</button>
@@ -84,20 +84,23 @@
     {/if}
   {:else}
     <div class="head">
-      <div class="portrait"><Flower {pheno} {progress} scale={3} /></div>
+      <div class="portrait"><Flower species={flower.species} {progress} scale={3} /></div>
       <div>
-        <h2>{progress < 1 ? 'Sprout' : flowerName(flower)}</h2>
+        <h2>{progress < 1 ? `${fam.one} sprout` : flowerName(flower)}</h2>
         {#if progress < 1}
           <div class="growth"><strong>{formatGrowth(flower.growth)}</strong> / {formatNumber(needed)} growth</div>
         {:else}
-          <div class="growth">Fully grown <RarityBadge rarity={rarityOf(pheno.color)} /></div>
+          <div class="growth">Fully grown <RarityBadge rarity={rarityOf(flower.species)} /></div>
         {/if}
       </div>
     </div>
 
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
-      <p class="hint">Blooms in {formatDuration(timeToBloom(flower))}.</p>
+      <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
+      {#if underThorns(game, index!)}
+        <p class="sub warn">Thorns: a rose beside it slows it down by {THORN_SLOWDOWN * 100}%.</p>
+      {/if}
       {#if flower.boost}
         <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> for {formatDuration(flower.boost.left)} more</p>
       {/if}
@@ -128,10 +131,11 @@
         <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
         {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
       </p>
-      <div class="shape-row"><ShapeIcon color={pheno.color} cell={14} /></div>
+      <p class="lore">{species(flower.species).lore}</p>
+      <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
-          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, pheno))}
+          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, flower.species))}{#if fam.id === 'tulip'} <small>market ×{marketNow(game).toFixed(2)}</small>{/if}
         </button>
         <button
           class="small"
@@ -203,6 +207,15 @@
   }
   .bonus {
     color: var(--leaf-dark);
+  }
+  .warn {
+    color: var(--bad);
+  }
+  .lore {
+    margin: 0;
+    font-size: 0.8rem;
+    font-style: italic;
+    color: var(--muted);
   }
   .shape-row {
     display: flex;

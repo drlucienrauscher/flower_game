@@ -1,6 +1,6 @@
-// Pollen shapes: every color has one fixed shape (never rotated). Grown flowers of that color
+// Pollen shapes: every family has one fixed shape (never rotated). Grown flowers of that family
 // standing in that shape on the field all produce extra pollen.
-import { COLORS, COLOR_TIER, type Color } from './genetics'
+import type { FamilyId } from './species'
 
 /** A cell offset from the shape's top-left corner: [row, column]. */
 export type Cell = readonly [number, number]
@@ -13,13 +13,13 @@ export interface Shape {
 
 const shape = (id: string, name: string, cells: Cell[]): Shape => ({ id, name, cells })
 
-/** Tier-1 colors: two flowers side by side. */
+/** Two flowers side by side. */
 export const DOMINOES: Shape[] = [
   shape('duo-h', 'Pair (across)', [[0, 0], [0, 1]]),
   shape('duo-v', 'Pair (down)', [[0, 0], [1, 0]]),
 ]
 
-/** Tier-2 colors: three flowers. */
+/** Three flowers. */
 export const TROMINOES: Shape[] = [
   shape('tri-i-h', 'Row of three', [[0, 0], [0, 1], [0, 2]]),
   shape('tri-i-v', 'Column of three', [[0, 0], [1, 0], [2, 0]]),
@@ -29,7 +29,7 @@ export const TROMINOES: Shape[] = [
   shape('tri-br', 'Corner ┘', [[0, 1], [1, 0], [1, 1]]),
 ]
 
-/** Tier 3 and up: the tetris shapes, each in every fixed orientation (19 in all). */
+/** The tetris shapes, each in every fixed orientation (19 in all). */
 export const TETROMINOES: Shape[] = [
   shape('o', 'O block', [[0, 0], [0, 1], [1, 0], [1, 1]]),
   shape('t-down', 'T block', [[0, 0], [0, 1], [0, 2], [1, 1]]),
@@ -55,37 +55,33 @@ export const TETROMINOES: Shape[] = [
 /** Pollen multiplier for flowers in a completed shape, by number of flowers in the shape. */
 export const SHAPE_BONUS: Record<number, number> = { 2: 2, 3: 3, 4: 5 }
 
-const TIER1_SHAPES: Partial<Record<Color, Shape>> = { red: DOMINOES[0], yellow: DOMINOES[1], blue: DOMINOES[0] }
-const TIER2_SHAPES: Partial<Record<Color, Shape>> = { orange: TROMINOES[2], purple: TROMINOES[1], green: TROMINOES[5] }
+/**
+ * Each family's shape: daisies in a row along the path, tulips in a square bed,
+ * roses as a couple (two roses side by side boost each other).
+ */
+export const FAMILY_SHAPE: Record<FamilyId, Shape> = {
+  daisy: TROMINOES[0],
+  tulip: TETROMINOES[0],
+  rose: DOMINOES[0],
+}
 
-/** Each color's shape. Tier 3 and up walk through the tetrominoes in color order. */
-export const COLOR_SHAPE: Record<Color, Shape> = Object.fromEntries(
-  COLORS.map((c) => {
-    const tier = COLOR_TIER[c]
-    if (tier === 1) return [c, TIER1_SHAPES[c] ?? DOMINOES[0]]
-    if (tier === 2) return [c, TIER2_SHAPES[c] ?? TROMINOES[0]]
-    const n = COLORS.filter((x) => COLOR_TIER[x] >= 3).indexOf(c)
-    return [c, TETROMINOES[n % TETROMINOES.length]]
-  }),
-) as Record<Color, Shape>
-
-export const shapeBonus = (c: Color) => SHAPE_BONUS[COLOR_SHAPE[c].cells.length]
+export const shapeBonus = (f: FamilyId) => SHAPE_BONUS[FAMILY_SHAPE[f].cells.length]
 
 /**
- * Pollen multiplier per patch. `colors` holds the color of each producing (grown) flower, or null.
- * A flower gets its color's bonus if it is part of at least one complete placement of that color's
- * shape; bonuses don't stack. Extra flowers of the same color around a shape don't break it.
+ * Pollen multiplier per patch. `families` holds the family of each producing (grown) flower, or null.
+ * A flower gets its family's bonus if it is part of at least one complete placement of that family's
+ * shape; bonuses don't stack. Extra flowers of the same family around a shape don't break it.
  */
-export function shapeMultipliers(colors: (Color | null)[], side: number): number[] {
-  const mult = colors.map(() => 1)
-  const present = new Set(colors.filter((c): c is Color => c !== null))
-  for (const color of present) {
-    const { cells } = COLOR_SHAPE[color]
-    const bonus = shapeBonus(color)
+export function shapeMultipliers(families: (FamilyId | null)[], side: number): number[] {
+  const mult = families.map(() => 1)
+  const present = new Set(families.filter((f): f is FamilyId => f !== null))
+  for (const fam of present) {
+    const { cells } = FAMILY_SHAPE[fam]
+    const bonus = shapeBonus(fam)
     for (let r0 = 0; r0 < side; r0++) {
       for (let c0 = 0; c0 < side; c0++) {
         const at = cells.map(([r, c]) => [r0 + r, c0 + c] as const)
-        if (!at.every(([r, c]) => r < side && c < side && colors[r * side + c] === color)) continue
+        if (!at.every(([r, c]) => r < side && c < side && families[r * side + c] === fam)) continue
         for (const [r, c] of at) mult[r * side + c] = bonus
       }
     }
