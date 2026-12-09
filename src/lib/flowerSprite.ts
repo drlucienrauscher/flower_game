@@ -28,14 +28,42 @@ const PETAL: Record<Color, Ramp> = {
   indigo: { outline: '#140a50', shade: '#3a2a98', base: '#5848c8', light: '#9a90f0', accent: '#140a50' },
   magenta: { outline: '#5a0a40', shade: '#b02880', base: '#e848b0', light: '#ff9ad8', accent: '#6a0a48' },
   white: { outline: '#5a5068', shade: '#c4bccc', base: '#f4f0ea', light: '#ffffff', accent: '#8a6aa8' },
-  silver: { outline: '#3a4048', shade: '#8a94a0', base: '#c0c8d0', light: '#f4f8fc', accent: '#5a6470' },
   black: { outline: '#000000', shade: '#121018', base: '#26222e', light: '#4e4a5e', accent: '#b8b0d0' },
+  // Tier-3 tints (white + a primary or secondary).
+  pink: { outline: '#6a2040', shade: '#e07aa0', base: '#ffa8c8', light: '#ffe0ec', accent: '#a03060' },
+  butter: { outline: '#6a5a10', shade: '#e8d060', base: '#fff09a', light: '#fffce0', accent: '#a08a10' },
+  sky: { outline: '#20406a', shade: '#78a8e0', base: '#a8d0ff', light: '#e6f2ff', accent: '#305a9a' },
+  apricot: { outline: '#6a3a10', shade: '#f0a060', base: '#ffc890', light: '#fff0dc', accent: '#a05a20' },
+  lilac: { outline: '#4a2a60', shade: '#c098e0', base: '#e0c4f8', light: '#f8f0ff', accent: '#7a4aa0' },
+  sage: { outline: '#2a4a2a', shade: '#88b088', base: '#b4d8b0', light: '#eef8ea', accent: '#4a7a4a' },
+  // Tier-3 shades (black + a primary or secondary); light accents so patterns show.
+  maroon: { outline: '#1e0206', shade: '#4a0a14', base: '#701420', light: '#a03040', accent: '#ff9aa8' },
+  ochre: { outline: '#2a1e02', shade: '#6a4e08', base: '#a07a14', light: '#d0a838', accent: '#fff0a0' },
+  midnight: { outline: '#02061e', shade: '#0a1440', base: '#142464', light: '#2e4a98', accent: '#a0c0ff' },
+  umber: { outline: '#1e0e02', shade: '#4a2408', base: '#703a14', light: '#a05e30', accent: '#ffc090' },
+  aubergine: { outline: '#14021e', shade: '#300a48', base: '#4a146a', light: '#7a3aa0', accent: '#e0a8ff' },
+  forest: { outline: '#021404', shade: '#0a3410', base: '#144e1c', light: '#2e7a36', accent: '#a0f0a8' },
+  silver: { outline: '#3a4048', shade: '#8a94a0', base: '#c0c8d0', light: '#f4f8fc', accent: '#5a6470' },
+  // Light shades (white + a tier-3 color).
+  peach: { outline: '#6a3a28', shade: '#e09a78', base: '#ffc4a0', light: '#ffe8d8', accent: '#a05a3a' },
+  cream: { outline: '#5a4a20', shade: '#d8c890', base: '#fff0c0', light: '#fffcec', accent: '#a08030' },
+  mint: { outline: '#2a5a30', shade: '#90d0a0', base: '#c0f0c8', light: '#f0fff2', accent: '#4a8a50' },
+  seafoam: { outline: '#1a5a58', shade: '#80d0c8', base: '#b8f0e8', light: '#eefffc', accent: '#2a8a80' },
+  lavender: { outline: '#3a3070', shade: '#a8a0e0', base: '#cfc8ff', light: '#f2f0ff', accent: '#6058a8' },
+  orchid: { outline: '#6a2058', shade: '#e090cc', base: '#ffbce8', light: '#fff0fa', accent: '#a8408a' },
+  // Dark shades (black + a tier-3 color); light accents so spots and stripes still show.
+  rust: { outline: '#2a0c06', shade: '#6a2410', base: '#a03a1c', light: '#d06a40', accent: '#ffb090' },
+  bronze: { outline: '#2a1804', shade: '#5a3a10', base: '#8a5a20', light: '#c08a40', accent: '#ffd890' },
+  olive: { outline: '#1a2004', shade: '#4a5410', base: '#6e7a1c', light: '#a0ac40', accent: '#e0f0a0' },
+  spruce: { outline: '#021e1c', shade: '#0a4440', base: '#145e58', light: '#2e8a80', accent: '#90e0d0' },
+  navy: { outline: '#02021e', shade: '#0c0c48', base: '#1a1a6e', light: '#3a3aa0', accent: '#a0a0f0' },
+  plum: { outline: '#1e0216', shade: '#4a0a38', base: '#6e1452', light: '#a03a80', accent: '#f0a0d8' },
   // Rainbow petals each take a hue (RAINBOW_PETALS); this ramp is for the bud and spots.
   rainbow: { outline: '#3a2a50', shade: '#d8c8e8', base: '#f8f0ff', light: '#ffffff', accent: '#ffffff' },
 }
 
 const RAINBOW_PETALS: Ramp[] = [PETAL.red, PETAL.orange, PETAL.yellow, PETAL.green, PETAL.blue, PETAL.purple]
-const BROWN_CENTER_COLORS: Color[] = ['yellow', 'orange', 'gold', 'lime']
+const BROWN_CENTER_COLORS: Color[] = ['yellow', 'orange', 'gold', 'lime', 'butter', 'apricot', 'cream']
 
 /** A lighter version of a ramp, for the inner ring of double blooms. */
 const innerRamp = (r: Ramp): Ramp => ({ ...r, base: r.light, light: '#ffffff', shade: r.base })

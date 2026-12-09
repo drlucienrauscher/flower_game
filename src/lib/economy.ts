@@ -44,6 +44,8 @@ export const BREED_POLLEN_COST = 10
 /** Cuttings are exact clones (hidden genes included), so they cost pollen. */
 export const CUTTING_POLLEN_COST = 5
 export const WILD_SEED_COST = 10
+/** Price of a shop flower seed (white or black, tier 3). */
+export const SHOP_SEED_COST = 250
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3

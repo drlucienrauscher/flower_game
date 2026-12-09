@@ -7,15 +7,24 @@ export type Color =
   | 'red' | 'yellow' | 'blue'
   | 'orange' | 'purple' | 'green'
   | 'coral' | 'gold' | 'lime' | 'teal' | 'indigo' | 'magenta'
-  | 'white' | 'silver' | 'black'
+  | 'white' | 'black'
+  | 'pink' | 'butter' | 'sky' | 'apricot' | 'lilac' | 'sage'
+  | 'maroon' | 'ochre' | 'midnight' | 'umber' | 'aubergine' | 'forest'
+  | 'silver'
+  | 'peach' | 'cream' | 'mint' | 'seafoam' | 'lavender' | 'orchid'
+  | 'rust' | 'bronze' | 'olive' | 'spruce' | 'navy' | 'plum'
   | 'rainbow'
 
 /** Every color in codex order: by tier, then around the color wheel. */
 export const COLORS: Color[] = [
   'red', 'yellow', 'blue',
   'orange', 'purple', 'green',
-  'coral', 'gold', 'lime', 'teal', 'indigo', 'magenta',
-  'white', 'silver', 'black',
+  'coral', 'gold', 'lime', 'teal', 'indigo', 'magenta', 'white', 'black',
+  'pink', 'butter', 'sky', 'apricot', 'lilac', 'sage',
+  'maroon', 'ochre', 'midnight', 'umber', 'aubergine', 'forest',
+  'silver',
+  'peach', 'cream', 'mint', 'seafoam', 'lavender', 'orchid',
+  'rust', 'bronze', 'olive', 'spruce', 'navy', 'plum',
   'rainbow',
 ]
 
@@ -24,10 +33,17 @@ export type Tier = 1 | 2 | 3 | 4 | 5
 export const COLOR_TIER: Record<Color, Tier> = {
   red: 1, yellow: 1, blue: 1,
   orange: 2, purple: 2, green: 2,
-  coral: 3, gold: 3, lime: 3, teal: 3, indigo: 3, magenta: 3,
-  white: 4, silver: 4, black: 4,
+  coral: 3, gold: 3, lime: 3, teal: 3, indigo: 3, magenta: 3, white: 3, black: 3,
+  pink: 3, butter: 3, sky: 3, apricot: 3, lilac: 3, sage: 3,
+  maroon: 3, ochre: 3, midnight: 3, umber: 3, aubergine: 3, forest: 3,
+  silver: 4,
+  peach: 4, cream: 4, mint: 4, seafoam: 4, lavender: 4, orchid: 4,
+  rust: 4, bronze: 4, olive: 4, spruce: 4, navy: 4, plum: 4,
   rainbow: 5,
 }
+
+/** Colors that are bought in the shop rather than bred (tier 3, no recipe). */
+export const SHOP_COLORS: Color[] = ['white', 'black']
 
 /** Chance that a recipe pair fuses into its result, by the result's tier. */
 export const RECIPE_CHANCE: Record<Tier, number> = { 1: 1, 2: 0.5, 3: 0.25, 4: 0.1, 5: 0.03 }
@@ -44,19 +60,41 @@ export const RECIPES: Recipe[] = [
   { a: 'red', b: 'yellow', result: 'orange' },
   { a: 'red', b: 'blue', result: 'purple' },
   { a: 'yellow', b: 'blue', result: 'green' },
-  // Tier 3: a primary with a neighbouring secondary.
+  // Tier 3: a primary with a neighbouring secondary. (White and black come from the shop.)
   { a: 'red', b: 'orange', result: 'coral' },
   { a: 'yellow', b: 'orange', result: 'gold' },
   { a: 'yellow', b: 'green', result: 'lime' },
   { a: 'blue', b: 'green', result: 'teal' },
   { a: 'blue', b: 'purple', result: 'indigo' },
   { a: 'red', b: 'purple', result: 'magenta' },
-  // Tier 4: opposite tertiaries cancel into neutrals.
-  { a: 'coral', b: 'teal', result: 'white' },
-  { a: 'lime', b: 'magenta', result: 'silver' },
-  { a: 'gold', b: 'indigo', result: 'black' },
-  // Tier 5: light and dark together.
-  { a: 'white', b: 'black', result: 'rainbow' },
+  // Tier 3 tints and shades: white or black with a primary or secondary.
+  { a: 'white', b: 'red', result: 'pink' },
+  { a: 'white', b: 'yellow', result: 'butter' },
+  { a: 'white', b: 'blue', result: 'sky' },
+  { a: 'white', b: 'orange', result: 'apricot' },
+  { a: 'white', b: 'purple', result: 'lilac' },
+  { a: 'white', b: 'green', result: 'sage' },
+  { a: 'black', b: 'red', result: 'maroon' },
+  { a: 'black', b: 'yellow', result: 'ochre' },
+  { a: 'black', b: 'blue', result: 'midnight' },
+  { a: 'black', b: 'orange', result: 'umber' },
+  { a: 'black', b: 'purple', result: 'aubergine' },
+  { a: 'black', b: 'green', result: 'forest' },
+  // Tier 4: white and black together, or with a bred tier-3 color for a light or dark shade.
+  { a: 'white', b: 'black', result: 'silver' },
+  { a: 'white', b: 'coral', result: 'peach' },
+  { a: 'white', b: 'gold', result: 'cream' },
+  { a: 'white', b: 'lime', result: 'mint' },
+  { a: 'white', b: 'teal', result: 'seafoam' },
+  { a: 'white', b: 'indigo', result: 'lavender' },
+  { a: 'white', b: 'magenta', result: 'orchid' },
+  { a: 'black', b: 'coral', result: 'rust' },
+  { a: 'black', b: 'gold', result: 'bronze' },
+  { a: 'black', b: 'lime', result: 'olive' },
+  { a: 'black', b: 'teal', result: 'spruce' },
+  { a: 'black', b: 'indigo', result: 'navy' },
+  { a: 'black', b: 'magenta', result: 'plum' },
+  // Tier 5 (rainbow) has no recipe yet.
 ]
 
 export function findRecipe(x: string, y: string): Recipe | undefined {

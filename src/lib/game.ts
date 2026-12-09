@@ -2,11 +2,11 @@
 // The Svelte store wraps this; tests can use it directly.
 import {
   breed as breedGenomes, canonicalGenome, copyGenome, express, parsePhenotypeKey, phenotypeKey, phenotypeName,
-  randomWildGenome, similarity, TRAIT_LADDERS, type Genome, type LadderGene, type Phenotype, type Rng,
+  randomWildGenome, similarity, SHOP_COLORS, TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
   BASE_GROWTH_RATE, BREED_POLLEN_COST, CUTTING_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
+  SHOP_SEED_COST, STARTING_COINS, WILD_SEED_COST, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
   plotCost, pollenPerSecond,
 } from './economy'
 
@@ -322,6 +322,17 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   state.coins -= cost
   state.unlocked[index] = true
   return done('Cleared a new patch of the field.')
+}
+
+/** Buy a seed of a shop color: a pure color pair with basic traits (five petals, small, plain). */
+export function buyShopSeed(state: GameState, color: Color): Outcome {
+  if (!SHOP_COLORS.includes(color)) return fail('The shop does not sell that flower.')
+  if (state.coins < SHOP_SEED_COST) return fail(`That seed costs ${formatNumber(SHOP_SEED_COST)} coins.`)
+  state.coins -= SHOP_SEED_COST
+  const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const
+  const label = `${color[0].toUpperCase() + color.slice(1)} seed`
+  state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
+  return done(`Bought a ${label}.`)
 }
 
 export function buyWildSeed(state: GameState, rng: Rng = Math.random): Outcome {

@@ -6,10 +6,10 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { BREED_POLLEN_COST, SEED_SELL_VALUE, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { SHOP_COLORS, TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
+  import { BREED_POLLEN_COST, SEED_SELL_VALUE, SHOP_SEED_COST, WILD_SEED_COST, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    breedFlowers, buyCodexSeed, buyWildSeed, finishGrowth, moveFlower, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
+    breedFlowers, buyCodexSeed, buyShopSeed, buyWildSeed, finishGrowth, moveFlower, flowerName, isMature, plant, sellFlower, sellSeed, takeCutting,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -186,6 +186,17 @@
           <PixelSprite grid={ICONS.seed} scale={3} />
           <span>Wild seed<small><PixelSprite grid={ICONS.coin} scale={2} />{WILD_SEED_COST}</small></span>
         </button>
+        {#each SHOP_COLORS as color (color)}
+          {@const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const}
+          <button
+            disabled={game.coins < SHOP_SEED_COST}
+            title="A pure {color} seed (tier 3). Cross it with other colors for light or dark versions of them."
+            onclick={() => act((s) => buyShopSeed(s, color))}
+          >
+            <span class="shop-flower"><Flower {pheno} scale={2} /></span>
+            <span>{color[0].toUpperCase() + color.slice(1)} seed<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(SHOP_SEED_COST)}</small></span>
+          </button>
+        {/each}
       </div>
     </section>
 
@@ -335,10 +346,15 @@
   }
   .shop {
     display: flex;
+    flex-wrap: wrap;
     gap: calc(3 * var(--p));
   }
+  .shop-flower {
+    height: 36px;
+    overflow: hidden;
+  }
   .shop button {
-    flex: 1;
+    flex: 1 1 80px;
     flex-direction: column;
     padding: calc(3 * var(--p));
   }

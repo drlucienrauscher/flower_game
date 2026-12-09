@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   breed, canonicalGenome, express, findTraitGrowth, similarity, findRecipe, phenotypeKey, randomWildGenome, COLORS, COLOR_TIER, PATTERNS, PETALS,
-  RECIPES, SIZES, type Color, type Genome,
+  RECIPES, SHOP_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  breedFlowers, buyCodexSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
+  breedFlowers, buyCodexSeed, buyShopSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
   unlockPlot, type GameState, type SaveV2,
 } from './game'
 import {
-  BREED_POLLEN_COST, CUTTING_POLLEN_COST, GROWTH_PER_POLLEN, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
+  BREED_POLLEN_COST, CUTTING_POLLEN_COST, GROWTH_PER_POLLEN, SHOP_SEED_COST, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
   pollenPerSecond,
 } from './economy'
 
@@ -48,14 +48,16 @@ describe('express', () => {
 })
 
 describe('color recipes', () => {
-  it('every recipe climbs exactly one tier above its highest ingredient', () => {
+  it('recipes climb one tier above their highest ingredient; tints of tiers 1-2 stay at tier 3', () => {
     for (const r of RECIPES) {
-      expect(COLOR_TIER[r.result]).toBe(Math.max(COLOR_TIER[r.a], COLOR_TIER[r.b]) + 1)
+      const top = Math.max(COLOR_TIER[r.a], COLOR_TIER[r.b])
+      const isTint = [r.a, r.b].some((c) => SHOP_COLORS.includes(c)) && [r.a, r.b].some((c) => COLOR_TIER[c] < 3)
+      expect(COLOR_TIER[r.result]).toBe(isTint ? 3 : top + 1)
     }
   })
 
-  it('every non-primary color has exactly one recipe', () => {
-    for (const c of COLORS.filter((c) => COLOR_TIER[c] > 1)) {
+  it('every bred color above tier 1 has exactly one recipe; shop colors and rainbow have none', () => {
+    for (const c of COLORS.filter((c) => COLOR_TIER[c] > 1 && !SHOP_COLORS.includes(c) && c !== 'rainbow')) {
       expect(RECIPES.filter((r) => r.result === c)).toHaveLength(1)
     }
   })
@@ -72,8 +74,10 @@ describe('color recipes', () => {
   })
 
   it('rarer tiers need luckier rolls', () => {
-    expect(breed(genome('white', 'white'), genome('black', 'black'), 0, () => 0.05).color).toEqual(['white', 'black'])
-    expect(breed(genome('white', 'white'), genome('black', 'black'), 0, () => 0.02).color).toEqual(['rainbow', 'rainbow'])
+    expect(breed(genome('red', 'red'), genome('orange', 'orange'), 0, () => 0.3).color).toEqual(['red', 'orange']) // tier 3: 25%
+    expect(breed(genome('red', 'red'), genome('orange', 'orange'), 0, () => 0.2).color).toEqual(['coral', 'coral'])
+    expect(breed(genome('white', 'white'), genome('black', 'black'), 0, () => 0.15).color).toEqual(['white', 'black']) // tier 4: 10%
+    expect(breed(genome('white', 'white'), genome('black', 'black'), 0, () => 0.05).color).toEqual(['silver', 'silver'])
   })
 
   it('pairs without a recipe never fuse', () => {
@@ -227,7 +231,7 @@ describe('grow time', () => {
   })
 
   it('takes longer at every tier, and a large rainbow takes exactly one year', () => {
-    const tiers: Color[] = ['red', 'orange', 'coral', 'white', 'rainbow']
+    const tiers: Color[] = ['red', 'orange', 'coral', 'silver', 'rainbow']
     const times = tiers.map((c) => growthNeeded(p(c, 'medium')))
     times.slice(1).forEach((t, i) => expect(t).toBeGreaterThan(times.at(i)!))
     expect(growthNeeded(p('rainbow', 'large'))).toBeCloseTo(365 * 24 * 60 * 60)
@@ -465,5 +469,49 @@ describe('moving flowers', () => {
     expect(rateIfMoved(s, 0, 7)).toBeCloseTo(1 + 2 * NEIGHBOR_BOOST) // next to both 6 and 12
     expect(s.plots[0]!.id).toBe(1)
     expect(s.plots[7]).toBeNull()
+  })
+})
+
+describe('shop colors', () => {
+  it('white and black are tier 3, have no recipe and are only bought', () => {
+    for (const c of SHOP_COLORS) {
+      expect(COLOR_TIER[c]).toBe(3)
+      expect(RECIPES.some((r) => r.result === c)).toBe(false)
+    }
+  })
+
+  it('tier 4 is white and black with each other or with a bred tier-3 color', () => {
+    const tier4 = RECIPES.filter((r) => COLOR_TIER[r.result] === 4)
+    expect(tier4).toHaveLength(13)
+    for (const r of tier4) expect([r.a, r.b].some((c) => SHOP_COLORS.includes(c))).toBe(true)
+    expect(findRecipe('black', 'white')!.result).toBe('silver')
+    expect(findRecipe('teal', 'white')!.result).toBe('seafoam')
+    expect(findRecipe('indigo', 'black')!.result).toBe('navy')
+  })
+
+  it('white and black with a primary or secondary make a tier-3 tint or shade', () => {
+    const tints = RECIPES.filter((r) => COLOR_TIER[r.result] === 3 && [r.a, r.b].some((c) => SHOP_COLORS.includes(c)))
+    expect(tints).toHaveLength(12)
+    for (const r of tints) {
+      const other = SHOP_COLORS.includes(r.a) ? r.b : r.a
+      expect(COLOR_TIER[other]).toBeLessThanOrEqual(2)
+    }
+    expect(findRecipe('red', 'white')!.result).toBe('pink')
+    expect(findRecipe('green', 'black')!.result).toBe('forest')
+    expect(breed(genome('white', 'white'), genome('red', 'red'), 0, () => 0.2).color).toEqual(['pink', 'pink']) // 25%
+    expect(breed(genome('white', 'white'), genome('red', 'red'), 0, () => 0.3).color).toEqual(['white', 'red'])
+  })
+
+  it('a shop seed costs coins and is a pure color with basic traits', () => {
+    const s = newGame()
+    expect(buyShopSeed(s, 'white').ok).toBe(false) // 10 coins is not enough
+    s.coins = 1000
+    expect(buyShopSeed(s, 'black').ok).toBe(true)
+    expect(s.coins).toBe(1000 - SHOP_SEED_COST)
+    const seed = s.seeds.at(-1)!
+    expect(seed.label).toBe('Black seed')
+    expect(express(seed.genome)).toEqual({ color: 'black', petals: 'five', size: 'small', pattern: 'plain' })
+    expect(seed.genome.color).toEqual(['black', 'black'])
+    expect(buyShopSeed(s, 'teal').ok).toBe(false) // not sold
   })
 })
