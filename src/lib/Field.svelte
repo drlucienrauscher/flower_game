@@ -78,7 +78,7 @@
               {formatDuration(plotTimeToBloom(game, i))}
             </div>
             {#if flower.boost}
-              <div class="chip boost" title="Watered: growing faster for a while">×{formatNumber(flower.boost.power)}</div>
+              <div class="chip boost" title="Watered: growing faster until it blooms">×{formatNumber(flower.boost.power)}</div>
             {/if}
           {/if}
           {#if multipliers[i] > 1}

@@ -7,13 +7,11 @@ const DAY = 24 * HOUR
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
- * gains BASE_GROWTH_RATE points per second. A watering can speeds that up for a while.
+ * gains BASE_GROWTH_RATE points per second. Watering makes it grow faster until it blooms.
  */
 export const BASE_GROWTH_RATE = 1
-/** How long one watering speeds a flower up (before skills). */
-export const BOOST_SECONDS = MINUTE
 /** How long every can takes to refill after use (before skills). */
-export const CAN_REFILL_SECONDS = 30
+export const CAN_REFILL_SECONDS = 10
 
 /** Growth points a species needs by tier (one point is one second at the base rate), before its family's factor. */
 const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 15, 2: 90, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
@@ -65,10 +63,10 @@ export interface Hive {
 
 /**
  * Hives in upgrade order; GameState.hive is the index of the one owned. The starting skep holds
- * enough for any cross up to tier 3 parents (90 pollen); tier 4 parents (270) need the wooden hive.
+ * enough for crosses of parents up to tier 2 (30 pollen); tier 3 parents (90) need the wooden hive.
  */
 export const HIVES: Hive[] = [
-  { name: 'Straw skep', cost: 0, capacity: 100 },
+  { name: 'Straw skep', cost: 0, capacity: 40 },
   { name: 'Wooden hive', cost: 150, capacity: 400 },
   { name: 'Bee house', cost: 1_500, capacity: 1_500 },
   { name: 'Apiary', cost: 15_000, capacity: 5_000 },
@@ -113,13 +111,13 @@ export interface WateringCan {
   name: string
   /** Coins to buy, once. */
   cost: number
-  /** While a watering lasts, the flower grows this many times faster. */
+  /** A watered flower grows this many times faster until it blooms. */
   power: number
 }
 
 /**
- * Watering cans, cheapest first. They all last BOOST_SECONDS and refill in CAN_REFILL_SECONDS;
- * only their power differs.
+ * Watering cans, cheapest first. A watering lasts until the flower blooms, and every can refills
+ * in CAN_REFILL_SECONDS; only their power differs.
  */
 export const WATERING_CANS: WateringCan[] = [
   { id: 'tin', name: 'Tin can', cost: 50, power: 2 },

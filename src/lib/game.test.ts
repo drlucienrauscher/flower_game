@@ -4,14 +4,14 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, breedFlowers, buySeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom,
+  bagFull, breedFlowers, buySeed, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, pollenCapacity,
   type GameState,
 } from './game'
 import {
-  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
+  BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
   SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
   plotCost, pollenPerSecond,
 } from './economy'
@@ -301,9 +301,10 @@ describe('hives', () => {
     expect(s.coins).toBe(100_000 - HIVES.reduce((sum, h) => sum + h.cost, 0))
   })
 
-  it('the starting skep holds any cross up to tier 3 parents; tier 4 parents need a bigger hive', () => {
-    expect(HIVES[0].capacity).toBeGreaterThanOrEqual(breedCost('tudor-rose', 'tudor-rose'))
-    const s = field({ 11: ['black-baccara', true], 12: ['tudor-rose', true] })
+  it('the starting skep holds crosses of parents up to tier 2; tier 3 parents need a bigger hive', () => {
+    expect(HIVES[0].capacity).toBeGreaterThanOrEqual(breedCost('red-rose', 'white-rose'))
+    expect(HIVES[1].capacity).toBeGreaterThanOrEqual(breedCost('black-baccara', 'tudor-rose'))
+    const s = field({ 11: ['rembrandt-tulip', true], 12: ['red-tulip', true] })
     s.pollen = HIVES[0].capacity
     const out = breedFlowers(s, 11, 12, noLuck)
     expect(out.ok).toBe(false)
@@ -394,49 +395,52 @@ describe('watering cans', () => {
     expect(buyCan(s, 'tin').ok).toBe(false)
   })
 
-  it('speed a flower up for BOOST_SECONDS, then need CAN_REFILL_SECONDS to refill', () => {
+  it('speed a flower up until it blooms, then need CAN_REFILL_SECONDS to refill', () => {
     const s = newGame()
     s.cans = { tin: 0 }
     tulip(s)
-    expect(water(s, 12, 'copper').ok).toBe(false)
+    expect(water(s, 12, 'copper').ok).toBe(false) // not owned
     expect(water(s, 12, 'tin').ok).toBe(true)
-    expect(s.plots[12]!.boost).toEqual({ power: 2, left: BOOST_SECONDS })
+    expect(s.plots[12]!.boost).toEqual({ power: 2 })
     expect(s.plots[12]!.watered).toBe(true)
     expect(s.cans.tin).toBe(CAN_REFILL_SECONDS)
-    expect(water(s, 12, 'tin').ok).toBe(false)
-    tick(s, 30, Infinity, noLuck)
+    expect(water(s, 12, 'tin').ok).toBe(false) // refilling
+    tick(s, CAN_REFILL_SECONDS, Infinity, noLuck)
     expect(s.cans.tin).toBe(0)
-    expect(s.plots[12]!.growth).toBeCloseTo(60)
-    tick(s, 90, Infinity, noLuck)
-    expect(s.plots[12]!.growth).toBeCloseTo(180)
-    expect(s.plots[12]!.boost).toBeUndefined()
+    expect(s.plots[12]!.growth).toBeCloseTo(2 * CAN_REFILL_SECONDS)
+    expect(water(s, 12, 'tin').ok).toBe(false) // already watered this strongly
+    tick(s, 200, Infinity, noLuck)
+    expect(s.plots[12]!.growth).toBeCloseTo(2 * (CAN_REFILL_SECONDS + 200)) // still boosted
+    expect(timeToBloom(s.plots[12]!)).toBeCloseTo((600 - 2 * (CAN_REFILL_SECONDS + 200)) / 2)
   })
 
-  it('bring the bloom forward exactly across a long step', () => {
+  it('bring the bloom forward exactly across a long step, and the boost ends with the bloom', () => {
     const s = newGame()
     s.cans = { gold: 0, tin: 0 }
     tulip(s)
     expect(water(s, 12, 'gold').ok).toBe(true)
     expect(timeToBloom(s.plots[12]!)).toBeCloseTo(6)
     expect(tick(s, 100, Infinity, noLuck).map((d) => d.species)).toEqual(['rembrandt-tulip'])
+    expect(s.plots[12]!.boost).toBeUndefined()
     expect(water(s, 12, 'tin').ok).toBe(false) // already grown
-    const t = newGame()
-    t.cans = { tin: 0 }
-    tulip(t)
-    water(t, 12, 'tin')
-    expect(timeToBloom(t.plots[12]!)).toBeCloseTo(60 + 480)
   })
 
-  it('keep a stronger boost that is still running', () => {
+  it('a quick flower gets the whole benefit: a watered daisy blooms in half the time', () => {
+    const s = field({ 12: 'common-daisy' })
+    s.cans = { tin: 0 }
+    water(s, 12, 'tin')
+    expect(plotTimeToBloom(s, 12)).toBeCloseTo(growthNeeded('common-daisy') / 2)
+  })
+
+  it('a stronger can goes on top of a weaker watering, never the other way', () => {
     const s = newGame()
     s.cans = { tin: 0, copper: 0, silver: 0 }
     s.plots[12] = { id: 99, species: 'blue-rose', growth: 0 }
     expect(water(s, 12, 'copper').ok).toBe(true)
-    tick(s, 40, Infinity, noLuck)
     expect(water(s, 12, 'tin').ok).toBe(false)
-    expect(s.plots[12]!.boost).toEqual({ power: 5, left: 20 })
+    expect(s.plots[12]!.boost).toEqual({ power: 5 })
     expect(water(s, 12, 'silver').ok).toBe(true)
-    expect(s.plots[12]!.boost).toEqual({ power: 20, left: BOOST_SECONDS })
+    expect(s.plots[12]!.boost).toEqual({ power: 20 })
   })
 })
 
@@ -533,6 +537,13 @@ describe('skill tree', () => {
     expect(skillPoints(s)).toBe(0)
   })
 
+  it('refunds ranks of a skill that no longer exists (Long soak)', () => {
+    const s = newGame()
+    points(s, 6)
+    s.skills = { 'long-soak': 3 } as GameState['skills']
+    expect(skillPoints(s)).toBe(6)
+  })
+
   it('needs the parent skill first', () => {
     const s = newGame()
     points(s, 10)
@@ -547,11 +558,10 @@ describe('skill tree', () => {
     points(s, 16)
     const tin = WATERING_CANS[0]
     const pollen0 = totalPollenRate(s)
-    for (const id of ['deep-soak', 'deep-soak', 'long-soak', 'quick-refill', 'busy-bees', 'haggler', 'wild-genes', 'cross-pollination'] as const) {
+    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler', 'wild-genes', 'cross-pollination'] as const) {
       expect(learnSkill(s, id).ok).toBe(true)
     }
     expect(canPower(s, tin)).toBeCloseTo(tin.power * 1.5)
-    expect(boostSeconds(s)).toBe(BOOST_SECONDS + 30)
     expect(canRefill(s)).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
     expect(totalPollenRate(s)).toBeCloseTo(pollen0 * 1.2)
     expect(saleValue(s, 'dog-rose')).toBe(Math.round(flowerValue('dog-rose') * 1.2))

@@ -8,7 +8,7 @@
     THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
+    canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
     pollenMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { game } from './store.svelte'
@@ -102,19 +102,19 @@
         <p class="sub warn">Thorns: a rose beside it slows it down by {THORN_SLOWDOWN * 100}%.</p>
       {/if}
       {#if flower.boost}
-        <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> for {formatDuration(flower.boost.left)} more</p>
+        <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Watered: growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> until it blooms</p>
       {/if}
       {#if ownedCans.length}
         <div class="actions">
           {#each ownedCans as can (can.id)}
             {@const wait = game.cans[can.id] ?? 0}
-            {@const weaker = !!flower.boost && flower.boost.power > canPower(game, can)}
+            {@const weaker = !!flower.boost && flower.boost.power >= canPower(game, can)}
             <button
               class:primary={wait <= 0 && !weaker}
               disabled={wait > 0 || weaker}
               title={weaker
-                ? 'A stronger watering is still working on this flower'
-                : `Grows ${formatNumber(canPower(game, can))}× as fast for ${formatDuration(boostSeconds(game))}, then refills for ${formatDuration(canRefill(game))}`}
+                ? 'Already watered at least this strongly'
+                : `Grows ${formatNumber(canPower(game, can))}× as fast until it blooms, then the can refills for ${formatDuration(canRefill(game))}`}
               onclick={() => onwater(can.id)}
             >
               <PixelSprite grid={ICONS.can} scale={2} />{can.name}
