@@ -8,7 +8,7 @@
     THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, marketNow, plotPollenRates, plotTimeToBloom,
+    boostSeconds, canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
     pollenMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { game } from './store.svelte'
@@ -135,7 +135,7 @@
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
-          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, flower.species))}{#if fam.id === 'tulip'} <small>market ×{marketNow(game).toFixed(2)}</small>{/if}
+          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, flower.species))}
         </button>
         <button
           class="small"

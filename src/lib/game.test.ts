@@ -7,13 +7,13 @@ import {
   bagFull, breedFlowers, takeUnknownSeed, learnSkill, skillPoints, boostSeconds, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull,
-  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, marketNow, hybridNeedsMet, buyHive, hiveFull, pollenCapacity,
+  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, pollenCapacity,
   type GameState,
 } from './game'
 import {
-  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, MARKET_PEAK, SEED_BAG_SIZE,
+  BOOST_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
   SEED_SELL_VALUE, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
-  plotCost, pollenPerSecond, tulipMarket,
+  plotCost, pollenPerSecond,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { RARITIES, rarityOf } from './rarity'
@@ -78,7 +78,7 @@ describe('species data', () => {
 })
 
 describe('hybrids', () => {
-  const ctx = { hybridMult: 1, met: [] }
+  const ctx = { hybridMult: 1 }
 
   it('a lucky cross gives the hybrid, in either order', () => {
     expect(breed('red-rose', 'white-rose', ctx, luck)).toBe('tudor-rose')
@@ -92,15 +92,15 @@ describe('hybrids', () => {
     expect(breed('common-daisy', 'dog-rose', ctx, luck)).toBe('common-daisy') // no hybrid across families
   })
 
-  it('Semper Augustus needs the market at its peak', () => {
-    expect(breed('rembrandt-tulip', 'red-tulip', ctx, luck)).not.toBe('semper-augustus')
-    expect(breed('rembrandt-tulip', 'red-tulip', { hybridMult: 1, met: ['market-peak'] }, luck)).toBe('semper-augustus')
+  it('Semper Augustus is a rare cross of a broken tulip and a red one', () => {
+    expect(breed('rembrandt-tulip', 'red-tulip', ctx, () => 0.04)).toBe('semper-augustus')
+    expect(breed('rembrandt-tulip', 'red-tulip', ctx, () => 0.06)).toBe('rembrandt-tulip')
   })
 
   it('the skill multiplier raises the chance', () => {
     // Tudor is 25%: a roll of 0.28 misses at x1 and hits at x1.2.
     expect(breed('red-rose', 'white-rose', ctx, () => 0.28)).not.toBe('tudor-rose')
-    expect(breed('red-rose', 'white-rose', { hybridMult: 1.2, met: [] }, () => 0.28)).toBe('tudor-rose')
+    expect(breed('red-rose', 'white-rose', { hybridMult: 1.2 }, () => 0.28)).toBe('tudor-rose')
   })
 })
 
@@ -264,31 +264,6 @@ describe('family mechanics', () => {
     // A rose that is still growing has no thorns yet.
     const t = field({ 12: 'red-tulip', 13: 'dog-rose' })
     expect(underThorns(t, 12)).toBe(false)
-  })
-
-  it('the tulip market drifts between a crash and a peak and moves tulip prices only', () => {
-    const samples = Array.from({ length: 2000 }, (_, i) => tulipMarket(i * 3))
-    expect(tulipMarket(0)).toBe(1)
-    expect(Math.min(...samples)).toBeGreaterThan(0.1)
-    expect(Math.min(...samples)).toBeLessThan(0.5)
-    expect(Math.max(...samples)).toBeGreaterThanOrEqual(MARKET_PEAK)
-    expect(Math.max(...samples)).toBeLessThan(2)
-    const s = newGame()
-    tick(s, samples.findIndex((m) => m >= MARKET_PEAK) * 3, Infinity, noLuck)
-    expect(marketNow(s)).toBeGreaterThanOrEqual(MARKET_PEAK)
-    expect(hybridNeedsMet(s)).toEqual(['market-peak'])
-    expect(saleValue(s, 'red-tulip')).toBe(Math.round(flowerValue('red-tulip') * marketNow(s)))
-    expect(saleValue(s, 'dog-rose')).toBe(flowerValue('dog-rose'))
-  })
-
-  it('Semper Augustus can only be bred while the market is at its peak', () => {
-    const s = field({ 11: ['rembrandt-tulip', true], 12: ['red-tulip', true] })
-    s.pollen = 1e6
-    expect(breedFlowers(s, 11, 12, luck).ok).toBe(true)
-    expect(s.seeds.at(-1)!.species).not.toBe('semper-augustus')
-    while (marketNow(s) < MARKET_PEAK) s.clock += 1
-    expect(breedFlowers(s, 11, 12, luck).ok).toBe(true)
-    expect(s.seeds.at(-1)!.species).toBe('semper-augustus')
   })
 })
 

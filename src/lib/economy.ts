@@ -32,20 +32,6 @@ export const THORN_SLOWDOWN = 0.25
 /** A grown daisy seeds a Common Daisy into an empty patch beside it about once in this many seconds. */
 export const DAISY_SPREAD_SECONDS = 3 * MINUTE
 
-/*
- * The tulip market: a multiplier on tulip sale prices that drifts with game time, made of a slow
- * and a quicker wave, between about x0.2 and x2.
- */
-const MARKET_SLOW = { period: 10 * MINUTE, size: 0.6 }
-const MARKET_FAST = { period: 2.5 * MINUTE, size: 0.25 }
-/** The market counts as at its peak (for Semper Augustus) from this multiplier up. */
-export const MARKET_PEAK = 1.5
-
-export function tulipMarket(clock: number): number {
-  const wave = ({ period, size }: { period: number; size: number }) => size * Math.sin((2 * Math.PI * clock) / period)
-  return Math.round((1 + wave(MARKET_SLOW) + wave(MARKET_FAST)) * 100) / 100
-}
-
 /** The field is a square grid; plots start locked except the three in the middle of the centre row. */
 export const FIELD_SIDE = 5
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
@@ -90,7 +76,7 @@ export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 const tierScale = (id: SpeciesId) => TIER_POLLEN_GROWTH ** (species(id).tier - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
-/** Coins a grown flower sells for before skills (and, for tulips, before the market). */
+/** Coins a grown flower sells for before skills. */
 export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }

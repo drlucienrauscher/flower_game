@@ -1,13 +1,13 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  WILD_SPECIES, bloomAs, breed as breedSpecies, familyOf, species, type HybridNeed, type Rng, type SpeciesId,
+  WILD_SPECIES, bloomAs, breed as breedSpecies, familyOf, species, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
-  BASE_GROWTH_RATE, BOOST_SECONDS, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE, MARKET_PEAK,
+  BASE_GROWTH_RATE, BOOST_SECONDS, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
   HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
-  discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond, tulipMarket,
+  discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond,
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -55,8 +55,6 @@ export interface GameState {
   skills: SkillRanks
   /** Index into HIVES of the hive owned; it caps how much pollen the garden holds. */
   hive: number
-  /** Game seconds played, offline included: drives the tulip market. */
-  clock: number
   savedAt: number
 }
 
@@ -96,7 +94,6 @@ export function newGame(): GameState {
     cans: {},
     skills: {},
     hive: 0,
-    clock: 0,
     savedAt: Date.now(),
   }
 }
@@ -123,18 +120,15 @@ export const canPower = (state: GameState, can: WateringCan) => can.power * boos
 export const boostSeconds = (state: GameState) => BOOST_SECONDS + boostSecondsBonus(state.skills)
 /** Seconds a can takes to refill, with skills (the same for every can). */
 export const canRefill = (state: GameState) => CAN_REFILL_SECONDS * refillMult(state.skills)
-/** The tulip market's price multiplier right now. */
-export const marketNow = (state: GameState) => tulipMarket(state.clock)
 
 /** Most pollen the garden can hold with its hive. */
 export const pollenCapacity = (state: GameState) => HIVES[state.hive].capacity
 
 export const hiveFull = (state: GameState) => state.pollen >= pollenCapacity(state)
 
-/** Coins a grown flower sells for, with skills and (for tulips) the market. */
+/** Coins a grown flower sells for, with skills. */
 export function saleValue(state: GameState, id: SpeciesId): number {
-  const market = familyOf(id) === 'tulip' ? marketNow(state) : 1
-  return Math.round(flowerValue(id) * saleMult(state.skills) * market)
+  return Math.round(flowerValue(id) * saleMult(state.skills))
 }
 
 export const speciesName = (id: SpeciesId) => species(id).name
@@ -245,7 +239,6 @@ function surroundings(state: GameState, index: number): Surroundings {
  */
 export function tick(state: GameState, dt: number, maxProducing = Infinity, rng: Rng = Math.random): Discovery[] {
   const discoveries: Discovery[] = []
-  state.clock += dt
   // Watering cans refill in real time, offline included.
   for (const id of Object.keys(state.cans) as CanId[]) state.cans[id] = Math.max(0, state.cans[id]! - dt)
   const rates = state.plots.map((_, i) => plotGrowthRate(state, i))
@@ -403,11 +396,6 @@ export function bagFull(state: GameState): boolean {
 
 const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell a seed first.`
 
-/** Hybrid needs that are met right now. */
-export function hybridNeedsMet(state: GameState): HybridNeed[] {
-  return marketNow(state) >= MARKET_PEAK ? ['market-peak'] : []
-}
-
 export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = Math.random): Outcome {
   const fa = state.plots[a]
   const fb = state.plots[b]
@@ -419,7 +407,7 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   }
   if (state.pollen < cost) return fail(`Breeding these needs ${formatNumber(cost)} pollen.`)
   state.pollen -= cost
-  const ctx = { hybridMult: hybridMult(state.skills), met: hybridNeedsMet(state) }
+  const ctx = { hybridMult: hybridMult(state.skills) }
   const seed: Seed = {
     id: state.nextId++,
     species: breedSpecies(fa.species, fb.species, ctx, rng),

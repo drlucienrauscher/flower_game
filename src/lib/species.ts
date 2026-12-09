@@ -33,7 +33,7 @@ export const FAMILIES: Family[] = [
     name: 'Tulips',
     one: 'Tulip',
     theme: 'Greed',
-    mechanic: 'Tulip prices follow the tulip market, which rises and crashes. Sell at the top.',
+    mechanic: 'Broken tulips: a tulip that blooms beside a broken one often breaks too.',
   },
   {
     id: 'rose',
@@ -152,7 +152,7 @@ export const SPECIES: Species[] = [
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
     lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'A broken tulip crossed with a red one, bred while the market is at its peak.',
+    clue: 'A broken tulip crossed with a red one, if you are very lucky.',
   },
   // Roses: love and thorns.
   {
@@ -201,23 +201,19 @@ export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.fam
 /** Species that grow wild: the starting seeds and the free unknown seed are these. */
 export const WILD_SPECIES: SpeciesId[] = ['common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose']
 
-/** Something a hybrid needs beyond its two parents. */
-export type HybridNeed = 'market-peak'
-
 export interface Hybrid {
   a: SpeciesId
   b: SpeciesId
   result: SpeciesId
   /** Chance the cross gives the hybrid (before skills). */
   chance: number
-  needs?: HybridNeed
 }
 
 /** Crosses that may give a new species. Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
   { a: 'oxeye-daisy', b: 'golden-marguerite', result: 'shasta-daisy', chance: 0.25 },
   { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip', chance: 0.4 },
-  { a: 'rembrandt-tulip', b: 'red-tulip', result: 'semper-augustus', chance: 0.1, needs: 'market-peak' },
+  { a: 'rembrandt-tulip', b: 'red-tulip', result: 'semper-augustus', chance: 0.05 },
   { a: 'red-rose', b: 'white-rose', result: 'tudor-rose', chance: 0.25 },
   { a: 'red-rose', b: 'red-rose', result: 'black-baccara', chance: 0.15 },
   { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose', chance: 0.04 },
@@ -231,17 +227,15 @@ export function findHybrid(x: SpeciesId, y: SpeciesId): Hybrid | undefined {
 export interface BreedContext {
   /** Multiplies every hybrid chance (skills). */
   hybridMult: number
-  /** Hybrid needs that are met right now. */
-  met: HybridNeed[]
 }
 
 /**
- * The species of a seed from two parents: their hybrid if they have one, the conditions are met
- * and the roll succeeds; otherwise one of the parents' species at random.
+ * The species of a seed from two parents: their hybrid if they have one and the roll succeeds;
+ * otherwise one of the parents' species at random.
  */
 export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, rng: Rng = Math.random): SpeciesId {
   const h = findHybrid(a, b)
-  if (h && (!h.needs || ctx.met.includes(h.needs)) && rng() < Math.min(1, h.chance * ctx.hybridMult)) return h.result
+  if (h && rng() < Math.min(1, h.chance * ctx.hybridMult)) return h.result
   return rng() < 0.5 ? a : b
 }
 

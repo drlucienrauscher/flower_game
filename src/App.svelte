@@ -14,7 +14,7 @@
   import {
     bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveFull, marketNow, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
+    canClear, hiveFull, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -39,7 +39,6 @@
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
   const pollenRate = $derived(totalPollenRate(game))
-  const market = $derived(marketNow(game))
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -181,10 +180,6 @@
     <div class="stat panel" class:full={hiveFull(game)} title={hiveFull(game) ? `Your ${HIVES[game.hive].name} is full: new pollen is lost until you spend some or buy a bigger hive.` : `Your ${HIVES[game.hive].name} holds ${formatNumber(pollenCapacity(game))} pollen.`}>
       <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
       <div><span>Pollen {#if hiveFull(game)}<em class="full-tag">hive full</em>{:else}<em>+{formatNumber(pollenRate)}/s</em>{/if}</span><strong>{formatNumber(game.pollen)}<small>/{formatNumber(pollenCapacity(game))}</small></strong></div>
-    </div>
-    <div class="stat panel" title="Tulips sell for this many times their price right now. The market rises and crashes; sell at the top.">
-      <span class="market" class:up={market >= 1}>{market >= 1 ? '▲' : '▼'}</span>
-      <div><span>Tulip market</span><strong>×{market.toFixed(2)}</strong></div>
     </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
@@ -505,15 +500,6 @@
   }
   .log li.bad {
     color: var(--bad);
-  }
-  .market {
-    font-size: 1.6rem;
-    color: var(--bad);
-    width: 32px;
-    text-align: center;
-  }
-  .market.up {
-    color: var(--leaf-dark);
   }
   .codex-button.has-points strong {
     color: var(--accent);
