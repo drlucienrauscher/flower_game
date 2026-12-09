@@ -9,7 +9,7 @@ import {
 } from './game'
 import {
   BREED_POLLEN_COST, GROWTH_PER_POLLEN, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, finishGrowthCost, NEIGHBOR_BOOST, formatDuration, growthNeeded, neighborBonus, plotCost,
-  pollenPerSecond,
+  breedCost, pollenPerSecond,
 } from './economy'
 
 /** Trait letters, for compact genomes in tests. */
@@ -163,7 +163,7 @@ describe('game', () => {
     expect(messages.every((d) => d.bonus > 0)).toBe(true)
     expect(s.codex.length).toBe(2)
     expect(s.coins).toBeGreaterThan(coinsBefore)
-    expect(s.pollen).toBeGreaterThan(BREED_POLLEN_COST)
+    expect(s.pollen).toBeGreaterThan(BREED_POLLEN_COST) // two tier-1 flowers cost the base price
 
     tick(s, 10)
     expect(s.codex.length).toBe(2) // no repeat discoveries
@@ -216,6 +216,32 @@ describe('grow time', () => {
     const times = tiers.map((c) => growthNeeded(p(c, 'medium')))
     times.slice(1).forEach((t, i) => expect(t).toBeGreaterThan(times.at(i)!))
     expect(growthNeeded(p('rainbow', 'large'))).toBeCloseTo(365 * 24 * 60 * 60)
+  })
+
+  it('breeding costs x3 per tier of the higher parent, and pollen output rises x3 per tier too', () => {
+    const p = (color: Color) => ({ color, petals: 'five', size: 'medium', pattern: 'plain' }) as const
+    expect(breedCost(p('red'), p('blue'))).toBe(BREED_POLLEN_COST)
+    expect(breedCost(p('red'), p('orange'))).toBe(BREED_POLLEN_COST * 3)
+    expect(breedCost(p('coral'), p('red'))).toBe(BREED_POLLEN_COST * 9)
+    expect(breedCost(p('silver'), p('silver'))).toBe(BREED_POLLEN_COST * 27)
+    const tiers: Color[] = ['red', 'orange', 'coral', 'silver', 'rainbow']
+    for (let t = 1; t < tiers.length; t++) {
+      expect(pollenPerSecond(p(tiers[t]))).toBeCloseTo(pollenPerSecond(p(tiers[t - 1])) * 3)
+    }
+    // Same-tier pair: one flower earns its own breed in the same time at every tier.
+    const secs = (c: Color) => breedCost(p(c), p(c)) / pollenPerSecond(p(c))
+    for (const c of tiers) expect(secs(c)).toBeCloseTo(secs('red'))
+  })
+
+  it('breeding charges the tier price and refuses when short', () => {
+    const s = newGame()
+    s.plots[11] = { id: 90, genome: canonicalGenome({ color: 'coral', petals: 'five', size: 'small', pattern: 'plain' }), growth: 1e9 }
+    s.plots[12] = { id: 91, genome: canonicalGenome({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' }), growth: 1e9 }
+    s.pollen = BREED_POLLEN_COST * 9 - 1
+    expect(breedFlowers(s, 11, 12).ok).toBe(false)
+    s.pollen += 1
+    expect(breedFlowers(s, 11, 12).ok).toBe(true)
+    expect(s.pollen).toBe(0)
   })
 
   it('offline catch-up grows for the full time but caps pollen', () => {

@@ -40,7 +40,12 @@ export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
 export const MUTATION_RATE = 0.03
+/** Pollen to breed two tier-1 flowers. Each tier up (of the higher parent) multiplies it by TIER_POLLEN_GROWTH. */
 export const BREED_POLLEN_COST = 10
+/** Pollen output and breeding cost both multiply by this per color tier, so a flower earns its own breed in about a minute at any tier. */
+export const TIER_POLLEN_GROWTH = 3
+/** Pollen per second of a medium, plain, five-petal tier-1 flower. */
+const BASE_POLLEN_RATE = 0.2
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 20
 /** Price of a white or black seed (tier 3). */
@@ -63,9 +68,16 @@ export function flowerValue(p: Phenotype): number {
   return BASE_FLOWER_VALUE * TIER_MULT[COLOR_TIER[p.color]] * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
 }
 
-/** Mature flowers produce pollen; rarer flowers produce more. */
+const tierScale = (p: Phenotype) => TIER_POLLEN_GROWTH ** (COLOR_TIER[p.color] - 1)
+
+/** Mature flowers produce pollen: x3 per color tier, times the same petal, size and pattern multipliers as value. */
 export function pollenPerSecond(p: Phenotype): number {
-  return flowerValue(p) / 25
+  return BASE_POLLEN_RATE * tierScale(p) * PETAL_MULT[p.petals] * SIZE_MULT[p.size] * PATTERN_MULT[p.pattern]
+}
+
+/** Pollen to breed two flowers: BREED_POLLEN_COST x3 per tier of the higher-tier parent (10, 30, 90, 270, 810). */
+export function breedCost(a: Phenotype, b: Phenotype): number {
+  return BREED_POLLEN_COST * Math.max(tierScale(a), tierScale(b))
 }
 
 export function growthNeeded(p: Phenotype): number {

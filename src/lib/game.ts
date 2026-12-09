@@ -5,7 +5,7 @@ import {
   similarity, TRAIT_LADDERS, type Color, type Genome, type LadderGene, type Phenotype, type Rng,
 } from './genetics'
 import {
-  BASE_GROWTH_RATE, BREED_POLLEN_COST, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
+  BASE_GROWTH_RATE, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
   SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, codexSeedCost, discoveryBonus, finishGrowthCost, flowerValue, formatNumber, growthNeeded, neighborBonus,
   plotCost, pollenPerSecond,
 } from './economy'
@@ -260,8 +260,9 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   const fb = state.plots[b]
   if (a === b || !isMature(fa) || !isMature(fb)) return fail('Pick two different fully grown flowers.')
   if (bagFull(state)) return fail(BAG_FULL)
-  if (state.pollen < BREED_POLLEN_COST) return fail(`Breeding needs ${BREED_POLLEN_COST} pollen.`)
-  state.pollen -= BREED_POLLEN_COST
+  const cost = breedCost(express(fa.genome), express(fb.genome))
+  if (state.pollen < cost) return fail(`Breeding these needs ${formatNumber(cost)} pollen.`)
+  state.pollen -= cost
   const seed: Seed = {
     id: state.nextId++,
     genome: breedGenomes(fa.genome, fb.genome, MUTATION_RATE, rng),

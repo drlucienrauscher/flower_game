@@ -6,8 +6,8 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { BREED_POLLEN_COST, SEED_BAG_SIZE, SHOP_SEEDS, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { TOTAL_PHENOTYPES, express, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
+  import { breedCost, SEED_BAG_SIZE, SHOP_SEEDS, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
     bagFull, breedFlowers, buyCodexSeed, buyShopSeed, finishGrowth, moveFlower, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     totalPollenRate, unlockPlot,
@@ -24,6 +24,9 @@
 
   // Drop picks whose flower was sold or replaced.
   const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
+  const pairCost = $derived(
+    validPicks.length === 2 ? breedCost(express(game.plots[validPicks[0]]!.genome), express(game.plots[validPicks[1]]!.genome)) : 0,
+  )
   const pollenRate = $derived(totalPollenRate(game))
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const codex = $derived(
@@ -120,8 +123,8 @@
         <span>
           <b>{flowerName(game.plots[validPicks[0]]!)}</b> × <b>{flowerName(game.plots[validPicks[1]]!)}</b>
         </span>
-        <button class="primary" disabled={game.pollen < BREED_POLLEN_COST || bagFull(game)} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
-          Breed <PixelSprite grid={ICONS.pollen} scale={2} />{BREED_POLLEN_COST}
+        <button class="primary" disabled={game.pollen < pairCost || bagFull(game)} onclick={() => act((s) => breedFlowers(s, validPicks[0], validPicks[1]))}>
+          Breed <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(pairCost)}
         </button>
         <button onclick={() => (picks = [])}>Clear</button>
       {:else}
