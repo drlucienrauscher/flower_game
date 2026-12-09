@@ -7,11 +7,12 @@
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import SkillTree from './lib/SkillTree.svelte'
+  import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES } from './lib/genetics'
-  import { SEED_BAG_SIZE, WATERING_CANS, formatDuration, formatNumber } from './lib/economy'
+  import { SEED_BAG_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
-    bagFull, breedFlowers, buyCan, canGrowth, canRefill, skillPoints, takeUnknownSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     canClear, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -38,6 +39,8 @@
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   let codexOpen = $state(false)
   let skillsOpen = $state(false)
+  let shopOpen = $state(false)
+  const cansOwned = $derived(WATERING_CANS.filter((c) => c.id in game.cans).length)
   const LOGO = { color: 'red', petals: 'five', size: 'large', pattern: 'plain' } as const
 
   function plantAt(plotIndex: number) {
@@ -130,6 +133,7 @@
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 {#if skillsOpen}<SkillTree onclose={() => (skillsOpen = false)} />{/if}
+{#if shopOpen}<ShopMenu onclose={() => (shopOpen = false)} />{/if}
 
 <header>
   <div class="title panel">
@@ -152,6 +156,10 @@
     <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the skill tree" onclick={() => (skillsOpen = true)}>
       <PixelSprite grid={ICONS.sparkle} scale={4} label="Skills" />
       <div><span>Skills</span><strong>{skillPoints(game)} pts</strong></div>
+    </button>
+    <button class="stat panel codex-button" title="Open the shop" onclick={() => (shopOpen = true)}>
+      <PixelSprite grid={ICONS.can} scale={4} label="Shop" />
+      <div><span>Shop</span><strong>{cansOwned}/{WATERING_CANS.length} cans</strong></div>
     </button>
   </div>
 </header>
@@ -260,37 +268,6 @@
           </button>
         {/if}
       {/if}
-    </section>
-
-    <section class="panel">
-      <h2>Shop</h2>
-      <div class="shop">
-        <button
-          disabled={bagFull(game)}
-          title="A free seed of a basic color. Which one? Plant it and see."
-          onclick={() => act((s) => takeUnknownSeed(s))}
-        >
-          <span class="shop-flower unknown"><PixelSprite grid={ICONS.seed} scale={4} /></span>
-          <span>Unknown seed<small>Free</small></span>
-        </button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2><PixelSprite grid={ICONS.can} scale={3} />Tool shop</h2>
-      <div class="shop">
-        {#each WATERING_CANS as can (can.id)}
-          {@const owned = can.id in game.cans}
-          <button
-            disabled={owned || game.coins < can.cost}
-            title="Adds {formatDuration(canGrowth(game, can))} of growth to a growing flower, then refills for {formatDuration(canRefill(game, can))}. Bought once, used forever."
-            onclick={() => act((s) => buyCan(s, can.id))}
-          >
-            <span class="can tier-{can.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{can.name}<small>+{formatDuration(canGrowth(game, can))} / {formatDuration(canRefill(game, can))}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
-          </button>
-        {/each}
-      </div>
     </section>
 
     <section class="panel">
@@ -425,45 +402,6 @@
     justify-content: flex-start;
     text-align: left;
     font-size: 0.8rem;
-  }
-  .shop {
-    display: flex;
-    flex-wrap: wrap;
-    gap: calc(3 * var(--p));
-  }
-  .can.tier-copper {
-    filter: hue-rotate(185deg) saturate(1.4);
-  }
-  .can.tier-silver {
-    filter: grayscale(1) brightness(1.15);
-  }
-  .can.tier-gold {
-    filter: hue-rotate(210deg) saturate(2) brightness(1.1);
-  }
-  .shop-flower {
-    height: 36px;
-    overflow: hidden;
-  }
-  .shop-flower.unknown {
-    display: flex;
-    align-items: center;
-  }
-  .shop button {
-    flex: 1 1 80px;
-    flex-direction: column;
-    padding: calc(3 * var(--p));
-  }
-  .shop button > span {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--p);
-  }
-  .shop small {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--p);
-    font-size: 0.75rem;
   }
   .log {
     list-style: none;
