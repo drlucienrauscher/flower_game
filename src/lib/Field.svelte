@@ -78,7 +78,7 @@
             </div>
           {/if}
           {#if multipliers[i] > 1}
-            <div class="chip bonus" title="In its color's shape: ×{multipliers[i]} pollen">×{multipliers[i]}</div>
+            <div class="chip bonus">×{multipliers[i]}</div>
           {/if}
           {#if picks.includes(i)}
             <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>

@@ -11,7 +11,6 @@
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
-  import { COLOR_SHAPE, shapeBonus } from './shapes'
 
   let {
     index,
@@ -116,19 +115,9 @@
     {:else}
       <p class="sub">
         <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno) * multiplier)} pollen/s
-        {#if multiplier > 1}<b class="bonus">×{multiplier} shape bonus</b>{/if}
+        {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
       </p>
-      <div class="shape-row">
-        <ShapeIcon color={pheno.color} cell={14} />
-        <p class="hint">
-          {#if multiplier > 1}
-            In its {COLOR_SHAPE[pheno.color].name.toLowerCase()} shape with other {pheno.color} flowers.
-          {:else}
-            Grow {COLOR_SHAPE[pheno.color].cells.length} {pheno.color} flowers in this shape (no rotating)
-            for <b>×{shapeBonus(pheno.color)} pollen</b> each.
-          {/if}
-        </p>
-      </div>
+      <div class="shape-row"><ShapeIcon color={pheno.color} cell={14} /></div>
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}

@@ -47,11 +47,10 @@ const BASE_POLLEN_RATE = 0.2
 export const SEED_BAG_SIZE = 20
 /** Price of a white or black seed (tier 3). */
 export const SHOP_SEED_COST = 250
-/** Seeds the shop sells, in shelf order, with their price in coins. The primaries are free. */
+/** The free unknown seed turns out to be one of these, at random (pure, basic traits). */
+export const UNKNOWN_SEED_COLORS: Color[] = ['red', 'yellow', 'blue']
+/** Colored seeds the shop sells, in shelf order, with their price in coins. */
 export const SHOP_SEEDS: { color: Color; cost: number }[] = [
-  { color: 'red', cost: 0 },
-  { color: 'yellow', cost: 0 },
-  { color: 'blue', cost: 0 },
   { color: 'white', cost: SHOP_SEED_COST },
   { color: 'black', cost: SHOP_SEED_COST },
 ]

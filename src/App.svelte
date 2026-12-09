@@ -6,12 +6,11 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import ShapeIcon from './lib/ShapeIcon.svelte'
-  import { shapeBonus } from './lib/shapes'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
   import {
-    bagFull, breedFlowers, buyCodexSeed, buyCan, buyShopSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    bagFull, breedFlowers, buyCodexSeed, buyCan, buyShopSeed, takeUnknownSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
@@ -156,7 +155,7 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : 'Grow same-colored flowers in their color\'s shape for bonus pollen. Press Breed, then click two grown flowers to cross them.'}
+            : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
         </span>
         <button
           class="primary"
@@ -191,7 +190,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Breed flowers or take free seeds from the shop.</p>
+        <p class="hint">No seeds. Breed flowers or take a free unknown seed from the shop.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
       {/if}
@@ -226,17 +225,23 @@
     <section class="panel">
       <h2>Shop</h2>
       <div class="shop">
+        <button
+          disabled={bagFull(game)}
+          title="A free seed of a basic color. Which one? Plant it and see."
+          onclick={() => act((s) => takeUnknownSeed(s))}
+        >
+          <span class="shop-flower unknown"><PixelSprite grid={ICONS.seed} scale={4} /></span>
+          <span>Unknown seed<small>Free</small></span>
+        </button>
         {#each SHOP_SEEDS as { color, cost } (color)}
           {@const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const}
           <button
             disabled={game.coins < cost || bagFull(game)}
-            title={cost
-              ? `A pure ${color} seed (tier 3). Cross it with other colors for light or dark versions of them.`
-              : `A pure ${color} seed, free. It carries no hidden colors.`}
+            title="A pure {color} seed (tier 3). Cross it with other colors for light or dark versions of them."
             onclick={() => act((s) => buyShopSeed(s, color))}
           >
             <span class="shop-flower"><Flower {pheno} scale={2} /></span>
-            <span>{color[0].toUpperCase() + color.slice(1)} seed<small>{#if cost}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(cost)}{:else}Free{/if}</small></span>
+            <span>{color[0].toUpperCase() + color.slice(1)} seed<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(cost)}</small></span>
           </button>
         {/each}
       </div>
@@ -281,7 +286,7 @@
         <Flower {pheno} scale={2} />
         <span class="codex-name">{phenotypeName(pheno)}</span>
         <small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}</small>
-        <small title="Pollen shape: ×{shapeBonus(pheno.color)} pollen when grown in this shape"><ShapeIcon color={pheno.color} cell={6} /> ×{shapeBonus(pheno.color)}</small>
+        <ShapeIcon color={pheno.color} cell={6} />
         <button
           class="small"
           disabled={game.coins < codexSeedCost(pheno) || bagFull(game)}
@@ -434,6 +439,10 @@
   .shop-flower {
     height: 36px;
     overflow: hidden;
+  }
+  .shop-flower.unknown {
+    display: flex;
+    align-items: center;
   }
   .shop button {
     flex: 1 1 80px;

@@ -16,7 +16,6 @@
   class="shape"
   role="img"
   aria-label="{shape.name} shape"
-  title={shape.name}
   style="--cell: {cell}px; --rows: {rows}; --cols: {cols}; --fill: {swatch.base}; --edge: {swatch.outline}"
 >
   {#each shape.cells as [r, c] (`${r},${c}`)}

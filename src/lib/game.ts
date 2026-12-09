@@ -6,7 +6,7 @@ import {
 } from './genetics'
 import {
   BASE_GROWTH_RATE, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
+  SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, UNKNOWN_SEED_COLORS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
   plotCost, pollenPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -324,13 +324,22 @@ export function buyShopSeed(state: GameState, color: Color): Outcome {
   const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const
   const label = `${color[0].toUpperCase() + color.slice(1)} seed`
   state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
-  return done(item.cost ? `Bought a ${label}.` : `Took a free ${label}.`)
+  return done(`Bought a ${label}.`)
 }
 
-/** What a seed sells for: nothing if the shop gives the same seed away for free, otherwise SEED_SELL_VALUE. */
+/** Take a free unknown seed: a pure red, yellow or blue with basic traits; which one shows when it blooms. */
+export function takeUnknownSeed(state: GameState, rng: Rng = Math.random): Outcome {
+  if (bagFull(state)) return fail(BAG_FULL)
+  const color = UNKNOWN_SEED_COLORS[Math.floor(rng() * UNKNOWN_SEED_COLORS.length)]
+  const genome = canonicalGenome({ color, petals: 'five', size: 'small', pattern: 'plain' })
+  state.seeds.push({ id: state.nextId++, genome, label: 'Unknown seed' })
+  return done('Took an unknown seed.')
+}
+
+/** What a seed sells for: nothing if it could have come free as an unknown seed, otherwise SEED_SELL_VALUE. */
 export function seedValue(seed: Seed): number {
-  const free = SHOP_SEEDS.some(
-    (item) => item.cost === 0 && sameGenome(seed.genome, canonicalGenome({ color: item.color, petals: 'five', size: 'small', pattern: 'plain' })),
+  const free = UNKNOWN_SEED_COLORS.some((color) =>
+    sameGenome(seed.genome, canonicalGenome({ color, petals: 'five', size: 'small', pattern: 'plain' })),
   )
   return free ? 0 : SEED_SELL_VALUE
 }
