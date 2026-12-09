@@ -5,7 +5,7 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import { FIELD_SIDE, formatNumber } from './economy'
-  import { growthProgress, growthRate, nextPlotCost, rateIfMoved } from './game'
+  import { canClear, growthProgress, growthRate, nextPlotCost, rateIfMoved } from './game'
   import { game } from './store.svelte'
   import { formatRate } from './format'
 
@@ -50,13 +50,14 @@
         class="tile"
         class:soil={unlocked}
         class:grass={!unlocked}
+        class:wild={!unlocked && !canClear(game, i)}
         class:selected={selected === i}
         class:plantable={(plantMode && unlocked && !flower) || isTarget(i)}
         class:moving={movingFrom === i}
         class:boosted={rate !== null && rate.boosts.length > 0}
         role="button"
         tabindex="0"
-        aria-label={unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : 'Overgrown patch'}
+        aria-label={unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
         onclick={() => onselect(i)}
         onkeydown={(e) => onkey(e, i)}
       >
@@ -74,7 +75,7 @@
           {#if picks.includes(i)}
             <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>
           {/if}
-        {:else if !unlocked}
+        {:else if !unlocked && canClear(game, i)}
           <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
         {:else if plantMode}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
@@ -172,6 +173,9 @@
     background-size: 64px;
     filter: saturate(0.85) brightness(0.92);
     align-items: center;
+  }
+  .tile.wild {
+    filter: saturate(0.6) brightness(0.72);
   }
   .tile:hover,
   .tile:focus-visible {

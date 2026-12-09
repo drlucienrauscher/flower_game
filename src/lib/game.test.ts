@@ -4,7 +4,7 @@ import {
   RECIPES, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  breedFlowers, buyCodexSeed, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
+  breedFlowers, buyCodexSeed, canClear, orthogonalNeighbors, finishCost, finishGrowth, growthRate, moveFlower, rateIfMoved, isMature, migrateSave, neighbors, newGame, plant, sellFlower, takeCutting, tick,
   unlockPlot, type GameState, type SaveV2,
 } from './game'
 import {
@@ -306,12 +306,31 @@ describe('field and neighbours', () => {
     expect(s.unlocked.filter(Boolean).length).toBe(3)
     expect(plant(s, 1, 0).ok).toBe(false)
     s.coins = 1000
-    expect(unlockPlot(s, 0).ok).toBe(true)
+    expect(unlockPlot(s, 6).ok).toBe(true) // directly above 11
     expect(s.coins).toBe(1000 - plotCost(3))
-    expect(unlockPlot(s, 0).ok).toBe(false) // already cleared
-    expect(unlockPlot(s, 1).ok).toBe(true)
+    expect(unlockPlot(s, 6).ok).toBe(false) // already cleared
+    expect(unlockPlot(s, 1).ok).toBe(true) // directly above 6
     expect(s.coins).toBe(1000 - plotCost(3) - plotCost(4))
-    expect(plant(s, 1, 0).ok).toBe(true)
+    expect(plant(s, 1, 1).ok).toBe(true)
+  })
+
+  it('only patches directly beside a cleared one can be cleared', () => {
+    const s = newGame() // cleared: 11, 12, 13 (middle of the centre row)
+    s.coins = 1_000_000
+    expect(orthogonalNeighbors(12).sort((a, b) => a - b)).toEqual([7, 11, 13, 17])
+    expect(orthogonalNeighbors(0).sort((a, b) => a - b)).toEqual([1, 5])
+    expect(canClear(s, 7)).toBe(true) // above 12
+    expect(canClear(s, 10)).toBe(true) // left of 11
+    expect(canClear(s, 6)).toBe(true) // above 11
+    expect(canClear(s, 0)).toBe(false) // a corner, far away
+    expect(canClear(s, 12)).toBe(false) // already cleared
+    expect(canClear(s, 5)).toBe(false) // only diagonal to 11
+    const coins = s.coins
+    expect(unlockPlot(s, 0).ok).toBe(false)
+    expect(unlockPlot(s, 5).ok).toBe(false)
+    expect(s.coins).toBe(coins) // refused clears cost nothing
+    expect(unlockPlot(s, 10).ok).toBe(true)
+    expect(canClear(s, 5)).toBe(true) // now directly above 10
   })
 
   it('migrates version 2 saves onto the field', () => {

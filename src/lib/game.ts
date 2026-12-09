@@ -296,9 +296,27 @@ export function nextPlotCost(state: GameState): number {
   return plotCost(unlockedCount(state))
 }
 
+/** Indices of the up to 4 cells directly above, below, left and right of a field cell. */
+export function orthogonalNeighbors(index: number): number[] {
+  const row = Math.floor(index / FIELD_SIDE)
+  const col = index % FIELD_SIDE
+  const out: number[] = []
+  if (row > 0) out.push(index - FIELD_SIDE)
+  if (row < FIELD_SIDE - 1) out.push(index + FIELD_SIDE)
+  if (col > 0) out.push(index - 1)
+  if (col < FIELD_SIDE - 1) out.push(index + 1)
+  return out
+}
+
+/** An overgrown patch can be cleared once a cleared patch sits directly beside it (not diagonally). */
+export function canClear(state: GameState, index: number): boolean {
+  return !state.unlocked[index] && orthogonalNeighbors(index).some((n) => state.unlocked[n])
+}
+
 export function unlockPlot(state: GameState, index: number): Outcome {
   if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
   if (state.unlocked[index]) return fail('That patch is already cleared.')
+  if (!canClear(state, index)) return fail('You can only clear a patch right next to one you already have.')
   const cost = nextPlotCost(state)
   if (state.coins < cost) return fail(`Clearing a patch costs ${formatNumber(cost)} coins.`)
   state.coins -= cost

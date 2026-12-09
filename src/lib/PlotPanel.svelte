@@ -7,7 +7,7 @@
   import {
     CUTTING_POLLEN_COST, FIELD_SIDE, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond,
   } from './economy'
-  import { finishCost, flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
+  import { canClear, finishCost, flowerName, growthProgress, growthRate, isMature, nextPlotCost } from './game'
   import { game } from './store.svelte'
   import { formatGrowth, formatRate } from './format'
 
@@ -76,12 +76,16 @@
     </p>
   {:else if !game.unlocked[index]}
     <h2>Overgrown patch</h2>
-    <p class="hint">Clear the weeds to plant here.</p>
-    <button class="primary" disabled={game.coins < clearCost} onclick={onclear}>
-      Clear <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}
-    </button>
-    {#if game.coins < clearCost}
-      <p class="hint short">You need {formatNumber(Math.ceil(clearCost - game.coins))} more coins. Sell grown flowers to earn some.</p>
+    {#if canClear(game, index)}
+      <p class="hint">Clear the weeds to plant here.</p>
+      <button class="primary" disabled={game.coins < clearCost} onclick={onclear}>
+        Clear <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}
+      </button>
+      {#if game.coins < clearCost}
+        <p class="hint short">You need {formatNumber(Math.ceil(clearCost - game.coins))} more coins. Sell grown flowers to earn some.</p>
+      {/if}
+    {:else}
+      <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
   {:else if !flower || !pheno}
     <h2>Empty soil</h2>
