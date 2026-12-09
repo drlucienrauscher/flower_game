@@ -73,16 +73,13 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 11) return saved as GameState
-    // A short-lived test build had bees and called itself version 12; drop the bee and carry on.
-    if (saved.version === 12) {
-      const { bee: _bee, ...rest } = saved as unknown as GameState & { bee?: unknown }
-      return { ...rest, version: 11 }
-    }
-    // Version 10 had no hives: start with the straw skep and keep everything else.
-    if (saved.version === 10) {
-      backupSave(raw, 'version 10, before hives')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'hive'>), version: 11, hive: 0 }
+    if (saved.version === 13) return saved as GameState
+    // Versions 10 to 12 had no pollinating bees (10 had no hive either; 12 was a test build with a
+    // visiting bee): add what is missing and keep everything else.
+    if (saved.version >= 10 && saved.version <= 12) {
+      backupSave(raw, `version ${saved.version}, before pollinating bees`)
+      const { bee: _bee, ...old } = saved as unknown as Omit<GameState, 'version' | 'hive' | 'bees'> & { hive?: number; bee?: unknown }
+      return { ...old, version: 13, hive: old.hive ?? 0, bees: [] }
     }
     // Versions up to 9 grew colors instead of species; they can't be carried over.
     backupSave(raw, `version ${saved.version}, from before flower families`)

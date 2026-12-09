@@ -12,7 +12,7 @@
   import { SPECIES } from './lib/species'
   import { HIVES, SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
-    bagFull, breedFlowers, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    bagFull, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
     canClear, hiveFull, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
@@ -23,19 +23,13 @@
   let selectedSeed = $state<number | null>(null)
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
-  let picks = $state<number[]>([])
   let selectedPlot = $state<number | null>(12)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
-  /** Breed mode: clicking grown flowers picks parents; the second pick breeds them. */
-  let breeding = $state(false)
   /** Buy-plots mode: clearable patches show their price, and clicking one clears it. */
   let buyingPlots = $state(false)
 
-  // Drop picks whose flower was sold or replaced.
-  const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
-  const grownCount = $derived(game.plots.filter(isMature).length)
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
   const pollenRate = $derived(totalPollenRate(game))
@@ -67,21 +61,10 @@
       if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
       return
     }
-    if (breeding) {
-      selectedPlot = plotIndex
-      if (!isMature(game.plots[plotIndex])) return
-      if (validPicks.includes(plotIndex)) picks = []
-      else if (validPicks.length === 0) picks = [plotIndex]
-      else if (act((s) => breedFlowers(s, validPicks[0], plotIndex))) picks = []
-      return
-    }
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from && act((s) => moveFlower(s, from, plotIndex))) {
-        // Breeding picks follow their flowers.
-        picks = picks.map((p) => (p === from ? plotIndex : p === plotIndex ? from : p))
-      }
+      if (plotIndex !== from) act((s) => moveFlower(s, from, plotIndex))
       selectedPlot = plotIndex
       return
     }
@@ -93,16 +76,6 @@
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
     selectedStored = null
-    stopBreeding()
-    buyingPlots = false
-  }
-
-  function startBreeding() {
-    breeding = true
-    picks = []
-    movingFrom = null
-    selectedSeed = null
-    selectedStored = null
     buyingPlots = false
   }
 
@@ -111,7 +84,6 @@
     movingFrom = null
     selectedSeed = null
     selectedStored = null
-    stopBreeding()
   }
 
   /** Pick a seed or a stored flower to plant (clicking the picked one again un-picks it). */
@@ -121,21 +93,15 @@
     selectedSeed = seedId
     selectedStored = storedId
     movingFrom = null
-    stopBreeding()
     buyingPlots = false
   }
 
   function storeAt(plotIndex: number) {
-    if (act((s) => storeFlower(s, plotIndex))) picks = picks.filter((p) => p !== plotIndex)
+    act((s) => storeFlower(s, plotIndex))
   }
 
   function sellStored(id: number) {
     if (act((s) => sellStoredFlower(s, id)) && selectedStored === id) selectedStored = null
-  }
-
-  function stopBreeding() {
-    breeding = false
-    picks = []
   }
 
   function sellAt(plotIndex: number) {
@@ -155,7 +121,6 @@
     selectedSeed = null
     selectedStored = null
     movingFrom = null
-    stopBreeding()
     buyingPlots = false
     selectedPlot = 12
     resetGame()
@@ -204,18 +169,6 @@
           Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
-      {:else if breeding}
-        <PixelSprite grid={ICONS.heart} scale={3} />
-        <span class="grow">
-          {#if bagFull(game)}
-            Your seed bag is full. Plant or sell a seed first.
-          {:else if validPicks.length === 0}
-            Click a grown flower to pick the first parent.
-          {:else}
-            <b>{flowerName(game.plots[validPicks[0]]!)}</b> × … click a second grown flower to breed. Each shows its pollen cost.
-          {/if}
-        </span>
-        <button class="primary" onclick={stopBreeding}>Done</button>
       {:else if buyingPlots}
         <PixelSprite grid={ICONS.coin} scale={3} />
         <span class="grow">
@@ -229,7 +182,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'Water growing flowers with cans from the shop to speed them up. Press Breed, then click two grown flowers to cross them.'}
+              : 'Bees cross grown flowers that stand beside one of their own family, paying pollen from the hive. Harvest the seed pods they leave.'}
         </span>
         <button
           disabled={!clearable}
@@ -238,19 +191,11 @@
         >
           <PixelSprite grid={ICONS.coin} scale={2} />Buy plots
         </button>
-        <button
-          class="primary"
-          disabled={grownCount < 2}
-          title={grownCount < 2 ? 'You need two grown flowers to breed.' : 'Pick two grown flowers to cross'}
-          onclick={startBreeding}
-        >
-          <PixelSprite grid={ICONS.heart} scale={2} />Breed
-        </button>
       {/if}
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} picks={validPicks} {breeding} {buyingPlots} plantMode={planting} {movingFrom} onselect={clickPlot} />
+      <Field selected={selectedPlot} {buyingPlots} plantMode={planting} {movingFrom} onselect={clickPlot} />
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
@@ -272,7 +217,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Breed flowers, or get seeds in the shop: daisies are free.</p>
+        <p class="hint">No seeds. Harvest seed pods from your flowers, or get seeds in the shop: daisies are free.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
       {/if}

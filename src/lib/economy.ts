@@ -52,13 +52,27 @@ export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [
   { species: 'dog-rose', cost: 100 },
 ]
 
-/** A beehive: it holds the garden's pollen, and pollen made while it is full is lost. */
+/*
+ * Bees: they live in the hive and do the breeding. A bee picks a grown flower that stands beside a
+ * grown flower of the same family, flies over and pollinates it (paying the cross's pollen from the
+ * hive). The flower then grows a seed pod; once ripe, the player harvests its seed.
+ */
+/** Seconds a bee takes to fly to a flower and pollinate it. */
+export const BEE_TRIP_SECONDS = 12
+/** Seconds an idle bee waits in the hive before it looks for a flower again. */
+export const BEE_REST_SECONDS = 3
+/** Seconds a seed pod takes to ripen after pollination. */
+export const POD_RIPEN_SECONDS = 20
+
+/** A beehive: it holds the garden's pollen and its bees; pollen made while it is full is lost. */
 export interface Hive {
   name: string
   /** Coins to upgrade to this hive (the first one comes with the garden). */
   cost: number
   /** Most pollen it holds. */
   capacity: number
+  /** Bees living in it. */
+  bees: number
 }
 
 /**
@@ -66,10 +80,10 @@ export interface Hive {
  * enough for crosses of parents up to tier 2 (30 pollen); tier 3 parents (90) need the wooden hive.
  */
 export const HIVES: Hive[] = [
-  { name: 'Straw skep', cost: 0, capacity: 40 },
-  { name: 'Wooden hive', cost: 150, capacity: 400 },
-  { name: 'Bee house', cost: 1_500, capacity: 1_500 },
-  { name: 'Apiary', cost: 15_000, capacity: 5_000 },
+  { name: 'Straw skep', cost: 0, capacity: 40, bees: 1 },
+  { name: 'Wooden hive', cost: 150, capacity: 400, bees: 2 },
+  { name: 'Bee house', cost: 1_500, capacity: 1_500, bees: 3 },
+  { name: 'Apiary', cost: 15_000, capacity: 5_000, bees: 5 },
 ]
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
@@ -95,7 +109,7 @@ export function pollenPerSecond(id: SpeciesId): number {
   return BASE_POLLEN_RATE * tierScale(id) * factors(id).pollen
 }
 
-/** Pollen to breed two flowers: BREED_POLLEN_COST x3 per tier of the higher-tier parent (10, 30, 90, 270, 810). */
+/** Pollen a bee spends crossing two flowers: BREED_POLLEN_COST x3 per tier of the higher-tier parent (10, 30, 90, 270, 810). */
 export function breedCost(a: SpeciesId, b: SpeciesId): number {
   return BREED_POLLEN_COST * Math.max(tierScale(a), tierScale(b))
 }

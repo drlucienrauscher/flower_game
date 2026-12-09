@@ -3,23 +3,18 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { FIELD_SIDE, breedCost, formatDuration, formatNumber } from './economy'
-  import { canClear, growthProgress, isMature, nextPlotCost, plotTimeToBloom, pollenMultipliers } from './game'
-  import { game } from './store.svelte'
+  import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, pollenMultipliers } from './game'
+  import { act, game } from './store.svelte'
 
   let {
     selected,
-    picks,
-    breeding,
     buyingPlots,
     plantMode,
     movingFrom,
     onselect,
   }: {
     selected: number | null
-    picks: number[]
-    /** Breed mode: grown flowers are pickable, and once one is picked the rest show their cost. */
-    breeding: boolean
     /** Buy-plots mode: clearable patches are outlined and show their price. */
     buyingPlots: boolean
     plantMode: boolean
@@ -30,15 +25,14 @@
 
   const clearCost = $derived(nextPlotCost(game))
   const isTarget = (i: number) => movingFrom !== null && i !== movingFrom && game.unlocked[i]
-  const breedable = (i: number) => breeding && isMature(game.plots[i])
   const multipliers = $derived(pollenMultipliers(game))
-  /** Pollen cost of crossing the picked flower with the one on patch i, or null if there is no pick. */
-  function costWithPick(i: number): number | null {
-    if (!breeding || picks.length !== 1 || picks[0] === i) return null
-    const a = game.plots[picks[0]]
-    const b = game.plots[i]
-    if (!a || !b || !isMature(b)) return null
-    return breedCost(a.species, b.species)
+  /** Where a bee is drawn: over its target patch, or by the hive (above the field's top-left corner). */
+  const TILE = 100
+  const GAP = 6
+  function beeSpot(target: number | null): string {
+    if (target === null) return 'left: -18px; top: -34px'
+    const [r, c] = [Math.floor(target / FIELD_SIDE), target % FIELD_SIDE]
+    return `left: ${GAP + c * (TILE + GAP) + 58}px; top: ${GAP + r * (TILE + GAP) + 8}px`
   }
 
   function onkey(e: KeyboardEvent, i: number) {
@@ -59,7 +53,7 @@
         class:soil={unlocked}
         class:grass={!unlocked}
         class:selected={selected === i}
-        class:plantable={(plantMode && unlocked && !flower) || isTarget(i) || breedable(i) || (buyingPlots && canClear(game, i))}
+        class:plantable={(plantMode && unlocked && !flower) || isTarget(i) || (buyingPlots && canClear(game, i))}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
@@ -84,8 +78,22 @@
           {#if multipliers[i] > 1}
             <div class="chip bonus">×{multipliers[i]}</div>
           {/if}
-          {#if picks.includes(i)}
-            <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>
+          {#if flower.pod}
+            {@const ripe = flower.pod.left <= 0}
+            <button
+              class="pod"
+              class:ripe
+              title={ripe ? `Ripe seed pod (${flower.pod.label}): click to harvest` : `Seed pod ripening: ${formatDuration(flower.pod.left)}`}
+              aria-label={ripe ? 'Harvest the seed pod' : 'Seed pod, still ripening'}
+              onclick={(e) => {
+                e.stopPropagation()
+                if (ripe) act((s) => harvestPod(s, i))
+              }}
+              onkeydown={(e) => e.stopPropagation()}
+            >
+              <PixelSprite grid={ICONS.pod} scale={3} />
+              {#if !ripe}<span>{formatDuration(flower.pod.left)}</span>{/if}
+            </button>
           {/if}
         {:else if buyingPlots && canClear(game, i)}
           <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
@@ -95,12 +103,14 @@
         {#if isTarget(i)}
           <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
         {/if}
-        {#if costWithPick(i) !== null}
-          {@const cost = costWithPick(i)!}
-          <div class="chip target" class:short={game.pollen < cost}><PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(cost)}</div>
-        {/if}
       </div>
     {/each}
+    {#each game.bees as bee, k (k)}
+      <div class="bee" class:resting={bee.target === null} style={beeSpot(bee.target)} aria-hidden="true">
+        <span style="animation-delay: -{k * 0.37}s"><PixelSprite grid={ICONS.bee} scale={3} /></span>
+      </div>
+    {/each}
+    <div class="hive" title="Your hive: the bees live here" aria-hidden="true"><PixelSprite grid={ICONS.pollen} scale={4} /></div>
   </div>
 </div>
 
@@ -255,10 +265,6 @@
     background: #1f5f8ae0;
     color: #c8ecff;
   }
-  .chip.target.short {
-    background: #6a2020e0;
-    color: #ffb0a0;
-  }
   .bar {
     width: 30px;
     height: 6px;
@@ -269,10 +275,68 @@
     height: 100%;
     background: #8ad860;
   }
-  .heart {
+  .pod {
     position: absolute;
-    top: 6px;
-    right: 6px;
+    right: 4px;
+    bottom: 22px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: none;
+    border: none;
+    box-shadow: none;
+    font-size: 0.55rem;
+    color: #fff;
+    text-shadow: 0 1px 0 var(--ink);
+    cursor: default;
+    filter: saturate(0.5);
+  }
+  .pod.ripe {
+    cursor: pointer;
+    filter: none;
+    animation: ripe 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes ripe {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-4px);
+      filter: drop-shadow(0 0 4px #ffe066);
+    }
+  }
+  .bee {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+    transition:
+      left 2.2s ease-in-out,
+      top 2.2s ease-in-out;
+  }
+  .bee span {
+    display: block;
+    animation: buzz 0.7s ease-in-out infinite alternate;
+  }
+  .bee.resting span {
+    animation-duration: 1.4s;
+  }
+  @keyframes buzz {
+    from {
+      transform: translate(0, 0) rotate(-8deg);
+    }
+    to {
+      transform: translate(-6px, 4px) rotate(8deg);
+    }
+  }
+  .hive {
+    position: absolute;
+    left: -30px;
+    top: -36px;
+    z-index: 3;
+    pointer-events: none;
   }
   .sign {
     display: flex;

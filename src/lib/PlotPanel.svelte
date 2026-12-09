@@ -5,13 +5,13 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
+    HIVES, THORN_SLOWDOWN, WATERING_CANS, breedCost, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    canClear, canPower, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
+    bagFull, canClear, canPower, harvestPod, pollenCapacity, pollinationPartners, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
     pollenMultipliers, saleValue, storageFull, underThorns,
   } from './game'
-  import { game } from './store.svelte'
+  import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
   import RarityBadge from './RarityBadge.svelte'
@@ -131,6 +131,35 @@
         <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
         {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
       </p>
+      {#if flower.pod}
+        {@const pod = flower.pod}
+        <p class="sub">
+          <PixelSprite grid={ICONS.pod} scale={2} />Seed pod: {pod.label}
+          {#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
+        </p>
+        {#if pod.left <= 0}
+          <div class="actions">
+            <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
+              title={bagFull(game) ? 'Your seed bag is full. Plant or sell a seed first.' : 'Put the seed in your bag'}>
+              Harvest seed
+            </button>
+          </div>
+        {/if}
+      {:else}
+        {@const partners = pollinationPartners(game, index!)}
+        {#if partners.length}
+          {@const costs = partners.map((n) => breedCost(flower.species, game.plots[n]!.species))}
+          <p class="sub">
+            <PixelSprite grid={ICONS.bee} scale={2} />A bee will cross it with {partners.length === 1 ? flowerName(game.plots[partners[0]]!) : `one of ${partners.length} neighbours`}
+            for <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(Math.min(...costs))}{#if Math.max(...costs) > Math.min(...costs)}–{formatNumber(Math.max(...costs))}{/if}
+          </p>
+          {#if Math.min(...costs) > pollenCapacity(game)}
+            <p class="sub warn">That is more pollen than your {HIVES[game.hive].name} holds. Buy a bigger hive in the shop.</p>
+          {/if}
+        {:else}
+          <p class="sub hint">No grown {fam!.name.toLowerCase()} beside it, so bees can't cross it.</p>
+        {/if}
+      {/if}
       <p class="lore">{species(flower.species).lore}</p>
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
