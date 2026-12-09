@@ -94,13 +94,16 @@
     if (act((s) => sellSeed(s, selectedSeed!))) selectedSeed = null
   }
 
-  function confirmReset() {
-    if (confirm('Start over? This deletes your garden and codex.')) {
-      selectedSeed = null
-      stopBreeding()
-      selectedPlot = 12
-      resetGame()
-    }
+  /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
+  let confirmingReset = $state(false)
+
+  function reset() {
+    confirmingReset = false
+    selectedSeed = null
+    movingFrom = null
+    stopBreeding()
+    selectedPlot = 12
+    resetGame()
   }
 </script>
 
@@ -290,7 +293,13 @@
 </section>
 
 <footer>
-  <button class="small" onclick={confirmReset}>Reset game</button>
+  {#if confirmingReset}
+    <span class="footnote">Delete your garden, seeds and codex and start over?</span>
+    <button class="small danger" onclick={reset}>Yes, reset</button>
+    <button class="small" onclick={() => (confirmingReset = false)}>Keep playing</button>
+  {:else}
+    <button class="small" onclick={() => (confirmingReset = true)}>Reset game</button>
+  {/if}
   <span class="footnote">Seeds bred: {game.totalBred} · Autosaves every 10s</span>
 </footer>
 
@@ -484,6 +493,13 @@
     display: flex;
     gap: calc(4 * var(--p));
     align-items: center;
+  }
+  footer button.danger {
+    background: var(--bad);
+    color: #fff;
+  }
+  footer button.danger:hover {
+    background: #c94442;
   }
   .footnote {
     color: #fff;
