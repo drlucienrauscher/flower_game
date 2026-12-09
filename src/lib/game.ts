@@ -9,6 +9,7 @@ import {
   SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
   plotCost, pollenPerSecond,
 } from './economy'
+import { shapeMultipliers } from './shapes'
 
 export interface Seed {
   id: number
@@ -97,39 +98,68 @@ export function isMature(f: Flower | null): f is Flower {
   return f !== null && growthProgress(f) >= 1
 }
 
+/**
+ * Pollen multiplier of each patch from color shapes. `grown` says which patches count as producing;
+ * by default, the ones with a fully grown flower.
+ */
+export function pollenMultipliers(state: GameState, grown: boolean[] = state.plots.map(isMature)): number[] {
+  const colors = state.plots.map((f, i) => (f && grown[i] ? express(f.genome).color : null))
+  return shapeMultipliers(colors, FIELD_SIDE)
+}
+
+/** Pollen per second of every patch right now, shape bonuses included (0 for growing or empty patches). */
+export function plotPollenRates(state: GameState): number[] {
+  const mult = pollenMultipliers(state)
+  return state.plots.map((f, i) => (isMature(f) ? pollenPerSecond(express(f.genome)) * mult[i] : 0))
+}
+
 export function totalPollenRate(state: GameState): number {
-  return state.plots.reduce((sum, f) => sum + (isMature(f) ? pollenPerSecond(express(f.genome)) : 0), 0)
+  return plotPollenRates(state).reduce((a, b) => a + b, 0)
 }
 
 /**
  * Advance time by dt seconds. Exact for any dt (one frame or months offline):
  * growth is capped at maturity and only the remaining time produces pollen.
- * `maxProducing` caps how many of those seconds earn pollen (used for offline catch-up),
- * while growth always uses the full dt, so long-growing flowers progress in real time.
+ * `maxProducing` caps how many of those seconds each flower earns pollen for (used for offline
+ * catch-up), while growth always uses the full dt, so long-growing flowers progress in real time.
+ * Shape bonuses can switch on partway through when a flower blooms, so the time is split at
+ * every bloom and each stretch pays at the multipliers in force then.
  * Returns the flower types discovered during this step.
  */
 export function tick(state: GameState, dt: number, maxProducing = Infinity): Discovery[] {
   const discoveries: Discovery[] = []
   // Watering cans refill in real time, offline included.
   for (const id of Object.keys(state.cans) as CanId[]) state.cans[id] = Math.max(0, state.cans[id]! - dt)
-  state.plots.forEach((flower) => {
-    if (!flower) return
+  // Grow everything; note when (seconds into dt) each flower is grown. Infinity = still growing.
+  const grownAt = state.plots.map((flower) => {
+    if (!flower) return Infinity
     const pheno = express(flower.genome)
     const total = growthNeeded(pheno)
-    let producing = dt
-    if (flower.growth < total) {
-      const timeLeft = (total - flower.growth) / BASE_GROWTH_RATE
-      if (dt < timeLeft) {
-        flower.growth += dt * BASE_GROWTH_RATE
-        return
-      }
-      flower.growth = total
-      producing = dt - timeLeft
-      const found = recordBloom(state, pheno)
-      if (found) discoveries.push(found)
+    if (flower.growth >= total) return 0
+    const timeLeft = (total - flower.growth) / BASE_GROWTH_RATE
+    if (dt < timeLeft) {
+      flower.growth += dt * BASE_GROWTH_RATE
+      return Infinity
     }
-    state.pollen += pollenPerSecond(pheno) * Math.min(producing, maxProducing)
+    flower.growth = total
+    const found = recordBloom(state, pheno)
+    if (found) discoveries.push(found)
+    return timeLeft
   })
+  const base = state.plots.map((f) => (f ? pollenPerSecond(express(f.genome)) : 0))
+  const budget = state.plots.map(() => maxProducing)
+  const cuts = [...new Set([0, ...grownAt.filter((t) => t > 0 && t < dt), dt])].sort((a, b) => a - b)
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const [from, to] = [cuts[k], cuts[k + 1]]
+    const grown = grownAt.map((t) => t <= from)
+    const mult = pollenMultipliers(state, grown)
+    grown.forEach((g, i) => {
+      if (!g) return
+      const seconds = Math.min(to - from, budget[i])
+      budget[i] -= seconds
+      state.pollen += base[i] * mult[i] * seconds
+    })
+  }
   return discoveries
 }
 

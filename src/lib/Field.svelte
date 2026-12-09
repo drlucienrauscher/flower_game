@@ -5,7 +5,7 @@
   import { ICONS } from './icons'
   import { express } from './genetics'
   import { BASE_GROWTH_RATE, FIELD_SIDE, breedCost, formatDuration, formatNumber, growthNeeded } from './economy'
-  import { canClear, growthProgress, isMature, nextPlotCost } from './game'
+  import { canClear, growthProgress, isMature, nextPlotCost, pollenMultipliers } from './game'
   import { game } from './store.svelte'
 
   let {
@@ -29,6 +29,7 @@
   const clearCost = $derived(nextPlotCost(game))
   const isTarget = (i: number) => movingFrom !== null && i !== movingFrom && game.unlocked[i]
   const breedable = (i: number) => breeding && isMature(game.plots[i])
+  const multipliers = $derived(pollenMultipliers(game))
   /** Pollen cost of crossing the picked flower with the one on patch i, or null if there is no pick. */
   function costWithPick(i: number): number | null {
     if (!breeding || picks.length !== 1 || picks[0] === i) return null
@@ -75,6 +76,9 @@
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
               {formatDuration((growthNeeded(express(flower.genome)) - flower.growth) / BASE_GROWTH_RATE)}
             </div>
+          {/if}
+          {#if multipliers[i] > 1}
+            <div class="chip bonus" title="In its color's shape: ×{multipliers[i]} pollen">×{multipliers[i]}</div>
           {/if}
           {#if picks.includes(i)}
             <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>
@@ -237,6 +241,12 @@
     transform: translateX(-50%);
     background: #7a5a10e0;
     color: #ffe066;
+  }
+  .chip.bonus {
+    top: 6px;
+    left: 6px;
+    background: #2e7a2ae0;
+    color: #d8ffb0;
   }
   .chip.target.short {
     background: #6a2020e0;

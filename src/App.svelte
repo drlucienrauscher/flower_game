@@ -5,6 +5,8 @@
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
+  import ShapeIcon from './lib/ShapeIcon.svelte'
+  import { shapeBonus } from './lib/shapes'
   import { ICONS } from './lib/icons'
   import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
   import { SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
@@ -154,7 +156,7 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
+            : 'Grow same-colored flowers in their color\'s shape for bonus pollen. Press Breed, then click two grown flowers to cross them.'}
         </span>
         <button
           class="primary"
@@ -279,6 +281,7 @@
         <Flower {pheno} scale={2} />
         <span class="codex-name">{phenotypeName(pheno)}</span>
         <small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}</small>
+        <small title="Pollen shape: ×{shapeBonus(pheno.color)} pollen when grown in this shape"><ShapeIcon color={pheno.color} cell={6} /> ×{shapeBonus(pheno.color)}</small>
         <button
           class="small"
           disabled={game.coins < codexSeedCost(pheno) || bagFull(game)}

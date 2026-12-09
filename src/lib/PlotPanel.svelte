@@ -7,9 +7,11 @@
   import {
     BASE_GROWTH_RATE, WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
   } from './economy'
-  import { canClear, flowerName, growthProgress, nextPlotCost } from './game'
+  import { canClear, flowerName, growthProgress, nextPlotCost, pollenMultipliers } from './game'
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
+  import ShapeIcon from './ShapeIcon.svelte'
+  import { COLOR_SHAPE, shapeBonus } from './shapes'
 
   let {
     index,
@@ -39,6 +41,7 @@
   const needed = $derived(pheno ? growthNeeded(pheno) : 0)
   const clearCost = $derived(nextPlotCost(game))
   const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
+  const multiplier = $derived(index !== null ? pollenMultipliers(game)[index] : 1)
 </script>
 
 {#snippet moveButton()}
@@ -111,7 +114,21 @@
       {/if}
       <div class="actions">{@render moveButton()}</div>
     {:else}
-      <p class="sub"><PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno))} pollen/s</p>
+      <p class="sub">
+        <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno) * multiplier)} pollen/s
+        {#if multiplier > 1}<b class="bonus">×{multiplier} shape bonus</b>{/if}
+      </p>
+      <div class="shape-row">
+        <ShapeIcon color={pheno.color} cell={14} />
+        <p class="hint">
+          {#if multiplier > 1}
+            In its {COLOR_SHAPE[pheno.color].name.toLowerCase()} shape with other {pheno.color} flowers.
+          {:else}
+            Grow {COLOR_SHAPE[pheno.color].cells.length} {pheno.color} flowers in this shape (no rotating)
+            for <b>×{shapeBonus(pheno.color)} pollen</b> each.
+          {/if}
+        </p>
+      </div>
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}
@@ -177,6 +194,15 @@
     display: flex;
     align-items: center;
     gap: var(--p);
+    flex-wrap: wrap;
+  }
+  .bonus {
+    color: var(--leaf-dark);
+  }
+  .shape-row {
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--p));
   }
   .actions {
     display: flex;

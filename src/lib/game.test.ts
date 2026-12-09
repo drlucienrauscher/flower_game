@@ -5,12 +5,13 @@ import {
 } from './genetics'
 import {
   bagFull, breedFlowers, buyCodexSeed, buyShopSeed, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
-  unlockPlot, type GameState, type SaveV2, type SaveV6,
+  unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, type GameState, type SaveV2, type SaveV6,
 } from './game'
 import {
   BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, WATERING_CANS, formatDuration, growthNeeded, plotCost,
   breedCost, pollenPerSecond,
 } from './economy'
+import { COLOR_SHAPE, SHAPE_BONUS, TETROMINOES } from './shapes'
 
 /** Trait letters, for compact genomes in tests. */
 const PETAL_LETTER: Record<string, string> = { F: 'five', e: 'eight', d: 'double' }
@@ -553,5 +554,78 @@ describe('shop colors', () => {
       expect(express(s.seeds.at(-1)!.genome)).toEqual({ color: c, petals: 'five', size: 'small', pattern: 'plain' })
     }
     expect(s.coins).toBe(0)
+  })
+})
+
+describe('pollen shapes', () => {
+  const grownField = (cells: Record<number, Color>): GameState => {
+    const s = newGame()
+    s.unlocked.fill(true)
+    for (const [i, c] of Object.entries(cells)) {
+      const g = genome(c, c)
+      s.plots[+i] = { id: s.nextId++, genome: g, growth: growthNeeded(express(g)) }
+    }
+    return s
+  }
+  const at = (r: number, c: number) => r * 5 + c
+
+  it('gives every color a fixed shape sized by tier that fits the field', () => {
+    for (const c of COLORS) {
+      const { cells } = COLOR_SHAPE[c]
+      expect(cells.length).toBe(Math.min(COLOR_TIER[c] + 1, 4))
+      expect(Math.min(...cells.map(([r]) => r))).toBe(0)
+      expect(Math.min(...cells.map(([, k]) => k))).toBe(0)
+      expect(Math.max(...cells.flat())).toBeLessThan(5)
+    }
+    expect(TETROMINOES.length).toBe(19)
+    expect(new Set(TETROMINOES.map((t) => JSON.stringify(t.cells))).size).toBe(19)
+    expect(SHAPE_BONUS).toEqual({ 2: 2, 3: 3, 4: 5 })
+  })
+
+  it('pays the bonus only for the exact orientation', () => {
+    // Red is a pair across, yellow a pair down.
+    expect(pollenMultipliers(grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'red' }))).toContain(2)
+    expect(pollenMultipliers(grownField({ [at(1, 1)]: 'red', [at(2, 1)]: 'red' })).every((m) => m === 1)).toBe(true)
+    const y = pollenMultipliers(grownField({ [at(1, 1)]: 'yellow', [at(2, 1)]: 'yellow' }))
+    expect([y[at(1, 1)], y[at(2, 1)]]).toEqual([2, 2])
+    // Orange is the ┌ corner; the ┘ corner doesn't count.
+    const o = pollenMultipliers(grownField({ [at(0, 0)]: 'orange', [at(0, 1)]: 'orange', [at(1, 0)]: 'orange' }))
+    expect([o[at(0, 0)], o[at(0, 1)], o[at(1, 0)]]).toEqual([3, 3, 3])
+    const turned = grownField({ [at(0, 1)]: 'orange', [at(1, 0)]: 'orange', [at(1, 1)]: 'orange' })
+    expect(pollenMultipliers(turned).every((m) => m === 1)).toBe(true)
+  })
+
+  it('needs the same color, all grown; extra flowers of that color do not break it', () => {
+    expect(pollenMultipliers(grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'blue' })).every((m) => m === 1)).toBe(true)
+    const growing = grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'red' })
+    growing.plots[at(2, 2)]!.growth = 1
+    expect(pollenMultipliers(growing).every((m) => m === 1)).toBe(true)
+    // Three reds in a row: both pairs complete, every red gets x2 (no stacking).
+    const row = pollenMultipliers(grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'red', [at(2, 3)]: 'red', [at(3, 1)]: 'red' }))
+    expect([row[at(2, 1)], row[at(2, 2)], row[at(2, 3)], row[at(3, 1)]]).toEqual([2, 2, 2, 1])
+  })
+
+  it('tetris shapes give x5 and raise the pollen rate', () => {
+    const c: Color = 'coral'
+    const cells = Object.fromEntries(COLOR_SHAPE[c].cells.map(([r, k]) => [at(r + 1, k + 1), c])) as Record<number, Color>
+    const s = grownField(cells)
+    const base = pollenPerSecond(express(genome(c, c)))
+    expect(totalPollenRate(s)).toBeCloseTo(base * 4 * 5)
+    expect(plotPollenRates(s).filter((r) => r > 0)).toEqual([base * 5, base * 5, base * 5, base * 5].map((x) => expect.closeTo(x)))
+  })
+
+  it('a long tick switches the bonus on when the last flower of the shape blooms', () => {
+    const s = grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'red' })
+    const late = s.plots[at(2, 2)]!
+    late.growth -= 10 // blooms 10 s into the step
+    const r = pollenPerSecond(express(late.genome))
+    tick(s, 100)
+    // First red: 10 s alone, then 90 s at x2. Second red: 90 s at x2.
+    expect(s.pollen).toBeCloseTo(r * 10 + r * 2 * 90 * 2)
+    // The offline cap still limits each flower's earning seconds.
+    const t = grownField({ [at(2, 1)]: 'red', [at(2, 2)]: 'red' })
+    t.plots[at(2, 2)]!.growth -= 10
+    tick(t, 100, 20)
+    expect(t.pollen).toBeCloseTo(r * 10 + r * 2 * 10 + r * 2 * 20)
   })
 })

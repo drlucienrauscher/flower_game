@@ -292,3 +292,8 @@ export function drawFlower(p: Phenotype, stage: GrowthStage = 3): PixelGrid {
   cache.set(key, grid)
   return grid
 }
+
+/** Base and outline colors of a petal color, for swatches outside the sprites. */
+export function petalSwatch(c: Color): { base: string; outline: string } {
+  return { base: PETAL[c].base, outline: PETAL[c].outline }
+}
