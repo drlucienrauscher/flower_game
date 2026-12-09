@@ -12,6 +12,7 @@
     selected,
     picks,
     breeding,
+    buyingPlots,
     plantMode,
     movingFrom,
     onselect,
@@ -20,6 +21,8 @@
     picks: number[]
     /** Breed mode: grown flowers are pickable, and once one is picked the rest show their cost. */
     breeding: boolean
+    /** Buy-plots mode: clearable patches are outlined and show their price. */
+    buyingPlots: boolean
     plantMode: boolean
     /** Patch whose flower is being moved, if any: other cleared patches become targets. */
     movingFrom: number | null
@@ -56,9 +59,8 @@
         class="tile"
         class:soil={unlocked}
         class:grass={!unlocked}
-        class:wild={!unlocked && !canClear(game, i)}
         class:selected={selected === i}
-        class:plantable={(plantMode && unlocked && !flower) || isTarget(i) || breedable(i)}
+        class:plantable={(plantMode && unlocked && !flower) || isTarget(i) || breedable(i) || (buyingPlots && canClear(game, i))}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
@@ -83,7 +85,7 @@
           {#if picks.includes(i)}
             <div class="heart"><PixelSprite grid={ICONS.heart} scale={3} label="Picked for breeding" /></div>
           {/if}
-        {:else if !unlocked && canClear(game, i)}
+        {:else if buyingPlots && canClear(game, i)}
           <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
         {:else if plantMode}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
@@ -180,9 +182,6 @@
     background-size: 64px;
     filter: saturate(0.85) brightness(0.92);
     align-items: center;
-  }
-  .tile.wild {
-    filter: saturate(0.6) brightness(0.72);
   }
   .tile:hover,
   .tile:focus-visible {

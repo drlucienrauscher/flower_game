@@ -5,13 +5,14 @@
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
-  import ShapeIcon from './lib/ShapeIcon.svelte'
+  import CodexMenu from './lib/CodexMenu.svelte'
+  import SkillTree from './lib/SkillTree.svelte'
   import { ICONS } from './lib/icons'
-  import { TOTAL_PHENOTYPES, parsePhenotypeKey, phenotypeKey, phenotypeName } from './lib/genetics'
-  import { SEED_BAG_SIZE, SHOP_SEEDS, WATERING_CANS, formatDuration, codexSeedCost, flowerValue, formatNumber } from './lib/economy'
+  import { TOTAL_PHENOTYPES } from './lib/genetics'
+  import { SEED_BAG_SIZE, WATERING_CANS, formatDuration, formatNumber } from './lib/economy'
   import {
-    bagFull, breedFlowers, buyCodexSeed, buyCan, buyShopSeed, takeUnknownSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
-    totalPollenRate, unlockPlot,
+    bagFull, breedFlowers, buyCan, canGrowth, canRefill, skillPoints, takeUnknownSeed, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    canClear, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -25,15 +26,18 @@
 
   /** Breed mode: clicking grown flowers picks parents; the second pick breeds them. */
   let breeding = $state(false)
+  /** Buy-plots mode: clearable patches show their price, and clicking one clears it. */
+  let buyingPlots = $state(false)
 
   // Drop picks whose flower was sold or replaced.
   const validPicks = $derived(picks.filter((i) => isMature(game.plots[i])))
   const grownCount = $derived(game.plots.filter(isMature).length)
+  const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
+  const clearCost = $derived(nextPlotCost(game))
   const pollenRate = $derived(totalPollenRate(game))
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
-  const codex = $derived(
-    game.codex.map(parsePhenotypeKey).sort((a, b) => flowerValue(a) - flowerValue(b)),
-  )
+  let codexOpen = $state(false)
+  let skillsOpen = $state(false)
   const LOGO = { color: 'red', petals: 'five', size: 'large', pattern: 'plain' } as const
 
   function plantAt(plotIndex: number) {
@@ -46,6 +50,11 @@
    * can, and otherwise just selects the patch.
    */
   function clickPlot(plotIndex: number) {
+    if (buyingPlots) {
+      selectedPlot = plotIndex
+      if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
+      return
+    }
     if (breeding) {
       selectedPlot = plotIndex
       if (!isMature(game.plots[plotIndex])) return
@@ -72,6 +81,7 @@
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
     stopBreeding()
+    buyingPlots = false
   }
 
   function startBreeding() {
@@ -79,6 +89,14 @@
     picks = []
     movingFrom = null
     selectedSeed = null
+    buyingPlots = false
+  }
+
+  function startBuyingPlots() {
+    buyingPlots = true
+    movingFrom = null
+    selectedSeed = null
+    stopBreeding()
   }
 
   function stopBreeding() {
@@ -103,12 +121,15 @@
     selectedSeed = null
     movingFrom = null
     stopBreeding()
+    buyingPlots = false
     selectedPlot = 12
     resetGame()
   }
 </script>
 
 <DiscoveryPopup />
+{#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
+{#if skillsOpen}<SkillTree onclose={() => (skillsOpen = false)} />{/if}
 
 <header>
   <div class="title panel">
@@ -124,10 +145,14 @@
       <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
       <div><span>Pollen <em>+{formatNumber(pollenRate)}/s</em></span><strong>{formatNumber(game.pollen)}</strong></div>
     </div>
-    <div class="stat panel">
+    <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{TOTAL_PHENOTYPES}</strong></div>
-    </div>
+    </button>
+    <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the skill tree" onclick={() => (skillsOpen = true)}>
+      <PixelSprite grid={ICONS.sparkle} scale={4} label="Skills" />
+      <div><span>Skills</span><strong>{skillPoints(game)} pts</strong></div>
+    </button>
   </div>
 </header>
 
@@ -151,12 +176,26 @@
           {/if}
         </span>
         <button class="primary" onclick={stopBreeding}>Done</button>
+      {:else if buyingPlots}
+        <PixelSprite grid={ICONS.coin} scale={3} />
+        <span class="grow">
+          Click an outlined patch to clear it for <b>{formatNumber(clearCost)}</b> coins{#if game.coins < clearCost}<span class="short"> (you have {formatNumber(Math.floor(game.coins))})</span>{/if}.
+          Only patches next to your land can be cleared.
+        </span>
+        <button class="primary" onclick={() => (buyingPlots = false)}>Done</button>
       {:else}
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
             : 'Water growing flowers with cans from the tool shop. Press Breed, then click two grown flowers to cross them.'}
         </span>
+        <button
+          disabled={!clearable}
+          title={clearable ? 'Clear overgrown patches to grow your field' : 'Your whole field is cleared.'}
+          onclick={startBuyingPlots}
+        >
+          <PixelSprite grid={ICONS.coin} scale={2} />Buy plots
+        </button>
         <button
           class="primary"
           disabled={grownCount < 2}
@@ -169,14 +208,14 @@
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} picks={validPicks} {breeding} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
+      <Field selected={selectedPlot} picks={validPicks} {breeding} {buyingPlots} plantMode={selectedSeed !== null} {movingFrom} onselect={clickPlot} />
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
           index={i}
           {seedLabel}
           onplant={() => plantAt(i)}
-          onclear={() => act((s) => unlockPlot(s, i))}
+          onbuyplots={startBuyingPlots}
           onsell={() => sellAt(i)}
           onwater={(can) => act((s) => water(s, i, can))}
           moving={movingFrom === i}
@@ -201,6 +240,7 @@
               selectedSeed = selectedSeed === seed.id ? null : seed.id
               movingFrom = null
               stopBreeding()
+              buyingPlots = false
             }}>
               <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
@@ -233,17 +273,6 @@
           <span class="shop-flower unknown"><PixelSprite grid={ICONS.seed} scale={4} /></span>
           <span>Unknown seed<small>Free</small></span>
         </button>
-        {#each SHOP_SEEDS as { color, cost } (color)}
-          {@const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const}
-          <button
-            disabled={game.coins < cost || bagFull(game)}
-            title="A pure {color} seed (tier 3). Cross it with other colors for light or dark versions of them."
-            onclick={() => act((s) => buyShopSeed(s, color))}
-          >
-            <span class="shop-flower"><Flower {pheno} scale={2} /></span>
-            <span>{color[0].toUpperCase() + color.slice(1)} seed<small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(cost)}</small></span>
-          </button>
-        {/each}
       </div>
     </section>
 
@@ -254,11 +283,11 @@
           {@const owned = can.id in game.cans}
           <button
             disabled={owned || game.coins < can.cost}
-            title="Adds {formatDuration(can.growth)} of growth to a growing flower, then refills for {formatDuration(can.refill)}. Bought once, used forever."
+            title="Adds {formatDuration(canGrowth(game, can))} of growth to a growing flower, then refills for {formatDuration(canRefill(game, can))}. Bought once, used forever."
             onclick={() => act((s) => buyCan(s, can.id))}
           >
             <span class="can tier-{can.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{can.name}<small>+{formatDuration(can.growth)} / {formatDuration(can.refill)}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
+            <span>{can.name}<small>+{formatDuration(canGrowth(game, can))} / {formatDuration(canRefill(game, can))}</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
           </button>
         {/each}
       </div>
@@ -274,31 +303,6 @@
     </section>
   </aside>
 </main>
-
-<section class="panel codex">
-  <h2><PixelSprite grid={ICONS.book} scale={3} />Codex <small>{game.codex.length} of {TOTAL_PHENOTYPES} discovered</small></h2>
-  {#if codex.length === 0}
-    <p class="hint">Grow flowers to fill your codex. Each new kind gives a coin bonus.</p>
-  {/if}
-  <div class="codex-grid">
-    {#each codex as pheno}
-      <div class="codex-entry" title={phenotypeName(pheno)}>
-        <Flower {pheno} scale={2} />
-        <span class="codex-name">{phenotypeName(pheno)}</span>
-        <small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}</small>
-        <ShapeIcon color={pheno.color} cell={6} />
-        <button
-          class="small"
-          disabled={game.coins < codexSeedCost(pheno) || bagFull(game)}
-          title="Buy a seed of this flower (standard genes, not the original's hidden ones)"
-          onclick={() => act((s) => buyCodexSeed(s, phenotypeKey(pheno)))}
-        >
-          <PixelSprite grid={ICONS.seed} scale={2} />{formatNumber(codexSeedCost(pheno))}
-        </button>
-      </div>
-    {/each}
-  </div>
-</section>
 
 <footer>
   {#if confirmingReset}
@@ -455,8 +459,7 @@
     align-items: center;
     gap: var(--p);
   }
-  .shop small,
-  .codex-entry small {
+  .shop small {
     display: inline-flex;
     align-items: center;
     gap: var(--p);
@@ -478,27 +481,14 @@
   .log li.bad {
     color: var(--bad);
   }
-  .codex {
-    margin-top: calc(6 * var(--p));
+  .codex-button.has-points strong {
+    color: var(--accent);
   }
-  .codex-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-    gap: calc(3 * var(--p));
-  }
-  .codex-entry {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    font-size: 0.75rem;
-    background: var(--paper-light);
-    box-shadow: 0 0 0 var(--p) var(--paper-shade);
-    padding: calc(2 * var(--p));
-    gap: var(--p);
-  }
-  .codex-name {
-    min-height: 2.5em;
+  .codex-button {
+    font: inherit;
+    text-align: left;
+    justify-content: flex-start;
+    margin: var(--p);
   }
   footer {
     margin-top: calc(6 * var(--p));

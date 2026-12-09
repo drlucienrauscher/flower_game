@@ -45,15 +45,8 @@ export const TIER_POLLEN_GROWTH = 3
 const BASE_POLLEN_RATE = 0.2
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 20
-/** Price of a white or black seed (tier 3). */
-export const SHOP_SEED_COST = 250
 /** The free unknown seed turns out to be one of these, at random (pure, basic traits). */
 export const UNKNOWN_SEED_COLORS: Color[] = ['red', 'yellow', 'blue']
-/** Colored seeds the shop sells, in shelf order, with their price in coins. */
-export const SHOP_SEEDS: { color: Color; cost: number }[] = [
-  { color: 'white', cost: SHOP_SEED_COST },
-  { color: 'black', cost: SHOP_SEED_COST },
-]
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3

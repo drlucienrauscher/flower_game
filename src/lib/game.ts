@@ -6,10 +6,14 @@ import {
 } from './genetics'
 import {
   BASE_GROWTH_RATE, breedCost, FIELD_CELLS, FIELD_SIDE, MUTATION_RATE, SEED_SELL_VALUE,
-  SEED_BAG_SIZE, SHOP_SEEDS, STARTING_COINS, UNKNOWN_SEED_COLORS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
-  plotCost, pollenPerSecond,
+  SEED_BAG_SIZE, STARTING_COINS, UNKNOWN_SEED_COLORS, codexSeedCost, discoveryBonus, flowerValue, formatNumber, growthNeeded, WATERING_CANS, type CanId,
+  type WateringCan, plotCost, pollenPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
+import {
+  mutationBonus, mutationColors, nextRankCost, pointsSpent, pollenMult, prerequisiteMet, refillMult, saleMult, skill,
+  waterGrowthMult, type SkillId, type SkillRanks,
+} from './skills'
 
 export interface Seed {
   id: number
@@ -25,7 +29,7 @@ export interface Flower {
 }
 
 export interface GameState {
-  version: 7
+  version: 8
   coins: number
   pollen: number
   seeds: Seed[]
@@ -39,6 +43,8 @@ export interface GameState {
   totalBred: number
   /** Watering cans owned, with seconds left until each is refilled (0 = ready). */
   cans: Partial<Record<CanId, number>>
+  /** Skill ranks learned in the skill tree. */
+  skills: SkillRanks
   savedAt: number
 }
 
@@ -72,7 +78,7 @@ export function newGame(): GameState {
     genome: { color: [color, color], petals: ['five', 'five'], size: ['small', 'small'], pattern: ['plain', 'plain'] },
   })
   return {
-    version: 7,
+    version: 8,
     coins: STARTING_COINS,
     pollen: 0,
     seeds: [starter('red', 'Rosy seed', 1), starter('yellow', 'Sunny seed', 2), starter('blue', 'Azure seed', 3)],
@@ -82,9 +88,33 @@ export function newGame(): GameState {
     nextId: 4,
     totalBred: 0,
     cans: {},
+    skills: {},
     savedAt: Date.now(),
   }
 }
+
+/** Skill points: one per codex entry, minus what has been spent. */
+export function skillPoints(state: GameState): number {
+  return state.codex.length - pointsSpent(state.skills)
+}
+
+/** Learn the next rank of a skill. */
+export function learnSkill(state: GameState, id: SkillId): Outcome {
+  const s = skill(id)
+  const cost = nextRankCost(state.skills, id)
+  if (cost === null) return fail(`${s.name} is already at its highest rank.`)
+  if (!prerequisiteMet(state.skills, id)) return fail(`Learn ${skill(s.requires!.id).name} first.`)
+  if (skillPoints(state) < cost) return fail(`${s.name} needs ${cost} skill point${cost === 1 ? '' : 's'}. Discover new flowers to earn more.`)
+  state.skills[id] = (state.skills[id] ?? 0) + 1
+  return done(`Learned ${s.name}${s.maxRank > 1 ? ` (rank ${state.skills[id]})` : ''}.`)
+}
+
+/** Growth one watering with this can adds, with skills. */
+export const canGrowth = (state: GameState, can: WateringCan) => can.growth * waterGrowthMult(state.skills)
+/** Seconds this can takes to refill, with skills. */
+export const canRefill = (state: GameState, can: WateringCan) => can.refill * refillMult(state.skills)
+/** Coins a grown flower sells for, with skills. */
+export const saleValue = (state: GameState, p: Phenotype) => Math.round(flowerValue(p) * saleMult(state.skills))
 
 export function flowerName(f: Flower | Genome): string {
   return phenotypeName(express('genome' in f ? f.genome : f))
@@ -110,7 +140,7 @@ export function pollenMultipliers(state: GameState, grown: boolean[] = state.plo
 /** Pollen per second of every patch right now, shape bonuses included (0 for growing or empty patches). */
 export function plotPollenRates(state: GameState): number[] {
   const mult = pollenMultipliers(state)
-  return state.plots.map((f, i) => (isMature(f) ? pollenPerSecond(express(f.genome)) * mult[i] : 0))
+  return state.plots.map((f, i) => (isMature(f) ? pollenPerSecond(express(f.genome)) * pollenMult(state.skills) * mult[i] : 0))
 }
 
 export function totalPollenRate(state: GameState): number {
@@ -146,7 +176,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity): Dis
     if (found) discoveries.push(found)
     return timeLeft
   })
-  const base = state.plots.map((f) => (f ? pollenPerSecond(express(f.genome)) : 0))
+  const base = state.plots.map((f) => (f ? pollenPerSecond(express(f.genome)) * pollenMult(state.skills) : 0))
   const budget = state.plots.map(() => maxProducing)
   const cuts = [...new Set([0, ...grownAt.filter((t) => t > 0 && t < dt), dt])].sort((a, b) => a - b)
   for (let k = 0; k + 1 < cuts.length; k++) {
@@ -193,8 +223,8 @@ export function water(state: GameState, plotIndex: number, id: CanId): Outcome {
   if (!flower || growthProgress(flower) >= 1) return fail('Only growing flowers need water.')
   const pheno = express(flower.genome)
   const total = growthNeeded(pheno)
-  flower.growth = Math.min(total, flower.growth + can.growth)
-  state.cans[id] = can.refill
+  flower.growth = Math.min(total, flower.growth + canGrowth(state, can))
+  state.cans[id] = canRefill(state, can)
   if (flower.growth < total) return done(`Watered with the ${can.name}.`)
   const found = recordBloom(state, pheno)
   return { ok: true, message: `Watered with the ${can.name}. ${phenotypeName(pheno)} bloomed!`, discoveries: found ? [found] : [] }
@@ -233,7 +263,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
 export function sellFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be sold.')
-  const value = flowerValue(express(flower.genome))
+  const value = saleValue(state, express(flower.genome))
   state.coins += value
   state.plots[plotIndex] = null
   return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
@@ -256,7 +286,7 @@ export function breedFlowers(state: GameState, a: number, b: number, rng: Rng = 
   state.pollen -= cost
   const seed: Seed = {
     id: state.nextId++,
-    genome: breedGenomes(fa.genome, fb.genome, MUTATION_RATE, rng),
+    genome: breedGenomes(fa.genome, fb.genome, MUTATION_RATE + mutationBonus(state.skills), rng, mutationColors(state.skills)),
     label: `${flowerName(fa)} × ${flowerName(fb)}`,
   }
   state.seeds.push(seed)
@@ -312,19 +342,6 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   state.coins -= cost
   state.unlocked[index] = true
   return done('Cleared a new patch of the field.')
-}
-
-/** Buy a seed of a shop color: a pure color pair with basic traits (five petals, small, plain). */
-export function buyShopSeed(state: GameState, color: Color): Outcome {
-  const item = SHOP_SEEDS.find((s) => s.color === color)
-  if (!item) return fail('The shop does not sell that flower.')
-  if (bagFull(state)) return fail(BAG_FULL)
-  if (state.coins < item.cost) return fail(`That seed costs ${formatNumber(item.cost)} coins.`)
-  state.coins -= item.cost
-  const pheno = { color, petals: 'five', size: 'small', pattern: 'plain' } as const
-  const label = `${color[0].toUpperCase() + color.slice(1)} seed`
-  state.seeds.push({ id: state.nextId++, genome: canonicalGenome(pheno), label })
-  return done(`Bought a ${label}.`)
 }
 
 /** Take a free unknown seed: a pure red, yellow or blue with basic traits; which one shows when it blooms. */
@@ -397,8 +414,13 @@ function convertGenome(g: Genome, version: number): Genome {
   return out
 }
 
+/** A version 7 save: no skill tree yet. */
+export interface SaveV7 extends Omit<GameState, 'version' | 'skills'> {
+  version: 7
+}
+
 /** A version 6 save: no watering cans yet. */
-export interface SaveV6 extends Omit<GameState, 'version' | 'cans'> {
+export interface SaveV6 extends Omit<SaveV7, 'version' | 'cans'> {
   version: 6
 }
 
@@ -427,9 +449,12 @@ function fromOldField(i: number): number {
  * - versions 2 to 5: the 3x3 field moves to the centre of the 5x5 field, keeping every flower
  *   and cleared patch.
  * - versions 2 to 6: no watering cans are owned yet.
+ * - versions 2 to 7: no skills are learned yet (skill points come from the codex, so they are
+ *   there already).
  */
-export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6): GameState {
-  if (old.version === 6) return { ...old, version: 7, cans: {} }
+export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6 | SaveV7): GameState {
+  if (old.version === 7) return { ...old, version: 8, skills: {} }
+  if (old.version === 6) return { ...old, version: 8, cans: {}, skills: {} }
   const seeds = old.seeds.map((s) => ({ ...s, genome: convertGenome(s.genome, old.version) }))
   const oldPlots = old.plots.map((f) => f && { ...f, genome: convertGenome(f.genome, old.version) })
   let nextId = old.nextId
@@ -452,5 +477,5 @@ export function migrateSave(old: SaveV2 | SaveV3 | SaveV4 | SaveV5 | SaveV6): Ga
   const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
   small.forEach((flower, i) => (plots[fromOldField(i)] = flower))
   smallUnlocked.forEach((u, i) => (unlocked[fromOldField(i)] = u))
-  return { ...old, version: 7, seeds, plots, unlocked, nextId, cans: {} }
+  return { ...old, version: 8, seeds, plots, unlocked, nextId, cans: {}, skills: {} }
 }

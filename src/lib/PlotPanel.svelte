@@ -7,16 +7,18 @@
   import {
     BASE_GROWTH_RATE, WATERING_CANS, flowerValue, formatDuration, formatNumber, growthNeeded, pollenPerSecond, type CanId,
   } from './economy'
-  import { canClear, flowerName, growthProgress, nextPlotCost, pollenMultipliers } from './game'
+  import { canClear, canGrowth, canRefill, flowerName, growthProgress, plotPollenRates, pollenMultipliers, saleValue } from './game'
   import { game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
+  import RarityBadge from './RarityBadge.svelte'
+  import { rarityOf } from './rarity'
 
   let {
     index,
     seedLabel,
     onplant,
-    onclear,
+    onbuyplots,
     onsell,
     onwater,
     moving,
@@ -26,7 +28,8 @@
     /** Label of the seed selected in the bag, if any. */
     seedLabel: string | null
     onplant: () => void
-    onclear: () => void
+    /** Enter buy-plots mode. */
+    onbuyplots: () => void
     onsell: () => void
     onwater: (can: CanId) => void
     /** True while this flower is waiting for a patch to move to. */
@@ -38,7 +41,6 @@
   const pheno = $derived(flower ? express(flower.genome) : null)
   const progress = $derived(flower ? growthProgress(flower) : 0)
   const needed = $derived(pheno ? growthNeeded(pheno) : 0)
-  const clearCost = $derived(nextPlotCost(game))
   const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
   const multiplier = $derived(index !== null ? pollenMultipliers(game)[index] : 1)
 </script>
@@ -61,12 +63,9 @@
     <h2>Overgrown patch</h2>
     {#if canClear(game, index)}
       <p class="hint">Clear the weeds to plant here.</p>
-      <button class="primary" disabled={game.coins < clearCost} onclick={onclear}>
-        Clear <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}
-      </button>
-      {#if game.coins < clearCost}
-        <p class="hint short">You need {formatNumber(Math.ceil(clearCost - game.coins))} more coins. Sell grown flowers to earn some.</p>
-      {/if}
+      <div class="actions">
+        <button class="small" onclick={onbuyplots}><PixelSprite grid={ICONS.coin} scale={2} />Buy plots</button>
+      </div>
     {:else}
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
@@ -85,7 +84,7 @@
         {#if progress < 1}
           <div class="growth"><strong>{formatGrowth(flower.growth)}</strong> / {formatNumber(needed)} growth</div>
         {:else}
-          <div class="growth">Fully grown</div>
+          <div class="growth">Fully grown <RarityBadge rarity={rarityOf(pheno.color)} /></div>
         {/if}
       </div>
     </div>
@@ -100,11 +99,11 @@
             <button
               class:primary={wait <= 0}
               disabled={wait > 0}
-              title="Adds {formatDuration(can.growth)} of growth, then refills for {formatDuration(can.refill)}"
+              title="Adds {formatDuration(canGrowth(game, can))} of growth, then refills for {formatDuration(canRefill(game, can))}"
               onclick={() => onwater(can.id)}
             >
               <PixelSprite grid={ICONS.can} scale={2} />{can.name}
-              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `+${formatDuration(can.growth)}`}</small>
+              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `+${formatDuration(canGrowth(game, can))}`}</small>
             </button>
           {/each}
         </div>
@@ -114,13 +113,13 @@
       <div class="actions">{@render moveButton()}</div>
     {:else}
       <p class="sub">
-        <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(pollenPerSecond(pheno) * multiplier)} pollen/s
+        <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
         {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
       </p>
       <div class="shape-row"><ShapeIcon color={pheno.color} cell={14} /></div>
       <div class="actions">
         <button class="small" onclick={onsell} title="Sell this flower">
-          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(flowerValue(pheno))}
+          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, pheno))}
         </button>
         {@render moveButton()}
       </div>
@@ -137,9 +136,6 @@
   }
   .details h2 {
     margin-bottom: 0;
-  }
-  .short {
-    color: var(--bad);
   }
   .details > button {
     align-self: flex-start;

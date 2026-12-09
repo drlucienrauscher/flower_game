@@ -42,8 +42,8 @@ export const COLOR_TIER: Record<Color, Tier> = {
   rainbow: 5,
 }
 
-/** Colors that are bought in the shop rather than bred (tier 3, no recipe). */
-export const SHOP_COLORS: Color[] = ['white', 'black']
+/** Colors with no recipe (tier 3): they only appear through mutation, once a skill unlocks them. */
+export const MUTANT_COLORS: Color[] = ['white', 'black']
 
 /** Chance that a recipe pair fuses into its result, by the result's tier. */
 export const RECIPE_CHANCE: Record<Tier, number> = { 1: 1, 2: 0.5, 3: 0.25, 4: 0.1, 5: 0.03 }
@@ -230,16 +230,20 @@ function allAlleles(gene: GeneName): string[] {
 
 /**
  * Inherit one random allele per gene from each parent; each allele may mutate into any
- * natural allele of that gene. Then, if the two color alleles form a recipe, they fuse into
+ * natural allele of that gene, and color alleles also into `mutationColors` (white and black,
+ * unlocked by skills). Then, if the two color alleles form a recipe, they fuse into
  * a pure pair of the result color with the recipe's chance; and for petals, size and pattern,
  * two matching alleles may grow into a pure pair of the next step up.
  */
-export function breed(a: Genome, b: Genome, mutationRate: number, rng: Rng = Math.random): Genome {
+export function breed(
+  a: Genome, b: Genome, mutationRate: number, rng: Rng = Math.random, mutationColors: readonly Color[] = [],
+): Genome {
   const child = {} as Genome
   for (const gene of GENE_NAMES) {
+    const pool = gene === 'color' ? [...allAlleles(gene), ...mutationColors] : allAlleles(gene)
     const inherit = (parent: Genome) => {
       const allele = pick(parent[gene], rng)
-      return rng() < mutationRate ? pick(allAlleles(gene), rng) : allele
+      return rng() < mutationRate ? pick(pool, rng) : allele
     }
     child[gene] = [inherit(a), inherit(b)]
   }

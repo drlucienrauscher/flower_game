@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   breed, canonicalGenome, express, findTraitGrowth, findRecipe, phenotypeKey, COLORS, COLOR_TIER, PATTERNS, PETALS,
-  RECIPES, SHOP_COLORS, SIZES, type Color, type Genome,
+  RECIPES, MUTANT_COLORS, SIZES, type Color, type Genome,
 } from './genetics'
 import {
-  bagFull, breedFlowers, buyCodexSeed, buyShopSeed, takeUnknownSeed, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
-  unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, type GameState, type SaveV2, type SaveV6,
+  bagFull, breedFlowers, buyCodexSeed, takeUnknownSeed, learnSkill, skillPoints, canGrowth, canRefill, saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, migrateSave, newGame, water, plant, sellFlower, tick,
+  unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, type GameState, type SaveV2, type SaveV6, type SaveV7,
 } from './game'
 import {
-  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEED_COST, MUTATION_RATE, WATERING_CANS, formatDuration, growthNeeded, plotCost,
+  BREED_POLLEN_COST, SEED_BAG_SIZE, SEED_SELL_VALUE, MUTATION_RATE, flowerValue, WATERING_CANS, formatDuration, growthNeeded, plotCost,
   breedCost, pollenPerSecond,
 } from './economy'
 import { COLOR_SHAPE, SHAPE_BONUS, TETROMINOES } from './shapes'
+import { RARITIES, rarityOf } from './rarity'
 
 /** Trait letters, for compact genomes in tests. */
 const PETAL_LETTER: Record<string, string> = { F: 'five', e: 'eight', d: 'double' }
@@ -52,13 +53,13 @@ describe('color recipes', () => {
   it('recipes climb one tier above their highest ingredient; tints of tiers 1-2 stay at tier 3', () => {
     for (const r of RECIPES) {
       const top = Math.max(COLOR_TIER[r.a], COLOR_TIER[r.b])
-      const isTint = [r.a, r.b].some((c) => SHOP_COLORS.includes(c)) && [r.a, r.b].some((c) => COLOR_TIER[c] < 3)
+      const isTint = [r.a, r.b].some((c) => MUTANT_COLORS.includes(c)) && [r.a, r.b].some((c) => COLOR_TIER[c] < 3)
       expect(COLOR_TIER[r.result]).toBe(isTint ? 3 : top + 1)
     }
   })
 
   it('every bred color above tier 1 has exactly one recipe; shop colors and rainbow have none', () => {
-    for (const c of COLORS.filter((c) => COLOR_TIER[c] > 1 && !SHOP_COLORS.includes(c) && c !== 'rainbow')) {
+    for (const c of COLORS.filter((c) => COLOR_TIER[c] > 1 && !MUTANT_COLORS.includes(c) && c !== 'rainbow')) {
       expect(RECIPES.filter((r) => r.result === c)).toHaveLength(1)
     }
   })
@@ -326,7 +327,7 @@ describe('field', () => {
       plots: [flower(1), null, flower(2), flower(3), null, null, null, null, null, null, flower(4)],
     }
     const s = migrateSave(old)
-    expect(s.version).toBe(7)
+    expect(s.version).toBe(8)
     expect(s.plots.length).toBe(25)
     expect(s.unlocked.filter(Boolean).length).toBe(9) // the old 3x3, now in the centre
     expect(s.plots[11]).toEqual(migrated(1)) // middle row first, growth kept
@@ -348,7 +349,7 @@ describe('field', () => {
     const unlocked = plots.map((_, i) => i >= 3 && i <= 5)
     const before = express({ ...g, petals: ['eight', 'eight'], pattern: ['striped', 'striped'] })
     const out = migrateSave({ ...s, version: 4, plots, unlocked })
-    expect(out.version).toBe(7)
+    expect(out.version).toBe(8)
     expect(out.plots[12]!.genome.size).toEqual(['large', 'small']) // already in the new format
     expect(express(out.plots[12]!.genome)).toEqual(before)
     expect(out.seeds.map((seed) => seed.genome.petals)).toEqual(newGame().seeds.map((seed) => seed.genome.petals))
@@ -362,7 +363,7 @@ describe('field', () => {
     plots[8] = { id: 2, genome: g, growth: 9 }
     const unlocked = plots.map((_, i) => i !== 6)
     const out = migrateSave({ ...s, version: 5, plots, unlocked })
-    expect(out.version).toBe(7)
+    expect(out.version).toBe(8)
     expect(out.plots[6]).toEqual(plots[0])
     expect(out.plots[18]).toEqual(plots[8])
     expect(out.unlocked.filter(Boolean).length).toBe(8)
@@ -427,7 +428,7 @@ describe('watering cans', () => {
     const { cans: _, ...rest } = newGame()
     const old: SaveV6 = { ...rest, version: 6 }
     const out = migrateSave(old)
-    expect(out.version).toBe(7)
+    expect(out.version).toBe(8)
     expect(out.cans).toEqual({})
   })
 })
@@ -463,9 +464,9 @@ describe('moving flowers', () => {
   })
 })
 
-describe('shop colors', () => {
-  it('white and black are tier 3, have no recipe and are only bought', () => {
-    for (const c of SHOP_COLORS) {
+describe('mutation colors', () => {
+  it('white and black are tier 3 and have no recipe: they only come from mutation', () => {
+    for (const c of MUTANT_COLORS) {
       expect(COLOR_TIER[c]).toBe(3)
       expect(RECIPES.some((r) => r.result === c)).toBe(false)
     }
@@ -474,17 +475,17 @@ describe('shop colors', () => {
   it('tier 4 is white and black with each other or with a bred tier-3 color', () => {
     const tier4 = RECIPES.filter((r) => COLOR_TIER[r.result] === 4)
     expect(tier4).toHaveLength(13)
-    for (const r of tier4) expect([r.a, r.b].some((c) => SHOP_COLORS.includes(c))).toBe(true)
+    for (const r of tier4) expect([r.a, r.b].some((c) => MUTANT_COLORS.includes(c))).toBe(true)
     expect(findRecipe('black', 'white')!.result).toBe('silver')
     expect(findRecipe('teal', 'white')!.result).toBe('seafoam')
     expect(findRecipe('indigo', 'black')!.result).toBe('navy')
   })
 
   it('white and black with a primary or secondary make a tier-3 tint or shade', () => {
-    const tints = RECIPES.filter((r) => COLOR_TIER[r.result] === 3 && [r.a, r.b].some((c) => SHOP_COLORS.includes(c)))
+    const tints = RECIPES.filter((r) => COLOR_TIER[r.result] === 3 && [r.a, r.b].some((c) => MUTANT_COLORS.includes(c)))
     expect(tints).toHaveLength(12)
     for (const r of tints) {
-      const other = SHOP_COLORS.includes(r.a) ? r.b : r.a
+      const other = MUTANT_COLORS.includes(r.a) ? r.b : r.a
       expect(COLOR_TIER[other]).toBeLessThanOrEqual(2)
     }
     expect(findRecipe('red', 'white')!.result).toBe('pink')
@@ -493,17 +494,22 @@ describe('shop colors', () => {
     expect(breed(genome('white', 'white'), genome('red', 'red'), 0, () => 0.3).color).toEqual(['white', 'red'])
   })
 
-  it('a shop seed costs coins and is a pure color with basic traits', () => {
+  it('mutation only makes white or black once the matching skill is learned', () => {
+    // Every roll 0.99: each allele mutates (0.99 < 1) into the last color of the pool, which is
+    // blue without skills, white with Pale bloom and black with both mutation skills.
+    const rolls = () => 0.99
+    const red = genome('red', 'red')
+    expect(breed(red, red, 1, rolls).color).toEqual(['blue', 'blue'])
+    expect(breed(red, red, 1, rolls, ['white']).color).toEqual(['white', 'white'])
+    expect(breed(red, red, 1, rolls, ['white', 'black']).color).toEqual(['black', 'black'])
+    // Through the game: no skills, no white or black, even with every color allele mutating.
     const s = newGame()
-    expect(buyShopSeed(s, 'white').ok).toBe(false) // 10 coins is not enough
-    s.coins = 1000
-    expect(buyShopSeed(s, 'black').ok).toBe(true)
-    expect(s.coins).toBe(1000 - SHOP_SEED_COST)
-    const seed = s.seeds.at(-1)!
-    expect(seed.label).toBe('Black seed')
-    expect(express(seed.genome)).toEqual({ color: 'black', petals: 'five', size: 'small', pattern: 'plain' })
-    expect(seed.genome.color).toEqual(['black', 'black'])
-    expect(buyShopSeed(s, 'teal').ok).toBe(false) // not sold
+    s.unlocked.fill(true)
+    s.plots[11] = { id: 90, genome: red, growth: 1e9 }
+    s.plots[12] = { id: 91, genome: red, growth: 1e9 }
+    s.pollen = 1e9
+    for (let k = 0; k < 15; k++) breedFlowers(s, 11, 12, seq(0.5, 0, 0.8, 0.5, 0, 0.8))
+    expect(s.seeds.slice(3).flatMap((x) => x.genome.color).some((c) => MUTANT_COLORS.includes(c as Color))).toBe(false)
   })
 
   it('the seed bag holds at most SEED_BAG_SIZE seeds; nothing is charged when it is full', () => {
@@ -512,7 +518,6 @@ describe('shop colors', () => {
     while (s.seeds.length < SEED_BAG_SIZE) expect(takeUnknownSeed(s).ok).toBe(true)
     expect(bagFull(s)).toBe(true)
     expect(takeUnknownSeed(s).ok).toBe(false)
-    expect(buyShopSeed(s, 'white').ok).toBe(false)
     expect(s.coins).toBe(10_000)
     s.codex.push('red|five|small|plain')
     expect(buyCodexSeed(s, 'red|five|small|plain').ok).toBe(false)
@@ -537,12 +542,10 @@ describe('shop colors', () => {
     expect(takeUnknownSeed(s).ok).toBe(true)
     expect(sellSeed(s, s.seeds.at(-1)!.id).ok).toBe(true)
     expect(s.coins).toBe(0)
-    // A red-looking carrier, a bred trait or a paid shop color is still worth a coin.
+    // A red-looking carrier, a bred trait or a mutant color is still worth a coin.
     expect(seedValue({ id: 1, label: '', genome: { ...canonicalGenome({ color: 'red', petals: 'five', size: 'small', pattern: 'plain' }), color: ['yellow', 'red'] } })).toBe(SEED_SELL_VALUE)
     expect(seedValue({ id: 2, label: '', genome: canonicalGenome({ color: 'red', petals: 'eight', size: 'small', pattern: 'plain' }) })).toBe(SEED_SELL_VALUE)
-    s.coins = 1000
-    expect(buyShopSeed(s, 'white').ok).toBe(true)
-    expect(seedValue(s.seeds.at(-1)!)).toBe(SEED_SELL_VALUE)
+    expect(seedValue({ id: 3, label: '', genome: canonicalGenome({ color: 'white', petals: 'five', size: 'small', pattern: 'plain' }) })).toBe(SEED_SELL_VALUE)
   })
 
   it('the free unknown seed is a pure, basic red, yellow or blue, hidden behind its label', () => {
@@ -560,8 +563,6 @@ describe('shop colors', () => {
     })
     expect(got).toEqual(['red', 'yellow', 'blue'])
     expect(s.coins).toBe(0)
-    // The primaries are no longer sold by name.
-    for (const c of ['red', 'yellow', 'blue'] as Color[]) expect(buyShopSeed(s, c).ok).toBe(false)
   })
 })
 
@@ -635,5 +636,71 @@ describe('pollen shapes', () => {
     t.plots[at(2, 2)]!.growth -= 10
     tick(t, 100, 20)
     expect(t.pollen).toBeCloseTo(r * 10 + r * 2 * 10 + r * 2 * 20)
+  })
+})
+
+describe('rarity', () => {
+  it('names color tiers as rarities, with rainbow legendary and mythic kept free', () => {
+    expect(RARITIES.map((r) => r.name)).toEqual(['Common', 'Rare', 'Super Rare', 'Epic', 'Mythic', 'Legendary'])
+    expect([rarityOf('red'), rarityOf('orange'), rarityOf('white'), rarityOf('silver'), rarityOf('rainbow')].map((r) => r.id))
+      .toEqual(['common', 'rare', 'super-rare', 'epic', 'legendary'])
+    expect(COLORS.some((c) => rarityOf(c).id === 'mythic')).toBe(false)
+  })
+})
+
+describe('skill tree', () => {
+  it('earns one point per codex entry and spends them on ranks', () => {
+    const s = newGame()
+    expect(skillPoints(s)).toBe(0)
+    expect(learnSkill(s, 'wild-genes').ok).toBe(false)
+    s.codex.push('a', 'b', 'c', 'd', 'e', 'f')
+    expect(skillPoints(s)).toBe(6)
+    expect(learnSkill(s, 'wild-genes').ok).toBe(true) // rank 1: 1 point
+    expect(learnSkill(s, 'wild-genes').ok).toBe(true) // rank 2: 2 points
+    expect(skillPoints(s)).toBe(3)
+    expect(learnSkill(s, 'wild-genes').ok).toBe(true) // rank 3: 3 points
+    expect(learnSkill(s, 'wild-genes').ok).toBe(false) // maxed
+    expect(skillPoints(s)).toBe(0)
+    expect(s.skills['wild-genes']).toBe(3)
+  })
+
+  it('needs the parent skill first', () => {
+    const s = newGame()
+    s.codex.push(...Array.from({ length: 10 }, (_, i) => `k${i}`))
+    expect(learnSkill(s, 'white-mutation').ok).toBe(false)
+    expect(learnSkill(s, 'quick-refill').ok).toBe(false)
+    expect(learnSkill(s, 'haggler').ok).toBe(false)
+    expect(learnSkill(s, 'wild-genes').ok).toBe(true)
+    expect(learnSkill(s, 'white-mutation').ok).toBe(true)
+    expect(skillPoints(s)).toBe(10 - 1 - 3)
+  })
+
+  it('skills boost watering, refills, pollen and sale prices', () => {
+    const s = newGame()
+    s.codex.push(...Array.from({ length: 30 }, (_, i) => `k${i}`))
+    const tin = WATERING_CANS[0]
+    const g = genome('red', 'red')
+    s.unlocked.fill(true)
+    s.plots[12] = { id: 50, genome: g, growth: 1e9 }
+    const pollen0 = totalPollenRate(s)
+    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler'] as const) expect(learnSkill(s, id).ok).toBe(true)
+    expect(canGrowth(s, tin)).toBeCloseTo(tin.growth * 1.5)
+    expect(canRefill(s, tin)).toBeCloseTo(tin.refill * 0.85)
+    expect(totalPollenRate(s)).toBeCloseTo(pollen0 * 1.2)
+    expect(saleValue(s, express(g))).toBe(Math.round(flowerValue(express(g)) * 1.2))
+    // Watering uses the boosted numbers (a slow tier-4 flower, so one watering does not finish it).
+    s.cans.tin = 0
+    s.plots[13] = { id: 51, genome: genome('silver', 'silver'), growth: 0 }
+    expect(water(s, 13, 'tin').ok).toBe(true)
+    expect(s.plots[13]!.growth).toBeCloseTo(tin.growth * 1.5)
+    expect(s.cans.tin).toBeCloseTo(tin.refill * 0.85)
+  })
+
+  it('migrates a version 7 save with no skills learned', () => {
+    const { skills: _, ...rest } = newGame()
+    const old: SaveV7 = { ...rest, version: 7 }
+    const out = migrateSave(old)
+    expect(out.version).toBe(8)
+    expect(out.skills).toEqual({})
   })
 })
