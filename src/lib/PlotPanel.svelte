@@ -8,7 +8,7 @@
     HIVES, THORN_SLOWDOWN, WATERING_CANS, breedCost, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    bagFull, canClear, canPower, harvestPod, pollenCapacity, pollinationPartners, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
+    bagFull, beePath, canClear, canPower, harvestPod, pollenCapacity, speciesName, turnHive, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
     pollenMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { act, game } from './store.svelte'
@@ -75,6 +75,31 @@
     {:else}
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
+  {:else if index === game.hiveAt}
+    {@const hivePath = beePath(game)}
+    <div class="head">
+      <div class="portrait"><PixelSprite grid={ICONS.hive} scale={4} /></div>
+      <div>
+        <h2>{HIVES[game.hive].name}</h2>
+        <div class="growth">Faces {game.hiveFacing} · holds {formatNumber(pollenCapacity(game))} pollen</div>
+      </div>
+    </div>
+    <p class="hint">
+      The bee flies the {hivePath.length} dotted patch{hivePath.length === 1 ? '' : 'es'} {game.hiveFacing} of the hive and back.
+      It carries the pollen of the last flower it touched. When it brings pollen to a flower of the same family,
+      the flower is pollinated and goes to seed. Back at the hive, it drops its pollen.
+    </p>
+    <p class="sub">
+      <PixelSprite grid={ICONS.bee} scale={2} />Carrying: {game.bee.carry ? `${speciesName(game.bee.carry)} pollen` : 'nothing'}
+    </p>
+    <p class="sub hint">Each cross costs pollen from the hive: 10, tripling with each tier of the higher-tier parent.</p>
+    {#if !hivePath.length}
+      <p class="sub warn">The fence is right in front of it. Turn the hive so its bee has room to fly.</p>
+    {/if}
+    <div class="actions">
+      <button class="small" onclick={() => act((s) => turnHive(s))} title="Turn a quarter turn clockwise">Turn</button>
+      {@render moveButton()}
+    </div>
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -127,16 +152,12 @@
       {/if}
       <div class="actions">{@render moveButton()}</div>
     {:else}
-      <p class="sub">
-        <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
-        {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
-      </p>
       {#if flower.pod}
         {@const pod = flower.pod}
         <p class="sub">
-          <PixelSprite grid={ICONS.pod} scale={2} />Seed pod: {pod.label}
-          {#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
+          <PixelSprite grid={ICONS.pod} scale={2} />Gone to seed: {pod.label}{#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
         </p>
+        <p class="sub hint">It makes no pollen now. Harvesting turns it into one seed and frees the patch.</p>
         {#if pod.left <= 0}
           <div class="actions">
             <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
@@ -146,23 +167,19 @@
           </div>
         {/if}
       {:else}
-        {@const partners = pollinationPartners(game, index!)}
-        {#if partners.length}
-          {@const costs = partners.map((n) => breedCost(flower.species, game.plots[n]!.species))}
-          <p class="sub">
-            <PixelSprite grid={ICONS.bee} scale={2} />A bee will cross it with {partners.length === 1 ? flowerName(game.plots[partners[0]]!) : `one of ${partners.length} neighbours`}
-            for <PixelSprite grid={ICONS.pollen} scale={2} />{formatNumber(Math.min(...costs))}{#if Math.max(...costs) > Math.min(...costs)}–{formatNumber(Math.max(...costs))}{/if}
-          </p>
-          {#if Math.min(...costs) > pollenCapacity(game)}
-            <p class="sub warn">That is more pollen than your {HIVES[game.hive].name} holds. Buy a bigger hive in the shop.</p>
-          {/if}
-        {:else}
-          <p class="sub hint">No grown {fam!.name.toLowerCase()} beside it, so bees can't cross it.</p>
+        {@const at = beePath(game).indexOf(index!)}
+        <p class="sub">
+          <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
+          {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
+        </p>
+        {#if at >= 0}
+          <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On the bee's path, patch {at + 1} from the hive.</p>
         {/if}
       {/if}
       <p class="lore">{species(flower.species).lore}</p>
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
+        {#if !flower.pod}
         <button class="small" onclick={onsell} title="Sell this flower">
           Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, flower.species))}
         </button>
@@ -174,6 +191,7 @@
         >
           Store
         </button>
+        {/if}
         {@render moveButton()}
       </div>
     {/if}

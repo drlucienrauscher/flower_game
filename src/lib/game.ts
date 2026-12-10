@@ -5,7 +5,7 @@ import {
   type Surroundings,
 } from './species'
 import {
-  BASE_GROWTH_RATE, BEE_REST_SECONDS, BEE_TRIP_SECONDS, CAN_REFILL_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
+  BASE_GROWTH_RATE, BEE_LEG_SECONDS, BEE_PATH_LENGTH, CAN_REFILL_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
   HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
   discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond,
   type CanId, type WateringCan,
@@ -32,20 +32,30 @@ export interface Flower {
   boost?: { power: number }
   /** Watered at least once while growing (some sports need it). */
   watered?: boolean
-  /** A seed pod from a bee's visit: the seed it holds, and seconds until it is ripe (0 = ripe). */
+  /**
+   * Set once a bee has pollinated it: the flower has gone to seed. It makes no pollen and gives
+   * the bee none; once ripe (left = 0) it is harvested into this seed, and the patch empties.
+   */
   pod?: { species: SpeciesId; label: string; left: number }
 }
 
-/** A bee from the hive, on its way to pollinate a flower or resting at home. */
+/** Which way the hive faces: its bee's path runs that way from it. */
+export type Facing = 'right' | 'down' | 'left' | 'up'
+
+/** The hive's bee. */
 export interface Bee {
-  /** Field patch it is flying to, or null while it rests in the hive. */
-  target: number | null
-  /** Seconds until it arrives (and pollinates), or until it looks for work again. */
+  /** Which stop of the route (see beeRoute) it is flying to. */
+  stop: number
+  /** Seconds until it gets there. */
   left: number
+  /** The species whose pollen it carries (from the last flower it touched), if any. */
+  carry: SpeciesId | null
+  /** The patch that pollen came from (a flower is never pollinated with its own pollen). */
+  carryFrom?: number
 }
 
 export interface GameState {
-  version: 13
+  version: 14
   coins: number
   pollen: number
   seeds: Seed[]
@@ -65,8 +75,10 @@ export interface GameState {
   skills: SkillRanks
   /** Index into HIVES of the hive owned; it caps how much pollen the garden holds. */
   hive: number
-  /** The hive's bees (as many as HIVES[hive].bees). */
-  bees: Bee[]
+  /** Field patch the hive stands on (nothing can be planted there), and the way it faces. */
+  hiveAt: number
+  hiveFacing: Facing
+  bee: Bee
   savedAt: number
 }
 
@@ -87,27 +99,30 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
-/** The middle row starts cleared. */
+/** The middle row starts cleared; the hive stands at its left end, facing right. */
 export const STARTING_CELLS = [11, 12, 13]
+export const STARTING_HIVE = 10
 
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 13,
+    version: 14,
     coins: STARTING_COINS,
     pollen: 0,
     // Every garden starts with a single daisy; the other families are bought in the shop.
     seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
     storage: [],
-    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
+    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i) || i === STARTING_HIVE),
     codex: [],
     nextId: 2,
     totalBred: 0,
     cans: {},
     skills: {},
     hive: 0,
-    bees: [],
+    hiveAt: STARTING_HIVE,
+    hiveFacing: 'right',
+    bee: { stop: 0, left: BEE_LEG_SECONDS, carry: null },
     savedAt: Date.now(),
   }
 }
@@ -155,6 +170,11 @@ export function growthProgress(f: Flower): number {
 
 export function isMature(f: Flower | null): f is Flower {
   return f !== null && growthProgress(f) >= 1
+}
+
+/** A grown flower that hasn't gone to seed: it makes pollen and counts for shapes. */
+export function inBloom(f: Flower | null): f is Flower {
+  return isMature(f) && !f.pod
 }
 
 /** Indices of the up to 4 cells directly above, below, left and right of a field cell. */
@@ -205,7 +225,7 @@ function grow(f: Flower, dt: number, rate: number) {
  * Pollen multiplier of each patch from family shapes. `grown` says which patches count as producing;
  * by default, the ones with a fully grown flower.
  */
-export function pollenMultipliers(state: GameState, grown: boolean[] = state.plots.map(isMature)): number[] {
+export function pollenMultipliers(state: GameState, grown: boolean[] = state.plots.map(inBloom)): number[] {
   const families = state.plots.map((f, i) => (f && grown[i] ? familyOf(f.species) : null))
   return shapeMultipliers(families, FIELD_SIDE)
 }
@@ -213,7 +233,7 @@ export function pollenMultipliers(state: GameState, grown: boolean[] = state.plo
 /** Pollen per second of every patch right now, shape bonuses included (0 for growing or empty patches). */
 export function plotPollenRates(state: GameState): number[] {
   const mult = pollenMultipliers(state)
-  return state.plots.map((f, i) => (isMature(f) ? pollenPerSecond(f.species) * pollenMult(state.skills) * mult[i] : 0))
+  return state.plots.map((f, i) => (inBloom(f) ? pollenPerSecond(f.species) * pollenMult(state.skills) * mult[i] : 0))
 }
 
 export function totalPollenRate(state: GameState): number {
@@ -268,7 +288,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
-  const base = state.plots.map((f) => (f ? pollenPerSecond(f.species) * pollenMult(state.skills) : 0))
+  const base = state.plots.map((f) => (f && !f.pod ? pollenPerSecond(f.species) * pollenMult(state.skills) : 0))
   const budget = state.plots.map(() => maxProducing)
   let made = 0
   const cuts = [...new Set([0, ...grownAt.filter((t) => t > 0 && t < dt), dt])].sort((a, b) => a - b)
@@ -287,7 +307,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   if (state.pollen < pollenCapacity(state)) state.pollen = Math.min(pollenCapacity(state), state.pollen + made)
   spreadDaisies(state, dt, rng)
   for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
-  flyBees(state, dt, rng)
+  flyBee(state, dt, rng)
   return discoveries
 }
 
@@ -295,9 +315,9 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
 function spreadDaisies(state: GameState, dt: number, rng: Rng) {
   const chance = 1 - Math.exp(-dt / DAISY_SPREAD_SECONDS)
   state.plots.forEach((f, i) => {
-    if (!isMature(f) || familyOf(f.species) !== 'daisy') return
+    if (!inBloom(f) || familyOf(f.species) !== 'daisy') return
     if (rng() >= chance) return
-    const spots = orthogonalNeighbors(i).filter((n) => state.unlocked[n] && state.plots[n] === null)
+    const spots = orthogonalNeighbors(i).filter((n) => state.unlocked[n] && state.plots[n] === null && n !== state.hiveAt)
     if (!spots.length) return
     const at = spots[Math.floor(rng() * spots.length)]
     state.plots[at] = { id: state.nextId++, species: 'common-daisy', growth: 0 }
@@ -362,6 +382,7 @@ export function plant(state: GameState, seedId: number, plotIndex: number): Outc
   const seedIdx = state.seeds.findIndex((s) => s.id === seedId)
   if (seedIdx < 0) return fail('That seed is gone.')
   if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
+  if (plotIndex === state.hiveAt) return fail('The hive stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
   state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0 }
@@ -377,6 +398,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
   if (!flower) return fail('There is no flower to move there.')
   if (from === to) return fail('Pick a different patch.')
   if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
+  if (to === state.hiveAt) return fail('The hive stands there. Move the hive instead.')
   const other = state.plots[to]
   state.plots[to] = flower
   state.plots[from] = other
@@ -387,6 +409,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
 export function sellFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be sold.')
+  if (flower.pod) return fail('It has gone to seed. Harvest the seed instead.')
   const value = saleValue(state, flower.species)
   state.coins += value
   state.plots[plotIndex] = null
@@ -400,81 +423,126 @@ export function bagFull(state: GameState): boolean {
 
 const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell a seed first.`
 
-/** Grown flowers of the same family right beside a patch: who a bee may cross its flower with. */
-export function pollinationPartners(state: GameState, index: number): number[] {
-  const f = state.plots[index]
-  if (!isMature(f)) return []
-  return orthogonalNeighbors(index).filter((n) => {
-    const g = state.plots[n]
-    return isMature(g) && familyOf(g.species) === familyOf(f.species)
-  })
-}
+const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
+const TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
 
-/** Partners whose cross the hive can pay for right now. */
-function affordablePartners(state: GameState, index: number): number[] {
-  const f = state.plots[index]!
-  return pollinationPartners(state, index).filter((n) => breedCost(f.species, state.plots[n]!.species) <= state.pollen)
-}
-
-/** A flower a bee can pollinate now: grown, no seed pod yet, and an affordable partner beside it. */
-function pollinatable(state: GameState, index: number): boolean {
-  const f = state.plots[index]
-  return isMature(f) && !f.pod && affordablePartners(state, index).length > 0
-}
-
-/** The bee crosses the flower on this patch with one of its partners (at random): it pays the pollen and grows a seed pod. */
-function pollinate(state: GameState, index: number, rng: Rng) {
-  const f = state.plots[index]!
-  const partners = affordablePartners(state, index)
-  const g = state.plots[partners[Math.floor(rng() * partners.length)]]!
-  state.pollen -= breedCost(f.species, g.species)
-  f.pod = {
-    species: breedSpecies(f.species, g.species, { hybridMult: hybridMult(state.skills) }, rng),
-    label: `${flowerName(f)} × ${flowerName(g)}`,
-    left: POD_RIPEN_SECONDS,
+/** The patches of the bee's path, nearest the hive first (shorter where the field ends). */
+export function beePath(state: GameState): number[] {
+  const [dr, dc] = STEP[state.hiveFacing]
+  const [r, c] = [Math.floor(state.hiveAt / FIELD_SIDE), state.hiveAt % FIELD_SIDE]
+  const path: number[] = []
+  for (let k = 1; k <= BEE_PATH_LENGTH; k++) {
+    const [rr, cc] = [r + dr * k, c + dc * k]
+    if (rr < 0 || cc < 0 || rr >= FIELD_SIDE || cc >= FIELD_SIDE) break
+    path.push(rr * FIELD_SIDE + cc)
   }
+  return path
+}
+
+/** Where the bee flies, stop by stop: out along the path, back the same way, and home. */
+export function beeRoute(state: GameState): number[] {
+  const path = beePath(state)
+  return [...path, ...path.slice(0, -1).reverse(), state.hiveAt]
+}
+
+/** The patch the bee is flying to right now. */
+export function beeTarget(state: GameState): number {
+  const route = beeRoute(state)
+  return route[state.bee.stop % route.length]
+}
+
+/** Send the bee home empty-handed to start its route afresh (after the hive moves or turns). */
+function resetBee(state: GameState) {
+  state.bee = { stop: 0, left: BEE_LEG_SECONDS, carry: null }
 }
 
 /**
- * Move the bees along by dt seconds, trip by trip in the order they happen (so offline time
- * counts too). The hive keeps as many bees as it has room for. A bee that arrives pollinates its
- * flower if it still can, then heads for a flower no other bee is after; with none, it rests a
- * moment. A pod made partway through dt has already ripened for the rest of it.
+ * The bee arrives at a patch. At the hive it drops its pollen. At a flower in bloom: if it brings
+ * pollen of the same family and the hive can pay the cross, it pollinates the flower, which goes
+ * to seed and gives no pollen back; otherwise it takes this flower's pollen. A flower is never
+ * pollinated with its own pollen (the bee passes it twice). Empty patches, sprouts and seed heads
+ * change nothing. `later` is how much of the step is left, for ripening.
  */
-function flyBees(state: GameState, dt: number, rng: Rng) {
-  const want = HIVES[state.hive].bees
-  while (state.bees.length < want) state.bees.push({ target: null, left: 0 })
-  state.bees.length = Math.min(state.bees.length, want)
-  let time = dt
-  for (let trips = 0; trips < 100_000; trips++) {
-    const bee = state.bees.reduce((a, b) => (b.left < a.left ? b : a))
-    if (bee.left > time) break
-    const step = bee.left
-    time -= step
-    for (const b of state.bees) b.left -= step
-    if (bee.target !== null && pollinatable(state, bee.target)) {
-      pollinate(state, bee.target, rng)
-      state.plots[bee.target]!.pod!.left = Math.max(0, POD_RIPEN_SECONDS - time)
-    }
-    const taken = new Set(state.bees.map((b) => b.target))
-    const options = state.plots.flatMap((_, i) => (!taken.has(i) && pollinatable(state, i) ? [i] : []))
-    bee.target = options.length ? options[Math.floor(rng() * options.length)] : null
-    bee.left = bee.target === null ? BEE_REST_SECONDS : BEE_TRIP_SECONDS
+function beeArrives(state: GameState, at: number, later: number, rng: Rng) {
+  const bee = state.bee
+  if (at === state.hiveAt) {
+    bee.carry = null
+    delete bee.carryFrom
+    return
   }
-  for (const b of state.bees) b.left = Math.max(0, b.left - time)
+  const f = state.plots[at]
+  if (!inBloom(f)) return
+  const ownPollen = bee.carryFrom === at
+  if (bee.carry && !ownPollen && familyOf(bee.carry) === familyOf(f.species) && state.pollen >= breedCost(f.species, bee.carry)) {
+    state.pollen -= breedCost(f.species, bee.carry)
+    f.pod = {
+      species: breedSpecies(f.species, bee.carry, { hybridMult: hybridMult(state.skills) }, rng),
+      label: `${flowerName(f)} × ${speciesName(bee.carry)}`,
+      left: Math.max(0, POD_RIPEN_SECONDS - later),
+    }
+    bee.carry = null
+    delete bee.carryFrom
+    return
+  }
+  bee.carry = f.species
+  bee.carryFrom = at
 }
 
-/** Harvest the ripe seed pod on a patch into the seed bag. */
+/** Fly the bee along its route for dt seconds, stop by stop (so offline time counts too). */
+function flyBee(state: GameState, dt: number, rng: Rng) {
+  const route = beeRoute(state)
+  const bee = state.bee
+  let time = dt
+  for (let legs = 0; legs < 100_000 && bee.left <= time; legs++) {
+    time -= bee.left
+    beeArrives(state, route[bee.stop % route.length], time, rng)
+    bee.stop = (bee.stop + 1) % route.length
+    bee.left = BEE_LEG_SECONDS
+  }
+  bee.left -= Math.min(bee.left, time)
+}
+
+/**
+ * Where an old save's hive goes: the starting spot if it is free, else the first empty cleared
+ * patch, else the first empty patch (cleared for it). Facing right unless that path leaves the field.
+ */
+export function placeHiveForOldSave(state: Omit<GameState, 'hiveAt' | 'hiveFacing' | 'bee'>): Pick<GameState, 'hiveAt' | 'hiveFacing' | 'bee'> {
+  const empty = (i: number) => state.plots[i] === null
+  const at = empty(STARTING_HIVE)
+    ? STARTING_HIVE
+    : (state.plots.findIndex((f, i) => f === null && state.unlocked[i]) + 1 || state.plots.findIndex((f) => f === null) + 1) - 1
+  state.unlocked[at] = true
+  const hiveFacing: Facing = at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right'
+  return { hiveAt: at, hiveFacing, bee: { stop: 0, left: BEE_LEG_SECONDS, carry: null } }
+}
+
+/** Move the hive to an empty cleared patch. */
+export function moveHive(state: GameState, to: number): Outcome {
+  if (to === state.hiveAt) return fail('The hive is already there.')
+  if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
+  if (state.plots[to]) return fail('The hive needs an empty patch.')
+  state.hiveAt = to
+  resetBee(state)
+  return done(`Moved the ${HIVES[state.hive].name}.`)
+}
+
+/** Turn the hive a quarter turn clockwise, so its bee flies another way. */
+export function turnHive(state: GameState): Outcome {
+  state.hiveFacing = TURN[state.hiveFacing]
+  resetBee(state)
+  return done(`The hive now faces ${state.hiveFacing}.`)
+}
+
+/** Harvest a ripe seed head: its seed goes into the bag and the patch empties. */
 export function harvestPod(state: GameState, index: number): Outcome {
   const f = state.plots[index]
-  if (!f?.pod) return fail('There is no seed pod here.')
-  if (f.pod.left > 0) return fail(`The seed pod is still ripening (${formatDuration(f.pod.left)}).`)
+  if (!f?.pod) return fail('Nothing has gone to seed here.')
+  if (f.pod.left > 0) return fail(`The seed head is still ripening (${formatDuration(f.pod.left)}).`)
   if (bagFull(state)) return fail(BAG_FULL)
   state.seeds.push({ id: state.nextId++, species: f.pod.species, label: f.pod.label })
   state.totalBred++
-  const label = f.pod.label
-  delete f.pod
-  return done(`Harvested a seed: ${label}.`)
+  state.plots[index] = null
+  return done(`Harvested a seed: ${f.pod.label}.`)
 }
 
 /** True when the storage can't take another flower. */
@@ -486,6 +554,7 @@ export function storageFull(state: GameState): boolean {
 export function storeFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be stored.')
+  if (flower.pod) return fail('It has gone to seed. Harvest the seed instead.')
   if (storageFull(state)) return fail(`Your storage is full (${STORAGE_SIZE} flowers). Plant or sell one first.`)
   state.storage.push(flower)
   state.plots[plotIndex] = null
@@ -497,6 +566,7 @@ export function unstoreFlower(state: GameState, flowerId: number, plotIndex: num
   const idx = state.storage.findIndex((f) => f.id === flowerId)
   if (idx < 0) return fail('That flower is no longer in storage.')
   if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
+  if (plotIndex === state.hiveAt) return fail('The hive stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [flower] = state.storage.splice(idx, 1)
   state.plots[plotIndex] = flower
@@ -513,8 +583,9 @@ export function sellStoredFlower(state: GameState, flowerId: number): Outcome {
   return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
 }
 
+/** Cleared patches for growing on (the hive's patch, which is always cleared, doesn't count). */
 export function unlockedCount(state: GameState): number {
-  return state.unlocked.filter(Boolean).length
+  return state.unlocked.filter(Boolean).length - 1
 }
 
 /** Cost to clear the next field cell (grows with how many are already cleared). */

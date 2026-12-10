@@ -12,7 +12,7 @@
   import { SPECIES } from './lib/species'
   import { HIVES, SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
-    bagFull, skillPoints, moveFlower, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
+    bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
     canClear, hiveFull, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
   } from './lib/game'
@@ -64,7 +64,7 @@
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from) act((s) => moveFlower(s, from, plotIndex))
+      if (plotIndex !== from) act((s) => (from === s.hiveAt ? moveHive(s, plotIndex) : moveFlower(s, from, plotIndex)))
       selectedPlot = plotIndex
       return
     }
@@ -166,7 +166,9 @@
     <div class="breed-bar panel">
       {#if movingFrom !== null}
         <span class="hint">
-          Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
+          {movingFrom === game.hiveAt
+            ? 'Click an empty cleared patch to move the hive there. Its bee starts its path afresh.'
+            : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
       {:else if buyingPlots}
@@ -182,7 +184,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'Bees cross grown flowers that stand beside one of their own family, paying pollen from the hive. Harvest the seed pods they leave.'}
+              : 'The bee flies the dotted patches beside the hive and carries the last flower\'s pollen to the next. A flower it pollinates goes to seed: harvest it for a seed.'}
         </span>
         <button
           disabled={!clearable}
@@ -217,7 +219,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Harvest seed pods from your flowers, or get seeds in the shop: daisies are free.</p>
+        <p class="hint">No seeds. Harvest flowers that have gone to seed, or get seeds in the shop: daisies are free.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
       {/if}

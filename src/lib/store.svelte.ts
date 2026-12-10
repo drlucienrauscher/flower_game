@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, hiveFull, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, placeHiveForOldSave, hiveFull, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -73,13 +73,17 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 13) return saved as GameState
-    // Versions 10 to 12 had no pollinating bees (10 had no hive either; 12 was a test build with a
-    // visiting bee): add what is missing and keep everything else.
-    if (saved.version >= 10 && saved.version <= 12) {
-      backupSave(raw, `version ${saved.version}, before pollinating bees`)
-      const { bee: _bee, ...old } = saved as unknown as Omit<GameState, 'version' | 'hive' | 'bees'> & { hive?: number; bee?: unknown }
-      return { ...old, version: 13, hive: old.hive ?? 0, bees: [] }
+    if (saved.version === 14) return saved as GameState
+    // Versions 10 to 13 had no hive on the field (10 had no hive at all; 12 was a test build with a
+    // visiting bee; 13 had roaming bees and seed pods on flowers that stayed). Drop the old bees and
+    // their pods, put the hive on a free patch, and keep everything else.
+    if (saved.version >= 10 && saved.version <= 13) {
+      backupSave(raw, `version ${saved.version}, before the hive on the field`)
+      type Old = Omit<GameState, 'version' | 'hive' | 'hiveAt' | 'hiveFacing' | 'bee'> & { hive?: number; bee?: unknown; bees?: unknown }
+      const { bee: _bee, bees: _bees, ...old } = saved as unknown as Old
+      for (const f of old.plots) if (f) delete f.pod
+      const base = { ...old, version: 14 as const, hive: old.hive ?? 0 }
+      return { ...base, ...placeHiveForOldSave(base) }
     }
     // Versions up to 9 grew colors instead of species; they can't be carried over.
     backupSave(raw, `version ${saved.version}, from before flower families`)

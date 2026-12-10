@@ -71,6 +71,18 @@ export const ICONS: Record<string, PixelGrid> = {
     '..o..o..',
     '........',
   ], { o: '#2b1d14', y: '#f6c430', w: '#d8eef8', l: '#ffffff' }),
+  hive: sprite([
+    '....oooo....',
+    '..oottttoo..',
+    '.ottyyyytto.',
+    '.oyyyyyyyyo.',
+    'otttttttttto',
+    'oyyyyyyyyyyo',
+    'oyyyoddoyyyo',
+    'otttoddottto',
+    'oyyyoddoyyyo',
+    'oooooooooooo',
+  ], { o: '#5a3418', t: '#c89040', y: '#f0c860', d: '#2b1d14' }),
   pod: sprite([
     '...gg...',
     '..gllg..',
