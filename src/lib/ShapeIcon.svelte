@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A tiny picture of a family's pollen shape: filled squares in the family's color.
+  // A tiny picture of a family's honey shape: filled squares in the family's color.
   import type { FamilyId } from './species'
   import { familySwatch } from './flowerSprite'
   import { FAMILY_SHAPE } from './shapes'

@@ -1,5 +1,5 @@
-// Pollen shapes: every family has one fixed shape (never rotated). Grown flowers of that family
-// standing in that shape on the field all produce extra pollen.
+// Honey shapes (beds): every family has one fixed shape (never rotated). Grown flowers of that
+// family standing in that shape on the field all make extra honey.
 import type { FamilyId } from './species'
 
 /** A cell offset from the shape's top-left corner: [row, column]. */
@@ -52,7 +52,7 @@ export const TETROMINOES: Shape[] = [
   shape('j-270', 'J block (flat, down)', [[0, 0], [0, 1], [0, 2], [1, 2]]),
 ]
 
-/** Pollen multiplier for flowers in a completed shape, by number of flowers in the shape. */
+/** Honey multiplier for flowers in a completed shape, by number of flowers in the shape. */
 export const SHAPE_BONUS: Record<number, number> = { 2: 2, 3: 3, 4: 5 }
 
 /**
@@ -68,7 +68,7 @@ export const FAMILY_SHAPE: Record<FamilyId, Shape> = {
 export const shapeBonus = (f: FamilyId) => SHAPE_BONUS[FAMILY_SHAPE[f].cells.length]
 
 /**
- * Pollen multiplier per patch. `families` holds the family of each producing (grown) flower, or null.
+ * Honey multiplier per patch. `families` holds the family of each producing (grown) flower, or null.
  * A flower gets its family's bonus if it is part of at least one complete placement of that family's
  * shape; bonuses don't stack. Extra flowers of the same family around a shape don't break it.
  */

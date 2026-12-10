@@ -62,19 +62,19 @@
 
     <section>
       <h3>Hives</h3>
-      <p class="hint">Your hive holds your pollen. Once it is full, new pollen is lost, so spend it or buy a bigger hive.</p>
+      <p class="hint">Your hive holds the honey your flowers make. Once it is full, new honey is lost. Upgrades are paid in honey.</p>
       <div class="shop">
         {#each HIVES as hive, i (hive.name)}
           {@const owned = i <= game.hive}
           {@const next = i === game.hive + 1}
           <button
             class:current={i === game.hive}
-            disabled={!next || game.coins < hive.cost}
-            title={owned ? `You own this hive${i < game.hive ? ' (replaced by a bigger one)' : ''}.` : next ? `Upgrade to hold ${formatNumber(hive.capacity)} pollen.` : 'Buy the hives before it first.'}
+            disabled={!next || game.honey < hive.cost}
+            title={owned ? `You own this hive${i < game.hive ? ' (replaced by a bigger one)' : ''}.` : next ? `Upgrade for ${formatNumber(hive.cost)} honey to hold ${formatNumber(hive.capacity)}.` : 'Buy the hives before it first.'}
             onclick={() => act((s) => buyHive(s))}
           >
-            <span class="hive tier-{i}"><PixelSprite grid={ICONS.pollen} scale={4} /></span>
-            <span>{hive.name}<small>Holds {formatNumber(hive.capacity)}</small><small>{#if i === game.hive}In use{:else if owned}Replaced{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(hive.cost)}{/if}</small></span>
+            <span class="hive tier-{i}"><PixelSprite grid={ICONS.honey} scale={4} /></span>
+            <span>{hive.name}<small>Holds {formatNumber(hive.capacity)}</small><small>{#if i === game.hive}In use{:else if owned}Replaced{:else}<PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(hive.cost)}{/if}</small></span>
           </button>
         {/each}
       </div>

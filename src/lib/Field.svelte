@@ -4,7 +4,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { BEE_LEG_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
-  import { beePath, beeTarget, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, pollenMultipliers } from './game'
+  import { beePath, beeRoute, beeTarget, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game } from './store.svelte'
 
   let {
@@ -29,7 +29,13 @@
     movingFrom !== null && i !== movingFrom && game.unlocked[i] && i !== game.hiveAt && (!movingHive || !game.plots[i])
   /** The bee's path is only outlined while the hive is selected. */
   const path = $derived(selected === game.hiveAt ? beePath(game) : [])
-  const multipliers = $derived(pollenMultipliers(game))
+  const multipliers = $derived(honeyMultipliers(game))
+  /** The bee faces the way it flies: left when its target lies left of where it last stopped. */
+  const flyingLeft = $derived.by(() => {
+    const route = beeRoute(game)
+    const from = route[(game.bee.stop - 1 + route.length) % route.length]
+    return beeTarget(game) % FIELD_SIDE < from % FIELD_SIDE
+  })
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
   const GAP = 6
@@ -121,6 +127,7 @@
     <div
       class="bee"
       class:carrying={!!game.bee.carry}
+      class:left={flyingLeft}
       style="{beeSpot(beeTarget(game))}; --leg: {BEE_LEG_SECONDS}s"
       aria-hidden="true"
     >
@@ -333,6 +340,9 @@
   }
   .bee.carrying span {
     filter: drop-shadow(0 3px 0 #f6c430);
+  }
+  .bee.left {
+    transform: scaleX(-1);
   }
   .tile.on-path::after {
     content: '';

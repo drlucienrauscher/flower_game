@@ -19,10 +19,10 @@ const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 15, 2: 90, 3: 10 * MINUTE,
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
 /** How each family bends the tier numbers: daisies are quick and cheap, roses slow and dear. */
-const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; pollen: number }> = {
-  daisy: { growth: 0.5, value: 0.6, pollen: 1 },
-  tulip: { growth: 1, value: 1.5, pollen: 0.8 },
-  rose: { growth: 2, value: 2, pollen: 1.3 },
+const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; honey: number }> = {
+  daisy: { growth: 0.5, value: 0.6, honey: 1 },
+  tulip: { growth: 1, value: 1.5, honey: 0.8 },
+  rose: { growth: 2, value: 2, honey: 1.3 },
 }
 
 /** Other flowers beside a grown rose grow this much slower (thorns). */
@@ -35,12 +35,10 @@ export const FIELD_SIDE = 5
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
-/** Pollen to breed two tier-1 flowers. Each tier up (of the higher parent) multiplies it by TIER_POLLEN_GROWTH. */
-export const BREED_POLLEN_COST = 10
-/** Pollen output and breeding cost both multiply by this per tier, so a flower earns its own breed in about a minute at any tier. */
-export const TIER_POLLEN_GROWTH = 3
-/** Pollen per second of a tier-1 flower, before its family's factor. */
-const BASE_POLLEN_RATE = 0.2
+/** Honey output multiplies by this per tier. */
+export const TIER_HONEY_GROWTH = 3
+/** Honey per second of a tier-1 flower, before its family's factor. */
+const BASE_HONEY_RATE = 0.2
 /**
  * Seeds the shop sells, in shelf order. Every garden starts with one Common Daisy; the other
  * families are bought here with coins earned from selling flowers.
@@ -55,8 +53,8 @@ export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [
 /*
  * Bees: the hive stands on a field patch and its bee flies a straight path from it, the two patches
  * to the side it faces, then back. It carries the pollen of the last flower it touched; a flower of
- * the same family that it brings pollen to is pollinated (the hive pays the cross's pollen) and
- * goes to seed. At the hive the bee drops its pollen.
+ * the same family that it brings pollen to is pollinated and goes to seed. Crosses are free. At
+ * the hive the bee drops its pollen.
  */
 /** Seconds the bee takes to fly from one patch of its path to the next. */
 export const BEE_LEG_SECONDS = 3
@@ -65,37 +63,37 @@ export const BEE_PATH_LENGTH = 2
 /** Seconds a pollinated flower takes to turn into a ripe seed head. */
 export const POD_RIPEN_SECONDS = 20
 
-/** A beehive: it holds the garden's pollen; pollen made while it is full is lost. */
+/** A beehive: it holds the garden's honey; honey made while it is full is lost. */
 export interface Hive {
   name: string
-  /** Coins to upgrade to this hive (the first one comes with the garden). */
+  /** Honey to upgrade to this hive (the first one comes with the garden). */
   cost: number
-  /** Most pollen it holds. */
+  /** Most honey it holds. */
   capacity: number
 }
 
 /**
- * Hives in upgrade order; GameState.hive is the index of the one owned. The starting skep holds
- * enough for crosses of parents up to tier 2 (30 pollen); tier 3 parents (90) need the wooden hive.
+ * Hives in upgrade order; GameState.hive is the index of the one owned. Each is bought with honey,
+ * and costs a little less than the hive before it holds, so filling a hive is how you outgrow it.
  */
 export const HIVES: Hive[] = [
   { name: 'Straw skep', cost: 0, capacity: 40 },
-  { name: 'Wooden hive', cost: 150, capacity: 400 },
-  { name: 'Bee house', cost: 1_500, capacity: 1_500 },
-  { name: 'Apiary', cost: 15_000, capacity: 5_000 },
+  { name: 'Wooden hive', cost: 30, capacity: 400 },
+  { name: 'Bee house', cost: 300, capacity: 1_500 },
+  { name: 'Apiary', cost: 1_200, capacity: 5_000 },
 ]
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 5
-/** Most grown flowers the storage can hold. Stored flowers make no pollen. */
+/** Most grown flowers the storage can hold. Stored flowers make no honey. */
 export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3
-/** Offline pollen is capped at this much time; growth always uses the full real time away. */
+/** Offline honey is capped at this much time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
-const tierScale = (id: SpeciesId) => TIER_POLLEN_GROWTH ** (species(id).tier - 1)
+const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
 /** Coins a grown flower sells for before skills. */
@@ -103,14 +101,9 @@ export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }
 
-/** Mature flowers produce pollen: x3 per tier, times the family's factor. */
-export function pollenPerSecond(id: SpeciesId): number {
-  return BASE_POLLEN_RATE * tierScale(id) * factors(id).pollen
-}
-
-/** Pollen a bee spends crossing two flowers: BREED_POLLEN_COST x3 per tier of the higher-tier parent (10, 30, 90, 270, 810). */
-export function breedCost(a: SpeciesId, b: SpeciesId): number {
-  return BREED_POLLEN_COST * Math.max(tierScale(a), tierScale(b))
+/** Flowers in bloom make honey: x3 per tier, times the family's factor. */
+export function honeyPerSecond(id: SpeciesId): number {
+  return BASE_HONEY_RATE * tierScale(id) * factors(id).honey
 }
 
 export function growthNeeded(id: SpeciesId): number {

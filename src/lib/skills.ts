@@ -48,7 +48,7 @@ export const SKILLS: Skill[] = [
   },
   {
     id: 'busy-bees', branch: 'garden', name: 'Busy bees',
-    effect: '+20% pollen from every flower', maxRank: 3, cost: [1, 2, 3],
+    effect: '+20% honey from every flower', maxRank: 3, cost: [1, 2, 3],
   },
   {
     id: 'haggler', branch: 'garden', name: 'Haggler',
@@ -88,5 +88,5 @@ export const hybridMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'cross-pollinat
 /** Multiplies every can's power. */
 export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
 export const refillMult = (r: SkillRanks) => 1 - 0.15 * rankOf(r, 'quick-refill')
-export const pollenMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'busy-bees')
+export const honeyMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'busy-bees')
 export const saleMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'haggler')

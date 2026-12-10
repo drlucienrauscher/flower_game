@@ -6,14 +6,14 @@ import {
 import {
   bagFull, buySeed, harvestPod, beePath, beeRoute, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
-  sellFlower, tick, unlockPlot, plotPollenRates, pollenMultipliers, totalPollenRate, sellStoredFlower, storageFull,
-  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, pollenCapacity,
+  sellFlower, tick, unlockPlot, plotHoneyRates, honeyMultipliers, totalHoneyRate, sellStoredFlower, storageFull,
+  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, honeyCapacity,
   unlockedCount, type GameState,
 } from './game'
 import {
-  BEE_LEG_SECONDS, BREED_POLLEN_COST, CAN_REFILL_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
-  SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost, flowerValue, formatDuration, growthNeeded,
-  plotCost, pollenPerSecond,
+  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, HIVES, SEED_BAG_SIZE,
+  SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
+  plotCost, honeyPerSecond,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { RARITIES, rarityOf } from './rarity'
@@ -172,7 +172,7 @@ describe('sports', () => {
 })
 
 describe('game', () => {
-  it('grows, discovers, produces pollen, breeds and sells', () => {
+  it('grows, discovers, makes honey and sells', () => {
     const s = newGame()
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy']) // every garden starts with one daisy
     s.coins = 1000
@@ -190,7 +190,7 @@ describe('game', () => {
     expect(found.map((d) => d.species)).toEqual(['common-daisy', 'red-tulip', 'dog-rose']) // in bloom order
     expect(found.every((d) => d.bonus > 0)).toBe(true)
     expect(s.coins).toBeGreaterThan(coinsBefore)
-    expect(s.pollen).toBeGreaterThan(BREED_POLLEN_COST)
+    expect(s.honey).toBeGreaterThan(0)
 
     tick(s, 10, Infinity, noLuck)
     expect(s.codex).toHaveLength(3) // no repeat discoveries
@@ -223,14 +223,14 @@ describe('game', () => {
   it('carries the last flower\'s pollen: patch 2 is pollinated and goes to seed, patch 1 stays in bloom', () => {
     const s = pathField({ 11: ['red-rose', true], 12: ['white-rose', true] })
     s.hive = 1
-    s.pollen = 100
-    const rate = totalPollenRate(s)
+    s.honey = 100
+    const rate = totalHoneyRate(s)
     leg(s, luck)
     expect(s.bee.carry).toBe('red-rose')
     leg(s, luck)
     expect(s.plots[12]!.pod).toEqual({ species: 'tudor-rose', label: 'White Rose × Red Rose', left: POD_RIPEN_SECONDS })
     expect(s.bee.carry).toBeNull() // a flower gone to seed gives no pollen
-    expect(s.pollen).toBeCloseTo(100 + rate * 2 * BEE_LEG_SECONDS - breedCost('white-rose', 'red-rose'))
+    expect(s.honey).toBeCloseTo(100 + rate * 2 * BEE_LEG_SECONDS) // crosses are free
     leg(s, luck)
     expect(s.bee.carry).toBe('red-rose') // picks the red up again on the way back
     leg(s, luck)
@@ -243,7 +243,7 @@ describe('game', () => {
 
   it('a flower of another family takes over the pollen without being pollinated', () => {
     const s = pathField({ 11: ['red-rose', true], 12: ['red-tulip', true] })
-    s.pollen = 40
+    s.honey = 40
     leg(s)
     leg(s)
     expect(s.plots[12]!.pod).toBeUndefined()
@@ -253,28 +253,25 @@ describe('game', () => {
     expect(s.bee.carry).toBe('red-rose')
   })
 
-  it('empty patches and sprouts change nothing, and the bee needs the hive to pay for the cross', () => {
+  it('empty patches and sprouts change nothing, and crosses need no honey', () => {
     const s = pathField({ 11: ['dog-rose', true], 12: 'dog-rose' })
-    s.pollen = 40
     tick(s, 4 * BEE_LEG_SECONDS, 0, noLuck) // the sprout grows meanwhile but isn't grown in time
     expect(s.plots.some((f) => f?.pod)).toBe(false)
     const t = pathField({ 11: ['dog-rose', true], 12: ['dog-rose', true] })
-    t.pollen = 0
+    t.honey = 0
     leg(t)
-    t.pollen = 0
     leg(t)
-    expect(t.plots[12]!.pod).toBeUndefined() // can't pay: it takes this flower's pollen instead
-    expect(t.bee.carry).toBe('dog-rose')
+    expect(t.plots[12]!.pod).toBeDefined()
   })
 
-  it('a seed head makes no pollen, ripens, and is harvested into one seed, emptying the patch', () => {
+  it('a seed head makes no honey, ripens, and is harvested into one seed, emptying the patch', () => {
     const s = pathField({ 11: ['dog-rose', true], 12: ['dog-rose', true] })
-    s.pollen = 40
+    s.honey = 40
     leg(s)
     leg(s)
     const head = s.plots[12]!
     expect(inBloom(head)).toBe(false)
-    expect(plotPollenRates(s)[12]).toBe(0)
+    expect(plotHoneyRates(s)[12]).toBe(0)
     expect(sellFlower(s, 12).ok).toBe(false)
     expect(storeFlower(s, 12).ok).toBe(false)
     expect(harvestPod(s, 12).ok).toBe(false) // not ripe
@@ -291,7 +288,7 @@ describe('game', () => {
 
   it('the bee works through offline time, and pods made partway through ripen for the rest of it', () => {
     const s = pathField({ 11: ['dog-rose', true], 12: ['dog-rose', true] })
-    s.pollen = 40
+    s.honey = 40
     tick(s, 3600, Infinity, noLuck)
     expect(s.plots[12]!.pod?.left).toBe(0)
     expect(s.plots[11]!.pod).toBeUndefined()
@@ -321,16 +318,16 @@ describe('game', () => {
     expect(placeHiveForOldSave(newGame()).hiveAt).toBe(11)
   })
 
-  it('a huge time step only produces pollen after maturity, and offline pollen is capped', () => {
+  it('a huge time step only makes honey after maturity, and offline honey is capped', () => {
     const s = field({ 12: 'red-tulip' })
     tick(s, 15, Infinity, noLuck) // matures at exactly 15 growth
-    expect(s.pollen).toBe(0)
+    expect(s.honey).toBe(0)
     const t = field({ 12: 'red-tulip' })
     tick(t, 1015, 100, noLuck)
-    expect(t.pollen).toBeCloseTo(pollenPerSecond('red-tulip') * 100)
+    expect(t.honey).toBeCloseTo(honeyPerSecond('red-tulip') * 100)
   })
 
-  it('stores grown flowers off the field, where they make no pollen, and plants or sells them later', () => {
+  it('stores grown flowers off the field, where they make no honey, and plants or sells them later', () => {
     const s = field({ 11: 'dog-rose' })
     s.unlocked.fill(false)
     for (const i of [11, 12, 13]) s.unlocked[i] = true
@@ -340,10 +337,10 @@ describe('game', () => {
     tick(s, 1e6, Infinity, noLuck)
     expect(storeFlower(s, 11).ok).toBe(true)
     expect(s.plots[11]).toBeNull()
-    const pollen = s.pollen
+    const pollen = s.honey
     tick(s, 1e6, Infinity, noLuck)
-    expect(s.pollen).toBe(pollen)
-    expect(totalPollenRate(s)).toBe(0)
+    expect(s.honey).toBe(pollen)
+    expect(totalHoneyRate(s)).toBe(0)
     expect(unstoreFlower(s, id, 0).ok).toBe(false) // overgrown
     s.plots[13] = { id: 99, species: 'red-tulip', growth: 0 }
     expect(unstoreFlower(s, id, 13).ok).toBe(false) // occupied
@@ -405,48 +402,39 @@ describe('family mechanics', () => {
 })
 
 describe('hives', () => {
-  it('cap the pollen the garden holds; pollen made while full is lost', () => {
+  it('cap the honey the garden holds; honey made while full is lost', () => {
     const s = field({ 10: ['dog-rose', true], 11: ['dog-rose', true] })
-    expect(pollenCapacity(s)).toBe(HIVES[0].capacity)
+    expect(honeyCapacity(s)).toBe(HIVES[0].capacity)
     tick(s, 1e5, Infinity, noLuck)
-    expect(s.pollen).toBe(HIVES[0].capacity)
+    expect(s.honey).toBe(HIVES[0].capacity)
     expect(hiveFull(s)).toBe(true)
-    s.pollen -= 30
+    s.honey -= 30
     tick(s, 1e5, Infinity, noLuck)
-    expect(s.pollen).toBe(HIVES[0].capacity)
+    expect(s.honey).toBe(HIVES[0].capacity)
   })
 
   it('a save holding more than the cap keeps it, but gains nothing until it drops below', () => {
     const s = field({ 10: ['dog-rose', true] })
-    s.pollen = 500
+    s.honey = 500
     tick(s, 100, Infinity, noLuck)
-    expect(s.pollen).toBe(500)
+    expect(s.honey).toBe(500)
   })
 
-  it('are bought in order for coins and raise the cap', () => {
+  it('are bought in order with honey and raise the cap', () => {
     const s = newGame()
-    expect(buyHive(s).ok).toBe(false) // no coins
-    s.coins = 100_000
+    s.coins = 1e9
+    expect(buyHive(s).ok).toBe(false) // coins don't buy hives
     for (let i = 1; i < HIVES.length; i++) {
+      s.honey = honeyCapacity(s)
       expect(buyHive(s).ok).toBe(true)
-      expect(pollenCapacity(s)).toBe(HIVES[i].capacity)
+      expect(s.honey).toBe(HIVES[i - 1].capacity - HIVES[i].cost)
+      expect(honeyCapacity(s)).toBe(HIVES[i].capacity)
     }
     expect(buyHive(s).ok).toBe(false) // biggest already
-    expect(s.coins).toBe(100_000 - HIVES.reduce((sum, h) => sum + h.cost, 0))
   })
 
-  it('the starting skep holds crosses of parents up to tier 2; tier 3 parents need a bigger hive', () => {
-    expect(HIVES[0].capacity).toBeGreaterThanOrEqual(breedCost('red-rose', 'white-rose'))
-    expect(HIVES[1].capacity).toBeGreaterThanOrEqual(breedCost('black-baccara', 'tudor-rose'))
-    const s = pathField({ 11: ['rembrandt-tulip', true], 12: ['red-tulip', true] })
-    s.pollen = HIVES[0].capacity
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(s.plots[12]!.pod).toBeUndefined() // 90 pollen never fits in the skep
-    s.coins = HIVES[1].cost
-    buyHive(s)
-    s.pollen = 300
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(s.plots[12]!.pod).toBeDefined()
+  it('every upgrade fits in the hive before it', () => {
+    for (let i = 1; i < HIVES.length; i++) expect(HIVES[i].cost).toBeLessThanOrEqual(HIVES[i - 1].capacity)
   })
 })
 
@@ -458,7 +446,7 @@ describe('numbers', () => {
         if (list[i].tier === list[i - 1].tier) continue
         expect(growthNeeded(list[i].id)).toBeGreaterThan(growthNeeded(list[i - 1].id))
         expect(flowerValue(list[i].id)).toBeGreaterThan(flowerValue(list[i - 1].id))
-        expect(pollenPerSecond(list[i].id)).toBeGreaterThan(pollenPerSecond(list[i - 1].id))
+        expect(honeyPerSecond(list[i].id)).toBeGreaterThan(honeyPerSecond(list[i - 1].id))
       }
     }
   })
@@ -468,17 +456,6 @@ describe('numbers', () => {
     expect(growthNeeded('red-tulip')).toBeLessThan(growthNeeded('dog-rose'))
     expect(flowerValue('common-daisy')).toBeLessThan(flowerValue('red-tulip'))
     expect(flowerValue('red-tulip')).toBeLessThan(flowerValue('dog-rose'))
-  })
-
-  it('breeding costs x3 per tier of the higher parent and refuses when short', () => {
-    expect(breedCost('common-daisy', 'red-tulip')).toBe(BREED_POLLEN_COST)
-    expect(breedCost('common-daisy', 'red-rose')).toBe(BREED_POLLEN_COST * 3)
-    expect(breedCost('blue-rose', 'common-daisy')).toBe(BREED_POLLEN_COST * 81)
-    const s = pathField({ 11: ['red-rose', true], 12: ['dog-rose', true] })
-    s.pollen = 29 - totalPollenRate(s) * 2 * BEE_LEG_SECONDS - 0.01
-    leg(s)
-    leg(s)
-    expect(s.plots[12]!.pod).toBeUndefined()
   })
 
   it('formats long countdowns', () => {
@@ -624,7 +601,7 @@ describe('seeds', () => {
   })
 })
 
-describe('pollen shapes', () => {
+describe('honey shapes', () => {
   const at = (r: number, c: number) => r * 5 + c
 
   it('every family has a shape that fits the field', () => {
@@ -641,17 +618,17 @@ describe('pollen shapes', () => {
       [at(2, 0)]: ['red-tulip', true], [at(2, 1)]: ['yellow-tulip', true], [at(3, 0)]: ['red-tulip', true], [at(3, 1)]: ['parrot-tulip', true],
       [at(4, 3)]: ['dog-rose', true], [at(4, 4)]: ['red-rose', true],
     })
-    const m = pollenMultipliers(s)
+    const m = honeyMultipliers(s)
     expect([m[at(0, 0)], m[at(0, 1)], m[at(0, 2)]]).toEqual([3, 3, 3])
     expect([m[at(2, 0)], m[at(2, 1)], m[at(3, 0)], m[at(3, 1)]]).toEqual([5, 5, 5, 5])
     expect([m[at(4, 3)], m[at(4, 4)]]).toEqual([2, 2])
-    expect(plotPollenRates(s)[at(4, 4)]).toBeCloseTo(pollenPerSecond('red-rose') * 2)
+    expect(plotHoneyRates(s)[at(4, 4)]).toBeCloseTo(honeyPerSecond('red-rose') * 2)
   })
 
   it('needs the same family, all grown, in the exact orientation', () => {
-    expect(pollenMultipliers(field({ 10: ['dog-rose', true], 11: ['red-tulip', true] }))[10]).toBe(1)
-    expect(pollenMultipliers(field({ 10: ['dog-rose', true], 11: 'dog-rose' }))[10]).toBe(1)
-    expect(pollenMultipliers(field({ 10: ['dog-rose', true], 15: ['dog-rose', true] }))[10]).toBe(1)
+    expect(honeyMultipliers(field({ 10: ['dog-rose', true], 11: ['red-tulip', true] }))[10]).toBe(1)
+    expect(honeyMultipliers(field({ 10: ['dog-rose', true], 11: 'dog-rose' }))[10]).toBe(1)
+    expect(honeyMultipliers(field({ 10: ['dog-rose', true], 15: ['dog-rose', true] }))[10]).toBe(1)
   })
 })
 
@@ -685,17 +662,17 @@ describe('skill tree', () => {
     expect(skillPoints(s)).toBe(8)
   })
 
-  it('skills boost watering, refills, pollen, sale prices and hybrid chances', () => {
+  it('skills boost watering, refills, honey, sale prices and hybrid chances', () => {
     const s = field({ 12: ['dog-rose', true] })
     points(s, 16)
     const tin = WATERING_CANS[0]
-    const pollen0 = totalPollenRate(s)
+    const pollen0 = totalHoneyRate(s)
     for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler', 'wild-genes', 'cross-pollination'] as const) {
       expect(learnSkill(s, id).ok).toBe(true)
     }
     expect(canPower(s, tin)).toBeCloseTo(tin.power * 1.5)
     expect(canRefill(s)).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
-    expect(totalPollenRate(s)).toBeCloseTo(pollen0 * 1.2)
+    expect(totalHoneyRate(s)).toBeCloseTo(pollen0 * 1.2)
     expect(saleValue(s, 'dog-rose')).toBe(Math.round(flowerValue('dog-rose') * 1.2))
     // Cross-pollination: Tudor's 25% becomes 30%.
     s.hiveAt = 10
@@ -704,7 +681,7 @@ describe('skill tree', () => {
     s.plots[11] = { id: 70, species: 'red-rose', growth: 1e9 }
     s.plots[12] = { id: 71, species: 'white-rose', growth: 1e9 }
     s.hive = 2
-    s.pollen = 1000
+    s.honey = 1000
     leg(s, () => 0.28)
     leg(s, () => 0.28)
     expect(s.plots[12]!.pod?.species).toBe('tudor-rose')

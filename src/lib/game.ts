@@ -6,13 +6,13 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, BEE_LEG_SECONDS, BEE_PATH_LENGTH, CAN_REFILL_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
-  HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, breedCost,
-  discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, pollenPerSecond,
+  HIVES, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
+  discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  boostPowerMult, hybridMult, nextRankCost, pointsSpent, pollenMult, prerequisiteMet, refillMult,
+  boostPowerMult, hybridMult, nextRankCost, pointsSpent, honeyMult, prerequisiteMet, refillMult,
   saleMult, skill, sportMult, type SkillId, type SkillRanks,
 } from './skills'
 
@@ -33,8 +33,8 @@ export interface Flower {
   /** Watered at least once while growing (some sports need it). */
   watered?: boolean
   /**
-   * Set once a bee has pollinated it: the flower has gone to seed. It makes no pollen and gives
-   * the bee none; once ripe (left = 0) it is harvested into this seed, and the patch empties.
+   * Set once a bee has pollinated it: the flower has gone to seed. It makes no honey and gives
+   * the bee no pollen; once ripe (left = 0) it is harvested into this seed, and the patch empties.
    */
   pod?: { species: SpeciesId; label: string; left: number }
 }
@@ -55,13 +55,13 @@ export interface Bee {
 }
 
 export interface GameState {
-  version: 14
+  version: 15
   coins: number
-  pollen: number
+  honey: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
-  /** Grown flowers kept off the field (at most STORAGE_SIZE). They neither grow nor make pollen. */
+  /** Grown flowers kept off the field (at most STORAGE_SIZE). They neither grow nor make honey. */
   storage: Flower[]
   /** Which field cells have been cleared for planting. */
   unlocked: boolean[]
@@ -73,7 +73,7 @@ export interface GameState {
   cans: Partial<Record<CanId, number>>
   /** Skill ranks learned in the skill tree. */
   skills: SkillRanks
-  /** Index into HIVES of the hive owned; it caps how much pollen the garden holds. */
+  /** Index into HIVES of the hive owned; it caps how much honey the garden holds. */
   hive: number
   /** Field patch the hive stands on (nothing can be planted there), and the way it faces. */
   hiveAt: number
@@ -106,9 +106,9 @@ export const STARTING_HIVE = 11
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 14,
+    version: 15,
     coins: STARTING_COINS,
-    pollen: 0,
+    honey: 0,
     // Every garden starts with a single daisy; the other families are bought in the shop.
     seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
@@ -148,10 +148,10 @@ export const canPower = (state: GameState, can: WateringCan) => can.power * boos
 /** Seconds a can takes to refill, with skills (the same for every can). */
 export const canRefill = (state: GameState) => CAN_REFILL_SECONDS * refillMult(state.skills)
 
-/** Most pollen the garden can hold with its hive. */
-export const pollenCapacity = (state: GameState) => HIVES[state.hive].capacity
+/** Most honey the garden can hold with its hive. */
+export const honeyCapacity = (state: GameState) => HIVES[state.hive].capacity
 
-export const hiveFull = (state: GameState) => state.pollen >= pollenCapacity(state)
+export const hiveFull = (state: GameState) => state.honey >= honeyCapacity(state)
 
 /** Coins a grown flower sells for, with skills. */
 export function saleValue(state: GameState, id: SpeciesId): number {
@@ -172,7 +172,7 @@ export function isMature(f: Flower | null): f is Flower {
   return f !== null && growthProgress(f) >= 1
 }
 
-/** A grown flower that hasn't gone to seed: it makes pollen and counts for shapes. */
+/** A grown flower that hasn't gone to seed: it makes honey and counts for shapes. */
 export function inBloom(f: Flower | null): f is Flower {
   return isMature(f) && !f.pod
 }
@@ -222,22 +222,22 @@ function grow(f: Flower, dt: number, rate: number) {
 }
 
 /**
- * Pollen multiplier of each patch from family shapes. `grown` says which patches count as producing;
+ * Honey multiplier of each patch from family shapes. `grown` says which patches count as producing;
  * by default, the ones with a fully grown flower.
  */
-export function pollenMultipliers(state: GameState, grown: boolean[] = state.plots.map(inBloom)): number[] {
+export function honeyMultipliers(state: GameState, grown: boolean[] = state.plots.map(inBloom)): number[] {
   const families = state.plots.map((f, i) => (f && grown[i] ? familyOf(f.species) : null))
   return shapeMultipliers(families, FIELD_SIDE)
 }
 
-/** Pollen per second of every patch right now, shape bonuses included (0 for growing or empty patches). */
-export function plotPollenRates(state: GameState): number[] {
-  const mult = pollenMultipliers(state)
-  return state.plots.map((f, i) => (inBloom(f) ? pollenPerSecond(f.species) * pollenMult(state.skills) * mult[i] : 0))
+/** Honey per second of every patch right now, shape bonuses included (0 for growing or empty patches). */
+export function plotHoneyRates(state: GameState): number[] {
+  const mult = honeyMultipliers(state)
+  return state.plots.map((f, i) => (inBloom(f) ? honeyPerSecond(f.species) * honeyMult(state.skills) * mult[i] : 0))
 }
 
-export function totalPollenRate(state: GameState): number {
-  return plotPollenRates(state).reduce((a, b) => a + b, 0)
+export function totalHoneyRate(state: GameState): number {
+  return plotHoneyRates(state).reduce((a, b) => a + b, 0)
 }
 
 /** What stands around a patch right now. */
@@ -250,9 +250,9 @@ function surroundings(state: GameState, index: number): Surroundings {
 }
 
 /**
- * Advance time by dt seconds. Exact for watering and pollen over any dt (one frame or months
- * offline): growth is capped at maturity and only the remaining time produces pollen.
- * `maxProducing` caps how many of those seconds each flower earns pollen for (used for offline
+ * Advance time by dt seconds. Exact for watering and honey over any dt (one frame or months
+ * offline): growth is capped at maturity and only the remaining time makes honey.
+ * `maxProducing` caps how many of those seconds each flower earns honey for (used for offline
  * catch-up), while growth always uses the full dt, so long-growing flowers progress in real time.
  * Shape bonuses can switch on partway through when a flower blooms, so the time is split at
  * every bloom and each stretch pays at the multipliers in force then. (Thorns are judged at the
@@ -288,14 +288,14 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
-  const base = state.plots.map((f) => (f && !f.pod ? pollenPerSecond(f.species) * pollenMult(state.skills) : 0))
+  const base = state.plots.map((f) => (f && !f.pod ? honeyPerSecond(f.species) * honeyMult(state.skills) : 0))
   const budget = state.plots.map(() => maxProducing)
   let made = 0
   const cuts = [...new Set([0, ...grownAt.filter((t) => t > 0 && t < dt), dt])].sort((a, b) => a - b)
   for (let k = 0; k + 1 < cuts.length; k++) {
     const [from, to] = [cuts[k], cuts[k + 1]]
     const grown = grownAt.map((t) => t <= from)
-    const mult = pollenMultipliers(state, grown)
+    const mult = honeyMultipliers(state, grown)
     grown.forEach((g, i) => {
       if (!g) return
       const seconds = Math.min(to - from, budget[i])
@@ -303,8 +303,8 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
       made += base[i] * mult[i] * seconds
     })
   }
-  // Pollen beyond the hive's capacity is lost. (A save holding more than that keeps it until spent.)
-  if (state.pollen < pollenCapacity(state)) state.pollen = Math.min(pollenCapacity(state), state.pollen + made)
+  // Honey beyond the hive's capacity is lost. (A save holding more than that keeps it until spent.)
+  if (state.honey < honeyCapacity(state)) state.honey = Math.min(honeyCapacity(state), state.honey + made)
   spreadDaisies(state, dt, rng)
   for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
   flyBee(state, dt, rng)
@@ -348,10 +348,10 @@ export function buyCan(state: GameState, id: CanId): Outcome {
 export function buyHive(state: GameState): Outcome {
   const next = HIVES[state.hive + 1]
   if (!next) return fail('You already own the biggest hive.')
-  if (state.coins < next.cost) return fail(`The ${next.name} costs ${formatNumber(next.cost)} coins.`)
-  state.coins -= next.cost
+  if (state.honey < next.cost) return fail(`The ${next.name} costs ${formatNumber(next.cost)} honey.`)
+  state.honey -= next.cost
   state.hive++
-  return done(`Bought the ${next.name}: it holds ${formatNumber(next.capacity)} pollen.`)
+  return done(`Bought the ${next.name}: it holds ${formatNumber(next.capacity)} honey.`)
 }
 
 /**
@@ -458,7 +458,7 @@ function resetBee(state: GameState) {
 
 /**
  * The bee arrives at a patch. At the hive it drops its pollen. At a flower in bloom: if it brings
- * pollen of the same family and the hive can pay the cross, it pollinates the flower, which goes
+ * pollen of the same family, it pollinates the flower (crosses are free), which goes
  * to seed and gives no pollen back; otherwise it takes this flower's pollen. A flower is never
  * pollinated with its own pollen (the bee passes it twice). Empty patches, sprouts and seed heads
  * change nothing. `later` is how much of the step is left, for ripening.
@@ -473,8 +473,7 @@ function beeArrives(state: GameState, at: number, later: number, rng: Rng) {
   const f = state.plots[at]
   if (!inBloom(f)) return
   const ownPollen = bee.carryFrom === at
-  if (bee.carry && !ownPollen && familyOf(bee.carry) === familyOf(f.species) && state.pollen >= breedCost(f.species, bee.carry)) {
-    state.pollen -= breedCost(f.species, bee.carry)
+  if (bee.carry && !ownPollen && familyOf(bee.carry) === familyOf(f.species)) {
     f.pod = {
       species: breedSpecies(f.species, bee.carry, { hybridMult: hybridMult(state.skills) }, rng),
       label: `${flowerName(f)} × ${speciesName(bee.carry)}`,
@@ -550,7 +549,7 @@ export function storageFull(state: GameState): boolean {
   return state.storage.length >= STORAGE_SIZE
 }
 
-/** Lift a grown flower off the field into storage. It makes no pollen until it is planted again. */
+/** Lift a grown flower off the field into storage. It makes no honey until it is planted again. */
 export function storeFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be stored.')

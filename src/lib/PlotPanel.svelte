@@ -5,11 +5,11 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    HIVES, THORN_SLOWDOWN, WATERING_CANS, breedCost, formatDuration, formatNumber, growthNeeded, type CanId,
+    HIVES, THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    bagFull, beePath, canClear, canPower, harvestPod, pollenCapacity, speciesName, turnHive, canRefill, flowerName, growthProgress, plotPollenRates, plotTimeToBloom,
-    pollenMultipliers, saleValue, storageFull, underThorns,
+    bagFull, beePath, canClear, canPower, harvestPod, honeyCapacity, speciesName, turnHive, canRefill, flowerName, growthProgress, plotHoneyRates, plotTimeToBloom,
+    honeyMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -48,7 +48,7 @@
   const needed = $derived(flower ? growthNeeded(flower.species) : 0)
   const fam = $derived(flower ? family(familyOf(flower.species)) : null)
   const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
-  const multiplier = $derived(index !== null ? pollenMultipliers(game)[index] : 1)
+  const multiplier = $derived(index !== null ? honeyMultipliers(game)[index] : 1)
 </script>
 
 {#snippet moveButton()}
@@ -81,7 +81,7 @@
       <div class="portrait"><PixelSprite grid={ICONS.hive} scale={4} /></div>
       <div>
         <h2>{HIVES[game.hive].name}</h2>
-        <div class="growth">Faces {game.hiveFacing} · holds {formatNumber(pollenCapacity(game))} pollen</div>
+        <div class="growth">Faces {game.hiveFacing} · holds {formatNumber(honeyCapacity(game))} honey</div>
       </div>
     </div>
     <p class="hint">
@@ -92,7 +92,6 @@
     <p class="sub">
       <PixelSprite grid={ICONS.bee} scale={2} />Carrying: {game.bee.carry ? `${speciesName(game.bee.carry)} pollen` : 'nothing'}
     </p>
-    <p class="sub hint">Each cross costs pollen from the hive: 10, tripling with each tier of the higher-tier parent.</p>
     {#if !hivePath.length}
       <p class="sub warn">The fence is right in front of it. Turn the hive so its bee has room to fly.</p>
     {/if}
@@ -157,7 +156,7 @@
         <p class="sub">
           <PixelSprite grid={ICONS.pod} scale={2} />Gone to seed: {pod.label}{#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
         </p>
-        <p class="sub hint">It makes no pollen now. Harvesting turns it into one seed and frees the patch.</p>
+        <p class="sub hint">It makes no honey now. Harvesting turns it into one seed and frees the patch.</p>
         {#if pod.left <= 0}
           <div class="actions">
             <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
@@ -169,7 +168,7 @@
       {:else}
         {@const at = beePath(game).indexOf(index!)}
         <p class="sub">
-          <PixelSprite grid={ICONS.pollen} scale={2} />+{formatNumber(plotPollenRates(game)[index!])} pollen/s
+          <PixelSprite grid={ICONS.honey} scale={2} />+{formatNumber(plotHoneyRates(game)[index!])} honey/s
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
         {#if at >= 0}
@@ -187,7 +186,7 @@
           class="small"
           onclick={onstore}
           disabled={storageFull(game)}
-          title={storageFull(game) ? 'Your storage is full. Plant or sell a stored flower first.' : 'Keep this flower in storage for later; it makes no pollen there'}
+          title={storageFull(game) ? 'Your storage is full. Plant or sell a stored flower first.' : 'Keep this flower in storage for later; it makes no honey there'}
         >
           Store
         </button>

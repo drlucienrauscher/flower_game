@@ -14,7 +14,7 @@
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveFull, pollenCapacity, nextPlotCost, totalPollenRate, unlockPlot,
+    canClear, hiveFull, honeyCapacity, nextPlotCost, totalHoneyRate, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -32,7 +32,7 @@
 
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
-  const pollenRate = $derived(totalPollenRate(game))
+  const honeyRate = $derived(totalHoneyRate(game))
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -142,9 +142,9 @@
       <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
       <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
     </div>
-    <div class="stat panel" class:full={hiveFull(game)} title={hiveFull(game) ? `Your ${HIVES[game.hive].name} is full: new pollen is lost until you spend some or buy a bigger hive.` : `Your ${HIVES[game.hive].name} holds ${formatNumber(pollenCapacity(game))} pollen.`}>
-      <PixelSprite grid={ICONS.pollen} scale={4} label="Pollen" />
-      <div><span>Pollen {#if hiveFull(game)}<em class="full-tag">hive full</em>{:else}<em>+{formatNumber(pollenRate)}/s</em>{/if}</span><strong>{formatNumber(game.pollen)}<small>/{formatNumber(pollenCapacity(game))}</small></strong></div>
+    <div class="stat panel" class:full={hiveFull(game)} title={hiveFull(game) ? `Your ${HIVES[game.hive].name} is full: new honey is lost until you spend some on a bigger hive.` : `Your ${HIVES[game.hive].name} holds ${formatNumber(honeyCapacity(game))} honey.`}>
+      <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
+      <div><span>Honey {#if hiveFull(game)}<em class="full-tag">hive full</em>{:else}<em>+{formatNumber(honeyRate)}/s</em>{/if}</span><strong>{formatNumber(game.honey)}<small>/{formatNumber(honeyCapacity(game))}</small></strong></div>
     </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
@@ -250,7 +250,7 @@
     <section class="panel">
       <h2>Storage <small class:full={storageFull(game)}>({game.storage.length}/{STORAGE_SIZE})</small></h2>
       {#if game.storage.length === 0}
-        <p class="hint">Store grown flowers here to keep them for later. Stored flowers make no pollen.</p>
+        <p class="hint">Store grown flowers here to keep them for later. Stored flowers make no honey.</p>
       {/if}
       <ul class="stored">
         {#each game.storage as f (f.id)}
