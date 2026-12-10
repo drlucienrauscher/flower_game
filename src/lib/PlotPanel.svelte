@@ -5,15 +5,16 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    HIVES, THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
+    THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    bagFull, beePath, canClear, canPower, harvestPod, honeyCapacity, speciesName, turnHive, canRefill, flowerName, growthProgress, plotHoneyRates, plotTimeToBloom,
+    bagFull, canClear, canPower, harvestPod, hiveOn, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
     honeyMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
+  import HiveDetails from './HiveDetails.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
 
@@ -49,6 +50,13 @@
   const fam = $derived(flower ? family(familyOf(flower.species)) : null)
   const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
   const multiplier = $derived(index !== null ? honeyMultipliers(game)[index] : 1)
+  const hive = $derived(index !== null ? hiveOn(game, index) : undefined)
+  /** The hives whose bees visit this patch, with how far out it lies. */
+  const visits = $derived(
+    index === null
+      ? []
+      : game.hives.flatMap((h) => hivePaths(h).flatMap((p) => (p.includes(index) ? [{ n: game.hives.indexOf(h) + 1, at: p.indexOf(index) + 1 }] : []))),
+  )
 </script>
 
 {#snippet moveButton()}
@@ -75,30 +83,8 @@
     {:else}
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
-  {:else if index === game.hiveAt}
-    {@const hivePath = beePath(game)}
-    <div class="head">
-      <div class="portrait"><PixelSprite grid={ICONS.hive} scale={4} /></div>
-      <div>
-        <h2>{HIVES[game.hive].name}</h2>
-        <div class="growth">Faces {game.hiveFacing} · holds {formatNumber(honeyCapacity(game))} honey</div>
-      </div>
-    </div>
-    <p class="hint">
-      The bee flies the {hivePath.length} dotted patch{hivePath.length === 1 ? '' : 'es'} {game.hiveFacing} of the hive and back.
-      It carries the pollen of the last flower it touched. When it brings pollen to a flower of the same family,
-      the flower is pollinated and goes to seed. Back at the hive, it drops its pollen.
-    </p>
-    <p class="sub">
-      <PixelSprite grid={ICONS.bee} scale={2} />Carrying: {game.bee.carry ? `${speciesName(game.bee.carry)} pollen` : 'nothing'}
-    </p>
-    {#if !hivePath.length}
-      <p class="sub warn">The fence is right in front of it. Turn the hive so its bee has room to fly.</p>
-    {/if}
-    <div class="actions">
-      <button class="small" onclick={() => act((s) => turnHive(s))} title="Turn a quarter turn clockwise">Turn</button>
-      {@render moveButton()}
-    </div>
+  {:else if hive}
+    <HiveDetails {hive} {moving} {onmove} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -166,13 +152,16 @@
           </div>
         {/if}
       {:else}
-        {@const at = beePath(game).indexOf(index!)}
         <p class="sub">
-          <PixelSprite grid={ICONS.honey} scale={2} />+{formatNumber(plotHoneyRates(game)[index!])} honey/s
+          <PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(plotNectar(game)[index!])} honey per bee visit
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
-        {#if at >= 0}
-          <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On the bee's path, patch {at + 1} from the hive.</p>
+        {#if visits.length}
+          {#each visits as v, k (k)}
+            <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On a path of hive {v.n}, patch {v.at} from the hive.</p>
+          {/each}
+        {:else}
+          <p class="sub warn">No bee visits it, so it makes no honey. Put it on a hive's path.</p>
         {/if}
       {/if}
       <p class="lore">{species(flower.species).lore}</p>

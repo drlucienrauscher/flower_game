@@ -3,12 +3,16 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { HIVES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, buyHive, canPower, canRefill, buySeed } from './game'
+  import { HIVE_PRICES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, buyCan, buyHive, canPower, canRefill, buySeed, isHive, nextHivePrice } from './game'
   import { act, game } from './store.svelte'
   import { family, familyOf, species } from './species'
 
   let { onclose }: { onclose: () => void } = $props()
+
+  const price = $derived(nextHivePrice(game))
+  /** A new hive needs an empty cleared patch. */
+  const room = $derived(game.plots.some((f, i) => f === null && game.unlocked[i] && !isHive(game, i)))
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
@@ -62,19 +66,24 @@
 
     <section>
       <h3>Hives</h3>
-      <p class="hint">Your hive holds the honey your flowers make. Once it is full, new honey is lost. Upgrades are paid in honey.</p>
+      <p class="hint">
+        Every hive sends out its own bees, keeps the honey they bring home, and spends it on its own
+        skill tree: a bigger comb, more paths, more bees. A new hive goes on an empty cleared patch.
+      </p>
       <div class="shop">
-        {#each HIVES as hive, i (hive.name)}
-          {@const owned = i <= game.hive}
-          {@const next = i === game.hive + 1}
+        {#each HIVE_PRICES as hivePrice, i (i)}
+          {@const owned = i < game.hives.length}
+          {@const next = i === game.hives.length}
           <button
-            class:current={i === game.hive}
-            disabled={!next || game.honey < hive.cost}
-            title={owned ? `You own this hive${i < game.hive ? ' (replaced by a bigger one)' : ''}.` : next ? `Upgrade for ${formatNumber(hive.cost)} honey to hold ${formatNumber(hive.capacity)}.` : 'Buy the hives before it first.'}
+            class:current={owned}
+            disabled={!next || price === null || game.coins < hivePrice || !room}
+            title={owned
+              ? i === 0 ? 'Your first hive came with the garden.' : 'You own this hive.'
+              : !next ? 'Buy the hives before it first.' : !room ? 'Empty or clear a patch for the new hive first.' : `A new hive for ${formatNumber(hivePrice)} coins.`}
             onclick={() => act((s) => buyHive(s))}
           >
-            <span class="hive tier-{i}"><PixelSprite grid={ICONS.honey} scale={4} /></span>
-            <span>{hive.name}<small>Holds {formatNumber(hive.capacity)}</small><small>{#if i === game.hive}In use{:else if owned}Replaced{:else}<PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(hive.cost)}{/if}</small></span>
+            <span class="hive tier-{i}"><PixelSprite grid={ICONS.hive} scale={4} /></span>
+            <span>Hive {i + 1}<small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(hivePrice)}{/if}</small></span>
           </button>
         {/each}
       </div>

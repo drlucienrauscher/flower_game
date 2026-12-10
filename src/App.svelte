@@ -10,11 +10,11 @@
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { HIVES, SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
+  import { SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveFull, honeyCapacity, nextPlotCost, totalHoneyRate, unlockPlot,
+    canClear, hiveFull, isHive, nextPlotCost, totalCapacity, totalHoney, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -32,7 +32,7 @@
 
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
-  const honeyRate = $derived(totalHoneyRate(game))
+  const fullHives = $derived(game.hives.filter(hiveFull).length)
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -64,7 +64,7 @@
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from) act((s) => (from === s.hiveAt ? moveHive(s, plotIndex) : moveFlower(s, from, plotIndex)))
+      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : moveFlower(s, from, plotIndex)))
       selectedPlot = plotIndex
       return
     }
@@ -142,17 +142,21 @@
       <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
       <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
     </div>
-    <div class="stat panel" class:full={hiveFull(game)} title={hiveFull(game) ? `Your ${HIVES[game.hive].name} is full: new honey is lost until you spend some on a bigger hive.` : `Your ${HIVES[game.hive].name} holds ${formatNumber(honeyCapacity(game))} honey.`}>
+    <div
+      class="stat panel"
+      class:full={fullHives > 0}
+      title={`Honey in ${game.hives.length === 1 ? 'your hive' : `all ${game.hives.length} hives`}. Bees bring it home from the flowers they visit; each hive spends its own honey on its skills.${fullHives ? ` ${fullHives === 1 && game.hives.length === 1 ? 'Your hive is' : `${fullHives} hive${fullHives === 1 ? ' is' : 's are'}`} full: new honey there is lost.` : ''}`}
+    >
       <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
-      <div><span>Honey {#if hiveFull(game)}<em class="full-tag">hive full</em>{:else}<em>+{formatNumber(honeyRate)}/s</em>{/if}</span><strong>{formatNumber(game.honey)}<small>/{formatNumber(honeyCapacity(game))}</small></strong></div>
+      <div><span>Honey {#if fullHives}<em class="full-tag">{fullHives === game.hives.length ? 'full' : `${fullHives} full`}</em>{/if}</span><strong>{formatNumber(Math.floor(totalHoney(game)))}<small>/{formatNumber(totalCapacity(game))}</small></strong></div>
     </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
     </button>
-    <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the skill tree" onclick={() => (skillsOpen = true)}>
-      <PixelSprite grid={ICONS.sparkle} scale={4} label="Skills" />
-      <div><span>Skills</span><strong>{skillPoints(game)} pts</strong></div>
+    <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the gardener's skill tree" onclick={() => (skillsOpen = true)}>
+      <PixelSprite grid={ICONS.sparkle} scale={4} label="Gardener" />
+      <div><span>Gardener</span><strong>{skillPoints(game)} pts</strong></div>
     </button>
     <button class="stat panel codex-button" title="Open the shop" onclick={() => (shopOpen = true)}>
       <PixelSprite grid={ICONS.can} scale={4} label="Shop" />
@@ -166,8 +170,8 @@
     <div class="breed-bar panel">
       {#if movingFrom !== null}
         <span class="hint">
-          {movingFrom === game.hiveAt
-            ? 'Click an empty cleared patch to move the hive there. Its bee starts its path afresh.'
+          {isHive(game, movingFrom)
+            ? 'Click an empty cleared patch to move the hive there. Its bees start their paths afresh.'
             : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
@@ -184,7 +188,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'Select the hive to see its bee\'s path. The bee flies the patches beside the hive and carries the last flower\'s pollen to the next. A flower it pollinates goes to seed: harvest it for a seed.'}
+              : 'Select a hive to see its bees\' paths and its skills. Bees bring honey home from every flower in bloom they visit, and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed.'}
         </span>
         <button
           disabled={!clearable}

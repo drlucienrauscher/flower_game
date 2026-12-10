@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, placeHiveForOldSave, hiveFull, newGame, tick, type Discovery, type GameState, type Outcome } from './game'
+import { discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -68,31 +68,39 @@ function backupSave(raw: string, reason: string) {
   }
 }
 
-/** A save from versions 10 to 14: pollen instead of honey, and maybe no hive on the field. */
-type OldSave = Omit<GameState, 'version' | 'honey' | 'hive' | 'hiveAt' | 'hiveFacing' | 'bee'> & {
+/** A save from versions 10 to 15: one hive, maybe not on the field, and pollen up to version 14. */
+type OldSave = Omit<GameState, 'version' | 'hives'> & {
   version: number
-  pollen: number
+  pollen?: number
+  honey?: number
+  /** Index of the hive upgrade owned: Straw skep, Wooden hive, Bee house, Apiary. */
   hive?: number
   hiveAt?: number
-  hiveFacing?: GameState['hiveFacing']
-  bee?: GameState['bee'] | unknown
+  hiveFacing?: Facing
+  bee?: unknown
   bees?: unknown
 }
 
 /**
- * Bring a version 10 to 14 save up to date, keeping everything it can.
+ * Bring a version 10 to 15 save up to date, keeping everything it can.
  * - Versions 10 to 13 had no hive on the field (10 had no hive at all; 12 was a test build with a
- *   visiting bee; 13 had roaming bees and seed pods on flowers that stayed): the old bees and
- *   their pods go, and the hive is put on a free patch.
+ *   visiting bee; 13 had roaming bees and seed pods on flowers that stayed): their pods go, and
+ *   the hive is put on a free patch.
  * - Up to version 14 the counter was pollen; it becomes the same amount of honey.
+ * - Up to version 15 the garden had one hive with upgrades bought in the shop: it becomes the
+ *   first hive, its honey stays in it, and its upgrade becomes Bigger comb ranks that hold as much.
  */
 function migrate(old: OldSave): GameState {
-  const { pollen, bees: _bees, version, ...rest } = old
-  const base = { ...rest, version: 15 as const, honey: pollen, hive: old.hive ?? 0 }
-  if (version === 14) return base as GameState
-  const { bee: _bee, hiveAt: _at, hiveFacing: _facing, ...noHive } = base
-  for (const f of noHive.plots) if (f) delete f.pod
-  return { ...noHive, ...placeHiveForOldSave(noHive) }
+  const { pollen, honey, hive, hiveAt, hiveFacing, bee: _bee, bees: _bees, version, ...rest } = old
+  if (version < 14) for (const f of rest.plots) if (f) delete f.pod
+  const spot = version >= 14 && hiveAt !== undefined && hiveFacing ? { at: hiveAt, facing: hiveFacing } : placeHiveForOldSave(rest.plots, rest.unlocked)
+  const first = newHive(spot.at, spot.facing)
+  first.honey = honey ?? pollen ?? 0
+  // The old upgrades held 40, 400, 1,500 and 5,000: the comb rank that holds at least as much.
+  // (Kept inside the function: the save loads before module-level constants below `game` exist.)
+  const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
+  if (comb) first.skills.comb = comb
+  return { ...rest, version: 16, hives: [first] }
 }
 
 function loadOrNew(): GameState {
@@ -100,9 +108,9 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 15) return saved as GameState
-    if (saved.version >= 10 && saved.version <= 14) {
-      backupSave(raw, `version ${saved.version}, before honey`)
+    if (saved.version === 16) return saved as GameState
+    if (saved.version >= 10 && saved.version <= 15) {
+      backupSave(raw, `version ${saved.version}, before hives of your own`)
       return migrate(saved as unknown as OldSave)
     }
     // Versions up to 9 grew colors instead of species; they can't be carried over.
@@ -141,13 +149,13 @@ export function startLoop(): () => void {
     notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
-  // but honey is only earned for up to MAX_OFFLINE_SECONDS.
+  // but bees only fly for up to MAX_OFFLINE_SECONDS.
   const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
   if (away > 5) {
-    const honeyBefore = game.honey
+    const honeyBefore = totalHoney(game)
     announce(tick(game, away, MAX_OFFLINE_SECONDS))
-    const made = formatNumber(Math.max(0, game.honey - honeyBefore))
-    notify(`While you were away your garden made ${made} honey${hiveFull(game) ? ' and filled your hive' : ''}.`)
+    const made = formatNumber(Math.max(0, totalHoney(game) - honeyBefore))
+    notify(`While you were away your bees brought home ${made} honey${game.hives.some(hiveFull) ? ` and filled ${game.hives.length > 1 ? 'a hive' : 'your hive'}` : ''}.`)
   }
 
   let last = performance.now()

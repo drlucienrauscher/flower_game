@@ -37,7 +37,7 @@ export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 export const BASE_FLOWER_VALUE = 5
 /** Honey output multiplies by this per tier. */
 export const TIER_HONEY_GROWTH = 3
-/** Honey per second of a tier-1 flower, before its family's factor. */
+/** Honey rate of a tier-1 flower, before its family's factor (see NECTAR_SECONDS). */
 const BASE_HONEY_RATE = 0.2
 /**
  * Seeds the shop sells, in shelf order. Every garden starts with one Common Daisy; the other
@@ -51,37 +51,22 @@ export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [
 ]
 
 /*
- * Bees: the hive stands on a field patch and its bee flies a straight path from it, the two patches
- * to the side it faces, then back. It carries the pollen of the last flower it touched; a flower of
- * the same family that it brings pollen to is pollinated and goes to seed. Crosses are free. At
- * the hive the bee drops its pollen.
+ * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
+ * A bee collects nectar from every flower in bloom it visits and brings the honey home to its own
+ * hive; flowers no bee visits make none. It also carries the pollen of the last flower it touched;
+ * a flower of the same family that it brings pollen to is pollinated and goes to seed. At the hive
+ * the bee drops its pollen. Each hive's skill tree (hives.ts) adds paths, bees and more.
  */
-/** Seconds the bee takes to fly from one patch of its path to the next. */
+/** Seconds a bee takes to fly from one patch of its path to the next. */
 export const BEE_LEG_SECONDS = 3
-/** Patches the bee's path reaches from the hive. */
+/** Patches a path reaches from the hive. */
 export const BEE_PATH_LENGTH = 2
 /** Seconds a pollinated flower takes to turn into a ripe seed head. */
 export const POD_RIPEN_SECONDS = 20
-
-/** A beehive: it holds the garden's honey; honey made while it is full is lost. */
-export interface Hive {
-  name: string
-  /** Honey to upgrade to this hive (the first one comes with the garden). */
-  cost: number
-  /** Most honey it holds. */
-  capacity: number
-}
-
-/**
- * Hives in upgrade order; GameState.hive is the index of the one owned. Each is bought with honey,
- * and costs a little less than the hive before it holds, so filling a hive is how you outgrow it.
- */
-export const HIVES: Hive[] = [
-  { name: 'Straw skep', cost: 0, capacity: 40 },
-  { name: 'Wooden hive', cost: 30, capacity: 400 },
-  { name: 'Bee house', cost: 300, capacity: 1_500 },
-  { name: 'Apiary', cost: 1_200, capacity: 5_000 },
-]
+/** One bee visit collects this many seconds' worth of a flower's honey rate. */
+export const NECTAR_SECONDS = 10
+/** Coins for each hive, in order: the first comes with the garden. */
+export const HIVE_PRICES = [0, 200, 2_000, 20_000]
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 5
@@ -90,7 +75,7 @@ export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 10
 export const STARTING_PLOTS = 3
-/** Offline honey is capped at this much time; growth always uses the full real time away. */
+/** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
 const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
@@ -101,7 +86,7 @@ export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }
 
-/** Flowers in bloom make honey: x3 per tier, times the family's factor. */
+/** A flower's honey rate: x3 per tier, times the family's factor. A bee visit collects NECTAR_SECONDS of it. */
 export function honeyPerSecond(id: SpeciesId): number {
   return BASE_HONEY_RATE * tierScale(id) * factors(id).honey
 }

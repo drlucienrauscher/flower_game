@@ -3,8 +3,9 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { BEE_LEG_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
-  import { beePath, beeRoute, beeTarget, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
+  import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { hiveName, legSeconds } from './hives'
+  import { beeRoute, beeTarget, hiveOn, hivePaths, isHive, pathDirections, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game } from './store.svelte'
 
   let {
@@ -24,24 +25,31 @@
   } = $props()
 
   const clearCost = $derived(nextPlotCost(game))
-  const movingHive = $derived(movingFrom !== null && movingFrom === game.hiveAt)
+  const movingHive = $derived(movingFrom !== null && isHive(game, movingFrom))
   const isTarget = (i: number) =>
-    movingFrom !== null && i !== movingFrom && game.unlocked[i] && i !== game.hiveAt && (!movingHive || !game.plots[i])
-  /** The bee's path is only outlined while the hive is selected. */
-  const path = $derived(selected === game.hiveAt ? beePath(game) : [])
+    movingFrom !== null && i !== movingFrom && game.unlocked[i] && !isHive(game, i) && (!movingHive || !game.plots[i])
+  /** A hive's paths are only outlined while it is selected. */
+  const selectedHive = $derived(selected !== null ? hiveOn(game, selected) : undefined)
+  const path = $derived(selectedHive ? hivePaths(selectedHive).flat() : [])
   const multipliers = $derived(honeyMultipliers(game))
-  /** The bee faces the way it flies: left when its target lies left of where it last stopped. */
-  const flyingLeft = $derived.by(() => {
-    const route = beeRoute(game)
-    const from = route[(game.bee.stop - 1 + route.length) % route.length]
-    return beeTarget(game) % FIELD_SIDE < from % FIELD_SIDE
-  })
+  /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
+  const bees = $derived(
+    game.hives.flatMap((hive) =>
+      hive.bees.map((bee, k) => {
+        const route = beeRoute(hive, bee)
+        const target = beeTarget(hive, bee)
+        const from = route[(bee.stop - 1 + route.length) % route.length]
+        return { key: `${hive.at}-${k}`, target, carrying: !!bee.carry, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
+      }),
+    ),
+  )
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
   const GAP = 6
-  function beeSpot(target: number): string {
+  function beeSpot(target: number, k: number): string {
     const [r, c] = [Math.floor(target / FIELD_SIDE), target % FIELD_SIDE]
-    return `left: ${GAP + c * (TILE + GAP) + 58}px; top: ${GAP + r * (TILE + GAP) + 8}px`
+    // Bees of one hive sit a little apart, so two on the same patch don't cover each other.
+    return `left: ${GAP + c * (TILE + GAP) + 58 - 18 * (k % 2)}px; top: ${GAP + r * (TILE + GAP) + 8 + 14 * Math.floor(k / 2)}px`
   }
 
   function onkey(e: KeyboardEvent, i: number) {
@@ -57,29 +65,33 @@
     {#each game.plots as flower, i (i)}
       {@const unlocked = game.unlocked[i]}
       {@const progress = flower ? growthProgress(flower) : 0}
+      {@const hive = hiveOn(game, i)}
       <div
         class="tile"
         class:soil={unlocked}
         class:grass={!unlocked}
         class:selected={selected === i}
         class:on-path={path.includes(i)}
-        class:hive-selected={i === game.hiveAt && selected === i}
-        class:plantable={(plantMode && unlocked && !flower && i !== game.hiveAt) || isTarget(i) || (buyingPlots && canClear(game, i))}
+        class:hive-selected={!!hive && selected === i}
+        class:plantable={(plantMode && unlocked && !flower && !hive) || isTarget(i) || (buyingPlots && canClear(game, i))}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
-        aria-label={i === game.hiveAt ? 'The hive' : unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
+        aria-label={hive ? 'A hive' : unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
         onclick={() => onselect(i)}
         onkeydown={(e) => onkey(e, i)}
       >
-        {#if i === game.hiveAt}
-          <div class="plant hive-tile" title="Your {game.hiveFacing}-facing hive: select it to see its bee's path">
+        {#if hive}
+          <div class="plant hive-tile" title="{hiveName(hive.skills)}: select it to see its bees' paths and its skills">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={5} />
             {#if selected === i}
-              <span class="facing {game.hiveFacing}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
+              {#each pathDirections(hive) as way (way)}
+                <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
+              {/each}
             {/if}
           </div>
+          <div class="chip honey" title="Honey in this hive">{formatNumber(Math.floor(hive.honey))}</div>
         {:else if flower}
           <div class="plant" class:seeding={!!flower.pod}>
             <div class="shadow"></div>
@@ -116,7 +128,7 @@
           {/if}
         {:else if buyingPlots && canClear(game, i)}
           <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
-        {:else if plantMode && unlocked && i !== game.hiveAt}
+        {:else if plantMode && unlocked && !hive}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
         {#if isTarget(i)}
@@ -124,15 +136,11 @@
         {/if}
       </div>
     {/each}
-    <div
-      class="bee"
-      class:carrying={!!game.bee.carry}
-      class:left={flyingLeft}
-      style="{beeSpot(beeTarget(game))}; --leg: {BEE_LEG_SECONDS}s"
-      aria-hidden="true"
-    >
-      <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
-    </div>
+    {#each bees as b (b.key)}
+      <div class="bee" class:carrying={b.carrying} class:left={b.left} style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s" aria-hidden="true">
+        <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
+      </div>
+    {/each}
   </div>
 </div>
 
@@ -280,6 +288,13 @@
     left: 6px;
     background: #2e7a2ae0;
     color: #d8ffb0;
+  }
+  .chip.honey {
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #8a5a08e0;
+    color: #ffe7a0;
   }
   .chip.boost {
     top: 6px;

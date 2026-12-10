@@ -29,7 +29,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="menu panel" role="dialog" aria-label="Skill tree" tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <div class="top">
-      <h2><PixelSprite grid={ICONS.sparkle} scale={3} />Skill tree <small><b>{points}</b> skill point{points === 1 ? '' : 's'} to spend</small></h2>
+      <h2><PixelSprite grid={ICONS.sparkle} scale={3} />Gardener skills <small><b>{points}</b> skill point{points === 1 ? '' : 's'} to spend</small></h2>
       <button class="small" onclick={onclose} aria-label="Close skill tree">Close</button>
     </div>
     <p class="hint">Every new flower in your codex gives one skill point.</p>
