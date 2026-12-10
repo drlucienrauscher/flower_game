@@ -7,7 +7,7 @@ import {
 import {
   BASE_GROWTH_RATE, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
   FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
-  discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, honeyPerSecond,
+  codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -67,6 +67,10 @@ export interface Bee {
   carry: SpeciesId | null
   /** The patch that pollen came from (a flower is never pollinated with its own pollen). */
   carryFrom?: number
+  /** The pollen came from a flower in a bed (its family's shape): only rich pollen can make a hybrid. */
+  rich?: boolean
+  /** Nectar gathered on this trip; it becomes honey only if the bee gets home carrying pollen. */
+  nectar?: number
 }
 
 /** The bird feeder: bought in the shop and placed on a field patch, like a hive. */
@@ -622,41 +626,62 @@ export function beeTarget(hive: Hive, bee: Bee): number {
 
 /** Send every bee home empty-handed to start afresh, bee k on path k (after the hive changes). */
 function resetBees(hive: Hive) {
-  hive.bees = Array.from({ length: beeCount(hive.skills) }, (_, k) => ({ path: k, stop: 0, left: legSeconds(hive.skills), carry: null }))
+  hive.bees = Array.from({ length: beeCount(hive.skills) }, (_, k) => ({ path: k, stop: 0, left: legSeconds(hive.skills), carry: null, nectar: 0 }))
+}
+
+/** Which patches hold a flower in a bed: in bloom and part of its family's complete shape. */
+export function inBed(state: GameState): boolean[] {
+  return honeyMultipliers(state).map((m) => m > 1)
+}
+
+/** Drop whatever pollen a bee carries. */
+function dropPollen(bee: Bee) {
+  bee.carry = null
+  delete bee.carryFrom
+  delete bee.rich
 }
 
 /**
- * A bee arrives at a patch. At the hive it drops its pollen. At a flower in bloom it collects
- * nectar for its hive (lost if the hive is full); then, if it brings pollen of the same family, it
- * pollinates the flower (crosses are free), which goes to seed and gives no pollen back; otherwise
- * it takes this flower's pollen. A flower is never pollinated with its own pollen (the bee passes
- * it twice). Empty patches, sprouts and seed heads change nothing. `later` is how much of the
- * step is left, for ripening.
+ * A bee arrives at a patch.
+ * - At its hive: if it brings pollen home, the nectar of the trip becomes honey (up to what the
+ *   hive holds); without pollen the nectar is lost. Either way it drops its load.
+ * - At a flower in bloom it gathers nectar. A flower in a bed (its family's shape) is never
+ *   pollinated: the bee takes its rich pollen. Any other flower that gets pollen of its own family
+ *   (not its own) is pollinated and goes to seed; only rich pollen can make a hybrid, plain pollen
+ *   gives a seed of one of the parents. Otherwise the bee takes the flower's plain pollen.
+ * Empty patches, sprouts and seed heads change nothing. `later` is how much of the step is left,
+ * for ripening.
  */
 function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: number, rng: Rng) {
   if (at === hive.at) {
-    bee.carry = null
-    delete bee.carryFrom
+    if (bee.carry && bee.nectar) hive.honey = Math.max(hive.honey, Math.min(honeyCapacity(hive), hive.honey + bee.nectar))
+    bee.nectar = 0
+    dropPollen(bee)
     return
   }
   const f = state.plots[at]
   if (!inBloom(f)) return
-  const nectar = plotNectar(state)[at]
-  if (hive.honey < honeyCapacity(hive)) hive.honey = Math.min(honeyCapacity(hive), hive.honey + nectar)
-  const ownPollen = bee.carryFrom === at
-  if (bee.carry && !ownPollen && familyOf(bee.carry) === familyOf(f.species)) {
+  bee.nectar = (bee.nectar ?? 0) + plotNectar(state)[at]
+  if (inBed(state)[at]) {
+    bee.carry = f.species
+    bee.carryFrom = at
+    bee.rich = true
+    return
+  }
+  if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
+    const rich = !!bee.rich
     f.pod = {
-      species: breedSpecies(f.species, bee.carry, { hybridMult: hybridMult(state.skills) }, rng),
-      label: `${flowerName(f)} × ${speciesName(bee.carry)}`,
+      species: breedSpecies(f.species, bee.carry, { hybridMult: rich ? hybridMult(state.skills) : 0 }, rng),
+      label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
       left: Math.max(0, ripenSeconds(hive.skills) - later),
       ...(hiveRank(hive.skills, 'gatherer') ? { gather: true } : {}),
     }
-    bee.carry = null
-    delete bee.carryFrom
+    dropPollen(bee)
     return
   }
   bee.carry = f.species
   bee.carryFrom = at
+  delete bee.rich
 }
 
 /**
@@ -814,6 +839,22 @@ export function buySeed(state: GameState, id: SpeciesId): Outcome {
   state.coins -= offer.cost
   state.seeds.push({ id: state.nextId++, species: id, label: `${name} seed` })
   return done(offer.cost ? `Bought a ${name} seed.` : `Took a free ${name} seed.`)
+}
+
+/**
+ * Buy a seed of a species already in the codex, so a line of flowers sold off is never lost for
+ * good. It costs CODEX_SEED_MULT times what the grown flower sells for, so it never pays to sell
+ * the flower and buy the seed back.
+ */
+export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
+  if (!state.codex.includes(id)) return fail('Discover that flower first.')
+  if (bagFull(state)) return fail(BAG_FULL)
+  const name = species(id).name
+  const price = codexSeedPrice(id)
+  if (state.coins < price) return fail(`A ${name} seed costs ${formatNumber(price)} coins.`)
+  state.coins -= price
+  state.seeds.push({ id: state.nextId++, species: id, label: `${name} seed` })
+  return done(`Bought a ${name} seed.`)
 }
 
 /** What a seed sells for: nothing if it is of a wild species (the shop's seeds), otherwise SEED_SELL_VALUE. */

@@ -164,9 +164,12 @@
         {/if}
       {:else}
         <p class="sub">
-          <PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(plotNectar(game)[index!])} honey per bee visit
+          <PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(plotNectar(game)[index!])} nectar per bee visit
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
+        {#if multiplier > 1}
+          <p class="sub">In its bed it won't go to seed. Its pollen is rich.</p>
+        {/if}
         {#if visits.length}
           {#each visits as v, k (k)}
             <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On a path of hive {v.n}, patch {v.at} from the hive.</p>

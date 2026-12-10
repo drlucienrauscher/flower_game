@@ -78,7 +78,7 @@ export interface Species {
   tier: Tier
   /** One line of lore for the codex. */
   lore: string
-  /** A nudge shown in the codex before the species is found. */
+  /** A two-line riddle shown in the codex before the species is found. */
   clue: string
   /** Checked in order when the flower blooms; the first that happens wins. */
   sports?: Sport[]
@@ -89,7 +89,7 @@ export const SPECIES: Species[] = [
   {
     id: 'common-daisy', family: 'daisy', name: 'Common Daisy', tier: 1,
     lore: 'The "day\'s eye": it opens at dawn and closes at dusk.',
-    clue: 'Grows wild.',
+    clue: 'No coin is asked, no hand must sow:\nwhere it is dropped, the eye will grow.',
     sports: [
       { to: 'gerbera', when: { kind: 'watered' }, chance: 0.25 },
       { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 3 }, chance: 0.35 },
@@ -99,28 +99,28 @@ export const SPECIES: Species[] = [
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
     lore: 'A meadow weed that crowds out everything else.',
-    clue: 'Daisies that grow up in a crowd.',
+    clue: 'Hemmed in by sisters on every side,\nthe little eye grows wild and wide.',
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
     lore: 'A loner of dry, sunny slopes.',
-    clue: 'A daisy that grows up all alone.',
+    clue: 'No neighbour near, no sister\'s shade:\nalone in the sun its gold is made.',
   },
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
     lore: 'The pampered daisy of flower shops.',
-    clue: 'A daisy that was looked after while it grew.',
+    clue: 'A daisy pampered, drink by drink,\nblooms grander than the meadows think.',
   },
   {
     id: 'shasta-daisy', family: 'daisy', name: 'Shasta Daisy', tier: 4,
     lore: 'Luther Burbank spent years crossing wild daisies to breed it.',
-    clue: 'Cross the crowded daisy with the lonely one.',
+    clue: 'The crowded one, the lonely one:\nwed them with gold from a bed in the sun.',
   },
   // Tulips: greed.
   {
     id: 'red-tulip', family: 'tulip', name: 'Red Tulip', tier: 1,
     lore: 'A declaration of love, and the first bulb of every speculator.',
-    clue: 'Grows wild.',
+    clue: 'Never sown in this garden\'s soil:\na forgetful thief brings it, not your toil.',
     sports: [
       { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
       { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
@@ -129,7 +129,7 @@ export const SPECIES: Species[] = [
   {
     id: 'yellow-tulip', family: 'tulip', name: 'Yellow Tulip', tier: 1,
     lore: 'Sunshine in a cup.',
-    clue: 'Grows wild.',
+    clue: 'Sunlight in a cup from far away,\nwhat a blue-winged thief forgot one day.',
     sports: [
       { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
       { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
@@ -138,7 +138,7 @@ export const SPECIES: Species[] = [
   {
     id: 'parrot-tulip', family: 'tulip', name: 'Parrot Tulip', tier: 2,
     lore: 'Frilled and flamed like a parrot\'s feathers.',
-    clue: 'Cross the two wild tulips.',
+    clue: 'When sun and flame are richly wed,\nthe feathers ruffle, yellow and red.',
     sports: [
       { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
       { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
@@ -147,18 +147,18 @@ export const SPECIES: Species[] = [
   {
     id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 3,
     lore: 'Its flames came from a virus, and the virus spreads.',
-    clue: 'Now and then a tulip "breaks". Once one has, its neighbours catch it.',
+    clue: 'Sometimes a cup will crack with flame,\nand all its neighbours catch the same.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
     lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'A broken tulip crossed with a red one, if you are very lucky.',
+    clue: 'The broken cup and the crimson, wed with gold:\na house on a canal for a bulb, the old tales told.',
   },
   // Roses: love and thorns.
   {
     id: 'dog-rose', family: 'rose', name: 'Dog Rose', tier: 1,
     lore: 'The wild rose of hedgerows, simple and thorny.',
-    clue: 'Grows wild.',
+    clue: 'A singer in black drops it where it sings:\nthe hedgerow\'s thorn on borrowed wings.',
     sports: [
       { to: 'red-rose', when: { kind: 'beside', families: ['rose'] }, chance: 0.35 },
       { to: 'white-rose', when: { kind: 'beside', families: ['daisy'] }, chance: 0.35 },
@@ -167,27 +167,27 @@ export const SPECIES: Species[] = [
   {
     id: 'red-rose', family: 'rose', name: 'Red Rose', tier: 2,
     lore: 'Love. And the emblem of the House of Lancaster.',
-    clue: 'A wild rose that grows up beside another rose.',
+    clue: 'A rose that grows where a rose has grown\nblushes red, and is not alone.',
   },
   {
     id: 'white-rose', family: 'rose', name: 'White Rose', tier: 2,
     lore: 'Innocence. And the emblem of the House of York.',
-    clue: 'A wild rose that grows up beside an innocent daisy.',
+    clue: 'Raised in the gaze of an innocent eye,\nthe wild rose pales as it grows nearby.',
   },
   {
     id: 'tudor-rose', family: 'rose', name: 'Tudor Rose', tier: 3,
     lore: 'Lancaster and York joined: the end of the Wars of the Roses.',
-    clue: 'Unite the red and the white.',
+    clue: 'Lancaster\'s red and York\'s own white:\nunite them richly to end the fight.',
   },
   {
     id: 'black-baccara', family: 'rose', name: 'Black Baccara', tier: 4,
     lore: 'A red so deep it looks black.',
-    clue: 'Keep deepening the red.',
+    clue: 'Red upon red, and richer still,\ndeepens to night against your will.',
   },
   {
     id: 'blue-rose', family: 'rose', name: 'Blue Rose', tier: 5,
     lore: 'Roses cannot make blue. It stands for the impossible.',
-    clue: 'The impossible. Some say it takes the darkest rose and the united one.',
+    clue: 'The darkest rose and the joined one, wed:\nthe impossible blooms where hope is fed.',
   },
 ]
 

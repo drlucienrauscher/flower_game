@@ -16,30 +16,30 @@ export interface Bird {
   /** What it may leave, picked at random. */
   leaves: SpeciesId[]
   lore: string
-  /** Hint shown in the codex until it has visited. */
+  /** A two-line riddle shown in the codex until it has visited. */
   clue: string
 }
 
 /** Seeds the feeder holds; a bird comes once it is full. */
 export const FEEDER_SIZE = 3
 /** Seconds from a full feeder to a bird's visit. */
-export const BIRD_ARRIVAL_SECONDS = 10
+export const BIRD_ARRIVAL_SECONDS = 3 * 60
 
 export const BIRDS: Bird[] = [
   {
     id: 'sparrow', name: 'House Sparrow', mix: null, leaves: ['common-daisy'],
     lore: 'Eats whatever is going and always leaves a daisy seed behind.',
-    clue: 'Any mix no other bird wants brings this one.',
+    clue: 'It never minds what fills the tray;\nit takes the crumbs and goes its way.',
   },
   {
     id: 'jay', name: 'Jay', mix: { daisy: 3 }, leaves: ['red-tulip', 'yellow-tulip'],
     lore: 'A jay buries what it cannot eat, and forgets some of it: tulip bulbs dug up in far-off hills.',
-    clue: 'A noisy bird with a blue flash on its wing wants nothing but daisy seeds.',
+    clue: 'A flash of blue that hoards and hides\ncomes for eyes, and nothing besides.',
   },
   {
     id: 'blackbird', name: 'Blackbird', mix: { daisy: 2, tulip: 1 }, leaves: ['dog-rose'],
     lore: 'Blackbirds feast on rose hips in the hedgerows and drop the seeds wherever they sing next.',
-    clue: 'Something black sings in the hedgerow and likes a single tulip among daisies.',
+    clue: 'Two little eyes and a single cup\nwill call the hedgerow\'s singer up.',
   },
 ]
 

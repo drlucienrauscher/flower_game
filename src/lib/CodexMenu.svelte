@@ -7,9 +7,9 @@
   import { BIRD_SPRITES, ICONS } from './icons'
   import { BIRDS } from './birds'
   import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { formatNumber } from './economy'
-  import { saleValue } from './game'
-  import { game } from './store.svelte'
+  import { codexSeedPrice, formatNumber } from './economy'
+  import { bagFull, buyCodexSeed, saleValue } from './game'
+  import { act, game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
 
@@ -82,7 +82,7 @@
               <span class="unknown">?</span>
               <div>
                 <strong>Not seen yet</strong>
-                <em>Clue: {b.clue}</em>
+                <em class="poem">{b.clue}</em>
               </div>
             {/if}
           </div>
@@ -120,15 +120,23 @@
           <em>{s.lore}</em>
           <span><PixelSprite grid={ICONS.coin} scale={2} />Sells for {formatNumber(saleValue(game, s.id))}</span>
         </div>
+        <button
+          class="small"
+          disabled={bagFull(game) || game.coins < codexSeedPrice(s.id)}
+          title={bagFull(game) ? 'Your seed bag is full. Plant or sell a seed first.' : `A ${s.name} seed for your bag`}
+          onclick={() => act((g) => buyCodexSeed(g, s.id))}
+        >
+          Buy seed <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(codexSeedPrice(s.id))}
+        </button>
       {:else if pickedSpecies}
         <div class="info">
           <strong>Undiscovered <RarityBadge rarity={rarityOf(pickedSpecies.id)} /></strong>
-          <em>Clue: {pickedSpecies.clue}</em>
+          <em class="poem">{pickedSpecies.clue}</em>
         </div>
       {:else}
         <p class="hint">
           Grow flowers to fill your codex; each new species pays a coin bonus and a skill point.
-          Click a slot to read about it, or for a clue if you haven't found it yet.
+          Click a slot to read about it or buy its seed, or for a riddle if you haven't found it yet.
         </p>
       {/if}
     </div>
@@ -273,6 +281,9 @@
   }
   .info em {
     font-size: 0.85rem;
+  }
+  .poem {
+    white-space: pre-line;
   }
   .info span {
     display: flex;

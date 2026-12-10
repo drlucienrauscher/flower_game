@@ -44,7 +44,7 @@
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return { key: `${hive.at}-${k}`, target, carrying: !!bee.carry, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
+        return { key: `${hive.at}-${k}`, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
       }),
     ),
   )
@@ -164,7 +164,7 @@
       </div>
     {/each}
     {#each bees as b (b.key)}
-      <div class="bee" class:carrying={b.carrying} class:left={b.left} style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s" aria-hidden="true">
+      <div class="bee" class:carrying={b.carrying} class:rich={b.rich} class:left={b.left} style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s" aria-hidden="true">
         <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
       </div>
     {/each}
@@ -396,6 +396,9 @@
   }
   .bee.carrying span {
     filter: drop-shadow(0 3px 0 #f6c430);
+  }
+  .bee.rich span {
+    filter: drop-shadow(0 3px 0 #f6c430) drop-shadow(0 0 3px #fff6b0);
   }
   .bee.left {
     transform: scaleX(-1);

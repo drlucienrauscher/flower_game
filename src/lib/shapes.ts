@@ -1,5 +1,6 @@
 // Honey shapes (beds): every family has one fixed shape (never rotated). Grown flowers of that
-// family standing in that shape on the field all make extra honey.
+// family standing in that shape on the field (a bed) all make extra nectar, and their pollen is
+// rich: they never go to seed themselves, and only rich pollen can make a hybrid (see game.ts).
 import type { FamilyId } from './species'
 
 /** A cell offset from the shape's top-left corner: [row, column]. */

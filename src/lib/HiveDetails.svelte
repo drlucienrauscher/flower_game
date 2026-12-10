@@ -47,7 +47,7 @@
 </p>
 {#each hive.bees as bee, k (k)}
   <p class="sub">
-    <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}: {ways[bee.path % ways.length]} path, carrying {bee.carry ? `${speciesName(bee.carry)} pollen` : 'nothing'}
+    <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}: {ways[bee.path % ways.length]} path, carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}
   </p>
 {/each}
 {#if open < paths.length}

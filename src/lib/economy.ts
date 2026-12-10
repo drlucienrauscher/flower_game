@@ -44,11 +44,13 @@ const BASE_HONEY_RATE = 0.2
  * start with; every other family comes from birds at the feeder (birds.ts).
  */
 export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [{ species: 'common-daisy', cost: 0 }]
+/** A seed of a species already in the codex costs this many times what the grown flower sells for. */
+export const CODEX_SEED_MULT = 5
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
- * A bee collects nectar from every flower in bloom it visits and brings the honey home to its own
- * hive; flowers no bee visits make none. It also carries the pollen of the last flower it touched;
+ * A bee gathers nectar from every flower in bloom it visits; it turns to honey in its own hive only
+ * if the bee comes home carrying pollen. It carries the pollen of the last flower it touched;
  * a flower of the same family that it brings pollen to is pollinated and goes to seed. At the hive
  * the bee drops its pollen. Each hive's skill tree (hives.ts) adds paths, bees and more.
  */
@@ -60,10 +62,10 @@ export const BEE_PATH_LENGTH = 2
 export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
-/** Coins for each hive, in order: the first comes with the garden. */
-export const HIVE_PRICES = [0, 100, 1_000, 10_000]
+/** Coins for each hive, in order: the first comes with the garden; a second one takes a while. */
+export const HIVE_PRICES = [0, 2_500, 25_000, 250_000]
 /** Coins for the bird feeder (bought once). */
-export const FEEDER_PRICE = 20
+export const FEEDER_PRICE = 100
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 5
@@ -144,4 +146,9 @@ export function formatNumber(n: number): string {
     i++
   }
   return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + units[i]
+}
+
+/** Coins for a seed of a species already in the codex (so selling a line of flowers never loses it). */
+export function codexSeedPrice(id: SpeciesId): number {
+  return Math.round(flowerValue(id) * CODEX_SEED_MULT)
 }

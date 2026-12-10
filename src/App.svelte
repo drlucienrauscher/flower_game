@@ -187,7 +187,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'Select a hive to see its bees\' paths and its skills. Bees bring honey home from every flower in bloom they visit, and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed.'}
+              : 'Select a hive to see its bees\' paths and its skills. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen.'}
         </span>
         <button
           disabled={!clearable}
