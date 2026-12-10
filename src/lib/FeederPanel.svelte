@@ -5,14 +5,13 @@
   import { FEEDER_SIZE, bird } from './birds'
   import { family, familyOf } from './species'
   import { formatDuration } from './economy'
-  import { feederFull, fillFeeder, speciesName, takeFromFeeder } from './game'
+  import { feederFull, feederSpots, fillFeeder, speciesName, takeFromFeeder, type Feeder } from './game'
   import { act, game } from './store.svelte'
 
-  let { moving, onmove }: { moving: boolean; onmove: () => void } = $props()
+  let { feeder, moving, onmove }: { feeder: Feeder; moving: boolean; onmove: () => void } = $props()
 
-  const feeder = $derived(game.feeder)
   const full = $derived(feederFull(game))
-  const soil = $derived(game.unlocked[feeder.at] && game.plots[feeder.at] === null && !game.hives.some((h) => h.at === feeder.at))
+  const spots = $derived(feederSpots(game).length)
   const visit = $derived(feeder.lastVisit)
 </script>
 
@@ -20,13 +19,13 @@
   <div class="portrait"><PixelSprite grid={ICONS.feeder} scale={4} /></div>
   <div>
     <h2>Bird feeder</h2>
-    <div class="growth">On the {feeder.side} fence</div>
+    <div class="growth">{feeder.seeds.length}/{FEEDER_SIZE} seeds</div>
   </div>
 </div>
 
 <p class="hint">
   Fill it with {FEEDER_SIZE} seeds and a bird comes. Which bird depends on the mix of seed families. It eats the
-  seeds and drops one of its own into the outlined patch beside the feeder.
+  seeds and drops one of its own into an empty patch beside the feeder (outlined).
 </p>
 
 <div class="slots">
@@ -47,10 +46,8 @@
 {#if full}
   <p class="sub"><PixelSprite grid={ICONS.feeder} scale={2} />A bird comes in {formatDuration(feeder.wait)}.</p>
 {/if}
-{#if !soil}
-  <p class="sub warn">
-    {game.unlocked[feeder.at] ? 'The patch beside it is taken' : 'The patch beside it is still overgrown'}: a bird's seed goes into your bag instead.
-  </p>
+{#if !spots}
+  <p class="sub warn">No empty cleared patch beside it: a bird's seed goes into your bag instead.</p>
 {/if}
 
 {#if !full}
@@ -75,7 +72,7 @@
 {/if}
 
 <div class="actions">
-  <button class="small" class:primary={moving} onclick={onmove} title="Hang the feeder beside another patch along the fence">
+  <button class="small" class:primary={moving} onclick={onmove} title="Move the feeder to another empty patch">
     {moving ? 'Cancel move' : 'Move'}
   </button>
 </div>

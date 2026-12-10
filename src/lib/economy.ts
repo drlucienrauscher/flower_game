@@ -14,7 +14,7 @@ export const BASE_GROWTH_RATE = 1
 export const CAN_REFILL_SECONDS = 10
 
 /** Growth points a species needs by tier (one point is one second at the base rate), before its family's factor. */
-const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 15, 2: 90, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
+const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 10, 2: 60, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
@@ -28,9 +28,9 @@ const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; honey: n
 /** Other flowers beside a grown rose grow this much slower (thorns). */
 export const THORN_SLOWDOWN = 0.25
 /** A grown daisy seeds a Common Daisy into an empty patch beside it about once in this many seconds. */
-export const DAISY_SPREAD_SECONDS = 3 * MINUTE
+export const DAISY_SPREAD_SECONDS = MINUTE
 
-/** The field is a square grid; plots start locked except the three in the middle of the centre row. */
+/** The field is a square grid; plots start locked except the centre row. */
 export const FIELD_SIDE = 5
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
@@ -53,23 +53,25 @@ export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [{ species: 'c
  * the bee drops its pollen. Each hive's skill tree (hives.ts) adds paths, bees and more.
  */
 /** Seconds a bee takes to fly from one patch of its path to the next. */
-export const BEE_LEG_SECONDS = 3
+export const BEE_LEG_SECONDS = 2
 /** Patches a path reaches from the hive. */
 export const BEE_PATH_LENGTH = 2
 /** Seconds a pollinated flower takes to turn into a ripe seed head. */
-export const POD_RIPEN_SECONDS = 20
+export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 /** Coins for each hive, in order: the first comes with the garden. */
-export const HIVE_PRICES = [0, 200, 2_000, 20_000]
+export const HIVE_PRICES = [0, 100, 1_000, 10_000]
+/** Coins for the bird feeder (bought once). */
+export const FEEDER_PRICE = 20
 
 /** Most seeds the bag can hold. Plant or sell seeds to make room. */
 export const SEED_BAG_SIZE = 5
 /** Most grown flowers the storage can hold. Stored flowers make no honey. */
 export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
-export const STARTING_COINS = 10
-export const STARTING_PLOTS = 3
+export const STARTING_COINS = 30
+export const STARTING_PLOTS = 5
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
@@ -107,7 +109,7 @@ export interface WateringCan {
  */
 export const WATERING_CANS: WateringCan[] = [
   { id: 'tin', name: 'Tin can', cost: 15, power: 2 },
-  { id: 'copper', name: 'Copper can', cost: 500, power: 5 },
+  { id: 'copper', name: 'Copper can', cost: 200, power: 5 },
   { id: 'silver', name: 'Silver can', cost: 5_000, power: 20 },
   { id: 'gold', name: 'Gold can', cost: 50_000, power: 100 },
 ]
@@ -126,11 +128,11 @@ export function formatDuration(seconds: number): string {
 
 /** Bonus coins the first time a species blooms. */
 export function discoveryBonus(id: SpeciesId): number {
-  return Math.round(flowerValue(id) * 2)
+  return Math.round(flowerValue(id) * 3)
 }
 
 export function plotCost(ownedPlots: number): number {
-  return Math.round(25 * Math.pow(1.3, ownedPlots - STARTING_PLOTS))
+  return Math.round(10 * Math.pow(1.4, ownedPlots - STARTING_PLOTS))
 }
 
 export function formatNumber(n: number): string {

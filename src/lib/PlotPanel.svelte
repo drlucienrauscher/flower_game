@@ -15,6 +15,7 @@
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
   import HiveDetails from './HiveDetails.svelte'
+  import FeederPanel from './FeederPanel.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
 
@@ -90,6 +91,8 @@
     {/if}
   {:else if hive}
     <HiveDetails {hive} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
+  {:else if game.feeder && game.feeder.at === index}
+    <FeederPanel feeder={game.feeder} {moving} {onmove} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}

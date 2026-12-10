@@ -1,4 +1,4 @@
-// Birds come to the feeder on the fence. Which bird comes depends on the mix of seed families in
+// Birds come to the bird feeder. Which bird comes depends on the mix of seed families in
 // the feeder (a seed's species stays hidden until it blooms, but its family is always known). The
 // bird eats the seeds and leaves a seed of its own, brought from somewhere else. This is how new
 // families reach the garden: daisies feed the jay, the jay's tulips let you feed the blackbird,
@@ -23,7 +23,7 @@ export interface Bird {
 /** Seeds the feeder holds; a bird comes once it is full. */
 export const FEEDER_SIZE = 3
 /** Seconds from a full feeder to a bird's visit. */
-export const BIRD_ARRIVAL_SECONDS = 20
+export const BIRD_ARRIVAL_SECONDS = 10
 
 export const BIRDS: Bird[] = [
   {

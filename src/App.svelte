@@ -5,7 +5,6 @@
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
-  import FeederPanel from './lib/FeederPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import SkillTree from './lib/SkillTree.svelte'
@@ -16,7 +15,7 @@
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveOn, isHive, moveFeeder, nextPlotCost, unlockPlot,
+    canClear, hiveOn, isFeeder, isHive, moveFeeder, nextPlotCost, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -31,10 +30,6 @@
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
-  /** The feeder is selected (its panel shows instead of a patch's). */
-  let feederSelected = $state(false)
-  /** Waiting for a patch along the fence to hang the feeder beside. */
-  let movingFeeder = $state(false)
 
   /** Buy-plots mode: clearable patches show their price, and clicking one clears it. */
   let buyingPlots = $state(false)
@@ -65,11 +60,6 @@
    */
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
-    if (movingFeeder) {
-      if (act((s) => moveFeeder(s, plotIndex))) movingFeeder = false
-      return
-    }
-    feederSelected = false
     if (buyingPlots) {
       selectedPlot = plotIndex
       if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
@@ -78,7 +68,7 @@
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : moveFlower(s, from, plotIndex)))
+      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : isFeeder(s, from) ? moveFeeder(s, plotIndex) : moveFlower(s, from, plotIndex)))
       selectedPlot = plotIndex
       return
     }
@@ -86,17 +76,8 @@
     if (planting && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
   }
 
-  function selectFeeder() {
-    feederSelected = true
-    selectedPlot = null
-    movingFrom = null
-    hiveSkillsAt = null
-    buyingPlots = false
-  }
-
   function toggleMove(plotIndex: number) {
     hiveSkillsAt = null
-    movingFeeder = false
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
     selectedStored = null
@@ -184,14 +165,13 @@
 <main>
   <section class="garden-area">
     <div class="breed-bar panel">
-      {#if movingFeeder}
-        <span class="hint grow">Click a patch along the fence to hang the feeder beside it. Click a corner twice to switch fences.</span>
-        <button onclick={() => (movingFeeder = false)}>Cancel</button>
-      {:else if movingFrom !== null}
+      {#if movingFrom !== null}
         <span class="hint">
           {isHive(game, movingFrom)
             ? 'Click an empty cleared patch to move the hive there. Its bees start their paths afresh.'
-            : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
+            : isFeeder(game, movingFrom)
+              ? 'Click an empty cleared patch to move the bird feeder there.'
+              : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
       {:else if buyingPlots}
@@ -227,17 +207,10 @@
           plantMode={planting}
           {movingFrom}
           onselect={clickPlot}
-          {feederSelected}
-          {movingFeeder}
-          onfeeder={selectFeeder}
         />
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
       </div>
-      {#if feederSelected}
-        <div class="panel details feeder-details">
-          <FeederPanel moving={movingFeeder} onmove={() => (movingFeeder = !movingFeeder)} />
-        </div>
-      {:else if selectedPlot !== null}
+      {#if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
           index={i}
@@ -413,12 +386,6 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: calc(5 * var(--p));
-  }
-  .feeder-details {
-    display: flex;
-    flex-direction: column;
-    gap: calc(2 * var(--p));
-    min-width: 0;
   }
   .field-holder {
     position: relative;

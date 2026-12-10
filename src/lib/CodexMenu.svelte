@@ -66,7 +66,7 @@
     </div>
 
     {#if !fam}
-      <p class="hint">Birds come to the feeder on the fence. Which one comes depends on the mix of seed families you put in it.</p>
+      <p class="hint">Birds come to the bird feeder (from the shop). Which one comes depends on the mix of seed families you put in it.</p>
       <div class="birds">
         {#each BIRDS as b (b.id)}
           {@const seen = game.birdsSeen.includes(b.id)}

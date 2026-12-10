@@ -3,16 +3,16 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { HIVE_PRICES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, buyHive, canPower, canRefill, buySeed, isHive, nextHivePrice } from './game'
+  import { FEEDER_PRICE, HIVE_PRICES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, buyCan, buyFeeder, buyHive, canPower, canRefill, buySeed, firstFreePatch, nextHivePrice } from './game'
   import { act, game } from './store.svelte'
   import { family, familyOf, species } from './species'
 
   let { onclose }: { onclose: () => void } = $props()
 
   const price = $derived(nextHivePrice(game))
-  /** A new hive needs an empty cleared patch. */
-  const room = $derived(game.plots.some((f, i) => f === null && game.unlocked[i] && !isHive(game, i)))
+  /** A new hive or the feeder needs an empty cleared patch. */
+  const room = $derived(firstFreePatch(game) >= 0)
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
@@ -32,7 +32,7 @@
 
     <section>
       <h3>Seeds</h3>
-      <p class="hint">Daisy seeds are free. Other flowers come from birds: fill the feeder on the fence with seeds.</p>
+      <p class="hint">Daisy seeds are free. Other flowers come from birds: buy a bird feeder below and fill it with seeds.</p>
       {#if bagFull(game)}<p class="hint short">Your seed bag is full. Plant or sell a seed to make room.</p>{/if}
       <div class="shop">
         {#each SHOP_SEEDS as offer (offer.species)}
@@ -62,6 +62,25 @@
             <span>{can.name}<small>×{formatNumber(canPower(game, can))} speed until bloom</small><small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(can.cost)}{/if}</small></span>
           </button>
         {/each}
+      </div>
+    </section>
+
+    <section>
+      <h3>Birds</h3>
+      <p class="hint">
+        Fill the feeder with seeds and a bird comes for them. Each mix of seed families brings a
+        different bird, and every bird leaves a seed of its own beside the feeder: new flowers.
+      </p>
+      <div class="shop">
+        <button
+          class:current={!!game.feeder}
+          disabled={!!game.feeder || game.coins < FEEDER_PRICE || !room}
+          title={game.feeder ? 'You own the bird feeder.' : !room ? 'Empty or clear a patch for the feeder first.' : `The bird feeder for ${formatNumber(FEEDER_PRICE)} coins. It stands on a patch; move it like a hive.`}
+          onclick={() => act((s) => buyFeeder(s))}
+        >
+          <span class="hive"><PixelSprite grid={ICONS.feeder} scale={4} /></span>
+          <span>Bird feeder<small>{#if game.feeder}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(FEEDER_PRICE)}{/if}</small></span>
+        </button>
       </div>
     </section>
 
