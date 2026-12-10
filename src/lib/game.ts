@@ -1,7 +1,7 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  WILD_SPECIES, bloomAs, breed as breedSpecies, familyOf, species, type Rng, type SpeciesId,
+  WILD_SPECIES, bloomAs, breed as breedSpecies, family, familyOf, species, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
@@ -276,13 +276,15 @@ export function underThorns(state: GameState, index: number): boolean {
 }
 
 /**
- * True when an orchid on this patch has no host: orchids are epiphytes and only grow while a grown
- * flower of another family stands right beside them.
+ * True when an orchid sprout on this patch has no host: orchids are epiphytes and only grow while
+ * something stands right beside them to cling to: a grown flower of another family, a hive or the
+ * bird feeder. An orchid growing back after giving a seed is rooted already and needs none.
  */
 export function needsHost(state: GameState, index: number): boolean {
   const f = state.plots[index]
-  if (!f || familyOf(f.species) !== 'orchid' || isMature(f)) return false
+  if (!f || familyOf(f.species) !== 'orchid' || f.regrowing || isMature(f)) return false
   return !orthogonalNeighbors(index).some((n) => {
+    if (isTaken(state, n)) return true
     const g = state.plots[n]
     return isMature(g) && familyOf(g.species) !== 'orchid'
   })
@@ -366,8 +368,10 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   blooming.sort((a, b) => a[0] - b[0])
   for (const [, i] of blooming) {
     const flower = state.plots[i]!
-    // A flower growing back after giving a seed is the same plant: it never sports.
-    if (!flower.regrowing) flower.species = bloomAs(flower.species, surroundings(state, i))
+    // A flower growing back after giving a seed is the same plant: it never sports. And a flower
+    // you have never seen blooms as itself, so you always meet a flower before its varieties (a
+    // bird's Dog Rose can't turn white before you've had one, a watered Moth Orchid stays one).
+    if (!flower.regrowing && state.codex.includes(flower.species)) flower.species = bloomAs(flower.species, surroundings(state, i))
     flower.growth = growthNeeded(flower.species)
     delete flower.boost
     delete flower.watered
@@ -499,6 +503,18 @@ export function sellFlower(state: GameState, plotIndex: number): Outcome {
   state.coins += value
   state.plots[plotIndex] = null
   return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
+}
+
+/**
+ * Dig up a flower that is still growing (a sprout, or a flower growing back after giving a seed).
+ * It is gone for good: nothing is paid back.
+ */
+export function digUp(state: GameState, plotIndex: number): Outcome {
+  const flower = state.plots[plotIndex]
+  if (!flower) return fail('There is nothing growing there.')
+  if (isMature(flower as Flower | null)) return fail('It is fully grown: sell or store it instead.') // (no narrowing: it is a Flower either way)
+  state.plots[plotIndex] = null
+  return done(`Dug up the ${flower.regrowing ? flowerName(flower) : `${family(familyOf(flower.species)).one.toLowerCase()} sprout`}.`)
 }
 
 /** True when the seed bag can't take another seed. */

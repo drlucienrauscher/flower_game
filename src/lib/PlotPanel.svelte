@@ -9,7 +9,7 @@
   } from './economy'
   import {
     bagFull, canClear, canPower, ownedCan, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, saleValue, storageFull, underThorns, needsHost,
+    honeyMultipliers, saleValue, storageFull, underThorns, needsHost, digUp,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -63,6 +63,8 @@
       ? []
       : game.hives.flatMap((h) => hivePaths(h).flatMap((p) => (p.includes(index) ? [{ n: game.hives.indexOf(h) + 1, at: p.indexOf(index) + 1 }] : []))),
   )
+  /** The growing flower (by id) whose Dig up button asks for a second click. */
+  let digging = $state<number | null>(null)
 </script>
 
 {#snippet moveButton()}
@@ -116,7 +118,7 @@
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
       {#if needsHost(game, index!)}
-        <p class="sub warn">Not growing: an orchid needs a grown flower of another family right beside it to cling to.</p>
+        <p class="sub warn">Not growing: an orchid sprout needs something right beside it to cling to: a grown flower of another family, a hive or the bird feeder.</p>
       {:else}
         <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
       {/if}
@@ -148,7 +150,15 @@
       {:else}
         <p class="hint">Buy a watering can in the shop to speed growing flowers up.</p>
       {/if}
-      <div class="actions">{@render moveButton()}</div>
+      <div class="actions">
+        {@render moveButton()}
+        {#if digging === flower.id}
+          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: nothing is paid back">Dig it up for good</button>
+          <button class="small" onclick={() => (digging = null)}>Keep it</button>
+        {:else}
+          <button class="small" onclick={() => (digging = flower.id)} title="Remove this growing flower to free the patch">Dig up</button>
+        {/if}
+      </div>
     {:else}
       {#if flower.pod}
         {@const pod = flower.pod}
@@ -203,6 +213,13 @@
 </div>
 
 <style>
+  button.danger {
+    background: var(--bad);
+    color: #fff;
+  }
+  button.danger:hover {
+    background: #c94442;
+  }
   .details {
     display: flex;
     flex-direction: column;

@@ -7,7 +7,7 @@ import {
   bagFull, buyCodexSeed, buySeed, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
-  storeFlower, unstoreFlower, underThorns, needsHost, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
+  storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
   unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, buyFeeder, feederSpots, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
 import {
@@ -31,9 +31,11 @@ const luck = () => 0
 /**
  * A game with every patch cleared and the given flowers planted: cell -> species, or [species, grown?].
  * The hive is put in the top-left corner facing the fence, so its bee has no path and stays out of the way.
+ * Every species is in the codex already (a species never seen blooms as itself first; see that test).
  */
 function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameState {
   const s = newGame()
+  s.codex = SPECIES.map((x) => x.id)
   s.unlocked.fill(true)
   s.hives = [newHive(0, 'up')]
   for (const [i, v] of Object.entries(cells)) {
@@ -164,6 +166,21 @@ describe('sports', () => {
     expect(bloomAs('red-tulip', around([]))).toBe('red-tulip') // never by itself
   })
 
+
+  it('a species never seen blooms as itself first, so a flower is met before its varieties', () => {
+    // A Dog Rose beside a grown daisy, and a watered Moth Orchid, before either is in the codex.
+    const s = field({ 12: 'dog-rose', 13: ['common-daisy', true], 7: 'moth-orchid', 8: ['common-daisy', true] })
+    s.codex = ['common-daisy']
+    s.plots[7]!.watered = true
+    tick(s, 100, 0, luck)
+    expect(s.plots[12]!.species).toBe('dog-rose')
+    expect(s.plots[7]!.species).toBe('moth-orchid')
+    // Once known, the next one sports as usual.
+    const t = field({ 12: 'dog-rose', 13: ['common-daisy', true] })
+    t.codex = ['common-daisy', 'dog-rose']
+    tick(t, 100, 0, luck)
+    expect(t.plots[12]!.species).toBe('white-rose')
+  })
 
   it('happen in the field when a flower blooms, judged by what stands around it then', () => {
     // A lone daisy bred from an oxeye turns golden (a pure one alone does not); the middle daisy of a
@@ -445,6 +462,19 @@ describe('family mechanics', () => {
     // A growing neighbour is no host yet; a grown orchid needs none.
     expect(needsHost(field({ 12: 'moth-orchid', 13: 'dog-rose' }), 12)).toBe(true)
     expect(needsHost(field({ 12: ['moth-orchid', true] }), 12)).toBe(false)
+    // The bird feeder and hives hold an orchid up too.
+    const f = field({ 12: 'moth-orchid' })
+    f.feeder = newFeeder(13)
+    expect(needsHost(f, 12)).toBe(false)
+    const h = field({ 1: 'moth-orchid' }) // the hive stands on 0
+    expect(needsHost(h, 1)).toBe(false)
+    // An orchid growing back after giving a seed is rooted already.
+    const r = field({ 12: ['moth-orchid', true] })
+    r.plots[12] = { ...r.plots[12]!, growth: 0, regrowing: true }
+    expect(needsHost(r, 12)).toBe(false)
+    tick(r, 10, 0, luck)
+    expect(r.plots[12]!.growth).toBeCloseTo(10)
+
   })
 
   it('staining pollen: a bee keeps lily pollen past flowers of other families', () => {
@@ -756,6 +786,20 @@ describe('watering cans', () => {
     s.plots[12]!.boost = { power: 100 }
     s.can!.left = 0
     expect(water(s, 12).ok).toBe(false) // already watered more strongly
+  })
+})
+
+describe('digging up', () => {
+  it('removes a growing flower for good, but not a grown one', () => {
+    const s = field({ 12: 'red-rose', 13: ['dog-rose', true] })
+    expect(digUp(s, 12)).toMatchObject({ ok: true, message: 'Dug up the rose sprout.' })
+    expect(s.plots[12]).toBeNull()
+    expect(digUp(s, 12).ok).toBe(false) // nothing there
+    expect(digUp(s, 13).ok).toBe(false) // fully grown: sell or store it
+    expect(s.plots[13]).not.toBeNull()
+    // A flower growing back after giving a seed can be dug up too.
+    s.plots[13] = { ...s.plots[13]!, growth: 0, regrowing: true }
+    expect(digUp(s, 13)).toMatchObject({ ok: true, message: 'Dug up the Dog Rose.' })
   })
 })
 

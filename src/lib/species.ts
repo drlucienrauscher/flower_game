@@ -2,7 +2,8 @@
 // and the theme sets how the family plays. New species come two ways:
 // - hybrids: crossing two particular species with rich pollen gives a third, always (HYBRIDS);
 // - sports: a growing flower turns into a variety when it blooms, always, if the right thing happened
-//   around it while it grew (each species' `sports`). Some sports also need the seed to
+//   around it while it grew (each species' `sports`). A species not yet in the codex always blooms as
+//   itself first, so a flower is always met before its varieties. Some sports also need the seed to
 //   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
@@ -55,7 +56,7 @@ export const FAMILIES: Family[] = [
     name: 'Orchids',
     one: 'Orchid',
     theme: 'Obsession',
-    mechanic: 'Epiphytes: an orchid only grows while a grown flower of another family stands right beside it.',
+    mechanic: 'Epiphytes: an orchid sprout only grows while something stands right beside it to cling to: a grown flower of another family, a hive or the bird feeder.',
   },
 ]
 
