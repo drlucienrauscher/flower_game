@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
+import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -13,11 +13,15 @@ let replacedOldSave = false // declared before `game` so loadOrNew() can set it
 
 /** Honey refunded on load for hive skills taken out of the game; announced once the loop starts. */
 let refundedHoney = 0 // declared before `game` so it can be set while loading
+/** Name of the can an old save kept when it had several; announced once the loop starts. */
+let keptCan: string | null = null
 
 export const game = $state<GameState>(tidyLoaded(loadOrNew()))
 
 function tidyLoaded(state: GameState): GameState {
   refundedHoney = refundRemovedHiveSkills(state)
+  keptCan = keepStrongestCan(state)
+  giveFeederSkills(state)
   return state
 }
 
@@ -187,6 +191,10 @@ export function startLoop(): () => void {
   if (refundedHoney) {
     notify(`The Gatherer hive skill is gone: seeds no longer drop into the bag by themselves. Your hives got back the ${formatNumber(refundedHoney)} honey it cost.`)
     refundedHoney = 0
+  }
+  if (keptCan) {
+    notify(`You now carry one watering can at a time: you kept your ${keptCan}. Stronger cans in the shop replace it.`)
+    keptCan = null
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but bees only fly for up to MAX_OFFLINE_SECONDS.

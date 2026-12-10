@@ -4,27 +4,28 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, buyCodexSeed, buySeed, harvestPod, setBeePath, refundRemovedHiveSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
+  bagFull, buyCodexSeed, buySeed, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
-  storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
+  storeFlower, unstoreFlower, underThorns, needsHost, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
   unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, buyFeeder, feederSpots, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
 import {
-  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, SEED_BAG_SIZE,
+  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
   SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
   plotCost, honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { HIVE_CAPACITY, HIVE_SKILLS } from './hives'
-import { BIRDS, BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, birdFor } from './birds'
+import { BIRDS, BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor } from './birds'
+import { birdArrivalSeconds, nextFlowerChance } from './feeder'
 import { FEEDER_PRICE } from './economy'
 import { RARITIES, rarityOf } from './rarity'
 import { howFound } from './discovery'
 
-/** Never lucky: no sport, hybrid or daisy spread ever happens. */
+/** Rolls high: every random pick (a plain-pollen seed's parent, a bird's seed and spot) takes the last option. */
 const noLuck = () => 0.999
-/** Always lucky. */
+/** Rolls low: every random pick takes the first option. */
 const luck = () => 0
 
 /**
@@ -100,81 +101,93 @@ describe('species data', () => {
 })
 
 describe('hybrids', () => {
-  const ctx = { hybridMult: 1 }
+  const rich = { rich: true }
+  const plain = { rich: false }
 
-  it('a lucky cross gives the hybrid, in either order', () => {
-    expect(breed('red-rose', 'white-rose', ctx, luck)).toBe('tudor-rose')
-    expect(breed('white-rose', 'red-rose', ctx, luck)).toBe('tudor-rose')
+  it('a cross with rich pollen always gives the hybrid, in either order', () => {
+    for (const roll of [0, 0.5, 0.999]) {
+      expect(breed('red-rose', 'white-rose', rich, () => roll)).toBe('tudor-rose')
+      expect(breed('white-rose', 'red-rose', rich, () => roll)).toBe('tudor-rose')
+      expect(breed('rembrandt-tulip', 'red-tulip', rich, () => roll)).toBe('semper-augustus')
+    }
     expect(findHybrid('red-rose', 'red-rose')?.result).toBe('black-baccara')
   })
 
   it('otherwise the seed is one of the parents', () => {
-    expect(breed('red-rose', 'white-rose', ctx, () => 0.3)).toBe('red-rose') // misses 25%, then picks the first
-    expect(breed('red-rose', 'white-rose', ctx, () => 0.7)).toBe('white-rose')
-    expect(breed('common-daisy', 'dog-rose', ctx, luck)).toBe('common-daisy') // no hybrid across families
-  })
-
-  it('Semper Augustus is a rare cross of a broken tulip and a red one', () => {
-    expect(breed('rembrandt-tulip', 'red-tulip', ctx, () => 0.04)).toBe('semper-augustus')
-    expect(breed('rembrandt-tulip', 'red-tulip', ctx, () => 0.06)).toBe('rembrandt-tulip')
-  })
-
-  it('the skill multiplier raises the chance', () => {
-    // Tudor is 25%: a roll of 0.28 misses at x1 and hits at x1.2.
-    expect(breed('red-rose', 'white-rose', ctx, () => 0.28)).not.toBe('tudor-rose')
-    expect(breed('red-rose', 'white-rose', { hybridMult: 1.2 }, () => 0.28)).toBe('tudor-rose')
+    expect(breed('red-rose', 'white-rose', plain, () => 0.3)).toBe('red-rose') // plain pollen: picks the first
+    expect(breed('red-rose', 'white-rose', plain, () => 0.7)).toBe('white-rose')
+    expect(breed('common-daisy', 'dog-rose', rich, luck)).toBe('common-daisy') // no hybrid across families
   })
 })
 
 describe('sports', () => {
   const daisy = { species: 'common-daisy' as const, grown: false }
 
-  it('daisies: watered gives Gerbera, a crowd gives Oxeye, being alone gives Golden Marguerite', () => {
-    expect(bloomAs('common-daisy', around([], true), 1, luck)).toBe('gerbera') // watered is checked first
-    expect(bloomAs('common-daisy', around([daisy, daisy, daisy]), 1, luck)).toBe('oxeye-daisy')
-    expect(bloomAs('common-daisy', around([daisy, daisy]), 1, luck)).toBe('common-daisy') // two is no crowd
-    expect(bloomAs('common-daisy', around([]), 1, luck)).toBe('golden-marguerite')
-    expect(bloomAs('common-daisy', around([]), 1, noLuck)).toBe('common-daisy')
+  it('daisies: watered gives Gerbera, a crowd gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite', () => {
+      expect(bloomAs('common-daisy', around([], true))).toBe('gerbera') // watered is checked first
+      expect(bloomAs('common-daisy', around([daisy, daisy, daisy]))).toBe('oxeye-daisy')
+      expect(bloomAs('common-daisy', around([daisy, daisy]))).toBe('common-daisy') // two is no crowd
+      expect(bloomAs('common-daisy', around([]))).toBe('common-daisy') // a pure seed never turns golden
+      expect(bloomAs('common-daisy', { ...around([]), parents: ['oxeye-daisy', 'common-daisy'] })).toBe('golden-marguerite')
+      expect(bloomAs('common-daisy', { ...around([]), parents: ['common-daisy', 'oxeye-daisy'] })).toBe('golden-marguerite')
+      expect(bloomAs('common-daisy', { ...around([]), parents: ['common-daisy', 'common-daisy'] })).toBe('common-daisy') // wrong parents
+      expect(bloomAs('tiger-lily', around([]))).toBe('tiger-lily') // the same for the Stargazer
+      expect(bloomAs('tiger-lily', { ...around([]), parents: ['tiger-lily', 'madonna-lily'] })).toBe('stargazer-lily')
+  })
+
+  it('a seed remembers its parents from the seed head to the patch it is planted in', () => {
+    const s = pathField({ 11: ['oxeye-daisy', true], 12: ['common-daisy', true] })
+    leg(s, luck)
+    leg(s, luck)
+    expect(s.plots[12]!.pod).toMatchObject({ species: 'common-daisy', parents: ['common-daisy', 'oxeye-daisy'] })
+    s.plots[12]!.pod!.left = 0
+    expect(harvestPod(s, 12).ok).toBe(true)
+    const seed = s.seeds.at(-1)!
+    expect(seed.parents).toEqual(['common-daisy', 'oxeye-daisy'])
+    expect(plant(s, seed.id, 24).ok).toBe(true)
+    expect(s.plots[24]!.parents).toEqual(['common-daisy', 'oxeye-daisy'])
+    tick(s, 10, 0, luck) // it blooms alone in the corner
+    expect(s.plots[24]!.species).toBe('golden-marguerite')
   })
 
   it('wild roses: beside a grown rose they turn red, beside a grown daisy white', () => {
-    expect(bloomAs('dog-rose', around([{ species: 'dog-rose', grown: true }]), 1, luck)).toBe('red-rose')
-    expect(bloomAs('dog-rose', around([{ species: 'dog-rose', grown: false }]), 1, luck)).toBe('dog-rose')
-    expect(bloomAs('dog-rose', around([{ species: 'oxeye-daisy', grown: true }]), 1, luck)).toBe('white-rose')
+    expect(bloomAs('dog-rose', around([{ species: 'dog-rose', grown: true }]))).toBe('red-rose')
+    expect(bloomAs('dog-rose', around([{ species: 'dog-rose', grown: false }]))).toBe('dog-rose')
+    expect(bloomAs('dog-rose', around([{ species: 'oxeye-daisy', grown: true }]))).toBe('white-rose')
   })
 
-  it('tulips break by bad luck now and then, and easily beside a broken tulip', () => {
-    const broken = around([{ species: 'rembrandt-tulip', grown: true }])
-    expect(bloomAs('red-tulip', broken, 1, () => 0.3)).toBe('rembrandt-tulip')
-    expect(bloomAs('red-tulip', around([]), 1, () => 0.3)).toBe('red-tulip')
-    expect(bloomAs('yellow-tulip', around([]), 1, () => 0.03)).toBe('rembrandt-tulip')
+  it('tulips break beside a grown rose (its aphids carry the virus) or a grown broken tulip, every time', () => {
+    expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: true }]))).toBe('rembrandt-tulip')
+    expect(bloomAs('yellow-tulip', around([{ species: 'red-rose', grown: true }]))).toBe('rembrandt-tulip')
+    expect(bloomAs('parrot-tulip', around([{ species: 'rembrandt-tulip', grown: true }]))).toBe('rembrandt-tulip')
+    expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: false }]))).toBe('red-tulip') // a growing rose has no aphids yet
+    expect(bloomAs('red-tulip', around([]))).toBe('red-tulip') // never by itself
   })
+
 
   it('happen in the field when a flower blooms, judged by what stands around it then', () => {
-    // A lone daisy in the corner turns golden; the middle daisy of a plus sign becomes an oxeye.
-    const s = field({ 0: 'common-daisy', 7: 'common-daisy', 11: 'common-daisy', 12: 'common-daisy', 13: 'common-daisy' })
+    // A lone daisy bred from an oxeye turns golden (a pure one alone does not); the middle daisy of a
+    // plus sign becomes an oxeye.
+    const s = field({ 0: 'common-daisy', 24: 'common-daisy', 7: 'common-daisy', 11: 'common-daisy', 12: 'common-daisy', 13: 'common-daisy' })
+    s.plots[0]!.parents = ['oxeye-daisy', 'common-daisy']
     tick(s, 8, Infinity, luck)
     expect(s.plots[0]!.species).toBe('golden-marguerite')
+    expect(s.plots[24]!.species).toBe('common-daisy')
     expect(s.plots[12]!.species).toBe('oxeye-daisy')
     expect(s.plots[7]!.species).toBe('common-daisy') // only one daisy beside it
     expect(s.codex).toEqual(expect.arrayContaining(['golden-marguerite', 'oxeye-daisy', 'common-daisy']))
     // A watered daisy becomes a Gerbera, fully grown, and forgets it was watered.
     const t = field({ 12: 'common-daisy' })
-    t.cans = { tin: 0 }
-    water(t, 12, 'tin')
+    t.can = { id: 'tin', left: 0 }
+    water(t, 12)
     tick(t, 100, Infinity, luck)
     expect(t.plots[12]!.species).toBe('gerbera')
     expect(t.plots[12]!.watered).toBeUndefined()
     expect(isMature(t.plots[12])).toBe(true)
   })
 
-  it('the Wild genes skill makes sports more likely', () => {
-    // Oxeye is 35%: a roll of 0.4 misses at x1 and hits at x1.2.
-    const crowd = around([daisy, daisy, daisy])
-    expect(bloomAs('common-daisy', crowd, 1, () => 0.4)).toBe('common-daisy')
-    expect(bloomAs('common-daisy', crowd, 1.2, () => 0.4)).toBe('oxeye-daisy')
-  })
 })
+
 
 describe('game', () => {
   it('grows, discovers, makes honey and sells', () => {
@@ -190,7 +203,8 @@ describe('game', () => {
 
     const coinsBefore = s.coins
     const found = tick(s, 1000, Infinity, noLuck)
-    expect(found.map((d) => d.species)).toEqual(['common-daisy', 'red-tulip', 'dog-rose']) // in bloom order
+    // In bloom order. The daisy stands alone, but grew from a pure seed, so it stays a Common Daisy.
+    expect(found.map((d) => d.species)).toEqual(['common-daisy', 'red-tulip', 'dog-rose'])
     expect(found.every((d) => d.bonus > 0)).toBe(true)
     expect(s.coins).toBeGreaterThan(coinsBefore)
     expect(hive(s).honey).toBeGreaterThan(0) // the bee visited the daisy and tulip on its path
@@ -231,7 +245,7 @@ describe('game', () => {
     expect(bee(s).carry).toBe('red-tulip')
     leg(s, luck)
     // Plain pollen never makes a hybrid, however lucky: the seed is one of the parents.
-    expect(s.plots[12]!.pod).toEqual({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip', left: POD_RIPEN_SECONDS })
+    expect(s.plots[12]!.pod).toEqual({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip', left: POD_RIPEN_SECONDS, parents: ['yellow-tulip', 'red-tulip'] })
     expect(bee(s).carry).toBeNull() // a flower gone to seed gives no pollen
     expect(hive(s).honey).toBe(0) // nectar only turns to honey at home
     leg(s, luck)
@@ -245,25 +259,34 @@ describe('game', () => {
     expect(s.plots[11]!.pod).toBeUndefined()
   })
 
-  it('a flower in a bed is never pollinated; its rich pollen can make a hybrid', () => {
-    // 12, 13, 17, 18: a square bed of yellow tulips. 11 is a red tulip outside it.
+  it('a flower in a bed gives rich pollen, which makes a hybrid; pollinating it breaks the bed', () => {
+    // 12, 13, 17, 18: a square bed of yellow tulips.
     const bed: Record<number, [SpeciesId, boolean]> = { 12: ['yellow-tulip', true], 13: ['yellow-tulip', true], 17: ['yellow-tulip', true], 18: ['yellow-tulip', true] }
-    const s = pathField({ 11: ['red-tulip', true], ...bed })
+    const s = pathField(bed)
     leg(s, luck)
-    expect(bee(s)).toMatchObject({ carry: 'red-tulip' })
-    expect(bee(s).rich).toBeUndefined()
     leg(s, luck)
-    expect(s.plots[12]!.pod).toBeUndefined() // red pollen, but the bed flower can't be pollinated
     expect(bee(s)).toMatchObject({ carry: 'yellow-tulip', rich: true })
-    leg(s, luck)
-    expect(s.plots[11]!.pod).toMatchObject({ species: 'parrot-tulip', label: 'Red Tulip × rich Yellow Tulip' })
-    leg(s, luck)
-    expect(hive(s).honey).toBe(0) // it pollinated on the way home, so it came back without pollen: no honey
+    // Rich pollen brought to a red tulip makes a Parrot Tulip.
+    const r = pathField({ 11: ['red-tulip', true] })
+    Object.assign(bee(r), { carry: 'yellow-tulip', carryFrom: 13, rich: true })
+    leg(r, luck)
+    expect(r.plots[11]!.pod).toMatchObject({ species: 'parrot-tulip', label: 'Red Tulip × rich Yellow Tulip' })
+    // A bed flower that gets pollen of its own family is pollinated like any other, and leaves its bed.
+    const t = pathField({ 11: ['red-tulip', true], ...bed })
+    expect(honeyMultipliers(t)[13]).toBeGreaterThan(1)
+    leg(t, luck)
+    expect(bee(t)).toMatchObject({ carry: 'red-tulip' })
+    expect(bee(t).rich).toBeUndefined()
+    leg(t, luck)
+    expect(t.plots[12]!.pod).toMatchObject({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip' })
+    expect(bee(t).carry).toBeNull()
+    expect(honeyMultipliers(t)[13]).toBe(1) // the bed is broken until 12 is harvested and blooms again
     // The same cross with plain pollen (no bed) gives no hybrid.
-    const t = pathField({ 11: ['red-tulip', true], 12: ['yellow-tulip', true] })
-    for (let k = 0; k < 3; k++) leg(t, luck)
-    expect(t.plots[12]!.pod?.species).toBe('yellow-tulip')
+    const u = pathField({ 11: ['red-tulip', true], 12: ['yellow-tulip', true] })
+    for (let k = 0; k < 3; k++) leg(u, luck)
+    expect(u.plots[12]!.pod?.species).toBe('yellow-tulip')
   })
+
 
   it('a flower of another family takes over the pollen without being pollinated', () => {
     const s = pathField({ 11: ['red-rose', true], 12: ['red-tulip', true] })
@@ -390,26 +413,10 @@ describe('game', () => {
 })
 
 describe('family mechanics', () => {
-  it('grown daisies seed Common Daisies into empty cleared patches beside them', () => {
+  it('grown daisies stay put: they never seed the patches around them', () => {
     const s = field({ 12: ['oxeye-daisy', true] })
-    tick(s, 1, Infinity, luck)
-    expect(s.plots[7]).toMatchObject({ species: 'common-daisy', growth: 0 }) // first free neighbour
-    // Never onto overgrown patches, and roses don't spread.
-    const t = field({ 12: ['oxeye-daisy', true], 13: ['dog-rose', true] })
-    t.unlocked.fill(false)
-    t.unlocked[12] = t.unlocked[13] = true
-    tick(t, 1, Infinity, luck)
-    expect(t.plots.filter(Boolean)).toHaveLength(2)
-    // About once per DAISY_SPREAD_SECONDS: a roll just above the chance for one second does nothing.
-    // Never onto the hive's patch: with the hive above it, the daisy seeds the patch below instead.
-    const h = field({ 12: ['oxeye-daisy', true] })
-    h.hives = [newHive(7, 'up')]
-    tick(h, 1, Infinity, luck)
-    expect(h.plots[7]).toBeNull()
-    expect(h.plots[17]).toMatchObject({ species: 'common-daisy' })
-    const u = field({ 12: ['common-daisy', true] })
-    tick(u, 1, Infinity, () => 1 - Math.exp(-1 / DAISY_SPREAD_SECONDS) + 1e-9)
-    expect(u.plots.filter(Boolean)).toHaveLength(1)
+    tick(s, 3600, Infinity, luck)
+    expect(s.plots.filter(Boolean)).toHaveLength(1)
   })
 
   it('thorns: other flowers beside a grown rose grow slower; roses and far flowers do not', () => {
@@ -425,6 +432,33 @@ describe('family mechanics', () => {
     const t = field({ 12: 'red-tulip', 13: 'dog-rose' })
     expect(underThorns(t, 12)).toBe(false)
   })
+
+  it('epiphytes: an orchid only grows beside a grown flower of another family', () => {
+    const s = field({ 12: 'moth-orchid', 13: ['bee-orchid', true], 10: 'moth-orchid', 5: ['madonna-lily', true] })
+    expect(needsHost(s, 12)).toBe(true) // only another orchid beside it
+    expect(needsHost(s, 10)).toBe(false) // the lily holds it up
+    expect(plotTimeToBloom(s, 12)).toBe(Infinity)
+    expect(formatDuration(Infinity)).toBe('waiting')
+    tick(s, 30, Infinity, noLuck)
+    expect(s.plots[12]!.growth).toBe(0)
+    expect(s.plots[10]!.growth).toBeCloseTo(30)
+    // A growing neighbour is no host yet; a grown orchid needs none.
+    expect(needsHost(field({ 12: 'moth-orchid', 13: 'dog-rose' }), 12)).toBe(true)
+    expect(needsHost(field({ 12: ['moth-orchid', true] }), 12)).toBe(false)
+  })
+
+  it('staining pollen: a bee keeps lily pollen past flowers of other families', () => {
+    const s = pathField({ 11: ['madonna-lily', true], 12: ['dog-rose', true] })
+    leg(s)
+    expect(bee(s).carry).toBe('madonna-lily')
+    leg(s)
+    expect(bee(s).carry).toBe('madonna-lily') // the rose did not replace it
+    const t = pathField({ 11: ['red-tulip', true], 12: ['dog-rose', true] })
+    leg(t)
+    leg(t)
+    expect(bee(t).carry).toBe('dog-rose') // other pollen is replaced as usual
+  })
+
 })
 
 describe('honey', () => {
@@ -631,30 +665,60 @@ describe('watering cans', () => {
   // Rembrandt tulips need 600 growth.
   const tulip = (s: GameState) => (s.plots[12] = { id: 99, species: 'rembrandt-tulip', growth: 0 })
 
-  it('are bought once each, for coins', () => {
+  it('you carry one can; a stronger one replaces it, and only stronger ones are sold', () => {
     const s = newGame()
+    expect(ownedCan(s)).toBeNull()
+    expect(nextCan(s)?.id).toBe('tin')
     s.coins = 0
     expect(buyCan(s, 'tin').ok).toBe(false)
-    s.coins = 1000
+    s.coins = 1_000_000
     expect(buyCan(s, 'tin').ok).toBe(true)
-    expect(s.coins).toBe(1000 - WATERING_CANS[0].cost)
-    expect(buyCan(s, 'tin').ok).toBe(false)
+    expect(s.coins).toBe(1_000_000 - WATERING_CANS[0].cost)
+    expect(s.can).toEqual({ id: 'tin', left: 0 })
+    expect(buyCan(s, 'tin').ok).toBe(false) // already in hand
+    expect(nextCan(s)?.id).toBe('copper')
+    s.can!.left = 5
+    expect(buyCan(s, 'silver').ok).toBe(true) // skipping ahead is fine; it comes filled
+    expect(s.can).toEqual({ id: 'silver', left: 0 })
+    expect(buyCan(s, 'copper').ok).toBe(false) // weaker than the silver one
+    expect(nextCan(s)?.id).toBe('gold')
+    s.can = { id: 'cloud', left: 0 }
+    expect(nextCan(s)).toBeNull()
+    // Every upgrade is stronger and dearer than the one before.
+    for (let i = 1; i < WATERING_CANS.length; i++) {
+      expect(WATERING_CANS[i].power).toBeGreaterThan(WATERING_CANS[i - 1].power)
+      expect(WATERING_CANS[i].cost).toBeGreaterThan(WATERING_CANS[i - 1].cost)
+    }
+  })
+
+  it('old saves with several cans keep only the strongest, ready to use', () => {
+    const s = newGame() as GameState & { cans?: Record<string, number> }
+    delete (s as { can?: unknown }).can
+    s.cans = { tin: 3, gold: 7, copper: 0 }
+    expect(keepStrongestCan(s)).toBe('Gold can')
+    expect(s.can).toEqual({ id: 'gold', left: 0 })
+    expect(s.cans).toBeUndefined()
+    expect(keepStrongestCan(s)).toBeNull() // only once
+    const t = newGame() as GameState & { cans?: Record<string, number> }
+    t.cans = {}
+    expect(keepStrongestCan(t)).toBeNull()
+    expect(t.can).toBeNull()
   })
 
   it('speed a flower up until it blooms, then need CAN_REFILL_SECONDS to refill', () => {
     const s = newGame()
-    s.cans = { tin: 0 }
     tulip(s)
-    expect(water(s, 12, 'copper').ok).toBe(false) // not owned
-    expect(water(s, 12, 'tin').ok).toBe(true)
+    expect(water(s, 12).ok).toBe(false) // no can yet
+    s.can = { id: 'tin', left: 0 }
+    expect(water(s, 12).ok).toBe(true)
     expect(s.plots[12]!.boost).toEqual({ power: 2 })
     expect(s.plots[12]!.watered).toBe(true)
-    expect(s.cans.tin).toBe(CAN_REFILL_SECONDS)
-    expect(water(s, 12, 'tin').ok).toBe(false) // refilling
+    expect(s.can!.left).toBe(CAN_REFILL_SECONDS)
+    expect(water(s, 12).ok).toBe(false) // refilling
     tick(s, CAN_REFILL_SECONDS, Infinity, noLuck)
-    expect(s.cans.tin).toBe(0)
+    expect(s.can!.left).toBe(0)
     expect(s.plots[12]!.growth).toBeCloseTo(2 * CAN_REFILL_SECONDS)
-    expect(water(s, 12, 'tin').ok).toBe(false) // already watered this strongly
+    expect(water(s, 12).ok).toBe(false) // already watered this strongly
     tick(s, 200, Infinity, noLuck)
     expect(s.plots[12]!.growth).toBeCloseTo(2 * (CAN_REFILL_SECONDS + 200)) // still boosted
     expect(timeToBloom(s.plots[12]!)).toBeCloseTo((600 - 2 * (CAN_REFILL_SECONDS + 200)) / 2)
@@ -662,31 +726,36 @@ describe('watering cans', () => {
 
   it('bring the bloom forward exactly across a long step, and the boost ends with the bloom', () => {
     const s = newGame()
-    s.cans = { gold: 0, tin: 0 }
+    s.can = { id: 'gold', left: 0 }
     tulip(s)
-    expect(water(s, 12, 'gold').ok).toBe(true)
+    expect(water(s, 12).ok).toBe(true)
     expect(timeToBloom(s.plots[12]!)).toBeCloseTo(6)
     expect(tick(s, 100, Infinity, noLuck).map((d) => d.species)).toEqual(['rembrandt-tulip'])
     expect(s.plots[12]!.boost).toBeUndefined()
-    expect(water(s, 12, 'tin').ok).toBe(false) // already grown
+    s.can.left = 0
+    expect(water(s, 12).ok).toBe(false) // already grown
   })
 
   it('a quick flower gets the whole benefit: a watered daisy blooms in half the time', () => {
     const s = field({ 12: 'common-daisy' })
-    s.cans = { tin: 0 }
-    water(s, 12, 'tin')
+    s.can = { id: 'tin', left: 0 }
+    water(s, 12)
     expect(plotTimeToBloom(s, 12)).toBeCloseTo(growthNeeded('common-daisy') / 2)
   })
 
-  it('a stronger can goes on top of a weaker watering, never the other way', () => {
+  it('an upgraded can goes on top of a weaker watering, never the other way', () => {
     const s = newGame()
-    s.cans = { tin: 0, copper: 0, silver: 0 }
+    s.can = { id: 'copper', left: 0 }
     s.plots[12] = { id: 99, species: 'blue-rose', growth: 0 }
-    expect(water(s, 12, 'copper').ok).toBe(true)
-    expect(water(s, 12, 'tin').ok).toBe(false)
+    expect(water(s, 12).ok).toBe(true)
     expect(s.plots[12]!.boost).toEqual({ power: 5 })
-    expect(water(s, 12, 'silver').ok).toBe(true)
+    s.coins = 1_000_000
+    buyCan(s, 'silver') // a new can comes filled
+    expect(water(s, 12).ok).toBe(true)
     expect(s.plots[12]!.boost).toEqual({ power: 20 })
+    s.plots[12]!.boost = { power: 100 }
+    s.can!.left = 0
+    expect(water(s, 12).ok).toBe(false) // already watered more strongly
   })
 })
 
@@ -765,9 +834,9 @@ describe('bird feeder', () => {
 
   it('picks the bird by the mix of seed families', () => {
     expect(birdFor(['daisy', 'daisy', 'daisy']).id).toBe('jay')
-    expect(birdFor(['tulip', 'daisy', 'daisy']).id).toBe('blackbird')
+    expect(birdFor(['tulip', 'tulip', 'tulip']).id).toBe('blackbird')
+    expect(birdFor(['tulip', 'daisy', 'daisy']).id).toBe('sparrow')
     expect(birdFor(['daisy', 'daisy', 'rose']).id).toBe('sparrow')
-    expect(birdFor(['tulip', 'tulip', 'tulip']).id).toBe('sparrow')
     for (const b of BIRDS) if (b.mix) expect(Object.values(b.mix).reduce((a, n) => a + n!, 0)).toBe(FEEDER_SIZE)
   })
 
@@ -786,32 +855,84 @@ describe('bird feeder', () => {
   it('a full feeder brings a bird that eats the seeds and plants its own in an empty patch beside it', () => {
     const s = withSeeds('common-daisy', 'oxeye-daisy', 'golden-marguerite')
     fill(s)
-    tick(s, BIRD_ARRIVAL_SECONDS - 1, Infinity, noLuck)
+    tick(s, BIRD_ARRIVAL_SECONDS - 1, Infinity, luck)
     expect(s.plots[12]).toBeNull()
     expect(s.plots[14]).toBeNull()
-    tick(s, 1, Infinity, noLuck)
+    tick(s, 1, Infinity, luck)
     expect(s.feeder?.seeds).toEqual([])
-    expect([s.plots[12], s.plots[14]].filter(Boolean)).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), growth: 0 })]) // the jay brings a tulip
-    expect(s.feeder?.lastVisit).toMatchObject({ n: 1, bird: 'jay', where: 'soil' })
+    expect([s.plots[12], s.plots[14]].filter(Boolean)).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), growth: 0 })]) // the jay brings a tulip this time
+    expect(s.feeder?.lastVisit).toMatchObject({ n: 1, bird: 'jay', where: 'soil', next: true })
     expect(s.birdsSeen).toEqual(['jay'])
-    expect(birdMessage(s)).toContain('Jay')
+    expect(birdMessage(s)).toContain('a seed from far away')
   })
 
   it('with no empty soil beside it the seed goes into the bag, or is lost when the bag is full', () => {
-    const s = withSeeds('red-tulip', 'common-daisy', 'common-daisy')
+    const s = withSeeds('red-tulip', 'yellow-tulip', 'red-tulip')
     s.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
     s.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
     fill(s)
-    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, noLuck)
+    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, luck)
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'dog-rose', label: 'Seed from a Blackbird' })])
     expect(s.feeder?.lastVisit?.where).toBe('bag')
-    const t = withSeeds('dog-rose', 'dog-rose', 'dog-rose')
+    const t = withSeeds('dog-rose', 'dog-rose', 'common-daisy')
     t.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
     t.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
     fill(t)
     while (!bagFull(t)) buySeed(t, 'common-daisy')
     tick(t, BIRD_ARRIVAL_SECONDS, Infinity, noLuck)
     expect(t.feeder?.lastVisit).toMatchObject({ bird: 'sparrow', where: 'lost' })
+  })
+
+  it('the rarer the seeds fed, the likelier a bird brings the next flower; otherwise a common seed of what it ate', () => {
+    const jay = bird('jay')
+    expect(nextFlowerChance(jay, ['common-daisy', 'common-daisy', 'common-daisy'], {})).toBeCloseTo(0.15)
+    expect(nextFlowerChance(jay, ['oxeye-daisy', 'golden-marguerite', 'gerbera'], {})).toBeCloseTo(0.55)
+    expect(nextFlowerChance(jay, ['shasta-daisy', 'shasta-daisy', 'gerbera'], {})).toBe(1) // capped
+    expect(nextFlowerChance(bird('sparrow'), ['common-daisy'], {})).toBe(1) // the sparrow always leaves its daisy
+    for (const b of BIRDS) for (const x of b.otherwise ?? []) expect(species(x).tier).toBe(1)
+    // Three Common Daisies: 15%. A roll of 0.2 misses, so the jay leaves a Common Daisy.
+    const s = withSeeds('common-daisy', 'common-daisy', 'common-daisy')
+    s.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
+    s.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
+    fill(s)
+    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.2)
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Seed from a Jay' })])
+    expect(s.feeder?.lastVisit).toMatchObject({ bird: 'jay', species: 'common-daisy' })
+    expect(s.feeder?.lastVisit?.next).toBeUndefined()
+    expect(birdMessage(s)).toContain('only a Common Daisy seed')
+    // Three rarer daisies: 55%. The same roll now brings a tulip.
+    const t = withSeeds('oxeye-daisy', 'golden-marguerite', 'gerbera')
+    t.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
+    t.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
+    fill(t)
+    tick(t, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.2)
+    expect(t.seeds).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/) })])
+    expect(t.feeder?.lastVisit?.next).toBe(true)
+  })
+
+
+  it('feeder skills, bought with coins, raise the next-flower chance and bring birds sooner', () => {
+    const s = withSeeds()
+    const daisies: SpeciesId[] = ['common-daisy', 'common-daisy', 'common-daisy']
+    expect(birdArrivalSeconds({})).toBe(BIRD_ARRIVAL_SECONDS)
+    s.coins = 0
+    expect(learnFeederSkill(s, 'far-travellers').ok).toBe(false) // no coins
+    s.coins = 1_000_000
+    expect(learnFeederSkill(s, 'far-travellers').ok).toBe(true)
+    expect(s.coins).toBe(1_000_000 - 300)
+    expect(nextFlowerChance(bird('jay'), daisies, s.feeder!.skills)).toBeCloseTo(0.15 * 1.25)
+    s.feeder!.wait = BIRD_ARRIVAL_SECONDS
+    expect(learnFeederSkill(s, 'sweet-mix').ok).toBe(true)
+    expect(s.feeder!.wait).toBeCloseTo(BIRD_ARRIVAL_SECONDS * 0.8) // the wait under way gets shorter too
+    for (let i = 0; i < 2; i++) learnFeederSkill(s, 'sweet-mix')
+    expect(learnFeederSkill(s, 'sweet-mix').ok).toBe(false) // maxed
+    expect(birdArrivalSeconds(s.feeder!.skills)).toBeCloseTo(BIRD_ARRIVAL_SECONDS * 0.4)
+    expect(learnFeederSkill(newGame(), 'sweet-mix').ok).toBe(false) // no feeder
+    // Old saves get an empty skill list.
+    const old = withSeeds()
+    delete (old.feeder as { skills?: unknown }).skills
+    giveFeederSkills(old)
+    expect(old.feeder!.skills).toEqual({})
   })
 })
 
@@ -851,12 +972,12 @@ describe('skill tree', () => {
 
   it('earns one point per codex entry and spends them on ranks', () => {
     const s = newGame()
-    expect(learnSkill(s, 'wild-genes').ok).toBe(false)
+    expect(learnSkill(s, 'busy-bees').ok).toBe(false)
     points(s, 6)
-    expect(learnSkill(s, 'wild-genes').ok).toBe(true)
-    expect(learnSkill(s, 'wild-genes').ok).toBe(true)
-    expect(learnSkill(s, 'wild-genes').ok).toBe(true)
-    expect(learnSkill(s, 'wild-genes').ok).toBe(false) // maxed
+    expect(learnSkill(s, 'busy-bees').ok).toBe(true)
+    expect(learnSkill(s, 'busy-bees').ok).toBe(true)
+    expect(learnSkill(s, 'busy-bees').ok).toBe(true)
+    expect(learnSkill(s, 'busy-bees').ok).toBe(false) // maxed
     expect(skillPoints(s)).toBe(0)
   })
 
@@ -870,30 +991,24 @@ describe('skill tree', () => {
   it('needs the parent skill first', () => {
     const s = newGame()
     points(s, 10)
-    expect(learnSkill(s, 'cross-pollination').ok).toBe(false)
-    expect(learnSkill(s, 'wild-genes').ok).toBe(true)
-    expect(learnSkill(s, 'cross-pollination').ok).toBe(true)
+    expect(learnSkill(s, 'quick-refill').ok).toBe(false)
+    expect(learnSkill(s, 'deep-soak').ok).toBe(true)
+    expect(learnSkill(s, 'quick-refill').ok).toBe(true)
     expect(skillPoints(s)).toBe(8)
   })
 
-  it('skills boost watering, refills, honey, sale prices and hybrid chances', () => {
+  it('skills boost watering, refills, honey and sale prices', () => {
     const s = field({ 12: ['dog-rose', true] })
     points(s, 16)
     const tin = WATERING_CANS[0]
     const nectar0 = plotNectar(s)[12]
-    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler', 'wild-genes', 'cross-pollination'] as const) {
+    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'haggler'] as const) {
       expect(learnSkill(s, id).ok).toBe(true)
     }
     expect(canPower(s, tin)).toBeCloseTo(tin.power * 1.5)
     expect(canRefill(s)).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
     expect(plotNectar(s)[12]).toBeCloseTo(nectar0 * 1.2)
     expect(saleValue(s, 'dog-rose')).toBe(Math.round(flowerValue('dog-rose') * 1.2))
-    // Cross-pollination: Parrot's 40% becomes 48% (rich pollen from a bed of yellow tulips).
-    s.hives = [newHive(10, 'right')]
-    s.plots[11] = { id: 70, species: 'red-tulip', growth: 1e9 }
-    for (const [k, at] of [12, 13, 17, 18].entries()) s.plots[at] = { id: 71 + k, species: 'yellow-tulip', growth: 1e9 }
-    for (let k = 0; k < 3; k++) leg(s, () => 0.45)
-    expect(s.plots[11]!.pod?.species).toBe('parrot-tulip')
   })
 })
 
@@ -932,9 +1047,16 @@ describe('pacing', () => {
 describe('how a species is found', () => {
   it('every species has a plain-text way to find it, matching its sports, hybrids and birds', () => {
     for (const s of SPECIES) expect(howFound(s.id).length).toBeGreaterThan(0)
-    expect(howFound('oxeye-daisy')).toEqual(['A Common Daisy that blooms with at least 3 daisies right beside it (35%).'])
-    expect(howFound('black-baccara')).toEqual(['Cross two Red Roses, with rich pollen from a bed (15%).'])
-    expect(howFound('dog-rose')).toEqual(['Left by the Blackbird when the feeder holds 2 daisy and 1 tulip seeds.'])
-    expect(howFound('rembrandt-tulip')).toHaveLength(2) // beside a broken tulip, or by luck
+    expect(howFound('oxeye-daisy')).toEqual([
+      'Every Common Daisy that blooms with at least 3 daisies right beside it.',
+    ])
+    expect(howFound('black-baccara')).toEqual([
+      'Cross two Red Roses, with rich pollen from a bed.',
+    ])
+    expect(howFound('dog-rose')).toEqual(['Sometimes left by the Blackbird when the feeder holds 3 tulip seeds: the rarer the seeds, the likelier.'])
+    expect(howFound('rembrandt-tulip')).toEqual([
+      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown Rembrandt Tulip or Semper Augustus.',
+      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown rose.',
+    ])
   })
 })

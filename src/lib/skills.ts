@@ -2,11 +2,10 @@
 // one point, so points can't be farmed; they only come from discovering new flowers.
 
 export type SkillId =
-  | 'wild-genes' | 'cross-pollination'
   | 'deep-soak' | 'quick-refill'
   | 'busy-bees' | 'haggler'
 
-export type BranchId = 'genetics' | 'watering' | 'garden'
+export type BranchId = 'watering' | 'garden'
 
 export interface Skill {
   id: SkillId
@@ -22,21 +21,11 @@ export interface Skill {
 }
 
 export const BRANCHES: { id: BranchId; name: string }[] = [
-  { id: 'genetics', name: 'Genetics' },
   { id: 'watering', name: 'Watering' },
   { id: 'garden', name: 'Garden' },
 ]
 
 export const SKILLS: Skill[] = [
-  {
-    id: 'wild-genes', branch: 'genetics', name: 'Wild genes',
-    effect: 'Sports are 20% more likely', maxRank: 3, cost: [1, 2, 3],
-  },
-  {
-    id: 'cross-pollination', branch: 'genetics', name: 'Cross-pollination',
-    effect: 'Hybrids are 20% more likely', maxRank: 3, cost: [1, 2, 3],
-    requires: { id: 'wild-genes', rank: 1 },
-  },
   {
     id: 'deep-soak', branch: 'watering', name: 'Deep soak',
     effect: 'Watered flowers grow 25% faster still', maxRank: 3, cost: [1, 2, 3],
@@ -81,10 +70,6 @@ export function prerequisiteMet(ranks: SkillRanks, id: SkillId): boolean {
 
 // Effects. All take the learned ranks, so the rules stay plain functions.
 
-/** Multiplies every sport chance. */
-export const sportMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'wild-genes')
-/** Multiplies every hybrid chance. */
-export const hybridMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'cross-pollination')
 /** Multiplies every can's power. */
 export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
 export const refillMult = (r: SkillRanks) => 1 - 0.15 * rankOf(r, 'quick-refill')

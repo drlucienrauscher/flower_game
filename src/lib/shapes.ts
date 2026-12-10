@@ -1,6 +1,6 @@
 // Honey shapes (beds): every family has one fixed shape (never rotated). Grown flowers of that
 // family standing in that shape on the field (a bed) all make extra nectar, and their pollen is
-// rich: they never go to seed themselves, and only rich pollen can make a hybrid (see game.ts).
+// rich: only rich pollen can make a hybrid. They can still be pollinated, which breaks the bed (see game.ts).
 import type { FamilyId } from './species'
 
 /** A cell offset from the shape's top-left corner: [row, column]. */
@@ -58,12 +58,14 @@ export const SHAPE_BONUS: Record<number, number> = { 2: 2, 3: 3, 4: 5 }
 
 /**
  * Each family's shape: daisies in a row along the path, tulips in a square bed,
- * roses as a couple (two roses side by side boost each other).
+ * roses as a couple (two roses side by side boost each other), lilies in a corner, orchids in a T.
  */
 export const FAMILY_SHAPE: Record<FamilyId, Shape> = {
   daisy: TROMINOES[0],
   tulip: TETROMINOES[0],
   rose: DOMINOES[0],
+  lily: TROMINOES[2],
+  orchid: TETROMINOES[1],
 }
 
 export const shapeBonus = (f: FamilyId) => SHAPE_BONUS[FAMILY_SHAPE[f].cells.length]

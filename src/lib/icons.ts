@@ -21,6 +21,8 @@ export const BIRD_SPRITES: Record<string, PixelGrid> = {
   sparrow: sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#8a5a32', e: '#111111', k: '#3a2a1e', B: '#9a6a3c', W: '#6a4422', T: '#6a4422', C: '#e2c79a' }),
   jay: sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#d8b8a8', e: '#111111', k: '#2b1d14', B: '#c99a86', W: '#3a7ad0', T: '#1e1a1a', C: '#f0e0d0' }),
   blackbird: sprite(BIRD_SHAPE, { o: '#0e0b0b', H: '#24201f', e: '#f0a020', k: '#f0a020', B: '#2a2524', W: '#1a1716', T: '#1a1716', C: '#3a3434' }),
+  waxwing: sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#c89a7a', e: '#111111', k: '#111111', B: '#b88a6e', W: '#6a5a5a', T: '#e8c020', C: '#e8d0b8' }),
+  parakeet: sprite(BIRD_SHAPE, { o: '#1a3a12', H: '#6ac040', e: '#111111', k: '#d02020', B: '#5ab038', W: '#3a8a28', T: '#2e6a20', C: '#a8e070' }),
 }
 
 export const ICONS: Record<string, PixelGrid> = {

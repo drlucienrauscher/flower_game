@@ -18,17 +18,17 @@ const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 10, 2: 60, 3: 10 * MINUTE,
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
-/** How each family bends the tier numbers: daisies are quick and cheap, roses slow and dear. */
+/** How each family bends the tier numbers: daisies are quick and cheap; roses, lilies and orchids ever slower and dearer. */
 const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; honey: number }> = {
   daisy: { growth: 0.5, value: 0.6, honey: 1 },
   tulip: { growth: 1, value: 1.5, honey: 0.8 },
   rose: { growth: 2, value: 2, honey: 1.3 },
+  lily: { growth: 3, value: 3, honey: 1.6 },
+  orchid: { growth: 4, value: 4.5, honey: 2 },
 }
 
 /** Other flowers beside a grown rose grow this much slower (thorns). */
 export const THORN_SLOWDOWN = 0.25
-/** A grown daisy seeds a Common Daisy into an empty patch beside it about once in this many seconds. */
-export const DAISY_SPREAD_SECONDS = MINUTE
 
 /** The field is a square grid; plots start locked except the centre row. */
 export const FIELD_SIDE = 5
@@ -94,30 +94,35 @@ export function growthNeeded(id: SpeciesId): number {
   return TIER_GROWTH_NEEDED[species(id).tier] * factors(id).growth
 }
 
-export type CanId = 'tin' | 'copper' | 'silver' | 'gold'
+export type CanId = 'tin' | 'copper' | 'brass' | 'silver' | 'gold' | 'crystal' | 'cloud'
 
 export interface WateringCan {
   id: CanId
   name: string
-  /** Coins to buy, once. */
+  /** Coins to buy it; it replaces the can you had. */
   cost: number
   /** A watered flower grows this many times faster until it blooms. */
   power: number
 }
 
 /**
- * Watering cans, cheapest first. A watering lasts until the flower blooms, and every can refills
- * in CAN_REFILL_SECONDS; only their power differs.
+ * The watering can upgrades, cheapest first. The player owns one can at a time: buying a stronger
+ * one replaces it. A watering lasts until the flower blooms, and the can then refills in
+ * CAN_REFILL_SECONDS; only their power differs.
  */
 export const WATERING_CANS: WateringCan[] = [
   { id: 'tin', name: 'Tin can', cost: 15, power: 2 },
   { id: 'copper', name: 'Copper can', cost: 200, power: 5 },
-  { id: 'silver', name: 'Silver can', cost: 5_000, power: 20 },
+  { id: 'brass', name: 'Brass can', cost: 1_500, power: 10 },
+  { id: 'silver', name: 'Silver can', cost: 6_000, power: 20 },
   { id: 'gold', name: 'Gold can', cost: 50_000, power: 100 },
+  { id: 'crystal', name: 'Crystal can', cost: 400_000, power: 300 },
+  { id: 'cloud', name: 'Cloud can', cost: 3_000_000, power: 1_000 },
 ]
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
 export function formatDuration(seconds: number): string {
+  if (seconds === Infinity) return 'waiting'
   const s = Math.max(0, Math.ceil(seconds))
   // Two units, dropping the smaller one when it is zero ("30m", not "30m 0s").
   const two = (big: number, bigUnit: string, small: number, smallUnit: string) =>

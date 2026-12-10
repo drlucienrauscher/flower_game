@@ -39,9 +39,13 @@
   const feederSelected = $derived(selected !== null && game.feeder?.at === selected)
   /** Where a bird's seed can land, outlined while the feeder is selected. */
   const drops = $derived(feederSelected ? feederSpots(game) : [])
-  /** A hive's paths are only outlined while it is selected. */
+  /** While a hive is selected, the paths its bees are flying are outlined (unflown ones are not). */
   const selectedHive = $derived(selected !== null ? hiveOn(game, selected) : undefined)
-  const path = $derived(selectedHive ? hivePaths(selectedHive).flat() : [])
+  const path = $derived.by(() => {
+    if (!selectedHive) return []
+    const paths = hivePaths(selectedHive)
+    return [...new Set(selectedHive.bees.map((b) => b.path % paths.length))].flatMap((p) => paths[p])
+  })
   const multipliers = $derived(honeyMultipliers(game))
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
   const bees = $derived(

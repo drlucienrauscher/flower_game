@@ -2,17 +2,34 @@
   // Details for the bird feeder: its seeds, the bag to fill it from, and the latest visitor.
   import PixelSprite from './PixelSprite.svelte'
   import { BIRD_SPRITES, ICONS } from './icons'
-  import { FEEDER_SIZE, bird } from './birds'
+  import { FEEDER_SIZE, bird, birdFor } from './birds'
+  import { nextFlowerChance } from './feeder'
   import { family, familyOf } from './species'
   import { formatDuration } from './economy'
   import { feederFull, feederSpots, fillFeeder, speciesName, takeFromFeeder, type Feeder } from './game'
   import { act, game } from './store.svelte'
 
-  let { feeder, moving, onmove }: { feeder: Feeder; moving: boolean; onmove: () => void } = $props()
+  let {
+    feeder,
+    moving,
+    onmove,
+    skillsOpen,
+    onskills,
+  }: {
+    feeder: Feeder
+    moving: boolean
+    onmove: () => void
+    /** True while the feeder's skill menu is open over the field. */
+    skillsOpen: boolean
+    onskills: () => void
+  } = $props()
 
   const full = $derived(feederFull(game))
   const spots = $derived(feederSpots(game).length)
   const visit = $derived(feeder.lastVisit)
+  /** The bird the seeds in the feeder call, and its chance of bringing the next flower. */
+  const visitor = $derived(birdFor(feeder.seeds.map((x) => familyOf(x.species))))
+  const chance = $derived(nextFlowerChance(visitor, feeder.seeds.map((x) => x.species), feeder.skills))
 </script>
 
 <div class="head">
@@ -25,7 +42,8 @@
 
 <p class="hint">
   Fill it with {FEEDER_SIZE} seeds and a bird comes. Which bird depends on the mix of seed families. It eats the
-  seeds and drops one of its own into an empty patch beside the feeder (outlined).
+  seeds and drops one of its own into an empty patch beside the feeder (outlined). The rarer the seeds you feed,
+  the likelier it brings the next kind of flower.
 </p>
 
 <div class="slots">
@@ -45,6 +63,9 @@
 
 {#if full}
   <p class="sub"><PixelSprite grid={ICONS.feeder} scale={2} />A bird comes in {formatDuration(feeder.wait)}.</p>
+  {#if visitor.otherwise}
+    <p class="sub">Chance it brings something new: <b>{Math.round(chance * 100)}%</b></p>
+  {/if}
 {/if}
 {#if !spots}
   <p class="sub warn">No empty cleared patch beside it: a bird's seed goes into your bag instead.</p>
@@ -67,13 +88,16 @@
 
 {#if visit}
   <p class="sub">
-    <PixelSprite grid={BIRD_SPRITES[visit.bird]} scale={2} />Last visitor: {bird(visit.bird).name}{#if game.codex.includes(visit.species)}, who left a {speciesName(visit.species)} seed{/if}.
+    <PixelSprite grid={BIRD_SPRITES[visit.bird]} scale={2} />Last visitor: {bird(visit.bird).name}{#if game.codex.includes(visit.species)}, who left a {speciesName(visit.species)} seed{/if}{#if visit.next} from far away{/if}.
   </p>
 {/if}
 
 <div class="actions">
   <button class="small" class:primary={moving} onclick={onmove} title="Move the feeder to another empty patch">
     {moving ? 'Cancel move' : 'Move'}
+  </button>
+  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with coins: rarer seeds and quicker birds">
+    <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
   </button>
 </div>
 

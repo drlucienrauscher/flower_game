@@ -5,17 +5,18 @@
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
+  import FeederSkillsMenu from './lib/FeederSkillsMenu.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import SkillTree from './lib/SkillTree.svelte'
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { SEED_BAG_SIZE, STORAGE_SIZE, WATERING_CANS, formatNumber } from './lib/economy'
+  import { SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveOn, isFeeder, isHive, moveFeeder, nextPlotCost, unlockPlot,
+    canClear, hiveOn, isFeeder, isHive, moveFeeder, nextPlotCost, ownedCan, unlockPlot,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
@@ -25,9 +26,10 @@
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
   let selectedPlot = $state<number | null>(12)
-  /** Patch of the hive whose skill menu is open over the field, if any. */
+  /** Patch of the hive, or the feeder, whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
+  const skillsFeeder = $derived(hiveSkillsAt !== null && game.feeder?.at === hiveSkillsAt ? game.feeder : null)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
@@ -43,7 +45,7 @@
   let codexOpen = $state(false)
   let skillsOpen = $state(false)
   let shopOpen = $state(false)
-  const cansOwned = $derived(WATERING_CANS.filter((c) => c.id in game.cans).length)
+  const heldCan = $derived(ownedCan(game))
 
   function plantAt(plotIndex: number) {
     if (storedFlower) {
@@ -169,7 +171,7 @@
     </button>
     <button class="stat panel codex-button" title="Open the shop" onclick={() => (shopOpen = true)}>
       <PixelSprite grid={ICONS.can} scale={4} label="Shop" />
-      <div><span>Shop</span><strong>{cansOwned}/{WATERING_CANS.length} cans</strong></div>
+      <div><span>Shop</span><strong>{heldCan ? heldCan.name : 'No can'}</strong></div>
     </button>
   </div>
 </header>
@@ -222,6 +224,7 @@
           onbee={pickBee}
         />
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
+        {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (hiveSkillsAt = null)} />{/if}
       </div>
       {#if selectedPlot !== null}
         {@const i = selectedPlot}
@@ -232,7 +235,7 @@
           onbuyplots={startBuyingPlots}
           onsell={() => sellAt(i)}
           onstore={() => storeAt(i)}
-          onwater={(can) => act((s) => water(s, i, can))}
+          onwater={() => act((s) => water(s, i))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
           hiveSkillsOpen={hiveSkillsAt === i}

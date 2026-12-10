@@ -58,21 +58,17 @@
     </button>
     <span class="carry">carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}</span>
     {#if ways.length > 1}
-      <div class="ways" role="radiogroup" aria-label="Path of bee {k + 1}">
+      <select
+        class="way"
+        aria-label="Path of bee {k + 1}"
+        value={bee.path % ways.length}
+        onfocus={() => pick(k)}
+        onchange={(e) => { pick(k); const p = Number(e.currentTarget.value); if (bee.path % ways.length !== p) act((s) => setBeePath(s, hive.at, k, p)) }}
+      >
         {#each ways as way, p (p)}
-          <button
-            class="small way"
-            class:primary={bee.path % ways.length === p}
-            role="radio"
-            aria-checked={bee.path % ways.length === p}
-            disabled={!paths[p].length}
-            title={paths[p].length ? `Fly the ${way} path` : `The ${way} path runs into the fence`}
-            onclick={() => { pick(k); if (bee.path % ways.length !== p) act((s) => setBeePath(s, hive.at, k, p)) }}
-          >
-            {way}
-          </button>
+          <option value={p} disabled={!paths[p].length}>{way} path{paths[p].length ? '' : ' (fence)'}</option>
         {/each}
-      </div>
+      </select>
     {:else}
       <span class="carry">· {ways[0]} path</span>
     {/if}
@@ -157,13 +153,17 @@
   .carry {
     color: var(--muted);
   }
-  .ways {
-    display: flex;
-    flex-wrap: wrap;
-    width: 100%;
-  }
   .way {
+    margin-left: auto;
+    font: inherit;
+    font-size: 0.8rem;
     text-transform: capitalize;
+    color: var(--ink);
+    background: var(--paper-light);
+    border: none;
+    box-shadow: 0 0 0 var(--p) var(--ink);
+    padding: var(--p) calc(2 * var(--p));
+    cursor: pointer;
   }
   .actions {
     display: flex;

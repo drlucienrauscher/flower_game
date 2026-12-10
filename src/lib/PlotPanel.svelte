@@ -5,11 +5,11 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
+    THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
-    bagFull, canClear, canPower, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, saleValue, storageFull, underThorns,
+    bagFull, canClear, canPower, ownedCan, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
+    honeyMultipliers, saleValue, storageFull, underThorns, needsHost,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -41,7 +41,7 @@
     onsell: () => void
     /** Move this grown flower into storage. */
     onstore: () => void
-    onwater: (can: CanId) => void
+    onwater: () => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
     onmove: () => void
@@ -54,7 +54,7 @@
   const progress = $derived(flower ? growthProgress(flower) : 0)
   const needed = $derived(flower ? growthNeeded(flower.species) : 0)
   const fam = $derived(flower ? family(familyOf(flower.species)) : null)
-  const ownedCans = $derived(WATERING_CANS.filter((c) => c.id in game.cans))
+  const can = $derived(ownedCan(game))
   const multiplier = $derived(index !== null ? honeyMultipliers(game)[index] : 1)
   const hive = $derived(index !== null ? hiveOn(game, index) : undefined)
   /** The hives whose bees visit this patch, with how far out it lies. */
@@ -92,7 +92,7 @@
   {:else if hive}
     <HiveDetails {hive} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if game.feeder && game.feeder.at === index}
-    <FeederPanel feeder={game.feeder} {moving} {onmove} />
+    <FeederPanel feeder={game.feeder} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -115,7 +115,11 @@
 
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
-      <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
+      {#if needsHost(game, index!)}
+        <p class="sub warn">Not growing: an orchid needs a grown flower of another family right beside it to cling to.</p>
+      {:else}
+        <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
+      {/if}
       {#if flower.regrowing}
         <p class="sub">Growing back after giving a seed: it blooms as {speciesName(flower.species)} again.</p>
       {/if}
@@ -125,23 +129,21 @@
       {#if flower.boost}
         <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Watered: growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> until it blooms</p>
       {/if}
-      {#if ownedCans.length}
+      {#if can}
+        {@const wait = game.can?.left ?? 0}
+        {@const weaker = !!flower.boost && flower.boost.power >= canPower(game, can)}
         <div class="actions">
-          {#each ownedCans as can (can.id)}
-            {@const wait = game.cans[can.id] ?? 0}
-            {@const weaker = !!flower.boost && flower.boost.power >= canPower(game, can)}
-            <button
-              class:primary={wait <= 0 && !weaker}
-              disabled={wait > 0 || weaker}
-              title={weaker
-                ? 'Already watered at least this strongly'
-                : `Grows ${formatNumber(canPower(game, can))}× as fast until it blooms, then the can refills for ${formatDuration(canRefill(game))}`}
-              onclick={() => onwater(can.id)}
-            >
-              <PixelSprite grid={ICONS.can} scale={2} />{can.name}
-              <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `×${formatNumber(canPower(game, can))}`}</small>
-            </button>
-          {/each}
+          <button
+            class:primary={wait <= 0 && !weaker}
+            disabled={wait > 0 || weaker}
+            title={weaker
+              ? 'Already watered at least this strongly: only a stronger can from the shop helps'
+              : `Grows ${formatNumber(canPower(game, can))}× as fast until it blooms, then the can refills for ${formatDuration(canRefill(game))}`}
+            onclick={() => onwater()}
+          >
+            <PixelSprite grid={ICONS.can} scale={2} />Water with the {can.name}
+            <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `×${formatNumber(canPower(game, can))}`}</small>
+          </button>
         </div>
       {:else}
         <p class="hint">Buy a watering can in the shop to speed growing flowers up.</p>
@@ -168,7 +170,7 @@
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
         {#if multiplier > 1}
-          <p class="sub">In its bed it won't go to seed. Its pollen is rich.</p>
+          <p class="sub">In its bed its pollen is rich. If a bee pollinates it, it goes to seed and its bed is broken until it regrows.</p>
         {/if}
         {#if visits.length}
           {#each visits as v, k (k)}

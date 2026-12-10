@@ -5,7 +5,7 @@ import {
   type Surroundings,
 } from './species'
 import {
-  BASE_GROWTH_RATE, CAN_REFILL_SECONDS, DAISY_SPREAD_SECONDS, FIELD_CELLS, FIELD_SIDE,
+  BASE_GROWTH_RATE, CAN_REFILL_SECONDS, FIELD_CELLS, FIELD_SIDE,
   FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
   codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, honeyPerSecond,
   type CanId, type WateringCan,
@@ -13,12 +13,16 @@ import {
 import { shapeMultipliers } from './shapes'
 import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor, type BirdId } from './birds'
 import {
+  birdArrivalSeconds, feederPrerequisiteMet, feederRank, feederSkill, nextFeederRankCost, nextFlowerChance,
+  type FeederSkillId, type FeederSkillRanks,
+} from './feeder'
+import {
   REMOVED_HIVE_SKILLS, beeCount, hiveCapacity, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
   pathLength, ripenSeconds, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 import {
-  boostPowerMult, hybridMult, nextRankCost, pointsSpent, honeyMult, prerequisiteMet, refillMult,
-  saleMult, skill, sportMult, type SkillId, type SkillRanks,
+  boostPowerMult, nextRankCost, pointsSpent, honeyMult, prerequisiteMet, refillMult,
+  saleMult, skill, type SkillId, type SkillRanks,
 } from './skills'
 
 export interface Seed {
@@ -26,6 +30,8 @@ export interface Seed {
   /** What the seed grows into, unless it sports when it blooms. Hidden from the player until then. */
   species: SpeciesId
   label: string
+  /** The two species it was bred from (the seed head's flower, then the pollen's); missing for a pure seed. */
+  parents?: [SpeciesId, SpeciesId]
 }
 
 export interface Flower {
@@ -39,6 +45,8 @@ export interface Flower {
   watered?: boolean
   /** Growing back after giving a seed: it blooms as the same species again, without sporting. */
   regrowing?: boolean
+  /** The two species its seed was bred from; missing for a pure seed (some sports need them). */
+  parents?: [SpeciesId, SpeciesId]
   /**
    * Set once a bee has pollinated it: the flower has gone to seed. It makes no honey and gives
    * the bee no pollen; once ripe (left = 0) it is harvested into this seed, and the flower grows back.
@@ -47,6 +55,8 @@ export interface Flower {
     species: SpeciesId
     label: string
     left: number
+    /** This flower's species, then the pollen's. */
+    parents?: [SpeciesId, SpeciesId]
   }
 }
 
@@ -79,8 +89,13 @@ export interface Feeder {
   seeds: Seed[]
   /** Seconds until a bird comes, counting down while the feeder is full. */
   wait: number
-  /** The latest visit (n counts visits, so the UI can tell a new one). */
-  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; where: 'soil' | 'bag' | 'lost' }
+  /**
+   * The latest visit (n counts visits, so the UI can tell a new one; next when the bird brought the
+   * next flower rather than a common seed of what it ate).
+   */
+  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; where: 'soil' | 'bag' | 'lost'; next?: boolean }
+  /** The feeder's own skill ranks, bought with coins (feeder.ts). */
+  skills: FeederSkillRanks
 }
 
 /** A hive on the field, with its own honey, skill tree and bees. */
@@ -108,8 +123,8 @@ export interface GameState {
   codex: SpeciesId[]
   nextId: number
   totalBred: number
-  /** Watering cans owned, with seconds left until each is refilled (0 = ready). */
-  cans: Partial<Record<CanId, number>>
+  /** The one watering can owned, if any, with seconds left until it is refilled (0 = ready). */
+  can: { id: CanId; left: number } | null
   /** Skill ranks learned in the skill tree. */
   skills: SkillRanks
   /** The hives on the field, in the order they were bought. */
@@ -142,7 +157,7 @@ const done = (message: string): Outcome => ({ ok: true, message })
 export const STARTING_CELLS = [10, 11, 12, 13, 14]
 export const STARTING_HIVE = 11
 export function newFeeder(at: number): Feeder {
-  return { at, seeds: [], wait: BIRD_ARRIVAL_SECONDS }
+  return { at, seeds: [], wait: BIRD_ARRIVAL_SECONDS, skills: {} }
 }
 
 export function newGame(): GameState {
@@ -158,7 +173,7 @@ export function newGame(): GameState {
     codex: [],
     nextId: 2,
     totalBred: 0,
-    cans: {},
+    can: null,
     skills: {},
     hives: [newHive(STARTING_HIVE, 'right')],
     feeder: null,
@@ -187,6 +202,12 @@ export function learnSkill(state: GameState, id: SkillId): Outcome {
 export const canPower = (state: GameState, can: WateringCan) => can.power * boostPowerMult(state.skills)
 /** Seconds a can takes to refill, with skills (the same for every can). */
 export const canRefill = (state: GameState) => CAN_REFILL_SECONDS * refillMult(state.skills)
+/** The can the player owns, if any. */
+export const ownedCan = (state: GameState): WateringCan | null => WATERING_CANS.find((c) => c.id === state.can?.id) ?? null
+/** The can the shop sells next: the first one stronger than the one owned (null once the best is owned). */
+export function nextCan(state: GameState): WateringCan | null {
+  return WATERING_CANS[WATERING_CANS.findIndex((c) => c.id === state.can?.id) + 1] ?? null
+}
 
 export function newHive(at: number, facing: Facing): Hive {
   const hive: Hive = { at, facing, honey: 0, skills: {}, bees: [] }
@@ -254,8 +275,22 @@ export function underThorns(state: GameState, index: number): boolean {
   })
 }
 
+/**
+ * True when an orchid on this patch has no host: orchids are epiphytes and only grow while a grown
+ * flower of another family stands right beside them.
+ */
+export function needsHost(state: GameState, index: number): boolean {
+  const f = state.plots[index]
+  if (!f || familyOf(f.species) !== 'orchid' || isMature(f)) return false
+  return !orthogonalNeighbors(index).some((n) => {
+    const g = state.plots[n]
+    return isMature(g) && familyOf(g.species) !== 'orchid'
+  })
+}
+
 /** Speed (before watering) at which the flower on this patch grows. */
 export function plotGrowthRate(state: GameState, index: number): number {
+  if (needsHost(state, index)) return 0
   return BASE_GROWTH_RATE * (underThorns(state, index) ? 1 - THORN_SLOWDOWN : 1)
 }
 
@@ -297,7 +332,8 @@ function surroundings(state: GameState, index: number): Surroundings {
     .map((n) => state.plots[n])
     .filter((f): f is Flower => f !== null)
     .map((f) => ({ species: f.species, grown: isMature(f) }))
-  return { neighbors, watered: !!state.plots[index]?.watered }
+  const parents = state.plots[index]?.parents
+  return { neighbors, watered: !!state.plots[index]?.watered, ...(parents ? { parents } : {}) }
 }
 
 /**
@@ -306,13 +342,13 @@ function surroundings(state: GameState, index: number): Surroundings {
  * catch-up), while growth always uses the full dt, so long-growing flowers progress in real time.
  * (Thorns are judged at the start of the step, which is exact for frames and close enough for
  * long catch-ups.)
- * Flowers that bloom may sport (see bloomAs), and grown daisies may spread.
+ * Flowers that bloom sport when their condition holds (see bloomAs).
  * Returns the species discovered during this step.
  */
 export function tick(state: GameState, dt: number, maxProducing = Infinity, rng: Rng = Math.random): Discovery[] {
   const discoveries: Discovery[] = []
-  // Watering cans refill in real time, offline included.
-  for (const id of Object.keys(state.cans) as CanId[]) state.cans[id] = Math.max(0, state.cans[id]! - dt)
+  // The watering can refills in real time, offline included.
+  if (state.can) state.can.left = Math.max(0, state.can.left - dt)
   const rates = state.plots.map((_, i) => plotGrowthRate(state, i))
   // Grow everything; note when (seconds into dt) each flower is grown. Infinity = still growing.
   const grownAt = state.plots.map((flower, i) => {
@@ -331,7 +367,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   for (const [, i] of blooming) {
     const flower = state.plots[i]!
     // A flower growing back after giving a seed is the same plant: it never sports.
-    if (!flower.regrowing) flower.species = bloomAs(flower.species, surroundings(state, i), sportMult(state.skills), rng)
+    if (!flower.regrowing) flower.species = bloomAs(flower.species, surroundings(state, i))
     flower.growth = growthNeeded(flower.species)
     delete flower.boost
     delete flower.watered
@@ -339,24 +375,10 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
-  spreadDaisies(state, dt, rng)
   for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
   flyBees(state, Math.min(dt, maxProducing), rng)
   feedBirds(state, dt, rng)
   return discoveries
-}
-
-/** Each grown daisy may seed a Common Daisy into an empty cleared patch beside it (at most one per step). */
-function spreadDaisies(state: GameState, dt: number, rng: Rng) {
-  const chance = 1 - Math.exp(-dt / DAISY_SPREAD_SECONDS)
-  state.plots.forEach((f, i) => {
-    if (!inBloom(f) || familyOf(f.species) !== 'daisy') return
-    if (rng() >= chance) return
-    const spots = orthogonalNeighbors(i).filter((n) => state.unlocked[n] && state.plots[n] === null && !isTaken(state, n))
-    if (!spots.length) return
-    const at = spots[Math.floor(rng() * spots.length)]
-    state.plots[at] = { id: state.nextId++, species: 'common-daisy', growth: 0 }
-  })
 }
 
 /** A flower just bloomed: add its species to the codex and pay the bonus if it is new. */
@@ -368,15 +390,22 @@ function recordBloom(state: GameState, id: SpeciesId): Discovery | null {
   return { species: id, bonus }
 }
 
-/** Buy a watering can. Each tier is bought once and comes filled. */
+/**
+ * Buy a watering can. It replaces the can you have, so only a stronger one can be bought; it comes
+ * filled.
+ */
 export function buyCan(state: GameState, id: CanId): Outcome {
-  const can = WATERING_CANS.find((c) => c.id === id)
-  if (!can) return fail('The shop does not sell that.')
-  if (id in state.cans) return fail(`You already own the ${can.name}.`)
+  const at = WATERING_CANS.findIndex((c) => c.id === id)
+  if (at < 0) return fail('The shop does not sell that.')
+  const can = WATERING_CANS[at]
+  const held = ownedCan(state)
+  if (held && WATERING_CANS.indexOf(held) >= at) {
+    return fail(held.id === id ? `You already have the ${can.name}.` : `Your ${held.name} is already stronger.`)
+  }
   if (state.coins < can.cost) return fail(`The ${can.name} costs ${formatNumber(can.cost)} coins.`)
   state.coins -= can.cost
-  state.cans[id] = 0
-  return done(`Bought the ${can.name}.`)
+  state.can = { id, left: 0 }
+  return done(held ? `Traded your ${held.name} up for the ${can.name}.` : `Bought the ${can.name}.`)
 }
 
 /** Coins for the next hive, or null if the garden has them all. */
@@ -412,10 +441,11 @@ export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): O
   return done(`${hiveName(hive.skills)}: learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
 }
 
-export function water(state: GameState, plotIndex: number, id: CanId): Outcome {
-  const can = WATERING_CANS.find((c) => c.id === id)
-  if (!can || !(id in state.cans)) return fail('You do not own that watering can.')
-  if (state.cans[id]! > 0) return fail(`The ${can.name} is still refilling.`)
+/** Water a growing flower with your can: it grows faster until it blooms, and the can refills. */
+export function water(state: GameState, plotIndex: number): Outcome {
+  const can = ownedCan(state)
+  if (!can || !state.can) return fail('Buy a watering can in the shop first.')
+  if (state.can.left > 0) return fail(`The ${can.name} is still refilling.`)
   const flower = state.plots[plotIndex]
   if (!flower || growthProgress(flower) >= 1) return fail('Only growing flowers need water.')
   const power = canPower(state, can)
@@ -424,7 +454,7 @@ export function water(state: GameState, plotIndex: number, id: CanId): Outcome {
   }
   flower.boost = { power }
   flower.watered = true
-  state.cans[id] = canRefill(state)
+  state.can.left = canRefill(state)
   return done(`Watered with the ${can.name}: growing ×${formatNumber(power)} until it blooms.`)
 }
 
@@ -440,7 +470,7 @@ export function plant(state: GameState, seedId: number, plotIndex: number): Outc
   if (isFeeder(state, plotIndex)) return fail('The bird feeder stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
-  state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0 }
+  state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0, ...(seed.parents ? { parents: seed.parents } : {}) }
   return done(`Planted ${seed.label}.`)
 }
 
@@ -491,7 +521,7 @@ export function buyFeeder(state: GameState): Outcome {
   return done('Bought a bird feeder. Fill it with seeds and a bird will come; it drops a seed into empty soil beside the feeder.')
 }
 
-/** Put a seed from the bag into the feeder. Once full, a bird comes in BIRD_ARRIVAL_SECONDS. */
+/** Put a seed from the bag into the feeder. Once full, a bird comes in birdArrivalSeconds(). */
 export function fillFeeder(state: GameState, seedId: number): Outcome {
   const feeder = state.feeder
   if (!feeder) return fail('Buy a bird feeder in the shop first.')
@@ -501,7 +531,7 @@ export function fillFeeder(state: GameState, seedId: number): Outcome {
   const [seed] = state.seeds.splice(i, 1)
   feeder.seeds.push(seed)
   if (feederFull(state)) {
-    feeder.wait = BIRD_ARRIVAL_SECONDS
+    feeder.wait = birdArrivalSeconds(feeder.skills)
     return done('The feeder is full. A bird will come soon.')
   }
   return done(`Put ${seed.label} in the feeder.`)
@@ -514,7 +544,7 @@ export function takeFromFeeder(state: GameState, seedId: number): Outcome {
   if (!feeder || i < 0) return fail('That seed is not in the feeder.')
   if (bagFull(state)) return fail(BAG_FULL)
   state.seeds.push(...feeder.seeds.splice(i, 1))
-  feeder.wait = BIRD_ARRIVAL_SECONDS
+  feeder.wait = birdArrivalSeconds(feeder.skills)
   return done('Took the seed back.')
 }
 
@@ -537,9 +567,10 @@ export function feederSpots(state: GameState): number[] {
 }
 
 /**
- * Once the feeder is full, a bird comes after BIRD_ARRIVAL_SECONDS. Which one depends on the mix of
- * seed families (birdFor). It eats the seeds and leaves one of its own: as a sprout in an empty
- * cleared patch beside the feeder (picked at random), otherwise in the bag (lost if the bag is full).
+ * Once the feeder is full, a bird comes after birdArrivalSeconds(). Which one depends on the mix of
+ * seed families (birdFor). It eats the seeds and may bring the next flower family; the rarer the
+ * seeds, the likelier (nextFlowerChance). Otherwise it leaves a common seed of what it ate. The seed
+ * lands as a sprout in an empty cleared patch beside the feeder (picked at random), otherwise in the bag (lost if the bag is full).
  */
 function feedBirds(state: GameState, dt: number, rng: Rng) {
   const f = state.feeder
@@ -547,9 +578,11 @@ function feedBirds(state: GameState, dt: number, rng: Rng) {
   f.wait -= dt
   if (f.wait > 0) return
   const visitor = birdFor(f.seeds.map((x) => familyOf(x.species)))
-  const leaves = visitor.leaves[Math.floor(rng() * visitor.leaves.length) % visitor.leaves.length]
+  const next = rng() < nextFlowerChance(visitor, f.seeds.map((x) => x.species), f.skills)
+  const pool = next || !visitor.otherwise ? visitor.leaves : visitor.otherwise
+  const leaves = pool[Math.floor(rng() * pool.length) % pool.length]
   f.seeds = []
-  f.wait = BIRD_ARRIVAL_SECONDS
+  f.wait = birdArrivalSeconds(f.skills)
   if (!state.birdsSeen.includes(visitor.id)) state.birdsSeen.push(visitor.id)
   let where: 'soil' | 'bag' | 'lost' = 'lost'
   const spots = feederSpots(state)
@@ -560,7 +593,7 @@ function feedBirds(state: GameState, dt: number, rng: Rng) {
     state.seeds.push({ id: state.nextId++, species: leaves, label: `Seed from a ${visitor.name}` })
     where = 'bag'
   }
-  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, where }
+  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, where, ...(next && visitor.otherwise ? { next: true } : {}) }
 }
 
 /** What the latest bird did, for the log. */
@@ -568,11 +601,13 @@ export function birdMessage(state: GameState): string {
   const v = state.feeder?.lastVisit
   if (!v) return ''
   const b = bird(v.bird)
-  if (v.where === 'soil') return `A ${b.name} came to the feeder and dropped a seed into the soil beside it. Something is sprouting.`
+  // The next flower stays a mystery until it blooms; a common seed of what it ate can be named.
+  const seed = v.next ? 'a seed from far away' : `${b.otherwise ? 'only ' : ''}a ${speciesName(v.species)} seed`
+  if (v.where === 'soil') return `A ${b.name} came to the feeder and dropped ${seed} into the soil beside it. Something is sprouting.`
   const tip = 'Keep a cleared patch beside the feeder empty so seeds land there.'
   return v.where === 'bag'
-    ? `A ${b.name} came to the feeder. Its seed went into your bag. ${tip}`
-    : `A ${b.name} came to the feeder, but its seed was lost: your bag was full. ${tip}`
+    ? `A ${b.name} came to the feeder. It left ${seed}, which went into your bag. ${tip}`
+    : `A ${b.name} came to the feeder, but ${seed} it left was lost: your bag was full. ${tip}`
 }
 
 const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
@@ -663,10 +698,11 @@ function dropPollen(bee: Bee) {
  * A bee arrives at a patch.
  * - At its hive: if it brings pollen home, the nectar of the trip becomes honey (up to what the
  *   hive holds); without pollen the nectar is lost. Either way it drops its load.
- * - At a flower in bloom it gathers nectar. A flower in a bed (its family's shape) is never
- *   pollinated: the bee takes its rich pollen. Any other flower that gets pollen of its own family
- *   (not its own) is pollinated and goes to seed; only rich pollen can make a hybrid, plain pollen
- *   gives a seed of one of the parents. Otherwise the bee takes the flower's plain pollen.
+ * - At a flower in bloom it gathers nectar. A flower that gets pollen of its own family (not its
+ *   own) is pollinated and goes to seed; only rich pollen can make a hybrid, plain pollen gives a
+ *   seed of one of the parents. That holds for a flower in a bed (its family's shape) too: going to
+ *   seed takes it out of bloom, so its bed is broken until the seed is harvested and it regrows.
+ *   Otherwise the bee takes the flower's pollen: rich from a bed, plain from anywhere else.
  * Empty patches, sprouts and seed heads change nothing. `later` is how much of the step is left,
  * for ripening.
  */
@@ -680,26 +716,27 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   const f = state.plots[at]
   if (!inBloom(f)) return
   bee.nectar = (bee.nectar ?? 0) + plotNectar(state)[at]
-  if (inBed(state)[at]) {
-    bee.carry = f.species
-    bee.carryFrom = at
-    bee.rich = true
-    return
-  }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
     const rich = !!bee.rich
     f.pod = {
-      species: breedSpecies(f.species, bee.carry, { hybridMult: rich ? hybridMult(state.skills) : 0 }, rng),
+      species: breedSpecies(f.species, bee.carry, { rich: !!rich }, rng),
       label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
+      parents: [f.species, bee.carry],
       left: Math.max(0, ripenSeconds(hive.skills) - later),
     }
     dropPollen(bee)
     return
   }
+  if (staining(bee, f.species)) return
   bee.carry = f.species
   bee.carryFrom = at
-  delete bee.rich
+  if (inBed(state)[at]) bee.rich = true
+  else delete bee.rich
 }
+
+/** Lily pollen stains: a bee carrying it keeps it past flowers of other families. */
+const staining = (bee: Bee, next: SpeciesId) =>
+  !!bee.carry && familyOf(bee.carry) === 'lily' && familyOf(next) !== 'lily'
 
 /**
  * Fly every bee of every hive for dt seconds, arrival by arrival in time order (so bees sharing
@@ -770,7 +807,7 @@ export function harvestPod(state: GameState, index: number): Outcome {
   if (f.pod.left > 0) return fail(`The seed head is still ripening (${formatDuration(f.pod.left)}).`)
   if (bagFull(state)) return fail(BAG_FULL)
   const pod = f.pod
-  state.seeds.push({ id: state.nextId++, species: pod.species, label: pod.label })
+  state.seeds.push({ id: state.nextId++, species: pod.species, label: pod.label, ...(pod.parents ? { parents: pod.parents } : {}) })
   state.totalBred++
   delete f.pod
   f.growth = 0
@@ -903,4 +940,41 @@ export function refundRemovedHiveSkills(state: GameState): number {
   }
   for (const f of state.plots) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
   return refunded
+}
+
+/**
+ * Saves from before the one-can rule kept every can bought, each with its own refill timer. Keep
+ * only the strongest, ready to use. Returns its name, or null if the save needed no change.
+ */
+export function keepStrongestCan(state: GameState): string | null {
+  const old = (state as { cans?: Partial<Record<CanId, number>> }).cans
+  if (!old) {
+    state.can ??= null
+    return null
+  }
+  delete (state as { cans?: unknown }).cans
+  const best = WATERING_CANS.filter((c) => c.id in old).at(-1)
+  state.can = best ? { id: best.id, left: 0 } : null
+  return best && Object.keys(old).length > 1 ? best.name : null
+}
+
+/** Learn the next rank of one of the feeder's skills, paid with coins. */
+export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
+  const feeder = state.feeder
+  if (!feeder) return fail('Buy a bird feeder in the shop first.')
+  const s = feederSkill(id)
+  const cost = nextFeederRankCost(feeder.skills, id)
+  if (cost === null) return fail(`${s.name} is already at its highest rank.`)
+  if (!feederPrerequisiteMet(feeder.skills, id)) return fail(`Learn ${feederSkill(s.requires!.id).name} first.`)
+  if (state.coins < cost) return fail(`${s.name} costs ${formatNumber(cost)} coins.`)
+  state.coins -= cost
+  feeder.skills[id] = feederRank(feeder.skills, id) + 1
+  // A quicker mix shortens the wait already under way, never lengthens it.
+  if (id === 'sweet-mix') feeder.wait = Math.min(feeder.wait, birdArrivalSeconds(feeder.skills))
+  return done(`Bird feeder: learned ${s.name}${s.maxRank > 1 ? ` (rank ${feeder.skills[id]})` : ''}.`)
+}
+
+/** Saves from before feeder skills have a feeder without a skill list. */
+export function giveFeederSkills(state: GameState) {
+  if (state.feeder) state.feeder.skills ??= {}
 }

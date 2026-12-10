@@ -1,13 +1,14 @@
 // Blooms are named species grouped in families. Each family carries a theme from real flower lore,
 // and the theme sets how the family plays. New species come two ways:
-// - hybrids: crossing two particular species may give a third (HYBRIDS);
-// - sports: a growing flower may turn into a variety when it blooms, depending on what happened
-//   around it while it grew (each species' `sports`).
+// - hybrids: crossing two particular species with rich pollen gives a third, always (HYBRIDS);
+// - sports: a growing flower turns into a variety when it blooms, always, if the right thing happened
+//   around it while it grew (each species' `sports`). Some sports also need the seed to
+//   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
 export type Rng = () => number
 
-export type FamilyId = 'daisy' | 'tulip' | 'rose'
+export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'orchid'
 
 export interface Family {
   id: FamilyId
@@ -26,14 +27,14 @@ export const FAMILIES: Family[] = [
     name: 'Daisies',
     one: 'Daisy',
     theme: 'Beginnings',
-    mechanic: 'Cheap and quick. A grown daisy now and then seeds a Common Daisy into an empty patch beside it.',
+    mechanic: 'Cheap and quick. Where they grow decides what they become: crowded, alone or watered.',
   },
   {
     id: 'tulip',
     name: 'Tulips',
     one: 'Tulip',
     theme: 'Greed',
-    mechanic: 'Broken tulips: a tulip that blooms beside a broken one often breaks too.',
+    mechanic: 'Broken tulips: the break spreads. A tulip that blooms beside a broken one breaks too.',
   },
   {
     id: 'rose',
@@ -42,12 +43,28 @@ export const FAMILIES: Family[] = [
     theme: 'Love and thorns',
     mechanic: 'Valuable but slow. Thorns: other flowers growing beside a grown rose grow 25% slower.',
   },
+  {
+    id: 'lily',
+    name: 'Lilies',
+    one: 'Lily',
+    theme: 'Purity',
+    mechanic: 'Staining pollen: a bee that touches a lily keeps its pollen past other flowers, until it reaches the next lily or home.',
+  },
+  {
+    id: 'orchid',
+    name: 'Orchids',
+    one: 'Orchid',
+    theme: 'Obsession',
+    mechanic: 'Epiphytes: an orchid only grows while a grown flower of another family stands right beside it.',
+  },
 ]
 
 export type SpeciesId =
   | 'common-daisy' | 'oxeye-daisy' | 'golden-marguerite' | 'gerbera' | 'shasta-daisy'
   | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
+  | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
+  | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
 
 export type Tier = 1 | 2 | 3 | 4 | 5
 
@@ -61,14 +78,15 @@ export type Condition =
   | { kind: 'watered' }
   /** A grown flower of one of these families or species stands right beside it. */
   | { kind: 'beside'; families?: FamilyId[]; species?: SpeciesId[] }
-  /** Pure luck. */
-  | { kind: 'luck' }
 
 export interface Sport {
   to: SpeciesId
   when: Condition
-  /** Chance it happens when the condition holds (before skills). */
-  chance: number
+  /**
+   * Only a flower grown from a seed bred from these two species (in either order) can sport this
+   * way; a pure seed (from a bird, the shop or the codex) never does.
+   */
+  bred?: [SpeciesId, SpeciesId]
 }
 
 export interface Species {
@@ -89,11 +107,11 @@ export const SPECIES: Species[] = [
   {
     id: 'common-daisy', family: 'daisy', name: 'Common Daisy', tier: 1,
     lore: 'The "day\'s eye": it opens at dawn and closes at dusk.',
-    clue: 'No coin is asked, no hand must sow:\nwhere it is dropped, the eye will grow.',
+    clue: 'No coin is asked to bring it home:\nthe humblest eye, the meadow\'s own.',
     sports: [
-      { to: 'gerbera', when: { kind: 'watered' }, chance: 0.25 },
-      { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 3 }, chance: 0.35 },
-      { to: 'golden-marguerite', when: { kind: 'alone' }, chance: 0.35 },
+      { to: 'gerbera', when: { kind: 'watered' } },
+      { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 3 } },
+      { to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['common-daisy', 'oxeye-daisy'] },
     ],
   },
   {
@@ -104,7 +122,7 @@ export const SPECIES: Species[] = [
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
     lore: 'A loner of dry, sunny slopes.',
-    clue: 'No neighbour near, no sister\'s shade:\nalone in the sun its gold is made.',
+    clue: 'Child of the crowded eye, set down alone:\nin the sun it makes the gold its own.',
   },
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
@@ -122,8 +140,8 @@ export const SPECIES: Species[] = [
     lore: 'A declaration of love, and the first bulb of every speculator.',
     clue: 'Never sown in this garden\'s soil:\na forgetful thief brings it, not your toil.',
     sports: [
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
-      { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
     ],
   },
   {
@@ -131,8 +149,8 @@ export const SPECIES: Species[] = [
     lore: 'Sunshine in a cup.',
     clue: 'Sunlight in a cup from far away,\nwhat a blue-winged thief forgot one day.',
     sports: [
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
-      { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
     ],
   },
   {
@@ -140,14 +158,14 @@ export const SPECIES: Species[] = [
     lore: 'Frilled and flamed like a parrot\'s feathers.',
     clue: 'When sun and flame are richly wed,\nthe feathers ruffle, yellow and red.',
     sports: [
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] }, chance: 0.5 },
-      { to: 'rembrandt-tulip', when: { kind: 'luck' }, chance: 0.04 },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
+      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
     ],
   },
   {
     id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 3,
     lore: 'Its flames came from a virus, and the virus spreads.',
-    clue: 'Sometimes a cup will crack with flame,\nand all its neighbours catch the same.',
+    clue: 'The thorn\'s small green guests crawl next door:\nthe cup they touch is plain no more.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
@@ -160,8 +178,8 @@ export const SPECIES: Species[] = [
     lore: 'The wild rose of hedgerows, simple and thorny.',
     clue: 'A singer in black drops it where it sings:\nthe hedgerow\'s thorn on borrowed wings.',
     sports: [
-      { to: 'red-rose', when: { kind: 'beside', families: ['rose'] }, chance: 0.35 },
-      { to: 'white-rose', when: { kind: 'beside', families: ['daisy'] }, chance: 0.35 },
+      { to: 'red-rose', when: { kind: 'beside', families: ['rose'] } },
+      { to: 'white-rose', when: { kind: 'beside', families: ['daisy'] } },
     ],
   },
   {
@@ -189,6 +207,74 @@ export const SPECIES: Species[] = [
     lore: 'Roses cannot make blue. It stands for the impossible.',
     clue: 'The darkest rose and the joined one, wed:\nthe impossible blooms where hope is fed.',
   },
+  // Lilies: purity.
+  {
+    id: 'madonna-lily', family: 'lily', name: 'Madonna Lily', tier: 1,
+    lore: 'Grown for three thousand years; painted into every Annunciation.',
+    clue: 'A wanderer crested, masked and bold,\nbrings it for hips the roses hold.',
+    sports: [{ to: 'easter-lily', when: { kind: 'beside', species: ['white-rose'] } }],
+  },
+  {
+    id: 'tiger-lily', family: 'lily', name: 'Tiger Lily', tier: 1,
+    lore: 'Orange and black-spotted, it nods its head like a big cat stalking.',
+    clue: 'Striped not, but spotted, orange and fierce,\nthe wanderer brings it from far-off piers.',
+    sports: [{ to: 'stargazer-lily', when: { kind: 'alone' }, bred: ['tiger-lily', 'madonna-lily'] }],
+  },
+  {
+    id: 'stargazer-lily', family: 'lily', name: 'Stargazer Lily', tier: 2,
+    lore: 'Bred in 1978 by Leslie Woodriff; unlike other lilies it faces the sky.',
+    clue: 'Born of the spotted cat and the Virgin\'s flower,\nalone it looks up at the starry hour.',
+  },
+  {
+    id: 'easter-lily', family: 'lily', name: 'Easter Lily', tier: 2,
+    lore: 'A white trumpet forced to bloom for spring feasts.',
+    clue: 'Pure beside pure, York\'s own near:\nthe Virgin\'s lily rings out clear.',
+  },
+  {
+    id: 'regal-lily', family: 'lily', name: 'Regal Lily', tier: 3,
+    lore: 'Ernest Wilson carried its bulbs out of China in 1910 with a leg broken by a landslide: his "lily limp".',
+    clue: 'The one that looks up, the one that rings:\nrichly wed, they crown their kings.',
+    sports: [{ to: 'golden-rayed-lily', when: { kind: 'crowd', family: 'lily', min: 3 } }],
+  },
+  {
+    id: 'golden-rayed-lily', family: 'lily', name: 'Golden-rayed Lily', tier: 4,
+    lore: 'The Queen of Lilies, from the mountains of Japan, its petals rayed with gold.',
+    clue: 'Where the regal stands amid its court,\na queen is crowned of the golden sort.',
+  },
+  // Orchids: obsession.
+  {
+    id: 'moth-orchid', family: 'orchid', name: 'Moth Orchid', tier: 1,
+    lore: 'Its petals were once mistaken for moths in flight.',
+    clue: 'A green escapee screeching in the park\nbrings it for lilies, before the dark.',
+    sports: [{ to: 'vanilla-orchid', when: { kind: 'watered' } }],
+  },
+  {
+    id: 'bee-orchid', family: 'orchid', name: 'Bee Orchid', tier: 1,
+    lore: 'Its lip is dressed up as a bee, to fool real bees into visiting.',
+    clue: 'A flower in costume, furry and brown:\nthe green escapee brings it to town.',
+    sports: [{ to: 'ladys-slipper', when: { kind: 'beside', families: ['rose'] } }],
+  },
+  {
+    id: 'ladys-slipper', family: 'orchid', name: 'Lady\'s Slipper', tier: 2,
+    lore: 'So rare in Britain that its last wild plant was guarded day and night.',
+    clue: 'Fleeing the thorns, a lady fair\nleft her slipper growing there.',
+  },
+  {
+    id: 'vanilla-orchid', family: 'orchid', name: 'Vanilla Orchid', tier: 2,
+    lore: 'In 1841 Edmond Albius, a twelve-year-old enslaved boy on Réunion, found how to pollinate it by hand.',
+    clue: 'Give the moth a drink, and then\nit smells of sweets for children and men.',
+  },
+  {
+    id: 'darwins-orchid', family: 'orchid', name: 'Darwin\'s Orchid', tier: 3,
+    lore: 'Its nectar sits a foot deep. Darwin foretold a moth with a tongue that long; it was found in 1903.',
+    clue: 'The slipper and the sweet one, richly wed:\na tongue a foot long, a scientist said.',
+    sports: [{ to: 'ghost-orchid', when: { kind: 'beside', species: ['black-baccara'] } }],
+  },
+  {
+    id: 'ghost-orchid', family: 'orchid', name: 'Ghost Orchid', tier: 5,
+    lore: 'Leafless, it seems to float in the dark of Florida\'s swamps. Collectors have gone to jail for it.',
+    clue: 'Where the night-black rose keeps guard till dawn,\nDarwin\'s star turns pale, its leaves all gone.',
+  },
 ]
 
 const BY_ID = new Map(SPECIES.map((s) => [s.id, s]))
@@ -199,24 +285,26 @@ export const familyOf = (id: SpeciesId): FamilyId => species(id).family
 export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.family === f)
 
 /** Species that grow wild: the starting daisy and the seeds the shop sells are these. */
-export const WILD_SPECIES: SpeciesId[] = ['common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose']
+export const WILD_SPECIES: SpeciesId[] = [
+  'common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
+]
 
 export interface Hybrid {
   a: SpeciesId
   b: SpeciesId
   result: SpeciesId
-  /** Chance the cross gives the hybrid (before skills). */
-  chance: number
 }
 
-/** Crosses that may give a new species. Order of a/b does not matter; a may equal b. */
+/** Crosses that give a new species, always, when the pollen is rich. Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
-  { a: 'oxeye-daisy', b: 'golden-marguerite', result: 'shasta-daisy', chance: 0.25 },
-  { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip', chance: 0.4 },
-  { a: 'rembrandt-tulip', b: 'red-tulip', result: 'semper-augustus', chance: 0.05 },
-  { a: 'red-rose', b: 'white-rose', result: 'tudor-rose', chance: 0.25 },
-  { a: 'red-rose', b: 'red-rose', result: 'black-baccara', chance: 0.15 },
-  { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose', chance: 0.04 },
+  { a: 'oxeye-daisy', b: 'golden-marguerite', result: 'shasta-daisy' },
+  { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip' },
+  { a: 'rembrandt-tulip', b: 'red-tulip', result: 'semper-augustus' },
+  { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
+  { a: 'red-rose', b: 'red-rose', result: 'black-baccara' },
+  { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose' },
+  { a: 'stargazer-lily', b: 'easter-lily', result: 'regal-lily' },
+  { a: 'ladys-slipper', b: 'vanilla-orchid', result: 'darwins-orchid' },
 ]
 
 export function findHybrid(x: SpeciesId, y: SpeciesId): Hybrid | undefined {
@@ -225,17 +313,17 @@ export function findHybrid(x: SpeciesId, y: SpeciesId): Hybrid | undefined {
 
 /** What breeding needs to know about the world beyond the parents. */
 export interface BreedContext {
-  /** Multiplies every hybrid chance (skills). */
-  hybridMult: number
+  /** The pollen came from a flower in a bed: only rich pollen makes a hybrid. */
+  rich: boolean
 }
 
 /**
- * The species of a seed from two parents: their hybrid if they have one and the roll succeeds;
- * otherwise one of the parents' species at random.
+ * The species of a seed from two parents: their hybrid, always, if they have one and the pollen is
+ * rich; otherwise one of the parents' species at random.
  */
 export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, rng: Rng = Math.random): SpeciesId {
   const h = findHybrid(a, b)
-  if (h && rng() < Math.min(1, h.chance * ctx.hybridMult)) return h.result
+  if (h && ctx.rich) return h.result
   return rng() < 0.5 ? a : b
 }
 
@@ -244,6 +332,8 @@ export interface Surroundings {
   /** Flowers right beside it (growing or grown). */
   neighbors: { species: SpeciesId; grown: boolean }[]
   watered: boolean
+  /** The two species its seed was bred from; missing for a pure seed. */
+  parents?: [SpeciesId, SpeciesId]
 }
 
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
@@ -258,15 +348,23 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       return s.neighbors.some(
         (n) => n.grown && (c.families?.includes(familyOf(n.species)) || c.species?.includes(n.species)),
       )
-    case 'luck':
-      return true
   }
 }
 
-/** The species a flower blooms as: the first of its sports whose condition holds and roll succeeds. */
-export function bloomAs(id: SpeciesId, s: Surroundings, sportMult: number, rng: Rng = Math.random): SpeciesId {
-  for (const sport of species(id).sports ?? []) {
-    if (conditionHolds(sport.when, s) && rng() < Math.min(1, sport.chance * sportMult)) return sport.to
-  }
+/** True when a sport has no parent requirement, or the flower was bred from exactly those parents. */
+function bredFrom(sport: Sport, s: Surroundings): boolean {
+  if (!sport.bred) return true
+  if (!s.parents) return false
+  const [a, b] = sport.bred
+  const [x, y] = s.parents
+  return (a === x && b === y) || (a === y && b === x)
+}
+
+/**
+ * The species a flower blooms as: the first of its sports whose condition holds. Nothing is left to
+ * luck: once the player has worked out a sport's condition, it always happens.
+ */
+export function bloomAs(id: SpeciesId, s: Surroundings): SpeciesId {
+  for (const sport of species(id).sports ?? []) if (bredFrom(sport, s) && conditionHolds(sport.when, s)) return sport.to
   return id
 }

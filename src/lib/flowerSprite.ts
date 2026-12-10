@@ -23,6 +23,16 @@ const GERBERA: Ramp = { outline: '#6a1030', shade: '#c8305a', base: '#f8507a', l
 const BLACK_RED: Ramp = { outline: '#14020a', shade: '#3a0612', base: '#5e0c1e', light: '#8e2032', accent: '#14020a' }
 const BLUE: Ramp = { outline: '#1a2a6a', shade: '#3050b0', base: '#4a7ae0', light: '#9ac0ff', accent: '#1a2a6a' }
 const CREAM: Ramp = { outline: '#5a4a30', shade: '#e0d0b0', base: '#fff4e0', light: '#ffffff', accent: '#a08030' }
+const ORANGE: Ramp = { outline: '#5a2408', shade: '#c85a10', base: '#f08a20', light: '#ffc060', accent: '#3a1408' }
+const STAR_PINK: Ramp = { outline: '#5a1030', shade: '#c03a6a', base: '#f06a98', light: '#ffc0d8', accent: '#8a1038' }
+const REGAL: Ramp = { outline: '#4a2a50', shade: '#a880b0', base: '#f6f0f4', light: '#ffffff', accent: '#7a3a80' }
+const LILAC: Ramp = { outline: '#4a2050', shade: '#b07ac0', base: '#e8b8f0', light: '#fff0ff', accent: '#6a2a70' }
+const MOTH: Ramp = { outline: '#5a4a68', shade: '#d4c8dc', base: '#faf6fc', light: '#ffffff', accent: '#a03070' }
+const GREEN_GOLD: Ramp = { outline: '#4a4a10', shade: '#a8a030', base: '#e0d860', light: '#fff8b0', accent: '#6a5a10' }
+const GHOST: Ramp = { outline: '#6a7a80', shade: '#d8e4e8', base: '#f8fcfc', light: '#ffffff', accent: '#9ab0b8' }
+const LIP_PINK: Ramp = { outline: '#5a1040', shade: '#a02060', base: '#d04888', light: '#f090c0', accent: '#ffe040' }
+const LIP_BEE: Ramp = { outline: '#2a1408', shade: '#4a2a10', base: '#7a4a20', light: '#b07a40', accent: '#f0d040' }
+const LIP_GOLD: Ramp = { outline: '#5a3a08', shade: '#c08a10', base: '#f0c030', light: '#ffe880', accent: '#a04010' }
 
 const GOLD_CENTER: Ramp = { outline: '#6a4010', shade: '#c07818', base: '#f0b030', light: '#ffe070', accent: '' }
 const AMBER_CENTER: Ramp = { outline: '#5a3008', shade: '#a05a10', base: '#d88a20', light: '#ffc050', accent: '' }
@@ -36,6 +46,8 @@ type Look =
   | { head: 'wild-rose'; ramp: Ramp; center: Ramp; radius: number; centerR: number }
   | { head: 'tulip' | 'parrot'; ramp: Ramp; flame?: string; base?: string }
   | { head: 'rose'; ramp: Ramp; inner?: Ramp; radius: number }
+  | { head: 'lily'; ramp: Ramp; stamen: string; spots?: string; stripe?: string }
+  | { head: 'orchid'; ramp: Ramp; lip: Ramp }
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
@@ -54,6 +66,18 @@ const LOOKS: Record<SpeciesId, Look> = {
   'tudor-rose': { head: 'rose', ramp: RED, inner: WHITE, radius: 7.2 },
   'black-baccara': { head: 'rose', ramp: BLACK_RED, radius: 7.2 },
   'blue-rose': { head: 'rose', ramp: BLUE, radius: 7.8 },
+  'madonna-lily': { head: 'lily', ramp: WHITE, stamen: '#e0a020' },
+  'tiger-lily': { head: 'lily', ramp: ORANGE, stamen: '#6a2a08', spots: '#3a1408' },
+  'stargazer-lily': { head: 'lily', ramp: STAR_PINK, stamen: '#8a3a10', spots: '#8a1038', stripe: '#ffffff' },
+  'easter-lily': { head: 'lily', ramp: CREAM, stamen: '#f0c020' },
+  'regal-lily': { head: 'lily', ramp: REGAL, stamen: '#e0a020', stripe: '#c890c8' },
+  'golden-rayed-lily': { head: 'lily', ramp: WHITE, stamen: '#a04010', spots: '#c02040', stripe: '#f0c020' },
+  'moth-orchid': { head: 'orchid', ramp: MOTH, lip: LIP_PINK },
+  'bee-orchid': { head: 'orchid', ramp: PINK, lip: LIP_BEE },
+  'ladys-slipper': { head: 'orchid', ramp: { ...BLACK_RED, base: '#7a2a30', light: '#a84a40' }, lip: LIP_GOLD },
+  'vanilla-orchid': { head: 'orchid', ramp: GREEN_GOLD, lip: { ...GREEN_GOLD, base: '#fff4c0', shade: '#e0c870' } },
+  'darwins-orchid': { head: 'orchid', ramp: WHITE, lip: { ...WHITE, accent: '#a8d080' } },
+  'ghost-orchid': { head: 'orchid', ramp: GHOST, lip: { ...GHOST, accent: '#c8dce0' } },
 }
 
 /** A lighter version of a ramp, for the inner ring of double blooms. */
@@ -231,6 +255,73 @@ function drawTulip(grid: PixelGrid, look: Extract<Look, { head: 'tulip' | 'parro
   )
 }
 
+/** Lilies: a six-pointed star of petals with long dark stamens; spots and a stripe down each petal on some. */
+const LILY = [
+  '......o......',
+  '.....olo.....',
+  '.oo..obo..oo.',
+  '.olboobooblo.',
+  '..obblbbbbo..',
+  'ooobbsysbbooo',
+  'olbbbyyybbbso',
+  '.ooobbsbbooo.',
+  '...obbobbo...',
+  '..obbo.obbo..',
+  '..oso...oso..',
+]
+
+function drawLily(grid: PixelGrid, look: Extract<Look, { head: 'lily' }>) {
+  const ox = CX - 6
+  const oy = CY - 5
+  const r = look.ramp
+  LILY.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      let color: string | null = null
+      if (ch === 'o') color = r.outline
+      else if (ch === 'b') color = look.spots && (x * 3 + y * 5) % 7 === 0 ? look.spots : r.base
+      else if (ch === 'l') color = look.stripe ?? r.light
+      else if (ch === 's') color = r.shade
+      else if (ch === 'y') color = look.stamen
+      if (color) setPixel(grid, ox + x, oy + y, color)
+    }),
+  )
+}
+
+/** Orchids: broad side petals, a top sepal, a pale column and a hanging lip in its own colors. */
+const ORCHID = [
+  '....ooooo....',
+  '...olbbbso...',
+  'oooo.obo.oooo',
+  'olbbooboobbso',
+  'olbbbbcbbbbso',
+  '.obbbcccbbbo.',
+  '..oooLLLooo..',
+  '...oLLLLLo...',
+  '...oLdLdLo...',
+  '....oLLLo....',
+  '.....ooo.....',
+]
+
+function drawOrchid(grid: PixelGrid, look: Extract<Look, { head: 'orchid' }>) {
+  const ox = CX - 6
+  const oy = CY - 5
+  const r = look.ramp
+  ORCHID.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      const color: string | null =
+        ch === 'o' ? (y >= 6 ? look.lip.outline : r.outline)
+        : ch === 'b' ? r.base
+        : ch === 'l' ? r.light
+        : ch === 's' ? r.shade
+        : ch === 'c' ? '#fff8e0'
+        : ch === 'L' ? look.lip.base
+        : ch === 'd' ? look.lip.accent
+        : null
+      if (color) setPixel(grid, ox + x, oy + y, color)
+    }),
+  )
+}
+
 /** Garden roses: a round head with petals curling in a spiral, lit from the upper left. */
 function drawRose(grid: PixelGrid, look: Extract<Look, { head: 'rose' }>) {
   const R = look.radius
@@ -323,6 +414,10 @@ export function drawFlower(id: SpeciesId, stage: GrowthStage = 3): PixelGrid {
       drawCenter(grid, look.centerR, look.center)
     } else if (look.head === 'rose') {
       drawRose(grid, look)
+    } else if (look.head === 'lily') {
+      drawLily(grid, look)
+    } else if (look.head === 'orchid') {
+      drawOrchid(grid, look)
     } else {
       drawTulip(grid, look)
     }
@@ -339,5 +434,7 @@ export function speciesSwatch(id: SpeciesId): { base: string; outline: string } 
 }
 
 /** A representative swatch for each family (its wild species). */
-const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = { daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose' }
+const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
+  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', lily: 'tiger-lily', orchid: 'moth-orchid',
+}
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])
