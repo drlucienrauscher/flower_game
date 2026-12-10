@@ -8,7 +8,7 @@ import {
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
-  unlockedCount, type GameState, type Hive,
+  unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, fenceSides, birdMessage, type GameState, type Hive,
 } from './game'
 import {
   BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, SEED_BAG_SIZE,
@@ -17,6 +17,7 @@ import {
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { HIVE_CAPACITY, HIVE_SKILLS } from './hives'
+import { BIRDS, BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, birdFor } from './birds'
 import { RARITIES, rarityOf } from './rarity'
 
 /** Never lucky: no sport, hybrid or daisy spread ever happens. */
@@ -178,8 +179,7 @@ describe('game', () => {
     const s = newGame()
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy']) // every garden starts with one daisy
     s.coins = 1000
-    expect(buySeed(s, 'red-tulip').ok).toBe(true)
-    expect(buySeed(s, 'dog-rose').ok).toBe(true)
+    s.seeds.push({ id: 90, species: 'red-tulip', label: 'Seed from a Jay' }, { id: 91, species: 'dog-rose', label: 'Seed from a Blackbird' })
     expect(plant(s, s.seeds[0].id, 11).ok).toBe(false) // the hive stands there
     expect(unlockPlot(s, 10).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 10).ok).toBe(true)
@@ -263,7 +263,7 @@ describe('game', () => {
     expect(t.plots[12]!.pod).toBeDefined()
   })
 
-  it('a seed head makes no honey, ripens, and is harvested into one seed, emptying the patch', () => {
+  it('a seed head makes no honey, ripens, and gives one seed; then the flower grows back as itself', () => {
     const s = pathField({ 11: ['dog-rose', true], 12: ['dog-rose', true] })
     leg(s)
     leg(s)
@@ -281,7 +281,18 @@ describe('game', () => {
     expect(harvestPod(s, 12).ok).toBe(true)
     expect(s.seeds.at(-1)).toMatchObject({ species: 'dog-rose', label: 'Dog Rose × Dog Rose' })
     expect(s.totalBred).toBe(bred + 1)
-    expect(s.plots[12]).toBeNull()
+    expect(s.plots[12]).toMatchObject({ species: 'dog-rose', growth: 0, regrowing: true })
+    expect(s.plots[12]!.pod).toBeUndefined()
+    // It never sports while growing back, even in a crowd where a fresh daisy turns Oxeye.
+    const crowd: Record<number, [SpeciesId, boolean]> = { 11: ['oxeye-daisy', true], 13: ['oxeye-daisy', true], 7: ['oxeye-daisy', true] }
+    const fresh = field({ ...crowd, 12: 'common-daisy' })
+    tick(fresh, 1000, 0, luck)
+    expect(fresh.plots[12]!.species).toBe('oxeye-daisy')
+    const t = field({ ...crowd })
+    t.plots[12] = { id: 80, species: 'common-daisy', growth: 0, regrowing: true }
+    tick(t, 1000, 0, luck)
+    expect(t.plots[12]!.species).toBe('common-daisy')
+    expect(t.plots[12]!.regrowing).toBeUndefined()
   })
 
   it('the bee works through offline time, and pods made partway through ripen for the rest of it', () => {
@@ -477,7 +488,7 @@ describe('hive skills', () => {
     leg(s) // two legs of 3s cover three of 2.5s: the cross happened half a leg ago
     expect(s.plots[12]!.pod).toMatchObject({ gather: true, left: POD_RIPEN_SECONDS * 0.75 - 0.5 })
     tick(s, POD_RIPEN_SECONDS, Infinity, noLuck)
-    expect(s.plots[12]).toBeNull() // straight into the bag
+    expect(s.plots[12]).toMatchObject({ species: 'dog-rose', regrowing: true }) // seed straight into the bag
     expect(s.seeds.at(-1)).toMatchObject({ species: 'dog-rose' })
   })
 })
@@ -653,23 +664,91 @@ describe('seeds', () => {
     expect(buySeed(s, 'common-daisy').ok).toBe(false)
   })
 
-  it('the shop sells the wild species for coins, daisies free; their seeds are worth nothing', () => {
-    expect(SHOP_SEEDS.map((o) => o.species).sort()).toEqual([...WILD_SPECIES].sort())
-    expect(SHOP_SEEDS.find((o) => o.species === 'common-daisy')!.cost).toBe(0)
+  it('the shop only gives away daisy seeds, worth nothing; other seeds sell for a coin', () => {
+    expect(SHOP_SEEDS).toEqual([{ species: 'common-daisy', cost: 0 }])
     const s = newGame()
-    s.coins = 0
-    expect(buySeed(s, 'red-tulip').ok).toBe(false) // can't afford it
-    expect(buySeed(s, 'red-rose').ok).toBe(false) // not sold
+    s.coins = 1000
+    expect(buySeed(s, 'red-tulip').ok).toBe(false) // not sold: tulips come from birds
+    expect(buySeed(s, 'dog-rose').ok).toBe(false)
     expect(buySeed(s, 'common-daisy').ok).toBe(true)
-    s.coins = 100
-    expect(buySeed(s, 'dog-rose').ok).toBe(true)
-    expect(s.coins).toBe(0)
     const seed = s.seeds.at(-1)!
-    expect(seed).toMatchObject({ species: 'dog-rose', label: 'Dog Rose seed' })
+    expect(seed).toMatchObject({ species: 'common-daisy', label: 'Common Daisy seed' })
     expect(seedValue(seed)).toBe(0)
     expect(sellSeed(s, seed.id).ok).toBe(true)
-    expect(s.coins).toBe(0)
+    expect(s.coins).toBe(1000)
     expect(seedValue({ id: 1, label: '', species: 'red-rose' })).toBe(SEED_SELL_VALUE)
+  })
+})
+
+describe('bird feeder', () => {
+  const seed = (id: number, species: SpeciesId) => ({ id, species, label: `${species} seed` })
+  /** A garden whose bag holds these seeds, with the feeder over patch 10 on the left fence. */
+  function withSeeds(...species: SpeciesId[]): GameState {
+    const s = newGame()
+    s.seeds = species.map((x, i) => seed(100 + i, x))
+    return s
+  }
+  const fill = (s: GameState) => [...s.seeds].forEach((x) => fillFeeder(s, x.id))
+
+  it('picks the bird by the mix of seed families', () => {
+    expect(birdFor(['daisy', 'daisy', 'daisy']).id).toBe('jay')
+    expect(birdFor(['tulip', 'daisy', 'daisy']).id).toBe('blackbird')
+    expect(birdFor(['daisy', 'daisy', 'rose']).id).toBe('sparrow')
+    expect(birdFor(['tulip', 'tulip', 'tulip']).id).toBe('sparrow')
+    for (const b of BIRDS) if (b.mix) expect(Object.values(b.mix).reduce((a, n) => a + n!, 0)).toBe(FEEDER_SIZE)
+  })
+
+  it('holds FEEDER_SIZE seeds from the bag, which can be taken back', () => {
+    const s = withSeeds('common-daisy', 'oxeye-daisy', 'common-daisy', 'common-daisy')
+    expect(fillFeeder(s, 100).ok).toBe(true)
+    expect(s.seeds).toHaveLength(3)
+    expect(takeFromFeeder(s, 100).ok).toBe(true)
+    expect(s.seeds).toHaveLength(4)
+    for (const id of [100, 101, 102]) expect(fillFeeder(s, id).ok).toBe(true)
+    expect(feederFull(s)).toBe(true)
+    expect(fillFeeder(s, 103).ok).toBe(false)
+    expect(fillFeeder(s, 999).ok).toBe(false) // not in the bag
+  })
+
+  it('a full feeder brings a bird that eats the seeds and plants its own in the cleared patch beside it', () => {
+    const s = withSeeds('common-daisy', 'oxeye-daisy', 'golden-marguerite')
+    s.unlocked[10] = true
+    fill(s)
+    tick(s, BIRD_ARRIVAL_SECONDS - 1, Infinity, noLuck)
+    expect(s.plots[10]).toBeNull() // not yet
+    tick(s, 1, Infinity, luck)
+    expect(s.feeder.seeds).toEqual([])
+    expect(s.plots[10]).toMatchObject({ species: 'red-tulip', growth: 0 }) // the jay brings a tulip
+    expect(s.feeder.lastVisit).toMatchObject({ n: 1, bird: 'jay', where: 'soil' })
+    expect(s.birdsSeen).toEqual(['jay'])
+    expect(birdMessage(s)).toContain('Jay')
+  })
+
+  it('with no empty soil beside it the seed goes into the bag, or is lost when the bag is full', () => {
+    const s = withSeeds('red-tulip', 'common-daisy', 'common-daisy') // overgrown patch 10
+    fill(s)
+    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, noLuck)
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'dog-rose', label: 'Seed from a Blackbird' })])
+    expect(s.feeder.lastVisit?.where).toBe('bag')
+    const t = withSeeds('dog-rose', 'dog-rose', 'dog-rose')
+    fill(t)
+    while (!bagFull(t)) buySeed(t, 'common-daisy')
+    tick(t, BIRD_ARRIVAL_SECONDS, Infinity, noLuck)
+    expect(t.feeder.lastVisit).toMatchObject({ bird: 'sparrow', where: 'lost' })
+  })
+
+  it('hangs on the fence beside any edge patch, switching fences on a corner', () => {
+    const s = newGame()
+    expect(moveFeeder(s, 12).ok).toBe(false) // not on the edge
+    expect(moveFeeder(s, 2).ok).toBe(true)
+    expect(s.feeder).toMatchObject({ at: 2, side: 'up' })
+    expect(moveFeeder(s, 0).ok).toBe(true)
+    expect(s.feeder.side).toBe('up')
+    moveFeeder(s, 0)
+    expect(s.feeder.side).toBe('left')
+    moveFeeder(s, 0)
+    expect(s.feeder.side).toBe('up')
+    expect(fenceSides(24)).toEqual(['down', 'right'])
   })
 })
 

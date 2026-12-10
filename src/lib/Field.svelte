@@ -2,10 +2,11 @@
   // The fenced 5x5 field. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import { ICONS } from './icons'
+  import { BIRD_SPRITES, ICONS } from './icons'
+  import { FEEDER_SIZE, bird } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, hiveOn, hivePaths, isHive, pathDirections, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
+  import { beeRoute, beeTarget, fenceSides, hiveOn, hivePaths, isHive, pathDirections, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game } from './store.svelte'
 
   let {
@@ -14,6 +15,9 @@
     plantMode,
     movingFrom,
     onselect,
+    feederSelected,
+    movingFeeder,
+    onfeeder,
   }: {
     selected: number | null
     /** Buy-plots mode: clearable patches are outlined and show their price. */
@@ -22,11 +26,16 @@
     /** Patch whose flower is being moved, if any: other cleared patches become targets. */
     movingFrom: number | null
     onselect: (index: number) => void
+    feederSelected: boolean
+    /** Waiting for an edge patch to hang the feeder beside. */
+    movingFeeder: boolean
+    onfeeder: () => void
   } = $props()
 
   const clearCost = $derived(nextPlotCost(game))
   const movingHive = $derived(movingFrom !== null && isHive(game, movingFrom))
   const isTarget = (i: number) =>
+    (movingFeeder && fenceSides(i).length > 0) ||
     movingFrom !== null && i !== movingFrom && game.unlocked[i] && !isHive(game, i) && (!movingHive || !game.plots[i])
   /** A hive's paths are only outlined while it is selected. */
   const selectedHive = $derived(selected !== null ? hiveOn(game, selected) : undefined)
@@ -43,6 +52,26 @@
       }),
     ),
   )
+  /** Where the feeder hangs: on the fence beside its patch. */
+  const feederSpot = $derived.by(() => {
+    const { at, side } = game.feeder
+    const [x, y] = [GAP + (at % FIELD_SIDE) * (TILE + GAP), GAP + Math.floor(at / FIELD_SIDE) * (TILE + GAP)]
+    const far = GAP + FIELD_SIDE * (TILE + GAP)
+    const spot = { up: [x + 30, -46], down: [x + 30, far - 4], left: [-40, y + 26], right: [far - 2, y + 26] }[side]
+    return `left: ${spot[0]}px; top: ${spot[1]}px`
+  })
+  /** The bird at the feeder for a few seconds after each visit. */
+  let visitor = $state<string | null>(null)
+  let seenVisit = game.feeder.lastVisit?.n ?? 0
+  $effect(() => {
+    const v = game.feeder.lastVisit
+    if (!v || v.n === seenVisit) return
+    seenVisit = v.n
+    visitor = v.bird
+    const t = setTimeout(() => (visitor = null), 4000)
+    return () => clearTimeout(t)
+  })
+
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
   const GAP = 6
@@ -71,7 +100,7 @@
         class:soil={unlocked}
         class:grass={!unlocked}
         class:selected={selected === i}
-        class:on-path={path.includes(i)}
+        class:on-path={path.includes(i) || (feederSelected && i === game.feeder.at)}
         class:hive-selected={!!hive && selected === i}
         class:plantable={(plantMode && unlocked && !flower && !hive) || isTarget(i) || (buyingPlots && canClear(game, i))}
         class:moving={movingFrom === i}
@@ -132,10 +161,24 @@
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
         {#if isTarget(i)}
-          <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
+          <div class="chip target">{movingFeeder ? 'Hang here' : flower ? 'Swap' : 'Move'}</div>
         {/if}
       </div>
     {/each}
+    <button
+      class="feeder {game.feeder.side}"
+      class:selected={feederSelected}
+      style={feederSpot}
+      title="Bird feeder ({game.feeder.seeds.length}/{FEEDER_SIZE} seeds): click to fill it"
+      aria-label="Bird feeder"
+      onclick={onfeeder}
+    >
+      <PixelSprite grid={ICONS.feeder} scale={4} />
+      <span class="fill">{game.feeder.seeds.length}/{FEEDER_SIZE}</span>
+      {#if visitor}
+        <span class="visitor" title={bird(visitor as 'sparrow').name}><PixelSprite grid={BIRD_SPRITES[visitor]} scale={4} /></span>
+      {/if}
+    </button>
     {#each bees as b (b.key)}
       <div class="bee" class:carrying={b.carrying} class:left={b.left} style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s" aria-hidden="true">
         <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
@@ -343,6 +386,45 @@
     to {
       transform: translateY(-4px);
       filter: drop-shadow(0 0 4px #ffe066);
+    }
+  }
+  .feeder {
+    position: absolute;
+    z-index: 5;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    border: none;
+    line-height: 0;
+    cursor: pointer;
+  }
+  .feeder.selected {
+    filter: drop-shadow(0 0 4px #ffe066) drop-shadow(0 0 2px #ffe066);
+  }
+  .feeder .fill {
+    position: absolute;
+    left: 50%;
+    bottom: -10px;
+    transform: translateX(-50%);
+    font-size: 0.6rem;
+    line-height: 1;
+    padding: 2px 3px;
+    color: #fff;
+    background: #2b1d14d0;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  .feeder .visitor {
+    position: absolute;
+    left: -6px;
+    top: -26px;
+    animation: hop 0.5s ease-in-out infinite alternate;
+  }
+  @keyframes hop {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-4px);
     }
   }
   .bee {

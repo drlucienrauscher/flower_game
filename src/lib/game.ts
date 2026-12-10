@@ -11,6 +11,7 @@ import {
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
+import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor, type BirdId } from './birds'
 import {
   beeCount, hiveCapacity, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
   pathLength, ripenSeconds, type HiveSkillId, type HiveSkillRanks,
@@ -36,9 +37,11 @@ export interface Flower {
   boost?: { power: number }
   /** Watered at least once while growing (some sports need it). */
   watered?: boolean
+  /** Growing back after giving a seed: it blooms as the same species again, without sporting. */
+  regrowing?: boolean
   /**
    * Set once a bee has pollinated it: the flower has gone to seed. It makes no honey and gives
-   * the bee no pollen; once ripe (left = 0) it is harvested into this seed, and the patch empties.
+   * the bee no pollen; once ripe (left = 0) it is harvested into this seed, and the flower grows back.
    */
   pod?: {
     species: SpeciesId
@@ -66,6 +69,20 @@ export interface Bee {
   carryFrom?: number
 }
 
+/** The bird feeder, hung on the fence beside an edge patch. */
+export interface Feeder {
+  /** Edge patch it hangs beside: birds drop their seed into it if it is empty soil. */
+  at: number
+  /** Which fence it hangs on (a corner patch touches two). */
+  side: Facing
+  /** Seeds in it, from the bag (at most FEEDER_SIZE). */
+  seeds: Seed[]
+  /** Seconds until a bird comes, counting down while the feeder is full. */
+  wait: number
+  /** The latest visit (n counts visits, so the UI can tell a new one). */
+  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; where: 'soil' | 'bag' | 'lost' }
+}
+
 /** A hive on the field, with its own honey, skill tree and bees. */
 export interface Hive {
   /** Field patch it stands on (nothing can be planted there). */
@@ -78,7 +95,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 16
+  version: 17
   coins: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
@@ -97,6 +114,9 @@ export interface GameState {
   skills: SkillRanks
   /** The hives on the field, in the order they were bought. */
   hives: Hive[]
+  feeder: Feeder
+  /** Birds that have visited the feeder at least once. */
+  birdsSeen: BirdId[]
   savedAt: number
 }
 
@@ -120,11 +140,17 @@ const done = (message: string): Outcome => ({ ok: true, message })
 /** The three middle patches start cleared; the first hive stands on the left one, facing right. */
 export const STARTING_CELLS = [11, 12, 13]
 export const STARTING_HIVE = 11
+/** The feeder starts on the left fence, beside the patch left of the hive. */
+export const STARTING_FEEDER = 10
+
+export function newFeeder(): Feeder {
+  return { at: STARTING_FEEDER, side: 'left', seeds: [], wait: BIRD_ARRIVAL_SECONDS }
+}
 
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 16,
+    version: 17,
     coins: STARTING_COINS,
     // Every garden starts with a single daisy; the other families are bought in the shop.
     seeds: [starter(1, 'common-daisy')],
@@ -137,6 +163,8 @@ export function newGame(): GameState {
     cans: {},
     skills: {},
     hives: [newHive(STARTING_HIVE, 'right')],
+    feeder: newFeeder(),
+    birdsSeen: [],
     savedAt: Date.now(),
   }
 }
@@ -299,10 +327,12 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   blooming.sort((a, b) => a[0] - b[0])
   for (const [, i] of blooming) {
     const flower = state.plots[i]!
-    flower.species = bloomAs(flower.species, surroundings(state, i), sportMult(state.skills), rng)
+    // A flower growing back after giving a seed is the same plant: it never sports.
+    if (!flower.regrowing) flower.species = bloomAs(flower.species, surroundings(state, i), sportMult(state.skills), rng)
     flower.growth = growthNeeded(flower.species)
     delete flower.boost
     delete flower.watered
+    delete flower.regrowing
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
@@ -313,6 +343,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     if (f.pod.gather && f.pod.left <= 0 && !bagFull(state)) harvestPod(state, i)
   }
   flyBees(state, Math.min(dt, maxProducing), rng)
+  feedBirds(state, dt, rng)
   return discoveries
 }
 
@@ -446,6 +477,91 @@ export function bagFull(state: GameState): boolean {
 }
 
 const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell a seed first.`
+
+/** The fences an edge patch touches (none for inner patches). */
+export function fenceSides(index: number): Facing[] {
+  const [r, c] = [Math.floor(index / FIELD_SIDE), index % FIELD_SIDE]
+  const sides: Facing[] = []
+  if (r === 0) sides.push('up')
+  if (r === FIELD_SIDE - 1) sides.push('down')
+  if (c === 0) sides.push('left')
+  if (c === FIELD_SIDE - 1) sides.push('right')
+  return sides
+}
+
+export const feederFull = (state: GameState) => state.feeder.seeds.length >= FEEDER_SIZE
+
+/** Put a seed from the bag into the feeder. Once full, a bird comes in BIRD_ARRIVAL_SECONDS. */
+export function fillFeeder(state: GameState, seedId: number): Outcome {
+  const i = state.seeds.findIndex((x) => x.id === seedId)
+  if (i < 0) return fail('That seed is not in your bag.')
+  if (feederFull(state)) return fail(`The feeder holds ${FEEDER_SIZE} seeds. Wait for a bird, or take one out.`)
+  const [seed] = state.seeds.splice(i, 1)
+  state.feeder.seeds.push(seed)
+  if (feederFull(state)) {
+    state.feeder.wait = BIRD_ARRIVAL_SECONDS
+    return done('The feeder is full. A bird will come soon.')
+  }
+  return done(`Put ${seed.label} in the feeder.`)
+}
+
+/** Take a seed back out of the feeder into the bag. */
+export function takeFromFeeder(state: GameState, seedId: number): Outcome {
+  const i = state.feeder.seeds.findIndex((x) => x.id === seedId)
+  if (i < 0) return fail('That seed is not in the feeder.')
+  if (bagFull(state)) return fail(BAG_FULL)
+  state.seeds.push(...state.feeder.seeds.splice(i, 1))
+  state.feeder.wait = BIRD_ARRIVAL_SECONDS
+  return done('Took the seed back.')
+}
+
+/** Hang the feeder beside another edge patch; again on a corner, it moves to the other fence there. */
+export function moveFeeder(state: GameState, to: number): Outcome {
+  const sides = fenceSides(to)
+  if (!sides.length) return fail('The feeder hangs on the fence: pick a patch along the edge.')
+  const f = state.feeder
+  f.side = f.at === to ? sides[(sides.indexOf(f.side) + 1) % sides.length] : sides[0]
+  f.at = to
+  return done(`Hung the feeder on the ${f.side} fence.`)
+}
+
+/**
+ * Once the feeder is full, a bird comes after BIRD_ARRIVAL_SECONDS. Which one depends on the mix of
+ * seed families (birdFor). It eats the seeds and leaves one of its own: as a sprout in the patch the
+ * feeder hangs beside if that is empty cleared soil, otherwise in the bag (lost if the bag is full).
+ */
+function feedBirds(state: GameState, dt: number, rng: Rng) {
+  const f = state.feeder
+  if (!feederFull(state)) return
+  f.wait -= dt
+  if (f.wait > 0) return
+  const visitor = birdFor(f.seeds.map((x) => familyOf(x.species)))
+  const leaves = visitor.leaves[Math.floor(rng() * visitor.leaves.length) % visitor.leaves.length]
+  f.seeds = []
+  f.wait = BIRD_ARRIVAL_SECONDS
+  if (!state.birdsSeen.includes(visitor.id)) state.birdsSeen.push(visitor.id)
+  let where: 'soil' | 'bag' | 'lost' = 'lost'
+  if (state.unlocked[f.at] && state.plots[f.at] === null && !isHive(state, f.at)) {
+    state.plots[f.at] = { id: state.nextId++, species: leaves, growth: 0 }
+    where = 'soil'
+  } else if (!bagFull(state)) {
+    state.seeds.push({ id: state.nextId++, species: leaves, label: `Seed from a ${visitor.name}` })
+    where = 'bag'
+  }
+  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, where }
+}
+
+/** What the latest bird did, for the log. */
+export function birdMessage(state: GameState): string {
+  const v = state.feeder.lastVisit
+  if (!v) return ''
+  const b = bird(v.bird)
+  if (v.where === 'soil') return `A ${b.name} came to the feeder and dropped a seed into the soil beside it. Something is sprouting.`
+  const tip = 'Keep the cleared patch beside the feeder empty so seeds land there.'
+  return v.where === 'bag'
+    ? `A ${b.name} came to the feeder. Its seed went into your bag. ${tip}`
+    : `A ${b.name} came to the feeder, but its seed was lost: your bag was full. ${tip}`
+}
 
 const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
 const TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
@@ -590,16 +706,23 @@ export function turnHive(state: GameState, at: number): Outcome {
   return done(`The ${hiveName(hive.skills)} now faces ${hive.facing}.`)
 }
 
-/** Harvest a ripe seed head: its seed goes into the bag and the patch empties. */
+/**
+ * Harvest a ripe seed head: its seed goes into the bag, and the flower starts growing back from
+ * the ground as the same species (watering speeds it up). So a cross adds a flower: the mother
+ * blooms again, and the seed grows into another.
+ */
 export function harvestPod(state: GameState, index: number): Outcome {
   const f = state.plots[index]
   if (!f?.pod) return fail('Nothing has gone to seed here.')
   if (f.pod.left > 0) return fail(`The seed head is still ripening (${formatDuration(f.pod.left)}).`)
   if (bagFull(state)) return fail(BAG_FULL)
-  state.seeds.push({ id: state.nextId++, species: f.pod.species, label: f.pod.label })
+  const pod = f.pod
+  state.seeds.push({ id: state.nextId++, species: pod.species, label: pod.label })
   state.totalBred++
-  state.plots[index] = null
-  return done(`Harvested a seed: ${f.pod.label}.`)
+  delete f.pod
+  f.growth = 0
+  f.regrowing = true
+  return done(`Harvested a seed: ${pod.label}. The ${speciesName(f.species)} grows back.`)
 }
 
 /** True when the storage can't take another flower. */

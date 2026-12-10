@@ -3,13 +3,24 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
-  import {
-    HIVE_BRANCHES, HIVE_SKILLS, hivePrerequisiteMet, hiveName, hiveRank, hiveSkill, nextHiveRankCost, pathLength,
-  } from './hives'
-  import { hivePaths, honeyCapacity, learnHiveSkill, pathDirections, speciesName, turnHive, type Hive } from './game'
+  import { hiveName, pathLength } from './hives'
+  import { hivePaths, honeyCapacity, pathDirections, speciesName, turnHive, type Hive } from './game'
   import { act, game } from './store.svelte'
 
-  let { hive, moving, onmove }: { hive: Hive; moving: boolean; onmove: () => void } = $props()
+  let {
+    hive,
+    moving,
+    onmove,
+    skillsOpen,
+    onskills,
+  }: {
+    hive: Hive
+    moving: boolean
+    onmove: () => void
+    /** True while this hive's skill menu is open over the field. */
+    skillsOpen: boolean
+    onskills: () => void
+  } = $props()
 
   const number = $derived(game.hives.indexOf(hive) + 1)
   const paths = $derived(hivePaths(hive))
@@ -32,10 +43,7 @@
 </div>
 
 <p class="hint">
-  {hive.bees.length} bee{hive.bees.length === 1 ? '' : 's'} fl{hive.bees.length === 1 ? 'ies' : 'y'}
-  {ways.length === 1 ? `one path, ${ways[0]},` : `${ways.length} paths (${ways.join(', ')})`} up to {pathLength(hive.skills)} patches out
-  and back{hive.bees.length < ways.length ? ', taking turns' : ''}. They bring home honey from every flower in bloom they visit and
-  carry the last flower's pollen: a flower of the same family it reaches goes to seed.
+  {hive.bees.length} bee{hive.bees.length === 1 ? '' : 's'} · {ways.length} path{ways.length === 1 ? '' : 's'} ({ways.join(', ')}) · {pathLength(hive.skills)} patches out
 </p>
 {#each hive.bees as bee, k (k)}
   <p class="sub">
@@ -52,38 +60,10 @@
   <button class="small" class:primary={moving} onclick={onmove} title="Move the hive to an empty cleared patch">
     {moving ? 'Cancel move' : 'Move'}
   </button>
+  <button class="small" class:primary={skillsOpen} onclick={onskills} title="This hive's skills, paid with its own honey">
+    <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
+  </button>
 </div>
-
-<h3>Hive skills <small>paid with this hive's honey</small></h3>
-{#each HIVE_BRANCHES as branch (branch.id)}
-  <div class="branch">
-    <span class="branch-name">{branch.name}</span>
-    {#each HIVE_SKILLS.filter((s) => s.branch === branch.id) as s (s.id)}
-      {@const rank = hiveRank(hive.skills, s.id)}
-      {@const cost = nextHiveRankCost(hive.skills, s.id)}
-      {@const ready = hivePrerequisiteMet(hive.skills, s.id)}
-      <button
-        class="skill"
-        class:learned={rank > 0}
-        disabled={cost === null || !ready || hive.honey < cost}
-        title={cost === null
-          ? 'Fully learned'
-          : !ready
-            ? `Learn ${hiveSkill(s.requires!.id).name} first`
-            : hive.honey < cost
-              ? `Needs ${formatNumber(cost)} honey in this hive`
-              : `Learn for ${formatNumber(cost)} honey`}
-        onclick={() => act((st) => learnHiveSkill(st, hive.at, s.id))}
-      >
-        <span class="name">{s.name}{#if s.maxRank > 1} <small>{rank}/{s.maxRank}</small>{:else if rank}<small> ✓</small>{/if}</span>
-        <span class="effect">{s.effect}</span>
-        {#if cost !== null}
-          <span class="cost"><PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(cost)}</span>
-        {/if}
-      </button>
-    {/each}
-  </div>
-{/each}
 
 <style>
   .head {
@@ -93,17 +73,6 @@
   }
   h2 {
     margin-bottom: 0;
-  }
-  h3 {
-    margin: var(--p) 0 0;
-    font-size: 0.95rem;
-    border-bottom: var(--p) solid var(--paper-shade);
-    padding-bottom: var(--p);
-  }
-  h3 small {
-    font-weight: normal;
-    color: var(--muted);
-    font-size: 0.75rem;
   }
   .portrait {
     background: var(--paper-light);
@@ -146,47 +115,5 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--p);
-  }
-  .branch {
-    display: flex;
-    flex-direction: column;
-    gap: var(--p);
-  }
-  .branch-name {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-  }
-  .skill {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 2px calc(2 * var(--p));
-    text-align: left;
-    padding: calc(2 * var(--p));
-  }
-  .skill.learned {
-    outline: var(--p) solid var(--leaf-dark);
-  }
-  .skill .name {
-    font-size: 0.85rem;
-  }
-  .skill .name small {
-    margin-left: var(--p);
-    color: var(--muted);
-  }
-  .skill .effect {
-    grid-column: 1;
-    font-size: 0.7rem;
-    color: var(--muted);
-  }
-  .skill .cost {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--p);
-    font-size: 0.8rem;
   }
 </style>

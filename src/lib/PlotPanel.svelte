@@ -8,7 +8,7 @@
     THORN_SLOWDOWN, WATERING_CANS, formatDuration, formatNumber, growthNeeded, type CanId,
   } from './economy'
   import {
-    bagFull, canClear, canPower, harvestPod, hiveOn, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
+    bagFull, canClear, canPower, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
     honeyMultipliers, saleValue, storageFull, underThorns,
   } from './game'
   import { act, game } from './store.svelte'
@@ -28,6 +28,8 @@
     onwater,
     moving,
     onmove,
+    hiveSkillsOpen,
+    onhiveskills,
   }: {
     index: number | null
     /** Label of the seed selected in the bag, if any. */
@@ -42,6 +44,9 @@
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
     onmove: () => void
+    /** True while this patch's hive has its skill menu open over the field. */
+    hiveSkillsOpen: boolean
+    onhiveskills: () => void
   } = $props()
 
   const flower = $derived(index !== null ? game.plots[index] : null)
@@ -84,7 +89,7 @@
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
   {:else if hive}
-    <HiveDetails {hive} {moving} {onmove} />
+    <HiveDetails {hive} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -96,7 +101,7 @@
     <div class="head">
       <div class="portrait"><Flower species={flower.species} {progress} scale={3} /></div>
       <div>
-        <h2>{progress < 1 ? `${fam.one} sprout` : flowerName(flower)}</h2>
+        <h2>{progress < 1 && !flower.regrowing ? `${fam.one} sprout` : flowerName(flower)}</h2>
         {#if progress < 1}
           <div class="growth"><strong>{formatGrowth(flower.growth)}</strong> / {formatNumber(needed)} growth</div>
         {:else}
@@ -108,6 +113,9 @@
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
       <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
+      {#if flower.regrowing}
+        <p class="sub">Growing back after giving a seed: it blooms as {speciesName(flower.species)} again.</p>
+      {/if}
       {#if underThorns(game, index!)}
         <p class="sub warn">Thorns: a rose beside it slows it down by {THORN_SLOWDOWN * 100}%.</p>
       {/if}
@@ -142,7 +150,7 @@
         <p class="sub">
           <PixelSprite grid={ICONS.pod} scale={2} />Gone to seed: {pod.label}{#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
         </p>
-        <p class="sub hint">It makes no honey now. Harvesting turns it into one seed and frees the patch.</p>
+        <p class="sub hint">It makes no honey now. Harvesting gives one seed, and the flower grows back.</p>
         {#if pod.left <= 0}
           <div class="actions">
             <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}

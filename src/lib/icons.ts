@@ -3,6 +3,26 @@ import { sprite, toDataUri, type PixelGrid } from './pixel'
 
 const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
 
+
+/** One bird shape, coloured per species: H head, e eye, k beak, B body, W wing, T tail, C belly. */
+const BIRD_SHAPE = [
+  '......oo..',
+  '.....oHHo.',
+  '.....oHeHk',
+  '.oooooHHo.',
+  'oTTBBWWBo.',
+  '.oTBBBBo..',
+  '..oCCCo...',
+  '...o..o...',
+]
+
+/** Birds that visit the feeder. */
+export const BIRD_SPRITES: Record<string, PixelGrid> = {
+  sparrow: sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#8a5a32', e: '#111111', k: '#3a2a1e', B: '#9a6a3c', W: '#6a4422', T: '#6a4422', C: '#e2c79a' }),
+  jay: sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#d8b8a8', e: '#111111', k: '#2b1d14', B: '#c99a86', W: '#3a7ad0', T: '#1e1a1a', C: '#f0e0d0' }),
+  blackbird: sprite(BIRD_SHAPE, { o: '#0e0b0b', H: '#24201f', e: '#f0a020', k: '#f0a020', B: '#2a2524', W: '#1a1716', T: '#1a1716', C: '#3a3434' }),
+}
+
 export const ICONS: Record<string, PixelGrid> = {
   coin: sprite([
     '..oooo..',
@@ -14,6 +34,19 @@ export const ICONS: Record<string, PixelGrid> = {
     '.oyssso.',
     '..oooo..',
   ], GOLD),
+  feeder: sprite([
+    '....oo....',
+    '...oRRo...',
+    '..oRRRRo..',
+    '.oRRRRRRo.',
+    'oooooooooo',
+    '.oP....Po.',
+    '.oP....Po.',
+    '.oPyyyyPo.',
+    'oooooooooo',
+    '.oLLLLLLo.',
+    '..oooooo..',
+  ], { o: '#2b1d14', R: '#a0442c', P: '#9a6438', L: '#c08a52', y: '#e8c060' }),
   honey: sprite([
     '...oo...',
     '...oo...',

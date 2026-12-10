@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
+import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newFeeder, newGame, newHive, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -40,6 +40,20 @@ function announce(found: Discovery[]) {
   }
 }
 
+/** Visits already announced, so each bird is told once. */
+let birdsTold = -1
+
+/** Advance the game and announce what happened: discoveries and a bird at the feeder. */
+function step(dt: number, maxProducing = Infinity) {
+  announce(tick(game, dt, maxProducing))
+  const n = game.feeder.lastVisit?.n ?? 0
+  if (birdsTold < 0) birdsTold = n
+  if (n > birdsTold) {
+    birdsTold = n
+    notify(birdMessage(game))
+  }
+}
+
 export function dismissDiscovery() {
   discoveries.shift()
 }
@@ -69,7 +83,7 @@ function backupSave(raw: string, reason: string) {
 }
 
 /** A save from versions 10 to 15: one hive, maybe not on the field, and pollen up to version 14. */
-type OldSave = Omit<GameState, 'version' | 'hives'> & {
+type OldSave = Omit<GameState, 'version' | 'hives' | 'feeder' | 'birdsSeen'> & {
   version: number
   pollen?: number
   honey?: number
@@ -100,7 +114,7 @@ function migrate(old: OldSave): GameState {
   // (Kept inside the function: the save loads before module-level constants below `game` exist.)
   const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
   if (comb) first.skills.comb = comb
-  return { ...rest, version: 16, hives: [first] }
+  return { ...rest, version: 17, hives: [first], feeder: newFeeder(), birdsSeen: [] }
 }
 
 function loadOrNew(): GameState {
@@ -108,7 +122,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 16) return saved as GameState
+    if (saved.version === 17) return saved as GameState
+    // Version 16 had no bird feeder: add one, and keep everything else.
+    if (saved.version === 16) {
+      backupSave(raw, 'version 16, before the bird feeder')
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder' | 'birdsSeen'>), version: 17, feeder: newFeeder(), birdsSeen: [] }
+    }
     if (saved.version >= 10 && saved.version <= 15) {
       backupSave(raw, `version ${saved.version}, before hives of your own`)
       return migrate(saved as unknown as OldSave)
@@ -153,7 +172,8 @@ export function startLoop(): () => void {
   const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
   if (away > 5) {
     const honeyBefore = totalHoney(game)
-    announce(tick(game, away, MAX_OFFLINE_SECONDS))
+    birdsTold = game.feeder.lastVisit?.n ?? 0
+    step(away, MAX_OFFLINE_SECONDS)
     const made = formatNumber(Math.max(0, totalHoney(game) - honeyBefore))
     notify(`While you were away your bees brought home ${made} honey${game.hives.some(hiveFull) ? ` and filled ${game.hives.length > 1 ? 'a hive' : 'your hive'}` : ''}.`)
   }
@@ -163,7 +183,7 @@ export function startLoop(): () => void {
   const loop = (now: number) => {
     const dt = Math.min((now - last) / 1000, 1) // big gaps (hidden tab) are handled by the visibility catch-up
     last = now
-    announce(tick(game, dt))
+    step(dt)
     frame = requestAnimationFrame(loop)
   }
   frame = requestAnimationFrame(loop)
@@ -176,7 +196,7 @@ export function startLoop(): () => void {
       save()
     } else if (hiddenAt) {
       const gap = (performance.now() - hiddenAt) / 1000
-      announce(tick(game, gap, MAX_OFFLINE_SECONDS))
+      step(gap, MAX_OFFLINE_SECONDS)
       last = performance.now()
     }
   }

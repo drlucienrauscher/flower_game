@@ -4,6 +4,8 @@
   import PixelSprite from './lib/PixelSprite.svelte'
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
+  import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
+  import FeederPanel from './lib/FeederPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import SkillTree from './lib/SkillTree.svelte'
@@ -14,7 +16,7 @@
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveFull, isHive, nextPlotCost, totalCapacity, totalHoney, unlockPlot,
+    canClear, hiveOn, isHive, moveFeeder, nextPlotCost, unlockPlot,
   } from './lib/game'
   import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
 
@@ -24,15 +26,21 @@
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
   let selectedPlot = $state<number | null>(12)
+  /** Patch of the hive whose skill menu is open over the field, if any. */
+  let hiveSkillsAt = $state<number | null>(null)
+  const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
+  /** The feeder is selected (its panel shows instead of a patch's). */
+  let feederSelected = $state(false)
+  /** Waiting for a patch along the fence to hang the feeder beside. */
+  let movingFeeder = $state(false)
 
   /** Buy-plots mode: clearable patches show their price, and clicking one clears it. */
   let buyingPlots = $state(false)
 
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
   const clearCost = $derived(nextPlotCost(game))
-  const fullHives = $derived(game.hives.filter(hiveFull).length)
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -56,6 +64,12 @@
    * can, and otherwise just selects the patch.
    */
   function clickPlot(plotIndex: number) {
+    hiveSkillsAt = null
+    if (movingFeeder) {
+      if (act((s) => moveFeeder(s, plotIndex))) movingFeeder = false
+      return
+    }
+    feederSelected = false
     if (buyingPlots) {
       selectedPlot = plotIndex
       if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
@@ -72,7 +86,17 @@
     if (planting && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
   }
 
+  function selectFeeder() {
+    feederSelected = true
+    selectedPlot = null
+    movingFrom = null
+    hiveSkillsAt = null
+    buyingPlots = false
+  }
+
   function toggleMove(plotIndex: number) {
+    hiveSkillsAt = null
+    movingFeeder = false
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
     selectedStored = null
@@ -142,14 +166,6 @@
       <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
       <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
     </div>
-    <div
-      class="stat panel"
-      class:full={fullHives > 0}
-      title={`Honey in ${game.hives.length === 1 ? 'your hive' : `all ${game.hives.length} hives`}. Bees bring it home from the flowers they visit; each hive spends its own honey on its skills.${fullHives ? ` ${fullHives === 1 && game.hives.length === 1 ? 'Your hive is' : `${fullHives} hive${fullHives === 1 ? ' is' : 's are'}`} full: new honey there is lost.` : ''}`}
-    >
-      <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
-      <div><span>Honey {#if fullHives}<em class="full-tag">{fullHives === game.hives.length ? 'full' : `${fullHives} full`}</em>{/if}</span><strong>{formatNumber(Math.floor(totalHoney(game)))}<small>/{formatNumber(totalCapacity(game))}</small></strong></div>
-    </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
@@ -168,7 +184,10 @@
 <main>
   <section class="garden-area">
     <div class="breed-bar panel">
-      {#if movingFrom !== null}
+      {#if movingFeeder}
+        <span class="hint grow">Click a patch along the fence to hang the feeder beside it. Click a corner twice to switch fences.</span>
+        <button onclick={() => (movingFeeder = false)}>Cancel</button>
+      {:else if movingFrom !== null}
         <span class="hint">
           {isHive(game, movingFrom)
             ? 'Click an empty cleared patch to move the hive there. Its bees start their paths afresh.'
@@ -201,8 +220,24 @@
     </div>
 
     <div class="garden">
-      <Field selected={selectedPlot} {buyingPlots} plantMode={planting} {movingFrom} onselect={clickPlot} />
-      {#if selectedPlot !== null}
+      <div class="field-holder">
+        <Field
+          selected={selectedPlot}
+          {buyingPlots}
+          plantMode={planting}
+          {movingFrom}
+          onselect={clickPlot}
+          {feederSelected}
+          {movingFeeder}
+          onfeeder={selectFeeder}
+        />
+        {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
+      </div>
+      {#if feederSelected}
+        <div class="panel details feeder-details">
+          <FeederPanel moving={movingFeeder} onmove={() => (movingFeeder = !movingFeeder)} />
+        </div>
+      {:else if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
           index={i}
@@ -214,6 +249,11 @@
           onwater={(can) => act((s) => water(s, i, can))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
+          hiveSkillsOpen={hiveSkillsAt === i}
+          onhiveskills={() => {
+            movingFrom = null
+            hiveSkillsAt = hiveSkillsAt === i ? null : i
+          }}
         />
       {/if}
     </div>
@@ -341,24 +381,9 @@
     color: var(--muted);
     text-transform: uppercase;
   }
-  .stat em {
-    font-style: normal;
-    color: var(--leaf-dark);
-    text-transform: none;
-  }
   .stat strong {
     font-size: 1.4rem;
     font-variant-numeric: tabular-nums;
-  }
-  .stat strong small {
-    font-size: 0.85rem;
-    color: var(--muted);
-  }
-  .stat em.full-tag {
-    color: var(--bad);
-  }
-  .stat.full strong {
-    color: var(--bad);
   }
   main {
     display: grid;
@@ -388,6 +413,15 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: calc(5 * var(--p));
+  }
+  .feeder-details {
+    display: flex;
+    flex-direction: column;
+    gap: calc(2 * var(--p));
+    min-width: 0;
+  }
+  .field-holder {
+    position: relative;
   }
   .garden > :global(.details) {
     flex: 1 1 240px;

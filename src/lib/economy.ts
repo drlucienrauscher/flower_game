@@ -40,15 +40,10 @@ export const TIER_HONEY_GROWTH = 3
 /** Honey rate of a tier-1 flower, before its family's factor (see NECTAR_SECONDS). */
 const BASE_HONEY_RATE = 0.2
 /**
- * Seeds the shop sells, in shelf order. Every garden starts with one Common Daisy; the other
- * families are bought here with coins earned from selling flowers.
+ * Seeds the shop sells. Only the Common Daisy, free, so a garden can never run out of seeds to
+ * start with; every other family comes from birds at the feeder (birds.ts).
  */
-export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [
-  { species: 'common-daisy', cost: 0 },
-  { species: 'red-tulip', cost: 30 },
-  { species: 'yellow-tulip', cost: 30 },
-  { species: 'dog-rose', cost: 100 },
-]
+export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [{ species: 'common-daisy', cost: 0 }]
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
@@ -111,7 +106,7 @@ export interface WateringCan {
  * in CAN_REFILL_SECONDS; only their power differs.
  */
 export const WATERING_CANS: WateringCan[] = [
-  { id: 'tin', name: 'Tin can', cost: 50, power: 2 },
+  { id: 'tin', name: 'Tin can', cost: 15, power: 2 },
   { id: 'copper', name: 'Copper can', cost: 500, power: 5 },
   { id: 'silver', name: 'Silver can', cost: 5_000, power: 20 },
   { id: 'gold', name: 'Gold can', cost: 50_000, power: 100 },

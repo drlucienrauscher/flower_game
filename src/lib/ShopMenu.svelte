@@ -32,6 +32,7 @@
 
     <section>
       <h3>Seeds</h3>
+      <p class="hint">Daisy seeds are free. Other flowers come from birds: fill the feeder on the fence with seeds.</p>
       {#if bagFull(game)}<p class="hint short">Your seed bag is full. Plant or sell a seed to make room.</p>{/if}
       <div class="shop">
         {#each SHOP_SEEDS as offer (offer.species)}
