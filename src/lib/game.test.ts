@@ -178,10 +178,12 @@ describe('game', () => {
     s.coins = 1000
     expect(buySeed(s, 'red-tulip').ok).toBe(true)
     expect(buySeed(s, 'dog-rose').ok).toBe(true)
-    expect(plant(s, s.seeds[0].id, 11).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 11).ok).toBe(false) // the hive stands there
+    expect(unlockPlot(s, 10).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 10).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
-    expect(sellFlower(s, 11).ok).toBe(false) // not grown yet
+    expect(sellFlower(s, 10).ok).toBe(false) // not grown yet
 
     const coinsBefore = s.coins
     const found = tick(s, 1000, Infinity, noLuck)
@@ -201,14 +203,17 @@ describe('game', () => {
 
   it('the bee flies the two patches the hive faces, back the same way, and home', () => {
     const s = newGame()
+    expect(s.hiveAt).toBe(11) // on the left of the three starting patches
     expect(s.unlocked[s.hiveAt]).toBe(true)
-    expect(beePath(s)).toEqual([11, 12])
-    expect(beeRoute(s)).toEqual([11, 12, 11, 10])
+    expect(beePath(s)).toEqual([12, 13])
+    expect(beeRoute(s)).toEqual([12, 13, 12, 11])
     turnHive(s)
     expect(s.hiveFacing).toBe('down')
-    expect(beePath(s)).toEqual([15, 20])
+    expect(beePath(s)).toEqual([16, 21])
     turnHive(s)
-    expect(beePath(s)).toEqual([]) // the fence
+    expect(beePath(s)).toEqual([10]) // cut short by the fence
+    s.hiveAt = 10
+    expect(beePath(s)).toEqual([]) // facing the fence
     expect(beeRoute(s)).toEqual([10])
     s.hiveAt = 13
     s.hiveFacing = 'right'
@@ -305,16 +310,15 @@ describe('game', () => {
     expect(moveHive(s, 7).ok).toBe(true)
     expect(s.hiveAt).toBe(7)
     expect(s.bee).toEqual({ stop: 0, left: BEE_LEG_SECONDS, carry: null }) // starts afresh
-    expect(plant(s, s.seeds[0].id, 10).ok).toBe(true) // the old spot is free soil again
+    expect(plant(s, s.seeds[0].id, 11).ok).toBe(true) // the old spot is free soil again
   })
 
   it('old saves get their hive on a free patch', () => {
     const s = newGame()
-    s.plots[10] = { id: 50, species: 'dog-rose', growth: 0 }
     s.plots[11] = { id: 51, species: 'dog-rose', growth: 0 }
     const placed = placeHiveForOldSave(s)
     expect(placed.hiveAt).toBe(12) // first empty cleared patch
-    expect(placeHiveForOldSave(newGame()).hiveAt).toBe(10)
+    expect(placeHiveForOldSave(newGame()).hiveAt).toBe(11)
   })
 
   it('a huge time step only produces pollen after maturity, and offline pollen is capped', () => {
@@ -488,8 +492,8 @@ describe('numbers', () => {
 describe('field', () => {
   it('planting needs a cleared patch; clearing costs coins and gets pricier', () => {
     const s = newGame()
-    expect(s.unlocked.filter(Boolean).length).toBe(4) // the middle row's three, and the hive's patch
-    expect(unlockedCount(s)).toBe(3) // prices count only patches for growing
+    expect(s.unlocked.filter(Boolean).length).toBe(3) // the hive stands on one of them
+    expect(unlockedCount(s)).toBe(3)
     expect(plant(s, 1, 0).ok).toBe(false)
     s.coins = 1000
     expect(unlockPlot(s, 6).ok).toBe(true)

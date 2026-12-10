@@ -83,6 +83,16 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyoddoyyyo',
     'oooooooooooo',
   ], { o: '#5a3418', t: '#c89040', y: '#f0c860', d: '#2b1d14' }),
+  arrow: sprite([
+    '....o...',
+    '....oo..',
+    'ooooyoo.',
+    'oyyyyyyo',
+    'oyyyyyyo',
+    'ooooyoo.',
+    '....oo..',
+    '....o...',
+  ], { o: '#2b1d14', y: '#ffe066' }),
   pod: sprite([
     '...gg...',
     '..gllg..',

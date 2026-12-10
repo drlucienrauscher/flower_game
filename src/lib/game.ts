@@ -99,9 +99,9 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
-/** The middle row starts cleared; the hive stands at its left end, facing right. */
+/** The three middle patches start cleared; the hive stands on the left one, facing right. */
 export const STARTING_CELLS = [11, 12, 13]
-export const STARTING_HIVE = 10
+export const STARTING_HIVE = 11
 
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
@@ -113,7 +113,7 @@ export function newGame(): GameState {
     seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
     storage: [],
-    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i) || i === STARTING_HIVE),
+    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
     codex: [],
     nextId: 2,
     totalBred: 0,
@@ -583,9 +583,9 @@ export function sellStoredFlower(state: GameState, flowerId: number): Outcome {
   return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
 }
 
-/** Cleared patches for growing on (the hive's patch, which is always cleared, doesn't count). */
+/** Cleared patches, the hive's included. */
 export function unlockedCount(state: GameState): number {
-  return state.unlocked.filter(Boolean).length - 1
+  return state.unlocked.filter(Boolean).length
 }
 
 /** Cost to clear the next field cell (grows with how many are already cleared). */

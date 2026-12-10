@@ -27,8 +27,8 @@
   const movingHive = $derived(movingFrom !== null && movingFrom === game.hiveAt)
   const isTarget = (i: number) =>
     movingFrom !== null && i !== movingFrom && game.unlocked[i] && i !== game.hiveAt && (!movingHive || !game.plots[i])
-  const path = $derived(beePath(game))
-  const ARROW = { right: '→', down: '↓', left: '←', up: '↑' } as const
+  /** The bee's path is only outlined while the hive is selected. */
+  const path = $derived(selected === game.hiveAt ? beePath(game) : [])
   const multipliers = $derived(pollenMultipliers(game))
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
@@ -57,6 +57,7 @@
         class:grass={!unlocked}
         class:selected={selected === i}
         class:on-path={path.includes(i)}
+        class:hive-selected={i === game.hiveAt && selected === i}
         class:plantable={(plantMode && unlocked && !flower && i !== game.hiveAt) || isTarget(i) || (buyingPlots && canClear(game, i))}
         class:moving={movingFrom === i}
         role="button"
@@ -66,10 +67,12 @@
         onkeydown={(e) => onkey(e, i)}
       >
         {#if i === game.hiveAt}
-          <div class="plant hive-tile" title="Your {game.hiveFacing}-facing hive: its bee flies the dotted patches">
+          <div class="plant hive-tile" title="Your {game.hiveFacing}-facing hive: select it to see its bee's path">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={5} />
-            <span class="facing">{ARROW[game.hiveFacing]}</span>
+            {#if selected === i}
+              <span class="facing {game.hiveFacing}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
+            {/if}
           </div>
         {:else if flower}
           <div class="plant" class:seeding={!!flower.pod}>
@@ -343,13 +346,60 @@
     flex-direction: column;
     align-items: center;
   }
+  /* The selected hive sits above its neighbours so its arrow isn't covered by the next patch. */
+  .tile.hive-selected {
+    z-index: 3;
+  }
+  /* Arrow on the hive's edge pointing along the bee's path (the sprite points right). */
   .facing {
     position: absolute;
-    right: -26px;
-    top: 14px;
-    font-size: 1.4rem;
-    color: #ffe066;
-    text-shadow: 0 2px 0 var(--ink);
+    display: flex;
+    line-height: 0;
+    animation: nudge 0.9s ease-in-out infinite alternate;
+  }
+  .facing.right {
+    right: -34px;
+    top: 50%;
+    --turn: 0deg;
+    --dx: 3px;
+    --dy: 0px;
+  }
+  .facing.left {
+    left: -34px;
+    top: 50%;
+    --turn: 180deg;
+    --dx: -3px;
+    --dy: 0px;
+  }
+  .facing.down {
+    bottom: -34px;
+    left: 50%;
+    --turn: 90deg;
+    --dx: 0px;
+    --dy: 3px;
+  }
+  .facing.up {
+    top: -34px;
+    left: 50%;
+    --turn: -90deg;
+    --dx: 0px;
+    --dy: -3px;
+  }
+  .facing.right,
+  .facing.left {
+    margin-top: -12px;
+  }
+  .facing.down,
+  .facing.up {
+    margin-left: -12px;
+  }
+  @keyframes nudge {
+    from {
+      transform: rotate(var(--turn));
+    }
+    to {
+      transform: translate(var(--dx), var(--dy)) rotate(var(--turn));
+    }
   }
   .plant.seeding {
     filter: saturate(0.25) brightness(0.8);

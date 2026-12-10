@@ -184,7 +184,7 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : 'The bee flies the dotted patches beside the hive and carries the last flower\'s pollen to the next. A flower it pollinates goes to seed: harvest it for a seed.'}
+              : 'Select the hive to see its bee\'s path. The bee flies the patches beside the hive and carries the last flower\'s pollen to the next. A flower it pollinates goes to seed: harvest it for a seed.'}
         </span>
         <button
           disabled={!clearable}
