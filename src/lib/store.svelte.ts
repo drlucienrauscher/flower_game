@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
+import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -11,7 +11,18 @@ const AUTOSAVE_MS = 10_000
 /** Set when a save could not be kept (too old or unreadable); announced once the loop starts. */
 let replacedOldSave = false // declared before `game` so loadOrNew() can set it
 
-export const game = $state<GameState>(loadOrNew())
+/** Honey refunded on load for hive skills taken out of the game; announced once the loop starts. */
+let refundedHoney = 0 // declared before `game` so it can be set while loading
+
+export const game = $state<GameState>(tidyLoaded(loadOrNew()))
+
+function tidyLoaded(state: GameState): GameState {
+  refundedHoney = refundRemovedHiveSkills(state)
+  return state
+}
+
+/** The bee the player clicked on the field: its hive's patch and its number in that hive. UI only, not saved. */
+export const pickedBee = $state<{ hive: number | null; k: number | null }>({ hive: null, k: null })
 
 export interface Notice {
   id: number
@@ -172,6 +183,10 @@ export function startLoop(): () => void {
   if (replacedOldSave) {
     replacedOldSave = false
     notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
+  }
+  if (refundedHoney) {
+    notify(`The Gatherer hive skill is gone: seeds no longer drop into the bag by themselves. Your hives got back the ${formatNumber(refundedHoney)} honey it cost.`)
+    refundedHoney = 0
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but bees only fly for up to MAX_OFFLINE_SECONDS.

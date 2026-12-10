@@ -8,7 +8,7 @@ export type HiveSkillId =
   | 'comb'
   | 'back-path' | 'side-paths' | 'long-reach'
   | 'more-bees' | 'quick-wings'
-  | 'quick-ripening' | 'gatherer'
+  | 'quick-ripening'
 
 export type HiveBranchId = 'comb' | 'paths' | 'bees' | 'seeds'
 
@@ -65,7 +65,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'more-bees', branch: 'bees', name: 'More bees',
-    effect: '+1 bee: bees fly different paths at the same time', maxRank: 3, cost: [30, 120, 400],
+    effect: '+1 bee, which you can send down its own path', maxRank: 3, cost: [30, 120, 400],
   },
   {
     id: 'quick-wings', branch: 'bees', name: 'Quick wings',
@@ -74,11 +74,6 @@ export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'quick-ripening', branch: 'seeds', name: 'Quick ripening',
     effect: 'Flowers this hive pollinates ripen 25% faster', maxRank: 2, cost: [30, 120],
-  },
-  {
-    id: 'gatherer', branch: 'seeds', name: 'Gatherer',
-    effect: "Ripe seeds from this hive's crosses go straight into the bag", maxRank: 1, cost: [150],
-    requires: { id: 'quick-ripening', rank: 1 },
   },
 ]
 
@@ -107,3 +102,6 @@ export const pathLength = (r: HiveSkillRanks) => BEE_PATH_LENGTH + hiveRank(r, '
 export const legSeconds = (r: HiveSkillRanks) => BEE_LEG_SECONDS / (1 + 0.2 * hiveRank(r, 'quick-wings'))
 /** Seconds a flower this hive pollinates takes to ripen. */
 export const ripenSeconds = (r: HiveSkillRanks) => POD_RIPEN_SECONDS * (1 - 0.25 * hiveRank(r, 'quick-ripening'))
+
+/** Hive skills that were taken out of the game, with the honey they cost, refunded to old saves. */
+export const REMOVED_HIVE_SKILLS: Record<string, number> = { gatherer: 150 }

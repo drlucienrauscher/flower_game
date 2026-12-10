@@ -13,7 +13,7 @@ import {
 import { shapeMultipliers } from './shapes'
 import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor, type BirdId } from './birds'
 import {
-  beeCount, hiveCapacity, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
+  REMOVED_HIVE_SKILLS, beeCount, hiveCapacity, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
   pathLength, ripenSeconds, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 import {
@@ -47,8 +47,6 @@ export interface Flower {
     species: SpeciesId
     label: string
     left: number
-    /** Its hive has Gatherer: once ripe the seed goes straight into the bag (if there is room). */
-    gather?: boolean
   }
 }
 
@@ -342,11 +340,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     if (found) discoveries.push(found)
   }
   spreadDaisies(state, dt, rng)
-  for (const [i, f] of state.plots.entries()) {
-    if (!f?.pod) continue
-    f.pod.left = Math.max(0, f.pod.left - dt)
-    if (f.pod.gather && f.pod.left <= 0 && !bagFull(state)) harvestPod(state, i)
-  }
+  for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
   flyBees(state, Math.min(dt, maxProducing), rng)
   feedBirds(state, dt, rng)
   return discoveries
@@ -624,9 +618,33 @@ export function beeTarget(hive: Hive, bee: Bee): number {
   return route[bee.stop % route.length]
 }
 
-/** Send every bee home empty-handed to start afresh, bee k on path k (after the hive changes). */
+/**
+ * Send every bee home empty-handed to start afresh (after the hive changes). Each bee keeps the
+ * path it was given; a new bee takes the next path in order.
+ */
 function resetBees(hive: Hive) {
-  hive.bees = Array.from({ length: beeCount(hive.skills) }, (_, k) => ({ path: k, stop: 0, left: legSeconds(hive.skills), carry: null, nectar: 0 }))
+  const ways = pathDirections(hive).length
+  const old = hive.bees ?? []
+  hive.bees = Array.from({ length: beeCount(hive.skills) }, (_, k) => ({
+    path: (old[k]?.path ?? k) % ways, stop: 0, left: legSeconds(hive.skills), carry: null, nectar: 0,
+  }))
+}
+
+/** Send bee k of the hive on `at` along one of the hive's paths (pathDirections order). It flies home to start it. */
+export function setBeePath(state: GameState, at: number, k: number, path: number): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const bee = hive.bees[k]
+  if (!bee) return fail('That hive has no such bee.')
+  const ways = pathDirections(hive)
+  if (path < 0 || path >= ways.length) return fail('The hive has not unlocked that path.')
+  if (bee.path === path) return fail(`Bee ${k + 1} already flies the ${ways[path]} path.`)
+  bee.path = path
+  bee.stop = 0
+  bee.left = legSeconds(hive.skills)
+  bee.nectar = 0
+  dropPollen(bee)
+  return done(`Bee ${k + 1} now flies the ${ways[path]} path.`)
 }
 
 /** Which patches hold a flower in a bed: in bloom and part of its family's complete shape. */
@@ -674,7 +692,6 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
       species: breedSpecies(f.species, bee.carry, { hybridMult: rich ? hybridMult(state.skills) : 0 }, rng),
       label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
       left: Math.max(0, ripenSeconds(hive.skills) - later),
-      ...(hiveRank(hive.skills, 'gatherer') ? { gather: true } : {}),
     }
     dropPollen(bee)
     return
@@ -686,8 +703,8 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
 
 /**
  * Fly every bee of every hive for dt seconds, arrival by arrival in time order (so bees sharing
- * patches see each other's work, and offline time counts too). A bee that gets home moves on to
- * the next path it flies: with fewer bees than paths, they take turns.
+ * patches see each other's work, and offline time counts too). Each bee keeps flying the path the
+ * player gave it (setBeePath()).
  */
 function flyBees(state: GameState, dt: number, rng: Rng) {
   const bees = state.hives.flatMap((hive) => hive.bees.map((bee) => ({ hive, bee })))
@@ -703,10 +720,7 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
     const at = route[bee.stop % route.length]
     beeArrives(state, hive, bee, at, time, rng)
     bee.stop = (bee.stop + 1) % route.length
-    if (at === hive.at) {
-      bee.stop = 0
-      bee.path = (bee.path + hive.bees.length) % hivePaths(hive).length
-    }
+    if (at === hive.at) bee.stop = 0
     bee.left = legSeconds(hive.skills)
   }
   for (const { bee } of bees) bee.left = Math.max(0, bee.left - time)
@@ -870,4 +884,23 @@ export function sellSeed(state: GameState, seedId: number): Outcome {
   state.seeds.splice(idx, 1)
   state.coins += value
   return done(value ? `Sold a seed for ${value} coin.` : 'Threw away a seed. The shop gives these away, so it is worth nothing.')
+}
+
+/**
+ * Tidy a loaded save after a hive skill was taken out of the game: each hive gets back the honey it
+ * paid for such skills, and seed heads lose the flags those skills set. Returns the honey refunded.
+ */
+export function refundRemovedHiveSkills(state: GameState): number {
+  let refunded = 0
+  for (const hive of state.hives) {
+    const skills = hive.skills as Record<string, number | undefined>
+    for (const [id, cost] of Object.entries(REMOVED_HIVE_SKILLS)) {
+      if (!skills[id]) continue
+      hive.honey += cost
+      refunded += cost
+      delete skills[id]
+    }
+  }
+  for (const f of state.plots) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
+  return refunded
 }

@@ -4,11 +4,11 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, buyCodexSeed, buySeed, harvestPod, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
+  bagFull, buyCodexSeed, buySeed, harvestPod, setBeePath, refundRemovedHiveSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
-  unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, buyFeeder, feederSpots, newFeeder, birdMessage, type GameState, type Hive,
+  unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, buyFeeder, feederSpots, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
 import {
   BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, DAISY_SPREAD_SECONDS, SEED_BAG_SIZE,
@@ -20,6 +20,7 @@ import { HIVE_CAPACITY, HIVE_SKILLS } from './hives'
 import { BIRDS, BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, birdFor } from './birds'
 import { FEEDER_PRICE } from './economy'
 import { RARITIES, rarityOf } from './rarity'
+import { howFound } from './discovery'
 
 /** Never lucky: no sport, hybrid or daisy spread ever happens. */
 const noLuck = () => 0.999
@@ -467,7 +468,7 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 12, 'comb').ok).toBe(false) // no hive there
   })
 
-  it('more paths: back, then sides, and longer reach; one bee takes them in turn', () => {
+  it('more paths: back, then sides, and longer reach; each bee keeps the path it is given', () => {
     const s = field({ 13: ['dog-rose', true], 11: ['red-rose', true] })
     s.hives = [newHive(12, 'right')]
     const h = hive(s)
@@ -476,9 +477,17 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 12, 'back-path').ok).toBe(true)
     expect(hivePaths(h)).toEqual([[13, 14], [11, 10]])
     tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // the right path and home
-    expect(bee(s).path).toBe(1) // then the back path
+    expect(bee(s).path).toBe(0) // and the right path again: bees no longer take turns
+    expect(setBeePath(s, 12, 0, 1).ok).toBe(true) // sent along the back path instead
+    expect(bee(s)).toMatchObject({ path: 1, stop: 0, carry: null, nectar: 0 })
+    expect(beeRoute(h, bee(s))).toEqual([11, 10, 11, 12])
+    expect(setBeePath(s, 12, 0, 1).ok).toBe(false) // already on it
+    expect(setBeePath(s, 12, 0, 2).ok).toBe(false) // not unlocked yet
+    expect(setBeePath(s, 12, 1, 0).ok).toBe(false) // no second bee
+    expect(setBeePath(s, 13, 0, 0).ok).toBe(false) // no hive there
     expect(learnHiveSkill(s, 12, 'side-paths').ok).toBe(true)
     expect(hivePaths(h)).toEqual([[13, 14], [11, 10], [17, 22], [7, 2]])
+    expect(bee(s).path).toBe(1) // learning a path keeps the bee on its chosen one
     expect(learnHiveSkill(s, 12, 'long-reach').ok).toBe(true)
     expect(hivePaths(h)[0]).toEqual([13, 14]) // the fence still cuts it
     expect(hivePaths(h)[2]).toEqual([17, 22]) // so does the bottom
@@ -498,7 +507,7 @@ describe('hive skills', () => {
     expect(h.honey).toBeCloseTo(2 * plotNectar(s)[13] + 2 * plotNectar(s)[11])
   })
 
-  it('quick wings fly faster; quick ripening and the gatherer speed up seeds', () => {
+  it('quick wings fly faster and quick ripening speeds up seeds; ripe seeds wait to be harvested', () => {
     const s = pathField({ 11: ['red-tulip', true], 12: ['red-tulip', true] })
     const h = hive(s)
     h.skills = { comb: 4 }
@@ -506,14 +515,26 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 10, 'quick-wings').ok).toBe(true)
     expect(bee(s).left).toBe(BEE_LEG_SECONDS) // the leg under way finishes as it was
     learnHiveSkill(s, 10, 'quick-ripening')
-    learnHiveSkill(s, 10, 'gatherer')
     leg(s)
     leg(s) // the first leg is the old length, the second a quicker one: the cross happened a little before
-    expect(s.plots[12]!.pod?.gather).toBe(true)
     expect(s.plots[12]!.pod?.left).toBeCloseTo(POD_RIPEN_SECONDS * 0.75 - (BEE_LEG_SECONDS - BEE_LEG_SECONDS / 1.2))
+    const bag = s.seeds.length
     tick(s, POD_RIPEN_SECONDS, Infinity, noLuck)
-    expect(s.plots[12]).toMatchObject({ species: 'red-tulip', regrowing: true }) // seed straight into the bag
-    expect(s.seeds.at(-1)).toMatchObject({ species: 'red-tulip' })
+    expect(s.plots[12]!.pod?.left).toBe(0) // ripe, but it stays on the field until harvested
+    expect(s.seeds).toHaveLength(bag)
+  })
+
+  it('old saves get back the honey paid for the removed Gatherer skill', () => {
+    const s = pathField({ 12: ['red-tulip', true] })
+    const h = hive(s)
+    h.honey = 10
+    h.skills = { 'quick-ripening': 1, gatherer: 1 } as Hive['skills']
+    s.plots[12]!.pod = { species: 'red-tulip', label: 'x', left: 0, gather: true } as NonNullable<Flower['pod']>
+    expect(refundRemovedHiveSkills(s)).toBe(150)
+    expect(h.honey).toBe(160)
+    expect(h.skills).toEqual({ 'quick-ripening': 1 })
+    expect(s.plots[12]!.pod).toEqual({ species: 'red-tulip', label: 'x', left: 0 })
+    expect(refundRemovedHiveSkills(s)).toBe(0) // only once
   })
 })
 
@@ -905,5 +926,15 @@ describe('pacing', () => {
 
   it('every clue is a two-line poem', () => {
     for (const x of [...SPECIES, ...BIRDS]) expect(x.clue.split('\n')).toHaveLength(2)
+  })
+})
+
+describe('how a species is found', () => {
+  it('every species has a plain-text way to find it, matching its sports, hybrids and birds', () => {
+    for (const s of SPECIES) expect(howFound(s.id).length).toBeGreaterThan(0)
+    expect(howFound('oxeye-daisy')).toEqual(['A Common Daisy that blooms with at least 3 daisies right beside it (35%).'])
+    expect(howFound('black-baccara')).toEqual(['Cross two Red Roses, with rich pollen from a bed (15%).'])
+    expect(howFound('dog-rose')).toEqual(['Left by the Blackbird when the feeder holds 2 daisy and 1 tulip seeds.'])
+    expect(howFound('rembrandt-tulip')).toHaveLength(2) // beside a broken tulip, or by luck
   })
 })

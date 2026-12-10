@@ -7,7 +7,7 @@
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
   import { beeRoute, beeTarget, feederSpots, hiveOn, hivePaths, isTaken, pathDirections, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
-  import { act, game } from './store.svelte'
+  import { act, game, pickedBee } from './store.svelte'
 
   let {
     selected,
@@ -15,6 +15,7 @@
     plantMode,
     movingFrom,
     onselect,
+    onbee,
   }: {
     selected: number | null
     /** Buy-plots mode: clearable patches are outlined and show their price. */
@@ -23,7 +24,12 @@
     /** Patch whose flower is being moved, if any: other cleared patches become targets. */
     movingFrom: number | null
     onselect: (index: number) => void
+    /** A bee was clicked: the patch of its hive and its number there. */
+    onbee: (hive: number, k: number) => void
   } = $props()
+
+  /** In a mode (planting, buying, moving), bees let clicks through to the patches below. */
+  const busy = $derived(buyingPlots || plantMode || movingFrom !== null)
 
   const clearCost = $derived(nextPlotCost(game))
   /** A hive or the feeder is being moved: it needs an empty patch. */
@@ -44,7 +50,7 @@
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return { key: `${hive.at}-${k}`, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
+        return { key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
       }),
     ),
   )
@@ -164,9 +170,21 @@
       </div>
     {/each}
     {#each bees as b (b.key)}
-      <div class="bee" class:carrying={b.carrying} class:rich={b.rich} class:left={b.left} style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s" aria-hidden="true">
+      <button
+        class="bee"
+        class:carrying={b.carrying}
+        class:rich={b.rich}
+        class:left={b.left}
+        class:picked={pickedBee.hive === b.hive && pickedBee.k === b.k}
+        class:clickable={!busy}
+        style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s"
+        title="Bee {b.k + 1}: click to choose its path"
+        aria-label="Bee {b.k + 1} of a hive: choose its path"
+        tabindex={busy ? -1 : 0}
+        onclick={() => onbee(b.hive, b.k)}
+      >
         <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
-      </div>
+      </button>
     {/each}
   </div>
 </div>
@@ -390,6 +408,11 @@
     position: absolute;
     z-index: 4;
     pointer-events: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
     transition:
       left var(--leg) linear,
       top var(--leg) linear;
@@ -402,6 +425,24 @@
   }
   .bee.left {
     transform: scaleX(-1);
+  }
+  .bee.clickable {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .bee:hover,
+  .bee:active {
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+  .bee.left:hover,
+  .bee.left:active {
+    transform: scaleX(-1);
+  }
+  /* The picked bee wears a white ring, so you can follow it. */
+  .bee.picked span {
+    filter: drop-shadow(0 0 0 #fff) drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
   }
   .tile.on-path::after {
     content: '';

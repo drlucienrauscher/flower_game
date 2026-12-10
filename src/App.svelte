@@ -17,7 +17,7 @@
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
     canClear, hiveOn, isFeeder, isHive, moveFeeder, nextPlotCost, unlockPlot,
   } from './lib/game'
-  import { act, game, notices, resetGame, startLoop } from './lib/store.svelte'
+  import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
   onMount(startLoop)
 
@@ -60,6 +60,10 @@
    */
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
+    if (plotIndex !== pickedBee.hive) {
+      pickedBee.hive = null
+      pickedBee.k = null
+    }
     if (buyingPlots) {
       selectedPlot = plotIndex
       if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
@@ -74,6 +78,14 @@
     }
     selectedPlot = plotIndex
     if (planting && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
+  }
+
+  /** A bee was clicked on the field: select its hive and pick that bee, so its path can be chosen. */
+  function pickBee(hiveAt: number, k: number) {
+    hiveSkillsAt = null
+    selectedPlot = hiveAt
+    pickedBee.hive = hiveAt
+    pickedBee.k = k
   }
 
   function toggleMove(plotIndex: number) {
@@ -207,6 +219,7 @@
           plantMode={planting}
           {movingFrom}
           onselect={clickPlot}
+          onbee={pickBee}
         />
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
       </div>

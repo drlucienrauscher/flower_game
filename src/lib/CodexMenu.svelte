@@ -8,6 +8,7 @@
   import { BIRDS } from './birds'
   import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { codexSeedPrice, formatNumber } from './economy'
+  import { howFound } from './discovery'
   import { bagFull, buyCodexSeed, saleValue } from './game'
   import { act, game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
@@ -77,6 +78,7 @@
                 <strong>{b.name}</strong>
                 <span>Likes: {mixText(b.mix)}</span>
                 <em>{b.lore}</em>
+                <em class="poem riddle">{b.clue}</em>
               </div>
             {:else}
               <span class="unknown">?</span>
@@ -118,6 +120,8 @@
         <div class="info">
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
           <em>{s.lore}</em>
+          <em class="poem riddle">{s.clue}</em>
+          {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
           <span><PixelSprite grid={ICONS.coin} scale={2} />Sells for {formatNumber(saleValue(game, s.id))}</span>
         </div>
         <button
@@ -284,6 +288,15 @@
   }
   .poem {
     white-space: pre-line;
+  }
+  /* The riddle stays once found, set apart from the lore. */
+  .riddle {
+    padding-left: calc(2 * var(--p));
+    border-left: var(--p) solid var(--paper-shade);
+    color: var(--muted);
+  }
+  .info .how {
+    color: var(--text);
   }
   .info span {
     display: flex;

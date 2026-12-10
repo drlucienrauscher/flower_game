@@ -4,8 +4,8 @@
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
   import { hiveName, pathLength } from './hives'
-  import { hivePaths, honeyCapacity, pathDirections, speciesName, turnHive, type Hive } from './game'
-  import { act, game } from './store.svelte'
+  import { hivePaths, honeyCapacity, pathDirections, setBeePath, speciesName, turnHive, type Hive } from './game'
+  import { act, game, pickedBee } from './store.svelte'
 
   let {
     hive,
@@ -26,6 +26,11 @@
   const paths = $derived(hivePaths(hive))
   const ways = $derived(pathDirections(hive))
   const open = $derived(paths.filter((p) => p.length).length)
+
+  function pick(k: number) {
+    pickedBee.hive = hive.at
+    pickedBee.k = k
+  }
 </script>
 
 <div class="head">
@@ -46,10 +51,36 @@
   {hive.bees.length} bee{hive.bees.length === 1 ? '' : 's'} · {ways.length} path{ways.length === 1 ? '' : 's'} ({ways.join(', ')}) · {pathLength(hive.skills)} patches out
 </p>
 {#each hive.bees as bee, k (k)}
-  <p class="sub">
-    <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}: {ways[bee.path % ways.length]} path, carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}
-  </p>
+  {@const picked = pickedBee.hive === hive.at && pickedBee.k === k}
+  <div class="bee-row" class:picked>
+    <button class="bee-name small" class:primary={picked} onclick={() => pick(k)} title="Pick this bee to choose its path">
+      <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}
+    </button>
+    <span class="carry">carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}</span>
+    {#if ways.length > 1}
+      <div class="ways" role="radiogroup" aria-label="Path of bee {k + 1}">
+        {#each ways as way, p (p)}
+          <button
+            class="small way"
+            class:primary={bee.path % ways.length === p}
+            role="radio"
+            aria-checked={bee.path % ways.length === p}
+            disabled={!paths[p].length}
+            title={paths[p].length ? `Fly the ${way} path` : `The ${way} path runs into the fence`}
+            onclick={() => { pick(k); if (bee.path % ways.length !== p) act((s) => setBeePath(s, hive.at, k, p)) }}
+          >
+            {way}
+          </button>
+        {/each}
+      </div>
+    {:else}
+      <span class="carry">· {ways[0]} path</span>
+    {/if}
+  </div>
 {/each}
+{#if ways.length > 1 && pickedBee.hive !== hive.at}
+  <p class="sub hint">Click a bee on the field, or here, and choose which path it flies.</p>
+{/if}
 {#if open < paths.length}
   <p class="sub warn">
     {open ? 'A path runs straight into the fence.' : 'The fence is right in front of it.'} Turn or move the hive so its bees have room to fly.
@@ -110,6 +141,29 @@
   }
   .warn {
     color: var(--bad);
+  }
+  .bee-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--p) calc(2 * var(--p));
+    font-size: 0.8rem;
+    padding: var(--p);
+  }
+  .bee-row.picked {
+    background: var(--paper-light);
+    box-shadow: 0 0 0 var(--p) var(--paper-shade);
+  }
+  .carry {
+    color: var(--muted);
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .way {
+    text-transform: capitalize;
   }
   .actions {
     display: flex;
