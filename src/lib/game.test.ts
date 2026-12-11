@@ -34,7 +34,7 @@ const luck = () => 0
  * Every species is in the codex already (a species never seen blooms as itself first; see that test).
  */
 function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameState {
-  const s = newGame()
+  const s = garden()
   s.codex = SPECIES.map((x) => x.id)
   s.unlocked.fill(true)
   s.hives = [newHive(0, 'up')]
@@ -49,6 +49,13 @@ function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameSta
 function pathField(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameState {
   const s = field(cells)
   s.hives = [newHive(10, 'right')]
+  return s
+}
+
+/** A new garden with a first hive bought and standing on patch 11, facing right. */
+function garden(): GameState {
+  const s = newGame()
+  s.hives.push(newHive(11, 'right'))
   return s
 }
 
@@ -223,8 +230,21 @@ describe('sports', () => {
 
 
 describe('game', () => {
-  it('grows, discovers, makes honey and sells', () => {
+  it('a new garden has no hive: the first one is bought in the shop for a few coins', () => {
     const s = newGame()
+    expect(s.hives).toEqual([])
+    expect(s.unlocked.filter(Boolean)).toHaveLength(3) // all three starting patches can be planted
+    s.coins = HIVE_PRICES[0] - 1
+    expect(buyHive(s).ok).toBe(false)
+    s.coins = HIVE_PRICES[0]
+    expect(buyHive(s).ok).toBe(true)
+    expect(s.hives).toEqual([expect.objectContaining({ at: 11, facing: 'right' })])
+    expect(s.coins).toBe(0)
+    expect(HIVE_PRICES[0]).toBeLessThanOrEqual(100)
+  })
+
+  it('grows, discovers, makes honey and sells', () => {
+    const s = garden()
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy']) // every garden starts with one daisy
     s.coins = 1000
     s.seeds.push({ id: 90, species: 'red-tulip', label: 'Seed from a Jay' }, { id: 91, species: 'dog-rose', label: 'Seed from a Blackbird' })
@@ -253,7 +273,7 @@ describe('game', () => {
   })
 
   it('the bee flies the two patches the hive faces, back the same way, and home', () => {
-    const s = newGame()
+    const s = garden()
     const h = hive(s)
     expect(h.at).toBe(11) // on the left of the three starting patches
     expect(s.unlocked[h.at]).toBe(true)
@@ -383,7 +403,7 @@ describe('game', () => {
   })
 
   it('a hive takes a patch: nothing is planted there, and it can be moved and turned', () => {
-    const s = newGame()
+    const s = garden()
     s.unlocked.fill(true)
     expect(plant(s, s.seeds[0].id, 11).ok).toBe(false)
     s.plots[12] = { id: 50, species: 'dog-rose', growth: 0 }
@@ -400,10 +420,10 @@ describe('game', () => {
   })
 
   it('old saves get their hive on a free patch', () => {
-    const s = newGame()
+    const s = garden()
     s.plots[11] = { id: 51, species: 'dog-rose', growth: 0 }
     expect(placeHiveForOldSave(s.plots, s.unlocked).at).toBe(12) // first empty cleared patch
-    const t = newGame()
+    const t = garden()
     expect(placeHiveForOldSave(t.plots, t.unlocked)).toEqual({ at: 11, facing: 'right' })
   })
 
@@ -618,7 +638,7 @@ describe('hive skills', () => {
 
 describe('buying hives', () => {
   it('more hives cost coins, go on an empty cleared patch, and each keeps its own honey', () => {
-    const s = newGame()
+    const s = garden()
     s.plots[10] = { id: 70, species: 'common-daisy', growth: 0 }
     s.plots[14] = { id: 71, species: 'common-daisy', growth: 0 }
     s.coins = 0
@@ -677,7 +697,7 @@ describe('numbers', () => {
 
 describe('field', () => {
   it('planting needs a cleared patch; every discovery earns one patch to clear, for free', () => {
-    const s = newGame()
+    const s = garden()
     expect(unlockedCount(s)).toBe(3) // the hive stands on one of them
     expect(s.clears).toBe(1) // one to choose straight away
     expect(plant(s, 1, 0).ok).toBe(false)
@@ -695,7 +715,7 @@ describe('field', () => {
   })
 
   it('only patches directly beside a cleared one can be cleared', () => {
-    const s = newGame()
+    const s = garden()
     s.clears = 10
     expect(orthogonalNeighbors(12).sort((a, b) => a - b)).toEqual([7, 11, 13, 17])
     expect(canClear(s, 7)).toBe(true)
@@ -714,7 +734,7 @@ describe('watering cans', () => {
   const tulip = (s: GameState) => (s.plots[12] = { id: 99, species: 'rembrandt-tulip', growth: 0 })
 
   it('you carry one can; a stronger one replaces it, and only stronger ones are sold', () => {
-    const s = newGame()
+    const s = garden()
     expect(ownedCan(s)).toBeNull()
     expect(nextCan(s)?.id).toBe('tin')
     s.coins = 0
@@ -740,21 +760,21 @@ describe('watering cans', () => {
   })
 
   it('old saves with several cans keep only the strongest, ready to use', () => {
-    const s = newGame() as GameState & { cans?: Record<string, number> }
+    const s = garden() as GameState & { cans?: Record<string, number> }
     delete (s as { can?: unknown }).can
     s.cans = { tin: 3, gold: 7, copper: 0 }
     expect(keepStrongestCan(s)).toBe('Gold can')
     expect(s.can).toEqual({ id: 'gold', left: 0 })
     expect(s.cans).toBeUndefined()
     expect(keepStrongestCan(s)).toBeNull() // only once
-    const t = newGame() as GameState & { cans?: Record<string, number> }
+    const t = garden() as GameState & { cans?: Record<string, number> }
     t.cans = {}
     expect(keepStrongestCan(t)).toBeNull()
     expect(t.can).toBeNull()
   })
 
   it('speed a flower up until it blooms, then need CAN_REFILL_SECONDS to refill', () => {
-    const s = newGame()
+    const s = garden()
     tulip(s)
     expect(water(s, 12).ok).toBe(false) // no can yet
     s.can = { id: 'tin', left: 0 }
@@ -773,7 +793,7 @@ describe('watering cans', () => {
   })
 
   it('bring the bloom forward exactly across a long step, and the boost ends with the bloom', () => {
-    const s = newGame()
+    const s = garden()
     s.can = { id: 'gold', left: 0 }
     tulip(s)
     expect(water(s, 12).ok).toBe(true)
@@ -792,7 +812,7 @@ describe('watering cans', () => {
   })
 
   it('an upgraded can goes on top of a weaker watering, never the other way', () => {
-    const s = newGame()
+    const s = garden()
     s.can = { id: 'copper', left: 0 }
     s.plots[12] = { id: 99, species: 'blue-rose', growth: 0 }
     expect(water(s, 12).ok).toBe(true)
@@ -823,7 +843,7 @@ describe('digging up', () => {
 
 describe('moving flowers', () => {
   it('replants onto an empty cleared patch keeping growth, or swaps', () => {
-    const s = newGame()
+    const s = garden()
     s.plots[11] = { id: 1, species: 'dog-rose', growth: 4 }
     expect(moveFlower(s, 11, 13).ok).toBe(true)
     expect(s.plots[13]).toEqual({ id: 1, species: 'dog-rose', growth: 4 })
@@ -838,7 +858,7 @@ describe('moving flowers', () => {
 
 describe('seeds', () => {
   it('the seed bag holds at most SEED_BAG_SIZE seeds', () => {
-    const s = newGame()
+    const s = garden()
     while (s.seeds.length < SEED_BAG_SIZE) expect(buySeed(s, 'common-daisy').ok).toBe(true)
     expect(bagFull(s)).toBe(true)
     expect(buySeed(s, 'common-daisy').ok).toBe(false)
@@ -846,7 +866,7 @@ describe('seeds', () => {
 
   it('the shop only gives away daisy seeds, worth nothing; other seeds sell for a coin', () => {
     expect(SHOP_SEEDS).toEqual([{ species: 'common-daisy', cost: 0 }])
-    const s = newGame()
+    const s = garden()
     s.coins = 1000
     expect(buySeed(s, 'red-tulip').ok).toBe(false) // not sold: tulips come from birds
     expect(buySeed(s, 'dog-rose').ok).toBe(false)
@@ -864,7 +884,7 @@ describe('bird feeder', () => {
   const seed = (id: number, species: SpeciesId) => ({ id, species, label: `${species} seed` })
   /** A garden with the feeder on the fence and these seeds in the bag. */
   function withSeeds(...species: SpeciesId[]): GameState {
-    const s = newGame()
+    const s = garden()
     s.feeder = newFeeder()
     s.seeds = species.map((x, i) => seed(100 + i, x))
     return s
@@ -872,7 +892,7 @@ describe('bird feeder', () => {
   const fill = (s: GameState) => [...s.seeds].forEach((x) => fillFeeder(s, x.id))
 
   it('is bought once and hangs on the fence, taking no patch', () => {
-    const s = newGame()
+    const s = garden()
     s.coins = FEEDER_PRICE - 1
     expect(buyFeeder(s).ok).toBe(false)
     s.coins = FEEDER_PRICE
@@ -882,7 +902,7 @@ describe('bird feeder', () => {
     expect(s.feeder).not.toHaveProperty('at')
     s.coins = 1000
     expect(buyFeeder(s).ok).toBe(false) // only one
-    expect(fillFeeder(newGame(), 1).ok).toBe(false) // no feeder yet
+    expect(fillFeeder(garden(), 1).ok).toBe(false) // no feeder yet
     // A feeder from a save where it stood on a patch is hung on the fence.
     const old = withSeeds()
     ;(old.feeder as unknown as { at: number }).at = 13
@@ -1003,7 +1023,7 @@ describe('bird feeder', () => {
     for (let i = 0; i < 2; i++) learnFeederSkill(s, 'sweet-mix')
     expect(learnFeederSkill(s, 'sweet-mix').ok).toBe(false) // maxed
     expect(birdArrivalSeconds(s.feeder!.skills)).toBeCloseTo(BIRD_ARRIVAL_SECONDS * 0.4)
-    expect(learnFeederSkill(newGame(), 'sweet-mix').ok).toBe(false) // no feeder
+    expect(learnFeederSkill(garden(), 'sweet-mix').ok).toBe(false) // no feeder
     // Old saves get an empty skill list.
     const old = withSeeds()
     delete (old.feeder as { skills?: unknown }).skills
@@ -1047,7 +1067,7 @@ describe('skill tree', () => {
   const points = (s: GameState, n: number) => s.codex.push(...SPECIES.slice(0, n).map((x) => x.id))
 
   it('earns one point per codex entry and spends them on ranks', () => {
-    const s = newGame()
+    const s = garden()
     expect(learnSkill(s, 'busy-bees').ok).toBe(false)
     points(s, 6)
     expect(learnSkill(s, 'busy-bees').ok).toBe(true)
@@ -1058,14 +1078,14 @@ describe('skill tree', () => {
   })
 
   it('refunds ranks of a skill that no longer exists (Long soak)', () => {
-    const s = newGame()
+    const s = garden()
     points(s, 6)
     s.skills = { 'long-soak': 3 } as GameState['skills']
     expect(skillPoints(s)).toBe(6)
   })
 
   it('needs the parent skill first', () => {
-    const s = newGame()
+    const s = garden()
     points(s, 10)
     expect(learnSkill(s, 'quick-refill').ok).toBe(false)
     expect(learnSkill(s, 'deep-soak').ok).toBe(true)
@@ -1090,7 +1110,7 @@ describe('skill tree', () => {
 
 describe('codex seeds', () => {
   it('buys a seed of a discovered species for CODEX_SEED_MULT times its sale value', () => {
-    const s = newGame()
+    const s = garden()
     s.seeds = []
     s.coins = 1e6
     expect(buyCodexSeed(s, 'red-rose').ok).toBe(false) // not discovered
@@ -1111,7 +1131,7 @@ describe('codex seeds', () => {
 
 describe('pacing', () => {
   it('a second hive takes a while, and birds take minutes', () => {
-    expect(HIVE_PRICES[1] / saleValue(newGame(), 'common-daisy')).toBeGreaterThan(500) // hundreds of daisies
+    expect(HIVE_PRICES[1] / saleValue(garden(), 'common-daisy')).toBeGreaterThan(500) // hundreds of daisies
     expect(BIRD_ARRIVAL_SECONDS).toBeGreaterThanOrEqual(60)
   })
 

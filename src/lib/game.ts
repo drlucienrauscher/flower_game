@@ -152,10 +152,11 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
-/** Three middle patches start cleared; the first hive stands on the left one, facing right. */
+/** Three middle patches start cleared. A new garden has no hive: the first one is bought in the shop. */
 export const STARTING_CELLS = [11, 12, 13]
 /** Patches a new garden may clear before its first discovery; every discovery earns one more. */
 export const STARTING_CLEARS = 1
+/** Where an old save's single hive went when hives became placeable. */
 export const STARTING_HIVE = 11
 export function newFeeder(): Feeder {
   return { seeds: [], wait: BIRD_ARRIVAL_SECONDS, skills: {} }
@@ -177,7 +178,7 @@ export function newGame(): GameState {
     totalBred: 0,
     can: null,
     skills: {},
-    hives: [newHive(STARTING_HIVE, 'right')],
+    hives: [],
     feeder: null,
     savedAt: Date.now(),
   }
@@ -422,12 +423,15 @@ export function nextHivePrice(state: GameState): number | null {
 export function buyHive(state: GameState): Outcome {
   const price = nextHivePrice(state)
   if (price === null) return fail(`You already have ${HIVE_PRICES.length} hives.`)
-  if (state.coins < price) return fail(`Another hive costs ${formatNumber(price)} coins.`)
+  const first = state.hives.length === 0
+  if (state.coins < price) return fail(`${first ? 'A hive' : 'Another hive'} costs ${formatNumber(price)} coins.`)
   const at = firstFreePatch(state)
   if (at < 0) return fail('A new hive needs an empty cleared patch.')
   state.coins -= price
   state.hives.push(newHive(at, at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right'))
-  return done('Bought a new hive. Select it to move it, turn it, and spend its honey on its own skills.')
+  return done(first
+    ? 'Bought your first hive. Its bee flies two patches out the way it faces and carries pollen from flower to flower: select it to move or turn it.'
+    : 'Bought a new hive. Select it to move it, turn it, and spend its honey on its own skills.')
 }
 
 /** Learn the next rank of one of a hive's skills, paid with that hive's honey. */

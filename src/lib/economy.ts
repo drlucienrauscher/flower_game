@@ -63,7 +63,7 @@ export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 /** Coins for each hive, in order: the first comes with the garden; a second one takes a while. */
-export const HIVE_PRICES = [0, 2_500, 25_000, 250_000]
+export const HIVE_PRICES = [50, 2_500, 25_000, 250_000]
 /** Coins for the bird feeder (bought once). */
 export const FEEDER_PRICE = 100
 

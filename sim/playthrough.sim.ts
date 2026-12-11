@@ -7,7 +7,7 @@
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import * as G from '../src/lib/game'
-import { codexSeedPrice, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
+import { HIVE_PRICES, codexSeedPrice, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
 import { FEED_CHANCE, nextFeederRankCost } from '../src/lib/feeder'
 import { SPECIES, familyOf, species, type FamilyId, type SpeciesId } from '../src/lib/species'
 import type { SkillId } from '../src/lib/skills'
@@ -327,16 +327,9 @@ function play(seed: number) {
   }
 
   const steps: [string, () => Generator<void, void>][] = [
-    ['Hive moved to the breeding spot', function* () {
-      reserved = new Set([HIVE, DONOR])
-      yield* unlock([DONOR, HIVE])
-      G.moveHive(s, 11, HIVE)
-      G.turnHive(s, HIVE)
-      reserved = new Set()
-    }],
     ['Oxeye Daisy', function* () {
       reserved = new Set([6, 7, 8, RECEIVER])
-      yield* unlock([6, 8])
+      yield* unlock([DONOR, 6, 8])
       for (const c of [6, 8, DONOR, RECEIVER]) yield* plantAt(c, 'common-daisy')
       noWater.add(RECEIVER)
       yield* grow([RECEIVER])
@@ -346,6 +339,18 @@ function play(seed: number) {
     ['Gerbera', function* () {
       reserved = new Set()
       yield* until('gerbera')
+    }],
+    ['First hive bought', function* () {
+      // A new garden has no hive: buy one, then move it to the breeding spot facing down.
+      reserved = new Set([HIVE])
+      yield* unlock([HIVE])
+      yield* clear(HIVE)
+      yield* coinsFor(HIVE_PRICES[0])
+      G.buyHive(s)
+      const at = s.hives[0].at
+      if (at !== HIVE) { yield* clear(HIVE); G.moveHive(s, at, HIVE) }
+      while (s.hives[0].facing !== 'down') G.turnHive(s, HIVE)
+      reserved = new Set()
     }],
     ['Golden Marguerite', function* () {
       yield* unlock([5, SOLO, 1])

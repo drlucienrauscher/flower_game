@@ -102,8 +102,9 @@
     <section>
       <h3>Hives</h3>
       <p class="hint">
-        Every hive sends out its own bees, keeps the honey they bring home, and spends it on its own
-        skill tree: a bigger comb, more paths, more bees. A new hive goes on an empty cleared patch.
+        Bees cross your flowers: without a hive nothing gets pollinated. Every hive sends out its own
+        bees, keeps the honey they bring home, and spends it on its own skill tree: a bigger comb, more
+        paths, more bees. A new hive goes on an empty cleared patch.
       </p>
       <div class="shop">
         {#each HIVE_PRICES as hivePrice, i (i)}
@@ -113,7 +114,7 @@
             class:current={owned}
             disabled={!next || price === null || game.coins < hivePrice || !room}
             title={owned
-              ? i === 0 ? 'Your first hive came with the garden.' : 'You own this hive.'
+              ? 'You own this hive.'
               : !next ? 'Buy the hives before it first.' : !room ? 'Empty or clear a patch for the new hive first.' : `A new hive for ${formatNumber(hivePrice)} coins.`}
             onclick={() => act((s) => buyHive(s))}
           >
