@@ -6,7 +6,7 @@
   import { FEEDER_SIZE } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, pathDirections, canClear, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
+  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, pathDirections, canClear, cantRegrow, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
@@ -156,6 +156,8 @@
           {/if}
         {:else if buyingPlots && game.clears > 0 && canClear(game, i)}
           <div class="sign">Clear</div>
+        {:else if buyingPlots && !cantRegrow(game, i)}
+          <div class="sign regrow">Let grow</div>
         {:else if plantMode && unlocked && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
@@ -577,6 +579,9 @@
       0 0 0 3px var(--ink),
       inset 3px 3px 0 0 var(--wood-light),
       inset -3px -3px 0 0 var(--wood-shade);
+  }
+  .sign.regrow {
+    opacity: 0.75;
   }
   .plant-hint {
     display: flex;

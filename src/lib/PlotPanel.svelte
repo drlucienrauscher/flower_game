@@ -9,7 +9,7 @@
   } from './economy'
   import {
     bagFull, canClear, canPower, ownedCan, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, saleValue, storageFull, underThorns, needsHost, digUp,
+    honeyMultipliers, saleValue, storageFull, underThorns, needsHost, digUp, cantRegrow, regrowPlot,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -102,6 +102,12 @@
       <button class="primary" onclick={onplant}><PixelSprite grid={ICONS.seed} scale={2} />Plant {seedLabel}</button>
     {:else}
       <p class="hint">Pick a seed from your bag, then click this patch to plant it.</p>
+    {/if}
+    {#if !cantRegrow(game, index)}
+      <p class="hint">Need this space elsewhere? Let it grow over and clear another patch instead, for free.</p>
+      <div class="actions">
+        <button class="small" onclick={() => act((s) => regrowPlot(s, index))}>Let it grow over</button>
+      </div>
     {/if}
   {:else}
     <div class="head">

@@ -866,6 +866,27 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   return done('Cleared a new patch of the field.')
 }
 
+/** Why an empty cleared patch can't be let grow over, or null when it can. */
+export function cantRegrow(state: GameState, index: number): string | null {
+  if (!state.unlocked[index]) return 'That patch is already overgrown.'
+  if (state.plots[index] || isTaken(state, index)) return 'Only an empty patch can grow over.'
+  if (unlockedCount(state) <= 1) return 'You need to keep at least one patch.'
+  return null
+}
+
+/**
+ * Let an empty cleared patch grow over, for free, and get it back to clear somewhere else: the
+ * patches discoveries earn are a budget the player can rearrange, not fixed spots.
+ */
+export function regrowPlot(state: GameState, index: number): Outcome {
+  if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
+  const why = cantRegrow(state, index)
+  if (why) return fail(why)
+  state.unlocked[index] = false
+  state.clears++
+  return done('Let a patch grow over. You can clear it again somewhere else.')
+}
+
 /**
  * Buy a seed of a species already in the codex, so a line of flowers sold off is never lost for
  * good. It costs CODEX_SEED_MULT times what the grown flower sells for, so it never pays to sell

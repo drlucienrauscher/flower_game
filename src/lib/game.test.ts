@@ -6,7 +6,7 @@ import {
 import {
   bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
-  sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
+  sellFlower, tick, unlockPlot, regrowPlot, cantRegrow, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
   unlockedCount, fillFeeder, takeFromFeeder, feederFull, buyFeeder, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
@@ -740,6 +740,27 @@ describe('field', () => {
     expect(unlockPlot(s, 6).ok).toBe(true)
     tick(s, 100, Infinity, noLuck)
     expect(s.clears).toBe(0) // no repeat discoveries, no more patches
+  })
+
+  it('an empty patch can grow over for free, giving back a patch to clear elsewhere', () => {
+    const s = garden() // 11 (hive), 12, 13 cleared; one to clear
+    s.coins = 0
+    expect(regrowPlot(s, 13).ok).toBe(true)
+    expect(s.unlocked[13]).toBe(false)
+    expect(s.clears).toBe(2)
+    expect(s.coins).toBe(0) // free
+    expect(regrowPlot(s, 11).ok).toBe(false) // the hive stands there
+    plant(s, s.seeds[0].id, 12)
+    expect(regrowPlot(s, 12).ok).toBe(false) // a flower grows there
+    expect(regrowPlot(s, 13).ok).toBe(false) // already overgrown
+    expect(unlockPlot(s, 7).ok).toBe(true) // cleared again somewhere else
+    expect(s.clears).toBe(1)
+  })
+
+  it('the last patch never grows over', () => {
+    const s = newGame()
+    expect(regrowPlot(s, 12).ok).toBe(false)
+    expect(cantRegrow(s, 12)).toMatch(/at least one/)
   })
 
   it('only patches directly beside a cleared one can be cleared', () => {

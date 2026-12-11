@@ -17,7 +17,7 @@
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveOn, isHive, ownedCan, unlockPlot,
+    canClear, cantRegrow, hiveOn, isHive, ownedCan, regrowPlot, unlockPlot,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
@@ -37,7 +37,10 @@
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
-  /** Clearing mode: patches that can be cleared are outlined, and clicking one clears it. */
+  /**
+   * Clearing mode: patches that can be cleared are outlined, and clicking one clears it; clicking an
+   * empty cleared patch lets it grow over and gives it back, so the field can be rearranged for free.
+   */
   let buyingPlots = $state(false)
 
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
@@ -75,7 +78,8 @@
     }
     if (buyingPlots) {
       selectedPlot = plotIndex
-      if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clears) buyingPlots = false
+      if (canClear(game, plotIndex)) act((s) => unlockPlot(s, plotIndex))
+      else if (!cantRegrow(game, plotIndex)) act((s) => regrowPlot(s, plotIndex))
       return
     }
     if (movingFrom !== null) {
@@ -196,8 +200,8 @@
       {:else if buyingPlots}
         <PixelSprite grid={ICONS.coin} scale={3} />
         <span class="grow">
-          Click an outlined patch to clear it. You can clear <b>{clears}</b> more; every new flower you discover earns another.
-          Only patches next to your land can be cleared.
+          Click an outlined patch to clear it, or an empty patch of soil to let it grow over and clear it somewhere else; both are free.
+          You can clear <b>{clears}</b> more; every new flower you discover earns another. Only patches next to your land can be cleared.
         </span>
         <button class="primary" onclick={() => (buyingPlots = false)}>Done</button>
       {:else}
@@ -212,11 +216,10 @@
         </span>
         <button
           class:primary={clears > 0}
-          disabled={!clears}
-          title={!clearable ? 'Your whole field is cleared.' : clears ? 'Clear an overgrown patch to grow your field' : 'Discover a new flower to earn another patch.'}
+          title={clears ? 'Clear an overgrown patch to grow your field, or move your patches around' : 'Let empty patches grow over and clear them elsewhere; discover a new flower to earn another.'}
           onclick={startBuyingPlots}
         >
-          Clear a patch{#if clears} ({clears}){/if}
+          {clears ? `Clear a patch (${clears})` : 'Rearrange field'}
         </button>
       {/if}
     </div>
