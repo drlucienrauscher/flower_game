@@ -15,7 +15,6 @@
   import { formatGrowth } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
   import HiveDetails from './HiveDetails.svelte'
-  import FeederPanel from './FeederPanel.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
 
@@ -84,17 +83,19 @@
   {:else if !game.unlocked[index]}
     <h2>Overgrown patch</h2>
     {#if canClear(game, index)}
-      <p class="hint">Clear the weeds to plant here.</p>
-      <div class="actions">
-        <button class="small" onclick={onbuyplots}><PixelSprite grid={ICONS.coin} scale={2} />Buy plots</button>
-      </div>
+      {#if game.clears > 0}
+        <p class="hint">Clear the weeds to plant here. You can clear {game.clears} more patch{game.clears === 1 ? '' : 'es'}.</p>
+        <div class="actions">
+          <button class="small" onclick={onbuyplots}>Clear a patch</button>
+        </div>
+      {:else}
+        <p class="hint">Every new flower you discover lets you clear one more patch.</p>
+      {/if}
     {:else}
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
   {:else if hive}
     <HiveDetails {hive} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
-  {:else if game.feeder && game.feeder.at === index}
-    <FeederPanel feeder={game.feeder} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
@@ -118,7 +119,7 @@
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
       {#if needsHost(game, index!)}
-        <p class="sub warn">Not growing: an orchid sprout needs something right beside it to cling to: a grown flower of another family, a hive or the bird feeder.</p>
+        <p class="sub warn">Not growing: an orchid sprout needs something right beside it to cling to: a grown flower of another family, or a hive.</p>
       {:else}
         <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
       {/if}

@@ -11,8 +11,10 @@ function either(names: string[]): string {
 
 function when(c: Condition): string {
   switch (c.kind) {
-    case 'crowd':
-      return `with at least ${c.min} ${family(c.family).name.toLowerCase()} right beside it`
+    case 'crowd': {
+      const what = c.family ? family(c.family).name.toLowerCase() : either(c.species!.map((s) => `${species(s).name}s`))
+      return `with at least ${c.min} ${what} right beside it`
+    }
     case 'alone':
       return 'with no flower right beside it'
     case 'watered':

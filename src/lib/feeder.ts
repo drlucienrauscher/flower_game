@@ -23,9 +23,11 @@ export type FeederSkillRanks = Partial<Record<FeederSkillId, number>>
 
 /**
  * What each seed in the feeder adds to the chance that the bird brings the next flower, by its
- * species' tier (Common to Legendary). Three Common seeds give 15%; three Rare ones 45%.
+ * species' tier (Common to Legendary). Three Common seeds give 15%, three Rare ones 45%, three
+ * Super Rare ones 75%. A single Epic or Legendary seed makes it certain: reaching a family's epic
+ * flower opens the next family, and its legendary is left as a hard extra.
  */
-export const FEED_CHANCE: Record<Tier, number> = { 1: 0.05, 2: 0.15, 3: 0.25, 4: 0.4, 5: 0.6 }
+export const FEED_CHANCE: Record<Tier, number> = { 1: 0.05, 2: 0.15, 3: 0.25, 4: 1, 5: 1 }
 
 export const FEEDER_SKILLS: FeederSkill[] = [
   {

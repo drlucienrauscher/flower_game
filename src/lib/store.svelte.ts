@@ -98,7 +98,7 @@ function backupSave(raw: string, reason: string) {
 }
 
 /** A save from versions 10 to 15: one hive, maybe not on the field, and pollen up to version 14. */
-type OldSave = Omit<GameState, 'version' | 'hives' | 'feeder' | 'birdsSeen'> & {
+type OldSave = Omit<GameState, 'version' | 'clears' | 'hives' | 'feeder' | 'birdsSeen'> & {
   version: number
   pollen?: number
   honey?: number
@@ -129,7 +129,7 @@ function migrate(old: OldSave): GameState {
   // (Kept inside the function: the save loads before module-level constants below `game` exist.)
   const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
   if (comb) first.skills.comb = comb
-  return { ...rest, version: 18, hives: [first], feeder: null, birdsSeen: [] }
+  return { ...rest, version: 19, clears: 0, hives: [first], feeder: null, birdsSeen: [] }
 }
 
 function loadOrNew(): GameState {
@@ -137,17 +137,22 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 18) return saved as GameState
+    if (saved.version === 19) return saved as GameState
+    // Version 18 bought patches with coins. The cleared ones stay; from now on discoveries earn them.
+    if (saved.version === 18) {
+      backupSave(raw, 'version 18, before discoveries cleared the field')
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'clears'>), version: 19, clears: 0 }
+    }
     // Version 17 had a free feeder on the fence; now it is bought and placed. Its seeds go back to the bag.
     if (saved.version === 17) {
       backupSave(raw, 'version 17, before the feeder was bought')
       const old = saved as unknown as Omit<GameState, 'version' | 'feeder'> & { feeder: { seeds: GameState['seeds'] } }
-      return { ...old, version: 18, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null }
+      return { ...old, version: 19, clears: 0, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null }
     }
     // Version 16 had no bird feeder.
     if (saved.version === 16) {
       backupSave(raw, 'version 16, before the bird feeder')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder' | 'birdsSeen'>), version: 18, feeder: null, birdsSeen: [] }
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder' | 'birdsSeen'>), version: 19, clears: 0, feeder: null, birdsSeen: [] }
     }
     if (saved.version >= 10 && saved.version <= 15) {
       backupSave(raw, `version ${saved.version}, before hives of your own`)

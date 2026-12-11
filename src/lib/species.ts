@@ -56,13 +56,13 @@ export const FAMILIES: Family[] = [
     name: 'Orchids',
     one: 'Orchid',
     theme: 'Obsession',
-    mechanic: 'Epiphytes: an orchid sprout only grows while something stands right beside it to cling to: a grown flower of another family, a hive or the bird feeder.',
+    mechanic: 'Epiphytes: an orchid sprout only grows while something stands right beside it to cling to: a grown flower of another family or a hive.',
   },
 ]
 
 export type SpeciesId =
   | 'common-daisy' | 'oxeye-daisy' | 'golden-marguerite' | 'gerbera' | 'shasta-daisy'
-  | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'semper-augustus'
+  | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'viceroy-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
@@ -71,8 +71,8 @@ export type Tier = 1 | 2 | 3 | 4 | 5
 
 /** What must be true around a growing flower, at the moment it blooms, for a sport to happen. */
 export type Condition =
-  /** At least `min` flowers of `family` (growing or grown) right beside it. */
-  | { kind: 'crowd'; family: FamilyId; min: number }
+  /** At least `min` flowers of `family`, or of these species, (growing or grown) right beside it. */
+  | { kind: 'crowd'; family?: FamilyId; species?: SpeciesId[]; min: number }
   /** No flower at all right beside it. */
   | { kind: 'alone' }
   /** It was watered at least once while growing. */
@@ -159,6 +159,8 @@ export const SPECIES: Species[] = [
     lore: 'Frilled and flamed like a parrot\'s feathers.',
     clue: 'When sun and flame are richly wed,\nthe feathers ruffle, yellow and red.',
     sports: [
+      // Checked first: ringed by broken tulips, a Parrot becomes a Viceroy instead of breaking.
+      { to: 'viceroy-tulip', when: { kind: 'crowd', species: ['rembrandt-tulip'], min: 3 } },
       { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
       { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
     ],
@@ -169,9 +171,14 @@ export const SPECIES: Species[] = [
     clue: 'The thorn\'s small green guests crawl next door:\nthe cup they touch is plain no more.',
   },
   {
+    id: 'viceroy-tulip', family: 'tulip', name: 'Viceroy', tier: 4,
+    lore: 'White, flamed with violet. In 1637 one bulb was traded for oxen, pigs, sheep, wine, beer, butter, cheese, a bed, a suit and a silver cup.',
+    clue: 'Three broken cups around the feathered one:\nit fetches a viceroy\'s price when blooming\'s done.',
+  },
+  {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
     lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'The broken cup and the crimson, wed with gold:\na house on a canal for a bulb, the old tales told.',
+    clue: 'The viceroy and the broken cup, richly wed:\na house on a canal for one bulb, the old tales said.',
   },
   // Roses: love and thorns.
   {
@@ -300,7 +307,7 @@ export interface Hybrid {
 export const HYBRIDS: Hybrid[] = [
   { a: 'oxeye-daisy', b: 'golden-marguerite', result: 'shasta-daisy' },
   { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip' },
-  { a: 'rembrandt-tulip', b: 'red-tulip', result: 'semper-augustus' },
+  { a: 'rembrandt-tulip', b: 'viceroy-tulip', result: 'semper-augustus' },
   { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
   { a: 'red-rose', b: 'red-rose', result: 'black-baccara' },
   { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose' },
@@ -340,7 +347,7 @@ export interface Surroundings {
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
   switch (c.kind) {
     case 'crowd':
-      return s.neighbors.filter((n) => familyOf(n.species) === c.family).length >= c.min
+      return s.neighbors.filter((n) => familyOf(n.species) === c.family || c.species?.includes(n.species)).length >= c.min
     case 'alone':
       return s.neighbors.length === 0
     case 'watered':

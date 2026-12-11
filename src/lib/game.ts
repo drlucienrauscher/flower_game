@@ -7,7 +7,7 @@ import {
 import {
   BASE_GROWTH_RATE, CAN_REFILL_SECONDS, FIELD_CELLS, FIELD_SIDE,
   FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
-  codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, plotCost, honeyPerSecond,
+  codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -81,10 +81,8 @@ export interface Bee {
   nectar?: number
 }
 
-/** The bird feeder: bought in the shop and placed on a field patch, like a hive. */
+/** The bird feeder: bought in the shop, it hangs on the fence. Birds' seeds go into the bag. */
 export interface Feeder {
-  /** Patch it stands on (nothing can be planted there). Birds drop their seed beside it. */
-  at: number
   /** Seeds in it, from the bag (at most FEEDER_SIZE). */
   seeds: Seed[]
   /** Seconds until a bird comes, counting down while the feeder is full. */
@@ -93,7 +91,7 @@ export interface Feeder {
    * The latest visit (n counts visits, so the UI can tell a new one; next when the bird brought the
    * next flower rather than a common seed of what it ate).
    */
-  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; where: 'soil' | 'bag' | 'lost'; next?: boolean }
+  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; next?: boolean }
   /** The feeder's own skill ranks, bought with coins (feeder.ts). */
   skills: FeederSkillRanks
 }
@@ -110,8 +108,10 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 18
+  version: 19
   coins: number
+  /** Overgrown patches the player may still clear: one comes with every new species. */
+  clears: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
@@ -153,18 +153,21 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
-/** The middle row starts cleared; the first hive stands second from the left, facing right. */
-export const STARTING_CELLS = [10, 11, 12, 13, 14]
+/** Three middle patches start cleared; the first hive stands on the left one, facing right. */
+export const STARTING_CELLS = [11, 12, 13]
+/** Patches a new garden may clear before its first discovery; every discovery earns one more. */
+export const STARTING_CLEARS = 1
 export const STARTING_HIVE = 11
-export function newFeeder(at: number): Feeder {
-  return { at, seeds: [], wait: BIRD_ARRIVAL_SECONDS, skills: {} }
+export function newFeeder(): Feeder {
+  return { seeds: [], wait: BIRD_ARRIVAL_SECONDS, skills: {} }
 }
 
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 18,
+    version: 19,
     coins: STARTING_COINS,
+    clears: STARTING_CLEARS,
     // Every garden starts with a single daisy; the other families are bought in the shop.
     seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
@@ -218,9 +221,8 @@ export function newHive(at: number, facing: Facing): Hive {
 /** The hive standing on a patch, if any. */
 export const hiveOn = (state: GameState, index: number): Hive | undefined => state.hives.find((h) => h.at === index)
 export const isHive = (state: GameState, index: number) => state.hives.some((h) => h.at === index)
-export const isFeeder = (state: GameState, index: number) => state.feeder?.at === index
-/** A hive or the feeder stands on this patch, so nothing can be planted there. */
-export const isTaken = (state: GameState, index: number) => isHive(state, index) || isFeeder(state, index)
+/** A hive stands on this patch, so nothing can be planted there. */
+export const isTaken = (state: GameState, index: number) => isHive(state, index)
 /** The first empty cleared patch with nothing standing on it, or -1. */
 export const firstFreePatch = (state: GameState) => state.plots.findIndex((f, i) => f === null && state.unlocked[i] && !isTaken(state, i))
 /** Most honey a hive holds. */
@@ -277,8 +279,8 @@ export function underThorns(state: GameState, index: number): boolean {
 
 /**
  * True when an orchid sprout on this patch has no host: orchids are epiphytes and only grow while
- * something stands right beside them to cling to: a grown flower of another family, a hive or the
- * bird feeder. An orchid growing back after giving a seed is rooted already and needs none.
+ * something stands right beside them to cling to: a grown flower of another family, or a hive.
+ * An orchid growing back after giving a seed is rooted already and needs none.
  */
 export function needsHost(state: GameState, index: number): boolean {
   const f = state.plots[index]
@@ -390,6 +392,7 @@ function recordBloom(state: GameState, id: SpeciesId): Discovery | null {
   if (state.codex.includes(id)) return null
   const bonus = discoveryBonus(id)
   state.codex.push(id)
+  state.clears++
   state.coins += bonus
   return { species: id, bonus }
 }
@@ -463,7 +466,7 @@ export function water(state: GameState, plotIndex: number): Outcome {
 }
 
 export function discoveryMessage(d: Discovery): string {
-  return `New discovery: ${speciesName(d.species)}! +${formatNumber(d.bonus)} coins`
+  return `New discovery: ${speciesName(d.species)}! +${formatNumber(d.bonus)} coins, and a new patch to clear.`
 }
 
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
@@ -471,7 +474,6 @@ export function plant(state: GameState, seedId: number, plotIndex: number): Outc
   if (seedIdx < 0) return fail('That seed is gone.')
   if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
   if (isHive(state, plotIndex)) return fail('A hive stands there.')
-  if (isFeeder(state, plotIndex)) return fail('The bird feeder stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
   state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0, ...(seed.parents ? { parents: seed.parents } : {}) }
@@ -487,7 +489,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
   if (!flower) return fail('There is no flower to move there.')
   if (from === to) return fail('Pick a different patch.')
   if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
-  if (isTaken(state, to)) return fail(`${isHive(state, to) ? 'A hive' : 'The bird feeder'} stands there. Move it instead.`)
+  if (isTaken(state, to)) return fail('A hive stands there. Move the hive instead.')
   const other = state.plots[to]
   state.plots[to] = flower
   state.plots[from] = other
@@ -526,15 +528,13 @@ const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell 
 
 export const feederFull = (state: GameState) => (state.feeder?.seeds.length ?? 0) >= FEEDER_SIZE
 
-/** Buy the bird feeder. It goes on the first empty cleared patch; move it from there. */
+/** Buy the bird feeder. It hangs on the fence, so it takes no patch. */
 export function buyFeeder(state: GameState): Outcome {
   if (state.feeder) return fail('You already have a bird feeder.')
   if (state.coins < FEEDER_PRICE) return fail(`The bird feeder costs ${formatNumber(FEEDER_PRICE)} coins.`)
-  const at = firstFreePatch(state)
-  if (at < 0) return fail('The bird feeder needs an empty cleared patch.')
   state.coins -= FEEDER_PRICE
-  state.feeder = newFeeder(at)
-  return done('Bought a bird feeder. Fill it with seeds and a bird will come; it drops a seed into empty soil beside the feeder.')
+  state.feeder = newFeeder()
+  return done('Bought a bird feeder and hung it on the fence. Fill it with seeds and a bird will come and leave a seed in your bag.')
 }
 
 /** Put a seed from the bag into the feeder. Once full, a bird comes in birdArrivalSeconds(). */
@@ -564,35 +564,17 @@ export function takeFromFeeder(state: GameState, seedId: number): Outcome {
   return done('Took the seed back.')
 }
 
-/** Move the feeder to an empty cleared patch. */
-export function moveFeeder(state: GameState, to: number): Outcome {
-  const feeder = state.feeder
-  if (!feeder) return fail('You have no bird feeder.')
-  if (to === feeder.at) return fail('The feeder is already there.')
-  if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
-  if (state.plots[to] || isTaken(state, to)) return fail('The feeder needs an empty patch.')
-  feeder.at = to
-  return done('Moved the bird feeder.')
-}
-
-/** Empty cleared patches beside the feeder, where a bird's seed can land. */
-export function feederSpots(state: GameState): number[] {
-  const feeder = state.feeder
-  if (!feeder) return []
-  return orthogonalNeighbors(feeder.at).filter((n) => state.unlocked[n] && state.plots[n] === null && !isTaken(state, n))
-}
-
 /**
  * Once the feeder is full, a bird comes after birdArrivalSeconds(). Which one depends on the mix of
  * seed families (birdFor). It eats the seeds and may bring the next flower family; the rarer the
  * seeds, the likelier (nextFlowerChance). Otherwise it leaves a common seed of what it ate. The seed
- * lands as a sprout in an empty cleared patch beside the feeder (picked at random), otherwise in the bag (lost if the bag is full).
+ * goes into the bag; while the bag is full the bird waits.
  */
 function feedBirds(state: GameState, dt: number, rng: Rng) {
   const f = state.feeder
   if (!f || !feederFull(state)) return
-  f.wait -= dt
-  if (f.wait > 0) return
+  f.wait = Math.max(0, f.wait - dt)
+  if (f.wait > 0 || bagFull(state)) return
   const visitor = birdFor(f.seeds.map((x) => familyOf(x.species)))
   const next = rng() < nextFlowerChance(visitor, f.seeds.map((x) => x.species), f.skills)
   const pool = next || !visitor.otherwise ? visitor.leaves : visitor.otherwise
@@ -600,16 +582,8 @@ function feedBirds(state: GameState, dt: number, rng: Rng) {
   f.seeds = []
   f.wait = birdArrivalSeconds(f.skills)
   if (!state.birdsSeen.includes(visitor.id)) state.birdsSeen.push(visitor.id)
-  let where: 'soil' | 'bag' | 'lost' = 'lost'
-  const spots = feederSpots(state)
-  if (spots.length) {
-    state.plots[spots[Math.floor(rng() * spots.length) % spots.length]] = { id: state.nextId++, species: leaves, growth: 0 }
-    where = 'soil'
-  } else if (!bagFull(state)) {
-    state.seeds.push({ id: state.nextId++, species: leaves, label: `Seed from a ${visitor.name}` })
-    where = 'bag'
-  }
-  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, where, ...(next && visitor.otherwise ? { next: true } : {}) }
+  state.seeds.push({ id: state.nextId++, species: leaves, label: `Seed from a ${visitor.name}` })
+  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, ...(next && visitor.otherwise ? { next: true } : {}) }
 }
 
 /** What the latest bird did, for the log. */
@@ -619,11 +593,7 @@ export function birdMessage(state: GameState): string {
   const b = bird(v.bird)
   // The next flower stays a mystery until it blooms; a common seed of what it ate can be named.
   const seed = v.next ? 'a seed from far away' : `${b.otherwise ? 'only ' : ''}a ${speciesName(v.species)} seed`
-  if (v.where === 'soil') return `A ${b.name} came to the feeder and dropped ${seed} into the soil beside it. Something is sprouting.`
-  const tip = 'Keep a cleared patch beside the feeder empty so seeds land there.'
-  return v.where === 'bag'
-    ? `A ${b.name} came to the feeder. It left ${seed}, which went into your bag. ${tip}`
-    : `A ${b.name} came to the feeder, but ${seed} it left was lost: your bag was full. ${tip}`
+  return `A ${b.name} came to the feeder and left ${seed} in your bag.`
 }
 
 const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
@@ -853,7 +823,6 @@ export function unstoreFlower(state: GameState, flowerId: number, plotIndex: num
   if (idx < 0) return fail('That flower is no longer in storage.')
   if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
   if (isHive(state, plotIndex)) return fail('A hive stands there.')
-  if (isFeeder(state, plotIndex)) return fail('The bird feeder stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [flower] = state.storage.splice(idx, 1)
   state.plots[plotIndex] = flower
@@ -875,11 +844,6 @@ export function unlockedCount(state: GameState): number {
   return state.unlocked.filter(Boolean).length
 }
 
-/** Cost to clear the next field cell (grows with how many are already cleared). */
-export function nextPlotCost(state: GameState): number {
-  return plotCost(unlockedCount(state))
-}
-
 /** An overgrown patch can be cleared once a cleared patch sits directly beside it (not diagonally). */
 export function canClear(state: GameState, index: number): boolean {
   return !state.unlocked[index] && orthogonalNeighbors(index).some((n) => state.unlocked[n])
@@ -889,9 +853,8 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
   if (state.unlocked[index]) return fail('That patch is already cleared.')
   if (!canClear(state, index)) return fail('You can only clear a patch right next to one you already have.')
-  const cost = nextPlotCost(state)
-  if (state.coins < cost) return fail(`Clearing a patch costs ${formatNumber(cost)} coins.`)
-  state.coins -= cost
+  if (state.clears < 1) return fail('Discover a new flower to earn another patch.')
+  state.clears--
   state.unlocked[index] = true
   return done('Cleared a new patch of the field.')
 }
@@ -990,7 +953,9 @@ export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
   return done(`Bird feeder: learned ${s.name}${s.maxRank > 1 ? ` (rank ${feeder.skills[id]})` : ''}.`)
 }
 
-/** Saves from before feeder skills have a feeder without a skill list. */
+/** Saves from before feeder skills have a feeder without a skill list; ones from before it hung on the fence, a patch. */
 export function giveFeederSkills(state: GameState) {
-  if (state.feeder) state.feeder.skills ??= {}
+  if (!state.feeder) return
+  state.feeder.skills ??= {}
+  delete (state.feeder as Feeder & { at?: number }).at
 }

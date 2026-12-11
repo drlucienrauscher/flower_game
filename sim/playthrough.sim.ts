@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs'
 import * as G from '../src/lib/game'
 import { codexSeedPrice, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
 import { FEED_CHANCE, nextFeederRankCost } from '../src/lib/feeder'
-import { familyOf, species, type FamilyId, type SpeciesId } from '../src/lib/species'
+import { SPECIES, familyOf, species, type FamilyId, type SpeciesId } from '../src/lib/species'
 import type { SkillId } from '../src/lib/skills'
 
 const INTERVAL = Number(process.env.SIM_INTERVAL ?? 30)
@@ -39,12 +39,10 @@ const TARGET = 15 // sport target; its inducer stands on 20, and 10 and 16 stay 
 const INDUCER = 20
 const NURSERY = 21 // orchids grow here, clinging to a daisy on 22
 const HOST = 22
-const FEEDER = 14 // drops land on 9, 13 or 19, kept empty
-const FEEDER_SPOTS = [9, 13, 19]
-const UNLOCK_ORDER = [7, 2, 6, 8, 5, 0, 1, 15, 16, 20, 21, 22, 17, 9, 19, 3, 4, 18, 23, 24]
+const UNLOCK_ORDER = [7, 2, 6, 8, 5, 0, 1, 15, 16, 20, 10, 21, 22, 17, 9, 19, 3, 4, 18, 23, 24]
 const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'haggler', 'haggler', 'haggler', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
 
-interface Milestone { name: string; at: number; coins: number; can: string; plots: number; waits: Record<Tag, number> }
+interface Milestone { name: string; at: number; coins: number; can: string; plots: number; borrowed: number; waits: Record<Tag, number> }
 
 function play(seed: number) {
   const rng = mulberry32(seed)
@@ -66,9 +64,13 @@ function play(seed: number) {
   let skillIdx = 0
   let earned = 0
   let stranded = 0
+  /** Patches the bot's layout needed beyond those discoveries had earned (it borrows them to go on). */
+  let borrowed = 0
+  /** Patches where a bird's seed was planted and has not bloomed yet. */
+  const fromBirds = new Set<number>()
 
   const permanent = () => {
-    const out = new Set<number>([HIVE, ...(s.feeder ? [FEEDER, ...FEEDER_SPOTS] : [])])
+    const out = new Set<number>([HIVE])
     if (s.codex.some((x) => familyOf(x) === 'orchid') || birdFamily === 'lily') out.add(HOST).add(NURSERY)
     return out
   }
@@ -84,6 +86,18 @@ function play(seed: number) {
   function chores() {
     // Gardener skills.
     while (skillIdx < SKILL_ORDER.length && G.learnSkill(s, SKILL_ORDER[skillIdx]).ok) skillIdx++
+    // Seeds birds left in the bag: plant them first, an orchid beside something to cling to.
+    for (const seed of [...s.seeds]) {
+      if (!seed.label.startsWith('Seed from')) continue
+      const empty = farmCells().filter((i) => !s.plots[i])
+      const orchid = familyOf(seed.species) === 'orchid'
+      const held = (i: number) => G.orthogonalNeighbors(i).some((n) => G.isTaken(s, n) || (G.isMature(s.plots[n]) && familyOf(s.plots[n]!.species) !== 'orchid'))
+      const free = (orchid ? empty.find(held) : undefined) ?? empty[0]
+      if (free === undefined) break
+      G.plant(s, seed.id, free)
+      fromBirds.add(free)
+      if (orchid && G.needsHost(s, free)) stranded++
+    }
     // Farm: sell grown flowers, plant free daisies.
     for (const i of farmCells()) {
       const f = s.plots[i]
@@ -91,15 +105,9 @@ function play(seed: number) {
         if (f.pod) { if (f.pod.left <= 0 && !G.bagFull(s)) { G.harvestPod(s, i); sellJunkSeeds() } }
         else sell(i)
       }
+      // Keep a patch free for a bird's seed waiting in the bag.
+      if (s.seeds.some((x) => x.label.startsWith('Seed from'))) continue
       if (!s.plots[i] && !G.bagFull(s) && G.buySeed(s, 'common-daisy').ok) G.plant(s, s.seeds.at(-1)!.id, i)
-    }
-    // Drops beside the feeder: sell once grown (discovered at bloom).
-    if (s.feeder) for (const i of FEEDER_SPOTS) if (G.isMature(s.plots[i]) && !s.plots[i]!.pod) sell(i)
-    // Seeds birds dropped in the bag: plant on a farm cell.
-    for (const seed of [...s.seeds]) {
-      if (!seed.label.startsWith('Seed from')) continue
-      const free = farmCells().find((i) => !s.plots[i])
-      if (free !== undefined) G.plant(s, seed.id, free)
     }
     // Water: the step's flowers first, else turn a farm daisy into a Gerbera.
     const can = G.ownedCan(s)
@@ -118,10 +126,8 @@ function play(seed: number) {
     const spare = () => s.coins - saving
     const next = G.nextCan(s)
     if (next && spare() >= next.cost) G.buyCan(s, next.id)
-    for (;;) {
-      const cost = G.nextPlotCost(s)
-      const nextCan = G.nextCan(s)
-      if (G.unlockedCount(s) >= 25 || spare() < cost || (nextCan && cost > 0.25 * nextCan.cost)) break
+    // Patches are earned by discoveries now: spare ones grow the farm.
+    while (s.clears > 0) {
       const cell = UNLOCK_ORDER.find((i) => !s.unlocked[i] && G.canClear(s, i))
       if (cell === undefined || !G.unlockPlot(s, cell).ok) break
     }
@@ -166,7 +172,7 @@ function play(seed: number) {
     for (const c of cells) {
       while (!s.unlocked[c]) {
         const cell = UNLOCK_ORDER.find((i) => !s.unlocked[i] && G.canClear(s, i))!
-        yield* coinsFor(G.nextPlotCost(s))
+        if (s.clears < 1) { s.clears++; borrowed++ } // the layout needs more room than has been earned
         G.unlockPlot(s, cell)
       }
     }
@@ -309,14 +315,13 @@ function play(seed: number) {
           G.fillFeeder(s, seed)
         }
       }
-      yield* waitFor(() => s.feeder!.seeds.length === 0 || want.every((x) => s.codex.includes(x)), 'bird')
-      // Let the dropped sprout bloom before judging. (The feeder holds a dropped orchid up.)
-      for (;;) {
-        for (const i of FEEDER_SPOTS) if (G.needsHost(s, i)) stranded++
-        if (FEEDER_SPOTS.every((i) => !s.plots[i] || G.isMature(s.plots[i]))) break
-        waits.growth += INTERVAL
-        yield
-      }
+      const found = () => want.every((x) => s.codex.includes(x))
+      yield* waitFor(() => s.feeder!.seeds.length === 0 || found(), 'bird')
+      // Let the bird's seed be planted and bloom before judging.
+      yield* waitFor(() => {
+        for (const i of fromBirds) if (!s.plots[i] || G.isMature(s.plots[i]) || G.needsHost(s, i)) fromBirds.delete(i)
+        return found() || (!s.seeds.some((x) => x.label.startsWith('Seed from')) && fromBirds.size === 0)
+      }, 'growth')
     }
     birdFamily = null
   }
@@ -352,11 +357,8 @@ function play(seed: number) {
     }],
     ['Bird feeder', function* () {
       reserved = new Set()
-      yield* unlock([9, 19])
       yield* coinsFor(100)
-      for (const i of [FEEDER, ...FEEDER_SPOTS]) yield* clear(i)
       G.buyFeeder(s)
-      if (s.feeder!.at !== FEEDER) G.moveFeeder(s, FEEDER)
     }],
     ['Red and Yellow Tulips (Jay)', () => bird('daisy', ['red-tulip', 'yellow-tulip'])],
     ['Parrot Tulip', () => hybrid('yellow-tulip', 'red-tulip', { 6: 'yellow-tulip', 11: 'yellow-tulip' }, 'parrot-tulip')],
@@ -365,11 +367,21 @@ function play(seed: number) {
       yield* unlock([15, 16, 20])
       yield* besides('dog-rose', 'red-tulip', 'rembrandt-tulip')
     }],
+    ['Viceroy', function* () {
+      // A Parrot Tulip on 15 blooms ringed by Rembrandts on its three neighbours, 10, 16 and 20.
+      yield* unlock([10])
+      reserved = new Set([TARGET, 10, 16, 20])
+      for (const c of [10, 16, 20]) yield* have(c, 'rembrandt-tulip')
+      yield* plantAt(TARGET, 'parrot-tulip')
+      yield* grow([TARGET])
+      yield* until('viceroy-tulip')
+    }],
     ['Semper Augustus', function* () {
       reserved = new Set([DONOR, RECEIVER, 6, 8, 11, 13, 17, SOLO, 1, 5, TARGET])
-      for (const c of [6, 11, DONOR]) yield* have(c, 'red-tulip')
-      yield* move(TARGET, RECEIVER) // the grown Rembrandt, moved in after the reds have bloomed
-      yield* hybrid('red-tulip', 'rembrandt-tulip', { 6: 'red-tulip', 11: 'red-tulip' }, 'semper-augustus')
+      for (const c of [6, 11]) yield* have(c, 'red-tulip')
+      yield* have(DONOR, 'rembrandt-tulip') // planted after the reds have bloomed, so they don't break
+      yield* move(TARGET, RECEIVER) // the grown Viceroy
+      yield* hybrid('rembrandt-tulip', 'viceroy-tulip', { 6: 'red-tulip', 11: 'red-tulip' }, 'semper-augustus')
     }],
     ['Red Rose', () => besides('dog-rose', 'dog-rose', 'red-rose')],
     ['White Rose', () => besides('common-daisy', 'dog-rose', 'white-rose')],
@@ -417,7 +429,7 @@ function play(seed: number) {
       if (t > LIMIT) break
     }
     reserved = new Set()
-    milestones.push({ name, at: t, coins: s.coins, can: G.ownedCan(s)?.name ?? 'none', plots: G.unlockedCount(s), waits })
+    milestones.push({ name, at: t, coins: s.coins, can: G.ownedCan(s)?.name ?? 'none', plots: G.unlockedCount(s), borrowed, waits })
     if (t > LIMIT) break
   }
   void stepStart
@@ -430,19 +442,20 @@ it('playthrough', () => {
   const lines: string[] = [`Check-in every ${INTERVAL}s, ${RUNS} runs. Times are game time from a new garden (median run shown, min-max in brackets).`, '']
   const names = runs[0].milestones.map((m) => m.name)
   let prev = 0
-  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Coins then | Can, plots |')
-  lines.push('|---|---|---|---|---|---|---|')
+  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Coins then | Can, plots | Patches borrowed |')
+  lines.push('|---|---|---|---|---|---|---|---|')
   names.forEach((name, k) => {
     const ats = runs.map((r) => r.milestones[k]?.at ?? NaN).sort((a, b) => a - b)
     const med = runs.map((r) => r.milestones[k]).filter(Boolean).sort((a, b) => a.at - b.at)[Math.floor(runs.length / 2)]
     if (!med) return
     const waits = Object.entries(med.waits).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([tag, v]) => `${tag} ${formatDuration(v)}`).join(', ')
-    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.coins)} | ${med.can}, ${med.plots} |`)
+    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.coins)} | ${med.can}, ${med.plots} | ${med.borrowed} |`)
     prev = med.at
   })
   const last = runs[0].s
-  lines.push('', `Run 1 ended with can: ${last.can?.id}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/28, coins earned selling: ${formatNumber(runs[0].earned)}`)
-  lines.push(`Orchid sprouts stranded beside the feeder (no host), per run: ${runs.map((r) => r.stranded).join(', ')}`)
+  lines.push('', 'Patches are earned: 3 to start, 1 to clear at once, 1 per discovery. "Patches borrowed" is how many more the bot\'s fixed layout had needed by then.')
+  lines.push('', `Run 1 ended with can: ${last.can?.id}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, coins earned selling: ${formatNumber(runs[0].earned)}`)
+  lines.push(`Orchid seeds from birds planted with no host, per run: ${runs.map((r) => r.stranded).join(', ')}`)
   lines.push(`Growth needed (base seconds): ${['shasta-daisy', 'semper-augustus', 'black-baccara', 'blue-rose', 'golden-rayed-lily', 'ghost-orchid'].map((x) => `${x} ${formatDuration(growthNeeded(x as SpeciesId))}`).join(', ')}`)
   console.log(lines.join('\n'))
   writeFileSync(`sim/result-${INTERVAL}s.md`, lines.join('\n') + '\n')

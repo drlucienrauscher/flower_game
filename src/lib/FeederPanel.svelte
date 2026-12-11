@@ -6,26 +6,21 @@
   import { nextFlowerChance } from './feeder'
   import { family, familyOf } from './species'
   import { formatDuration } from './economy'
-  import { feederFull, feederSpots, fillFeeder, speciesName, takeFromFeeder, type Feeder } from './game'
+  import { bagFull, feederFull, fillFeeder, speciesName, takeFromFeeder, type Feeder } from './game'
   import { act, game } from './store.svelte'
 
   let {
     feeder,
-    moving,
-    onmove,
     skillsOpen,
     onskills,
   }: {
     feeder: Feeder
-    moving: boolean
-    onmove: () => void
     /** True while the feeder's skill menu is open over the field. */
     skillsOpen: boolean
     onskills: () => void
   } = $props()
 
   const full = $derived(feederFull(game))
-  const spots = $derived(feederSpots(game).length)
   const visit = $derived(feeder.lastVisit)
   /** The bird the seeds in the feeder call, and its chance of bringing the next flower. */
   const visitor = $derived(birdFor(feeder.seeds.map((x) => familyOf(x.species))))
@@ -42,7 +37,7 @@
 
 <p class="hint">
   Fill it with {FEEDER_SIZE} seeds and a bird comes. Which bird depends on the mix of seed families. It eats the
-  seeds and drops one of its own into an empty patch beside the feeder (outlined). The rarer the seeds you feed,
+  seeds and leaves one of its own in your bag. The rarer the seeds you feed,
   the likelier it brings the next kind of flower.
 </p>
 
@@ -67,8 +62,8 @@
     <p class="sub">Chance it brings something new: <b>{Math.round(chance * 100)}%</b></p>
   {/if}
 {/if}
-{#if !spots}
-  <p class="sub warn">No empty cleared patch beside it: a bird's seed goes into your bag instead.</p>
+{#if full && bagFull(game)}
+  <p class="sub warn">Your seed bag is full: the bird waits until there is room for its seed.</p>
 {/if}
 
 {#if !full}
@@ -93,9 +88,6 @@
 {/if}
 
 <div class="actions">
-  <button class="small" class:primary={moving} onclick={onmove} title="Move the feeder to another empty patch">
-    {moving ? 'Cancel move' : 'Move'}
-  </button>
   <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with coins: rarer seeds and quicker birds">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
   </button>

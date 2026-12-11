@@ -6,7 +6,7 @@
   import { FEEDER_SIZE, bird } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, feederSpots, hiveOn, hivePaths, isTaken, pathDirections, canClear, growthProgress, harvestPod, nextPlotCost, plotTimeToBloom, honeyMultipliers } from './game'
+  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, pathDirections, canClear, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
@@ -16,9 +16,11 @@
     movingFrom,
     onselect,
     onbee,
+    feederSelected,
+    onfeeder,
   }: {
     selected: number | null
-    /** Buy-plots mode: clearable patches are outlined and show their price. */
+    /** Clearing mode: patches that can be cleared are outlined. */
     buyingPlots: boolean
     plantMode: boolean
     /** Patch whose flower is being moved, if any: other cleared patches become targets. */
@@ -26,19 +28,18 @@
     onselect: (index: number) => void
     /** A bee was clicked: the patch of its hive and its number there. */
     onbee: (hive: number, k: number) => void
+    feederSelected: boolean
+    /** The feeder on the fence was clicked. */
+    onfeeder: () => void
   } = $props()
 
   /** In a mode (planting, buying, moving), bees let clicks through to the patches below. */
   const busy = $derived(buyingPlots || plantMode || movingFrom !== null)
 
-  const clearCost = $derived(nextPlotCost(game))
-  /** A hive or the feeder is being moved: it needs an empty patch. */
+  /** A hive is being moved: it needs an empty patch. */
   const movingStand = $derived(movingFrom !== null && isTaken(game, movingFrom))
   const isTarget = (i: number) =>
     movingFrom !== null && i !== movingFrom && game.unlocked[i] && !isTaken(game, i) && (!movingStand || !game.plots[i])
-  const feederSelected = $derived(selected !== null && game.feeder?.at === selected)
-  /** Where a bird's seed can land, outlined while the feeder is selected. */
-  const drops = $derived(feederSelected ? feederSpots(game) : [])
   /** While a hive is selected, the paths its bees are flying are outlined (unflown ones are not). */
   const selectedHive = $derived(selected !== null ? hiveOn(game, selected) : undefined)
   const path = $derived.by(() => {
@@ -98,13 +99,13 @@
         class:soil={unlocked}
         class:grass={!unlocked}
         class:selected={selected === i}
-        class:on-path={path.includes(i) || drops.includes(i)}
+        class:on-path={path.includes(i)}
         class:hive-selected={!!hive && selected === i}
-        class:plantable={(plantMode && unlocked && !flower && !isTaken(game, i)) || isTarget(i) || (buyingPlots && canClear(game, i))}
+        class:plantable={(plantMode && unlocked && !flower && !isTaken(game, i)) || isTarget(i) || (buyingPlots && game.clears > 0 && canClear(game, i))}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
-        aria-label={hive ? 'A hive' : game.feeder?.at === i ? 'Bird feeder' : unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
+        aria-label={hive ? 'A hive' : unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
         onclick={() => onselect(i)}
         onkeydown={(e) => onkey(e, i)}
       >
@@ -119,16 +120,6 @@
             {/if}
           </div>
           <div class="chip honey" title="Honey in this hive">{formatNumber(Math.floor(hive.honey))}</div>
-        {:else if game.feeder?.at === i}
-          {@const feeder = game.feeder}
-          <div class="plant hive-tile" title="Bird feeder ({feeder.seeds.length}/{FEEDER_SIZE} seeds): select it to fill it">
-            <div class="shadow"></div>
-            <PixelSprite grid={ICONS.feeder} scale={5} />
-            {#if visitor}
-              <span class="visitor" title={bird(visitor as 'sparrow').name}><PixelSprite grid={BIRD_SPRITES[visitor]} scale={4} /></span>
-            {/if}
-          </div>
-          <div class="chip honey" title="Seeds in the feeder">{feeder.seeds.length}/{FEEDER_SIZE}</div>
         {:else if flower}
           <div class="plant" class:seeding={!!flower.pod}>
             <div class="shadow"></div>
@@ -163,8 +154,8 @@
               {#if !ripe}<span>{formatDuration(flower.pod.left)}</span>{/if}
             </button>
           {/if}
-        {:else if buyingPlots && canClear(game, i)}
-          <div class="sign" class:short={game.coins < clearCost}>Clear<span><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(clearCost)}</span></div>
+        {:else if buyingPlots && game.clears > 0 && canClear(game, i)}
+          <div class="sign">Clear</div>
         {:else if plantMode && unlocked && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
@@ -173,6 +164,21 @@
         {/if}
       </div>
     {/each}
+    {#if game.feeder}
+      <button
+        class="feeder"
+        class:selected={feederSelected}
+        title="Bird feeder ({game.feeder.seeds.length}/{FEEDER_SIZE} seeds): click to fill it"
+        aria-label="Bird feeder"
+        onclick={onfeeder}
+      >
+        <PixelSprite grid={ICONS.feeder} scale={4} />
+        <span class="fill">{game.feeder.seeds.length}/{FEEDER_SIZE}</span>
+        {#if visitor}
+          <span class="visitor" title={bird(visitor as 'sparrow').name}><PixelSprite grid={BIRD_SPRITES[visitor]} scale={4} /></span>
+        {/if}
+      </button>
+    {/if}
     {#each bees as b (b.key)}
       <button
         class="bee"
@@ -394,10 +400,38 @@
       filter: drop-shadow(0 0 4px #ffe066);
     }
   }
+  /* The feeder hangs on the left fence, level with the middle row. */
+  .feeder {
+    position: absolute;
+    z-index: 5;
+    left: -40px;
+    top: 238px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    border: none;
+    line-height: 0;
+    cursor: pointer;
+  }
+  .feeder.selected {
+    filter: drop-shadow(0 0 4px #ffe066) drop-shadow(0 0 2px #ffe066);
+  }
+  .feeder .fill {
+    position: absolute;
+    left: 50%;
+    bottom: -10px;
+    transform: translateX(-50%);
+    font-size: 0.6rem;
+    line-height: 1;
+    padding: 2px 3px;
+    color: #fff;
+    background: #2b1d14d0;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
   .visitor {
     position: absolute;
-    right: -10px;
-    top: -14px;
+    left: -6px;
+    top: -26px;
     animation: hop 0.5s ease-in-out infinite alternate;
   }
   @keyframes hop {
@@ -543,14 +577,6 @@
       0 0 0 3px var(--ink),
       inset 3px 3px 0 0 var(--wood-light),
       inset -3px -3px 0 0 var(--wood-shade);
-  }
-  .sign.short {
-    filter: grayscale(0.8) brightness(0.85);
-  }
-  .sign span {
-    display: flex;
-    align-items: center;
-    gap: 3px;
   }
   .plant-hint {
     display: flex;

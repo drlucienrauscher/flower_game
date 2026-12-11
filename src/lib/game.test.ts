@@ -8,12 +8,12 @@ import {
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
-  unlockedCount, fillFeeder, takeFromFeeder, feederFull, moveFeeder, buyFeeder, feederSpots, newFeeder, birdMessage, type Flower, type GameState, type Hive,
+  unlockedCount, fillFeeder, takeFromFeeder, feederFull, buyFeeder, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
 import {
   BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
   SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
-  plotCost, honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
+  honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { HIVE_CAPACITY, HIVE_SKILLS } from './hives'
@@ -102,6 +102,21 @@ describe('species data', () => {
   })
 })
 
+describe('the Viceroy', () => {
+  const rem = { species: 'rembrandt-tulip' as const, grown: true }
+  it('is Epic, so one of its seeds makes the roses certain', () => {
+    expect(rarityOf('viceroy-tulip').name).toBe('Epic')
+  })
+  it('a Parrot Tulip ringed by three Rembrandts becomes a Viceroy, with two it only breaks', () => {
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem, rem], watered: false })).toBe('viceroy-tulip')
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, { ...rem, grown: false }, rem], watered: false })).toBe('viceroy-tulip')
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem], watered: false })).toBe('rembrandt-tulip')
+  })
+  it('the codex says how it is found', () => {
+    expect(howFound('viceroy-tulip')).toEqual(['Every Parrot Tulip that blooms with at least 3 Rembrandt Tulips right beside it.'])
+  })
+})
+
 describe('hybrids', () => {
   const rich = { rich: true }
   const plain = { rich: false }
@@ -110,8 +125,9 @@ describe('hybrids', () => {
     for (const roll of [0, 0.5, 0.999]) {
       expect(breed('red-rose', 'white-rose', rich, () => roll)).toBe('tudor-rose')
       expect(breed('white-rose', 'red-rose', rich, () => roll)).toBe('tudor-rose')
-      expect(breed('rembrandt-tulip', 'red-tulip', rich, () => roll)).toBe('semper-augustus')
+      expect(breed('rembrandt-tulip', 'viceroy-tulip', rich, () => roll)).toBe('semper-augustus')
     }
+    expect(findHybrid('rembrandt-tulip', 'red-tulip')).toBeUndefined()
     expect(findHybrid('red-rose', 'red-rose')?.result).toBe('black-baccara')
   })
 
@@ -213,6 +229,7 @@ describe('game', () => {
     s.coins = 1000
     s.seeds.push({ id: 90, species: 'red-tulip', label: 'Seed from a Jay' }, { id: 91, species: 'dog-rose', label: 'Seed from a Blackbird' })
     expect(plant(s, s.seeds[0].id, 11).ok).toBe(false) // the hive stands there
+    expect(unlockPlot(s, 10).ok).toBe(true) // the one patch a new garden may clear
     expect(plant(s, s.seeds[0].id, 10).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
@@ -385,7 +402,7 @@ describe('game', () => {
   it('old saves get their hive on a free patch', () => {
     const s = newGame()
     s.plots[11] = { id: 51, species: 'dog-rose', growth: 0 }
-    expect(placeHiveForOldSave(s.plots, s.unlocked).at).toBe(10) // first empty cleared patch
+    expect(placeHiveForOldSave(s.plots, s.unlocked).at).toBe(12) // first empty cleared patch
     const t = newGame()
     expect(placeHiveForOldSave(t.plots, t.unlocked)).toEqual({ at: 11, facing: 'right' })
   })
@@ -462,10 +479,7 @@ describe('family mechanics', () => {
     // A growing neighbour is no host yet; a grown orchid needs none.
     expect(needsHost(field({ 12: 'moth-orchid', 13: 'dog-rose' }), 12)).toBe(true)
     expect(needsHost(field({ 12: ['moth-orchid', true] }), 12)).toBe(false)
-    // The bird feeder and hives hold an orchid up too.
-    const f = field({ 12: 'moth-orchid' })
-    f.feeder = newFeeder(13)
-    expect(needsHost(f, 12)).toBe(false)
+    // A hive holds an orchid up too (the feeder hangs on the fence, so it can't).
     const h = field({ 1: 'moth-orchid' }) // the hive stands on 0
     expect(needsHost(h, 1)).toBe(false)
     // An orchid growing back after giving a seed is rooted already.
@@ -662,23 +676,27 @@ describe('numbers', () => {
 })
 
 describe('field', () => {
-  it('planting needs a cleared patch; clearing costs coins and gets pricier', () => {
+  it('planting needs a cleared patch; every discovery earns one patch to clear, for free', () => {
     const s = newGame()
-    expect(s.unlocked.filter(Boolean).length).toBe(5) // the hive stands on one of them
-    expect(unlockedCount(s)).toBe(5)
+    expect(unlockedCount(s)).toBe(3) // the hive stands on one of them
+    expect(s.clears).toBe(1) // one to choose straight away
     expect(plant(s, 1, 0).ok).toBe(false)
-    s.coins = 1000
+    s.coins = 0
+    expect(unlockPlot(s, 7).ok).toBe(true) // costs nothing
+    expect(s.clears).toBe(0)
+    expect(unlockPlot(s, 6).ok).toBe(false) // none left
+    plant(s, 1, 7)
+    const found = tick(s, 100, Infinity, noLuck) // the Common Daisy blooms: a discovery
+    expect(found.map((d) => d.species)).toEqual(['common-daisy'])
+    expect(s.clears).toBe(1)
     expect(unlockPlot(s, 6).ok).toBe(true)
-    expect(s.coins).toBe(1000 - plotCost(5))
-    expect(unlockPlot(s, 6).ok).toBe(false)
-    expect(unlockPlot(s, 1).ok).toBe(true)
-    expect(s.coins).toBe(1000 - plotCost(5) - plotCost(6))
-    expect(plant(s, 1, 1).ok).toBe(true)
+    tick(s, 100, Infinity, noLuck)
+    expect(s.clears).toBe(0) // no repeat discoveries, no more patches
   })
 
   it('only patches directly beside a cleared one can be cleared', () => {
     const s = newGame()
-    s.coins = 1_000_000
+    s.clears = 10
     expect(orthogonalNeighbors(12).sort((a, b) => a - b)).toEqual([7, 11, 13, 17])
     expect(canClear(s, 7)).toBe(true)
     expect(canClear(s, 0)).toBe(false)
@@ -844,36 +862,32 @@ describe('seeds', () => {
 
 describe('bird feeder', () => {
   const seed = (id: number, species: SpeciesId) => ({ id, species, label: `${species} seed` })
-  /** A garden with the feeder on patch 13 (the hive is on 11) and these seeds in the bag. */
+  /** A garden with the feeder on the fence and these seeds in the bag. */
   function withSeeds(...species: SpeciesId[]): GameState {
     const s = newGame()
-    s.feeder = newFeeder(13)
+    s.feeder = newFeeder()
     s.seeds = species.map((x, i) => seed(100 + i, x))
     return s
   }
   const fill = (s: GameState) => [...s.seeds].forEach((x) => fillFeeder(s, x.id))
 
-  it('is bought once and placed on the first empty cleared patch', () => {
+  it('is bought once and hangs on the fence, taking no patch', () => {
     const s = newGame()
     s.coins = FEEDER_PRICE - 1
     expect(buyFeeder(s).ok).toBe(false)
     s.coins = FEEDER_PRICE
+    for (let i = 0; i < 25; i++) s.unlocked[i] = false // no free patch needed
     expect(buyFeeder(s).ok).toBe(true)
     expect(s.coins).toBe(0)
-    expect(s.feeder?.at).toBe(10)
+    expect(s.feeder).not.toHaveProperty('at')
     s.coins = 1000
     expect(buyFeeder(s).ok).toBe(false) // only one
-    expect(plant(s, 10, 0).ok).toBe(false) // nothing grows under it
     expect(fillFeeder(newGame(), 1).ok).toBe(false) // no feeder yet
-  })
-
-  it('moves like a hive, onto an empty cleared patch only', () => {
-    const s = withSeeds()
-    expect(moveFeeder(s, 11).ok).toBe(false) // the hive
-    expect(moveFeeder(s, 0).ok).toBe(false) // overgrown
-    expect(moveFeeder(s, 14).ok).toBe(true)
-    expect(s.feeder?.at).toBe(14)
-    expect(feederSpots(s)).toEqual([13])
+    // A feeder from a save where it stood on a patch is hung on the fence.
+    const old = withSeeds()
+    ;(old.feeder as unknown as { at: number }).at = 13
+    giveFeederSkills(old)
+    expect(old.feeder).not.toHaveProperty('at')
   })
 
   it('picks the bird by the mix of seed families', () => {
@@ -896,48 +910,45 @@ describe('bird feeder', () => {
     expect(fillFeeder(s, 999).ok).toBe(false) // not in the bag
   })
 
-  it('a full feeder brings a bird that eats the seeds and plants its own in an empty patch beside it', () => {
+  it('a full feeder brings a bird that eats the seeds and leaves its own in the bag', () => {
     const s = withSeeds('common-daisy', 'oxeye-daisy', 'golden-marguerite')
     fill(s)
     tick(s, BIRD_ARRIVAL_SECONDS - 1, Infinity, luck)
-    expect(s.plots[12]).toBeNull()
-    expect(s.plots[14]).toBeNull()
+    expect(s.seeds).toEqual([])
     tick(s, 1, Infinity, luck)
     expect(s.feeder?.seeds).toEqual([])
-    expect([s.plots[12], s.plots[14]].filter(Boolean)).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), growth: 0 })]) // the jay brings a tulip this time
-    expect(s.feeder?.lastVisit).toMatchObject({ n: 1, bird: 'jay', where: 'soil', next: true })
+    expect(s.plots.filter(Boolean)).toEqual([]) // nothing lands on the field
+    expect(s.seeds).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), label: 'Seed from a Jay' })]) // the jay brings a tulip this time
+    expect(s.feeder?.lastVisit).toMatchObject({ n: 1, bird: 'jay', next: true })
     expect(s.birdsSeen).toEqual(['jay'])
     expect(birdMessage(s)).toContain('a seed from far away')
   })
 
-  it('with no empty soil beside it the seed goes into the bag, or is lost when the bag is full', () => {
+  it('while the bag is full the bird waits, and comes once there is room', () => {
     const s = withSeeds('red-tulip', 'yellow-tulip', 'red-tulip')
-    s.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
-    s.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
     fill(s)
-    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, luck)
-    expect(s.seeds).toEqual([expect.objectContaining({ species: 'dog-rose', label: 'Seed from a Blackbird' })])
-    expect(s.feeder?.lastVisit?.where).toBe('bag')
-    const t = withSeeds('dog-rose', 'dog-rose', 'common-daisy')
-    t.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
-    t.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
-    fill(t)
-    while (!bagFull(t)) buySeed(t, 'common-daisy')
-    tick(t, BIRD_ARRIVAL_SECONDS, Infinity, noLuck)
-    expect(t.feeder?.lastVisit).toMatchObject({ bird: 'sparrow', where: 'lost' })
+    while (!bagFull(s)) buySeed(s, 'common-daisy')
+    tick(s, BIRD_ARRIVAL_SECONDS * 3, Infinity, luck)
+    expect(feederFull(s)).toBe(true) // still waiting
+    expect(s.feeder?.lastVisit).toBeUndefined()
+    sellSeed(s, s.seeds[0].id)
+    tick(s, 1, Infinity, luck)
+    expect(s.seeds.at(-1)).toMatchObject({ species: 'dog-rose', label: 'Seed from a Blackbird' })
   })
 
   it('the rarer the seeds fed, the likelier a bird brings the next flower; otherwise a common seed of what it ate', () => {
     const jay = bird('jay')
     expect(nextFlowerChance(jay, ['common-daisy', 'common-daisy', 'common-daisy'], {})).toBeCloseTo(0.15)
     expect(nextFlowerChance(jay, ['oxeye-daisy', 'golden-marguerite', 'gerbera'], {})).toBeCloseTo(0.55)
-    expect(nextFlowerChance(jay, ['shasta-daisy', 'shasta-daisy', 'gerbera'], {})).toBe(1) // capped
+    expect(nextFlowerChance(jay, ['gerbera', 'gerbera', 'gerbera'], {})).toBeCloseTo(0.75)
+    // One seed of a family's Epic flower (or Legendary) makes it certain.
+    expect(nextFlowerChance(jay, ['shasta-daisy', 'common-daisy', 'common-daisy'], {})).toBe(1)
+    expect(nextFlowerChance(bird('waxwing'), ['black-baccara', 'dog-rose', 'dog-rose'], {})).toBe(1)
+    expect(nextFlowerChance(bird('waxwing'), ['blue-rose', 'dog-rose', 'dog-rose'], {})).toBe(1)
     expect(nextFlowerChance(bird('sparrow'), ['common-daisy'], {})).toBe(1) // the sparrow always leaves its daisy
     for (const b of BIRDS) for (const x of b.otherwise ?? []) expect(species(x).tier).toBe(1)
     // Three Common Daisies: 15%. A roll of 0.2 misses, so the jay leaves a Common Daisy.
     const s = withSeeds('common-daisy', 'common-daisy', 'common-daisy')
-    s.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
-    s.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
     fill(s)
     tick(s, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.2)
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Seed from a Jay' })])
@@ -946,8 +957,6 @@ describe('bird feeder', () => {
     expect(birdMessage(s)).toContain('only a Common Daisy seed')
     // Three rarer daisies: 55%. The same roll now brings a tulip.
     const t = withSeeds('oxeye-daisy', 'golden-marguerite', 'gerbera')
-    t.plots[12] = { id: 1, species: 'common-daisy', growth: 0 }
-    t.plots[14] = { id: 2, species: 'common-daisy', growth: 0 }
     fill(t)
     tick(t, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.2)
     expect(t.seeds).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/) })])

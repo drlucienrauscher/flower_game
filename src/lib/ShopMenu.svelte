@@ -15,7 +15,7 @@
   const canTier = $derived(held ? WATERING_CANS.indexOf(held) : -1)
 
   const price = $derived(nextHivePrice(game))
-  /** A new hive or the feeder needs an empty cleared patch. */
+  /** A new hive needs an empty cleared patch. */
   const room = $derived(firstFreePatch(game) >= 0)
 
   function onkey(e: KeyboardEvent) {
@@ -84,13 +84,13 @@
       <h3>Birds</h3>
       <p class="hint">
         Fill the feeder with seeds and a bird comes for them. Each mix of seed families brings a
-        different bird, and the rarer the seeds, the likelier it leaves a new kind of flower beside the feeder.
+        different bird, and the rarer the seeds, the likelier it leaves a seed of a new kind of flower in your bag.
       </p>
       <div class="shop">
         <button
           class:current={!!game.feeder}
-          disabled={!!game.feeder || game.coins < FEEDER_PRICE || !room}
-          title={game.feeder ? 'You own the bird feeder.' : !room ? 'Empty or clear a patch for the feeder first.' : `The bird feeder for ${formatNumber(FEEDER_PRICE)} coins. It stands on a patch; move it like a hive.`}
+          disabled={!!game.feeder || game.coins < FEEDER_PRICE}
+          title={game.feeder ? 'You own the bird feeder.' : `The bird feeder for ${formatNumber(FEEDER_PRICE)} coins. It hangs on the fence.`}
           onclick={() => act((s) => buyFeeder(s))}
         >
           <span class="hive"><PixelSprite grid={ICONS.feeder} scale={4} /></span>

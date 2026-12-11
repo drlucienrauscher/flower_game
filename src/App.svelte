@@ -6,6 +6,7 @@
   import PlotPanel from './lib/PlotPanel.svelte'
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
   import FeederSkillsMenu from './lib/FeederSkillsMenu.svelte'
+  import FeederPanel from './lib/FeederPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import SkillTree from './lib/SkillTree.svelte'
@@ -16,7 +17,7 @@
   import {
     bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
     saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
-    canClear, hiveOn, isFeeder, isHive, moveFeeder, nextPlotCost, ownedCan, unlockPlot,
+    canClear, hiveOn, isHive, ownedCan, unlockPlot,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
@@ -26,18 +27,22 @@
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
   let selectedPlot = $state<number | null>(12)
-  /** Patch of the hive, or the feeder, whose skill menu is open over the field, if any. */
+  /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
-  const skillsFeeder = $derived(hiveSkillsAt !== null && game.feeder?.at === hiveSkillsAt ? game.feeder : null)
+  /** The feeder on the fence is selected: its panel shows instead of a patch's. */
+  let feederSelected = $state(false)
+  let feederSkillsOpen = $state(false)
+  const skillsFeeder = $derived(feederSelected && feederSkillsOpen ? game.feeder : null)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
-  /** Buy-plots mode: clearable patches show their price, and clicking one clears it. */
+  /** Clearing mode: patches that can be cleared are outlined, and clicking one clears it. */
   let buyingPlots = $state(false)
 
   const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
-  const clearCost = $derived(nextPlotCost(game))
+  /** Patches earned by discoveries and not yet cleared. */
+  const clears = $derived(clearable ? game.clears : 0)
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -62,19 +67,21 @@
    */
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
+    feederSelected = false
+    feederSkillsOpen = false
     if (plotIndex !== pickedBee.hive) {
       pickedBee.hive = null
       pickedBee.k = null
     }
     if (buyingPlots) {
       selectedPlot = plotIndex
-      if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clearable) buyingPlots = false
+      if (canClear(game, plotIndex) && act((s) => unlockPlot(s, plotIndex)) && !clears) buyingPlots = false
       return
     }
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : isFeeder(s, from) ? moveFeeder(s, plotIndex) : moveFlower(s, from, plotIndex)))
+      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : moveFlower(s, from, plotIndex)))
       selectedPlot = plotIndex
       return
     }
@@ -183,15 +190,13 @@
         <span class="hint">
           {isHive(game, movingFrom)
             ? 'Click an empty cleared patch to move the hive there. Its bees start their paths afresh.'
-            : isFeeder(game, movingFrom)
-              ? 'Click an empty cleared patch to move the bird feeder there.'
-              : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
+            : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
       {:else if buyingPlots}
         <PixelSprite grid={ICONS.coin} scale={3} />
         <span class="grow">
-          Click an outlined patch to clear it for <b>{formatNumber(clearCost)}</b> coins{#if game.coins < clearCost}<span class="short"> (you have {formatNumber(Math.floor(game.coins))})</span>{/if}.
+          Click an outlined patch to clear it. You can clear <b>{clears}</b> more; every new flower you discover earns another.
           Only patches next to your land can be cleared.
         </span>
         <button class="primary" onclick={() => (buyingPlots = false)}>Done</button>
@@ -204,11 +209,12 @@
               : 'Select a hive to see its bees\' paths and its skills. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen.'}
         </span>
         <button
-          disabled={!clearable}
-          title={clearable ? 'Clear overgrown patches to grow your field' : 'Your whole field is cleared.'}
+          class:primary={clears > 0}
+          disabled={!clears}
+          title={!clearable ? 'Your whole field is cleared.' : clears ? 'Clear an overgrown patch to grow your field' : 'Discover a new flower to earn another patch.'}
           onclick={startBuyingPlots}
         >
-          <PixelSprite grid={ICONS.coin} scale={2} />Buy plots
+          Clear a patch{#if clears} ({clears}){/if}
         </button>
       {/if}
     </div>
@@ -222,11 +228,24 @@
           {movingFrom}
           onselect={clickPlot}
           onbee={pickBee}
+          {feederSelected}
+          onfeeder={() => {
+            feederSelected = true
+            feederSkillsOpen = false
+            selectedPlot = null
+            hiveSkillsAt = null
+            movingFrom = null
+            buyingPlots = false
+          }}
         />
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
-        {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (hiveSkillsAt = null)} />{/if}
+        {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (feederSkillsOpen = false)} />{/if}
       </div>
-      {#if selectedPlot !== null}
+      {#if feederSelected && game.feeder}
+        <div class="panel details">
+          <FeederPanel feeder={game.feeder} skillsOpen={feederSkillsOpen} onskills={() => (feederSkillsOpen = !feederSkillsOpen)} />
+        </div>
+      {:else if selectedPlot !== null}
         {@const i = selectedPlot}
         <PlotPanel
           index={i}

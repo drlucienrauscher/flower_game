@@ -59,6 +59,7 @@ const LOOKS: Record<SpeciesId, Look> = {
   'yellow-tulip': { head: 'tulip', ramp: YELLOW },
   'parrot-tulip': { head: 'parrot', ramp: RED, flame: '#ffd040' },
   'rembrandt-tulip': { head: 'tulip', ramp: CREAM, flame: '#c82038' },
+  'viceroy-tulip': { head: 'tulip', ramp: WHITE, flame: '#6a2a8a', base: '#3a1a5a' },
   'semper-augustus': { head: 'parrot', ramp: WHITE, flame: '#b01030', base: '#4a5ab0' },
   'dog-rose': { head: 'wild-rose', ramp: PINK, center: GOLD_CENTER, radius: 7, centerR: 1.8 },
   'red-rose': { head: 'rose', ramp: RED, radius: 6.4 },

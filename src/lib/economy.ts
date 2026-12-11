@@ -73,7 +73,6 @@ export const SEED_BAG_SIZE = 5
 export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
 export const STARTING_COINS = 30
-export const STARTING_PLOTS = 5
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
@@ -138,9 +137,6 @@ export function discoveryBonus(id: SpeciesId): number {
   return Math.round(flowerValue(id) * 3)
 }
 
-export function plotCost(ownedPlots: number): number {
-  return Math.round(10 * Math.pow(1.4, ownedPlots - STARTING_PLOTS))
-}
 
 export function formatNumber(n: number): string {
   if (n < 1000) return n < 10 && n % 1 !== 0 ? n.toFixed(1) : Math.floor(n).toString()
