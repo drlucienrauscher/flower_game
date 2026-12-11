@@ -4,15 +4,15 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
+  bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, placeHiveForOldSave, toFixedHive, pathDirections, CENTRE, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   discardSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
-  tick, unlockPlot, regrowPlot, cantRegrow, plotNectar, honeyMultipliers, discardStored, storageFull, toHoneyJar, seedPrice,
-  storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, buyHive,
+  tick, unlockPlot, regrowPlot, cantRegrow, plotNectar, honeyMultipliers, discardStored, storageFull, toHoneyJar, seedPrice, honeyPerMinute, hiveHoneyPerMinute,
+  storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom,
   unlockedCount, fillFeeder, takeFromFeeder, feederFull, buyFeeder, newFeeder, birdMessage, type Flower, type GameState, type Hive,
 } from './game'
 import {
-  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
-  DAISY_SEED_PRICE, discoveryBonus, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
+  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
+  DAISY_SEED_PRICE, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
@@ -57,7 +57,7 @@ function garden(): GameState {
   const s = newGame()
   for (const i of [11, 12, 13]) s.unlocked[i] = true
   s.clears = 1
-  s.hives.push(newHive(11, 'right'))
+  s.hives = [newHive(11, 'right')]
   return s
 }
 
@@ -238,45 +238,66 @@ describe('sports', () => {
 
 
 describe('game', () => {
-  it('a new garden is one patch, one daisy seed and no hive; the first hive costs a few coins', () => {
+  it('a new garden is its one hive in the centre, the patch its bee flies to, one daisy seed and no honey', () => {
     const s = newGame()
-    expect(s.honey).toBe(0) // the first daisy's discovery bonus pays for the next seeds
-    expect(s.hives).toEqual([])
-    expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([12]) // the middle patch
+    expect(s.honey).toBe(0) // the bees make all of it
+    expect(s.hives).toEqual([expect.objectContaining({ at: CENTRE, facing: 'right' })])
+    expect(CENTRE).toBe(12)
+    expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([12, 13])
+    expect(hivePaths(s.hives[0])).toEqual([[13, 14]]) // from the centre a path reaches the fence
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy'])
     expect(s.clears).toBe(0) // the daisy's first bloom earns the next one
-    s.honey = HIVE_PRICES[0] - 1
-    expect(buyHive(s).ok).toBe(false)
-    s.honey = HIVE_PRICES[0]
-    expect(buyHive(s).ok).toBe(true)
-    expect(s.hives).toEqual([expect.objectContaining({ at: 12, facing: 'right' })])
-    expect(s.honey).toBe(0)
-    // Affordable straight after the first two discoveries, with nothing sold.
-    const afterTwo = discoveryBonus('common-daisy') - DAISY_SEED_PRICE + discoveryBonus('oxeye-daisy')
-    expect(HIVE_PRICES[0]).toBeLessThanOrEqual(afterTwo)
-    // The tin can takes farming: more than the bonuses up to the Golden Marguerite, less the hive.
-    const tin = WATERING_CANS[0].cost
-    expect(tin).toBeGreaterThan(afterTwo - HIVE_PRICES[0] + discoveryBonus('golden-marguerite'))
+    expect(plant(s, s.seeds[0].id, CENTRE).ok).toBe(false) // the hive stands there
+  })
+
+  it('old saves keep one hive, the one with most skills, moved to the centre; the rest are paid back', () => {
+    const s = garden() // a hive on 11
+    s.unlocked.fill(true)
+    s.plots[12] = { id: 60, species: 'dog-rose', growth: 0 }
+    const second = newHive(20, 'up')
+    second.skills = { comb: 2, 'long-reach': 1 } as Hive['skills']
+    s.hives.push(second, newHive(4, 'down'))
+    s.honey = 10
+    const refund = toFixedHive(s)
+    // The plain hive on 11 (the second bought: 2,500) and the one on 4 (25,000) go; the hive on 20 stays.
+    expect(refund).toBe(2_500 + 25_000)
+    expect(s.honey).toBe(10 + refund)
+    expect(s.hives).toEqual([expect.objectContaining({ at: CENTRE, facing: 'up' })])
+    expect(s.hives[0].skills).toEqual({ comb: 2, 'bent-paths': 1 }) // Long reach became Bent paths
+    expect(s.plots[20]).toMatchObject({ species: 'dog-rose' }) // swapped onto the patch it left
+    expect(s.version).toBe(21)
+    // A garden with no hive yet gets one; what stood on the centre goes to a free cleared patch.
+    const t = newGame()
+    t.hives = []
+    t.plots[12] = { id: 61, species: 'common-daisy', growth: 0 }
+    expect(toFixedHive(t)).toBe(0)
+    expect(t.hives).toEqual([expect.objectContaining({ at: CENTRE })])
+    expect(t.plots[13]).toMatchObject({ species: 'common-daisy' })
+    // With no free patch it goes into storage.
+    const u = newGame()
+    u.hives = []
+    u.plots[12] = { id: 62, species: 'common-daisy', growth: 0 }
+    u.plots[13] = { id: 63, species: 'common-daisy', growth: 0 }
+    toFixedHive(u)
+    expect(u.storage.map((f) => f.id)).toEqual([62])
   })
 
   it('the first daisy earns the second patch, and a daisy planted beside it blooms as an Oxeye', () => {
     const s = newGame()
-    expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
-    tick(s, 1000, Infinity, noLuck)
+    expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
+    tick(s, 100, Infinity, noLuck)
     expect(s.codex).toEqual(['common-daisy'])
     expect(s.clears).toBe(1)
-    expect(unlockPlot(s, 13).ok).toBe(true)
-    expect(s.honey).toBe(discoveryBonus('common-daisy')) // starting with nothing, the bonus buys the next seed
-    expect(s.honey).toBeGreaterThanOrEqual(DAISY_SEED_PRICE)
-    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true)
-    expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
-    tick(s, 1000, Infinity, noLuck)
-    expect(s.plots[13]!.species).toBe('oxeye-daisy')
+    expect(unlockPlot(s, 14).ok).toBe(true)
+    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true) // daisy seeds are free
+    expect(plant(s, s.seeds[0].id, 14).ok).toBe(true)
+    tick(s, 100, Infinity, noLuck)
+    expect(s.plots[14]!.species).toBe('oxeye-daisy')
     expect(s.codex).toEqual(['common-daisy', 'oxeye-daisy'])
     expect(s.clears).toBe(1) // room for the next riddle
   })
 
-  it('grows, discovers, makes honey and sells', () => {
+  it('grows, discovers, makes honey, and flowers are pulled up rather than sold', () => {
     const s = garden()
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy']) // every garden starts with one daisy
     s.honey = 1000
@@ -290,9 +311,8 @@ describe('game', () => {
     const found = tick(s, 1000, Infinity, noLuck)
     // In bloom order. The daisy stands alone, but grew from a pure seed, so it stays a Common Daisy.
     expect(found.map((d) => d.species)).toEqual(['common-daisy', 'red-tulip', 'dog-rose'])
-    expect(found.every((d) => d.bonus > 0)).toBe(true)
-    // Discovery bonuses, plus what the bee made visiting the daisy and tulip on its path.
-    expect(s.honey).toBeGreaterThan(honeyBefore + found.reduce((n, d) => n + d.bonus, 0))
+    // Discoveries pay nothing: the honey is what the bee made visiting the daisy and tulip on its path.
+    expect(s.honey).toBeGreaterThan(honeyBefore)
 
     tick(s, 10, Infinity, noLuck)
     expect(s.codex).toHaveLength(3) // no repeat discoveries
@@ -310,10 +330,9 @@ describe('game', () => {
     expect(s.unlocked[h.at]).toBe(true)
     expect(hivePaths(h)).toEqual([[12, 13]])
     expect(beeRoute(h, h.bees[0])).toEqual([12, 13, 12, 11])
-    turnHive(s, 11)
-    expect(h.facing).toBe('down')
+    h.facing = 'down' // (the rules work for a hive anywhere; the game's one hive stays in the centre)
     expect(hivePaths(h)).toEqual([[16, 21]])
-    turnHive(s, 11)
+    h.facing = 'left'
     expect(hivePaths(h)).toEqual([[10]]) // cut short by the fence
     h.at = 10
     expect(hivePaths(h)).toEqual([[]]) // facing the fence
@@ -432,21 +451,13 @@ describe('game', () => {
     expect(s.plots[11]!.pod).toBeUndefined()
   })
 
-  it('a hive takes a patch: nothing is planted there, and it can be moved and turned', () => {
-    const s = garden()
+  it('the hive takes its patch for good: nothing is planted or moved there, and it never grows over', () => {
+    const s = newGame()
     s.unlocked.fill(true)
-    expect(plant(s, s.seeds[0].id, 11).ok).toBe(false)
-    s.plots[12] = { id: 50, species: 'dog-rose', growth: 0 }
-    expect(moveFlower(s, 12, 11).ok).toBe(false)
-    expect(moveHive(s, 11, 12).ok).toBe(false) // occupied
-    s.unlocked[3] = false
-    expect(moveHive(s, 11, 3).ok).toBe(false) // overgrown
-    expect(moveHive(s, 12, 7).ok).toBe(false) // no hive there
-    bee(s).carry = 'dog-rose'
-    expect(moveHive(s, 11, 7).ok).toBe(true)
-    expect(hive(s).at).toBe(7)
-    expect(bee(s)).toEqual({ path: 0, stop: 0, left: BEE_LEG_SECONDS, carry: null, nectar: 0 }) // starts afresh
-    expect(plant(s, s.seeds[0].id, 11).ok).toBe(true) // the old spot is free soil again
+    expect(plant(s, s.seeds[0].id, CENTRE).ok).toBe(false)
+    s.plots[13] = { id: 50, species: 'dog-rose', growth: 0 }
+    expect(moveFlower(s, 13, CENTRE).ok).toBe(false)
+    expect(regrowPlot(s, CENTRE).ok).toBe(false)
   })
 
   it('old saves get their hive on a free patch', () => {
@@ -578,6 +589,19 @@ describe('honey', () => {
     expect(t.honey).toBeCloseTo(plain * (1 + 2 * COMB_BONUS))
     expect(HIVE_SKILLS.every((x) => x.cost.every((c) => c > 0))).toBe(true)
   })
+
+  it('a minute is estimated from the layout, and matches what the bees bring when nothing crosses', () => {
+    const s = pathField({ 11: ['dog-rose', true], 12: ['red-tulip', true] })
+    const rate = honeyPerMinute(s)
+    expect(rate).toBeGreaterThan(0)
+    expect(hiveHoneyPerMinute(s, hive(s))).toBeCloseTo(rate)
+    tick(s, 600, Infinity, noLuck) // ten minutes; the rose and tulip never cross
+    expect(s.honey / 10).toBeCloseTo(rate, 0)
+    // Flowers off every path make nothing; a richer comb raises the estimate like the honey itself.
+    expect(honeyPerMinute(pathField({ 21: ['dog-rose', true] }))).toBe(0)
+    hive(s).skills.comb = 1
+    expect(honeyPerMinute(s)).toBeCloseTo(rate * (1 + COMB_BONUS))
+  })
 })
 
 describe('hive skills', () => {
@@ -593,7 +617,7 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 12, 'comb').ok).toBe(false) // no hive there
   })
 
-  it('more paths: back, then sides, and longer reach; each bee keeps the path it is given', () => {
+  it('more paths: back, then sides, then bent into the corners; each bee keeps the path it is given', () => {
     const s = field({ 13: ['dog-rose', true], 11: ['red-rose', true] })
     s.hives = [newHive(12, 'right')]
     const h = hive(s)
@@ -613,9 +637,16 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 12, 'side-paths').ok).toBe(true)
     expect(hivePaths(h)).toEqual([[13, 14], [11, 10], [17, 22], [7, 2]])
     expect(bee(s).path).toBe(1) // learning a path keeps the bee on its chosen one
-    expect(learnHiveSkill(s, 12, 'long-reach').ok).toBe(true)
-    expect(hivePaths(h)[0]).toEqual([13, 14]) // the fence still cuts it
-    expect(hivePaths(h)[2]).toEqual([17, 22]) // so does the bottom
+    // Bent paths: each path can also turn after one patch, into a corner; clockwise first.
+    s.honey = 1e5
+    expect(learnHiveSkill(s, 12, 'bent-paths').ok).toBe(true)
+    expect(hivePaths(h).slice(4)).toEqual([[13, 18, 23], [11, 6, 1], [17, 16, 15], [7, 8, 9]])
+    expect(pathDirections(h)[4]).toBe('right, bending down')
+    expect(learnHiveSkill(s, 12, 'bent-paths').ok).toBe(true) // then anticlockwise too
+    expect(hivePaths(h).slice(8)).toEqual([[13, 8, 3], [11, 16, 21], [17, 18, 19], [7, 6, 5]])
+    expect(pathDirections(h)).toHaveLength(12)
+    expect(setBeePath(s, 12, 0, 4).ok).toBe(true)
+    expect(beeRoute(h, bee(s))).toEqual([13, 18, 23, 18, 13, 12])
   })
 
   it('more bees fly different paths at the same time', () => {
@@ -664,27 +695,7 @@ describe('hive skills', () => {
   })
 })
 
-describe('buying hives', () => {
-  it('more hives cost coins, go on an empty cleared patch, and each keeps its own honey', () => {
-    const s = garden()
-    s.plots[10] = { id: 70, species: 'common-daisy', growth: 0 }
-    s.plots[14] = { id: 71, species: 'common-daisy', growth: 0 }
-    s.honey = 0
-    expect(buyHive(s).ok).toBe(false) // no coins
-    s.honey = HIVE_PRICES[1]
-    expect(buyHive(s).ok).toBe(true)
-    expect(s.hives).toHaveLength(2)
-    expect(s.hives[1].at).toBe(12)
-    expect(s.honey).toBe(0)
-    s.honey = 1e9
-    expect(buyHive(s).ok).toBe(true) // goes on 13
-    expect(buyHive(s).ok).toBe(false) // no empty cleared patch left
-    s.unlocked.fill(true)
-    expect(buyHive(s).ok).toBe(true)
-    expect(buyHive(s).ok).toBe(false) // four at most
-    expect(s.hives).toHaveLength(HIVE_PRICES.length)
-  })
-
+describe('hives', () => {
   it('every hive sends its own bees, and all their honey goes into the one jar', () => {
     const s = field({ 11: ['dog-rose', true], 13: ['red-tulip', true] })
     s.hives = [newHive(10, 'right'), newHive(14, 'left')]
@@ -757,8 +768,9 @@ describe('field', () => {
 
   it('the last patch never grows over', () => {
     const s = newGame()
-    expect(regrowPlot(s, 12).ok).toBe(false)
-    expect(cantRegrow(s, 12)).toMatch(/at least one/)
+    expect(regrowPlot(s, 13).ok).toBe(false)
+    expect(cantRegrow(s, 13)).toMatch(/at least one/)
+    expect(cantRegrow(s, CENTRE)).toMatch(/hive/)
   })
 
   it('only patches directly beside a cleared one can be cleared', () => {
@@ -914,14 +926,14 @@ describe('seeds', () => {
     expect(buyCodexSeed(s, 'common-daisy').ok).toBe(false)
   })
 
-  it('daisy seeds cost 1 honey in the codex; other codex seeds cost CODEX_SEED_MULT times their worth', () => {
+  it('daisy seeds are free in the codex; other codex seeds cost CODEX_SEED_MULT times their worth', () => {
     const s = garden()
     s.honey = 1000
     expect(buyCodexSeed(s, 'common-daisy').ok).toBe(false) // not found yet
     s.codex.push('common-daisy', 'red-tulip')
     expect(codexSeedPrice('common-daisy')).toBe(DAISY_SEED_PRICE)
-    expect(seedPrice(newGame(), 'common-daisy')).toBe(0) // free until the first hive: no honey to spare before bees
-    expect(seedPrice(s, 'common-daisy')).toBe(DAISY_SEED_PRICE)
+    expect(DAISY_SEED_PRICE).toBe(0) // an empty jar with nothing in bloom must never be stuck
+    expect(seedPrice(s, 'common-daisy')).toBe(0)
     expect(codexSeedPrice('red-tulip')).toBe(Math.round(flowerValue('red-tulip') * CODEX_SEED_MULT))
     expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true)
     expect(s.honey).toBe(1000 - DAISY_SEED_PRICE)
@@ -1007,19 +1019,13 @@ describe('bird feeder', () => {
     s.seeds = []
     expect(findLostDaisy(s)).toContain('found a Common Daisy seed')
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy' })])
-    // Daisy found and no hive yet: daisy seeds are free in the codex, so no gift.
+    // Once the daisy is found its seeds are free in the codex, with or without honey: no gift.
     s.seeds = []
     s.codex.push('common-daisy')
-    expect(findLostDaisy(s)).toBeNull()
-    // With a hive they cost honey: enough honey, no gift.
-    s.hives.push(newHive(12, 'right'))
-    s.honey = DAISY_SEED_PRICE
-    expect(findLostDaisy(s)).toBeNull()
     s.honey = 0
-    s.storage.push({ id: 5, species: 'common-daisy', growth: 0 })
-    expect(findLostDaisy(s)).toBeNull() // a stored flower can still be planted
-    s.storage = []
-    expect(findLostDaisy(s)).not.toBeNull()
+    expect(findLostDaisy(s)).toBeNull()
+    s.hives.push(newHive(12, 'right'))
+    expect(findLostDaisy(s)).toBeNull()
   })
 
   it('while the bag is full the bird waits, and comes once there is room', () => {
@@ -1219,8 +1225,7 @@ describe('old saves', () => {
 })
 
 describe('pacing', () => {
-  it('a second hive takes a while, and birds take minutes', () => {
-    expect(HIVE_PRICES[1] / HIVE_PRICES[0]).toBeGreaterThan(50)
+  it('birds take minutes', () => {
     expect(BIRD_ARRIVAL_SECONDS).toBeGreaterThanOrEqual(60)
   })
 

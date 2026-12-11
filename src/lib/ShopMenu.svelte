@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The shop menu: seeds, watering cans and hives, opened from the header.
+  // The shop menu: seeds, watering cans and the bird feeder, opened from the header. There is one
+  // hive, fixed in the middle of the field: it is never bought.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { DAISY_SEED_PRICE, FEEDER_PRICE, HIVE_PRICES, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, buyFeeder, buyHive, canPower, canRefill, firstFreePatch, nextCan, nextHivePrice, ownedCan } from './game'
+  import { FEEDER_PRICE, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, buyCan, buyFeeder, canPower, canRefill, nextCan, ownedCan } from './game'
   import { act, game } from './store.svelte'
   import { family, familyOf, species } from './species'
 
@@ -14,9 +15,6 @@
   const upgrade = $derived(nextCan(game))
   const canTier = $derived(held ? WATERING_CANS.indexOf(held) : -1)
 
-  const price = $derived(nextHivePrice(game))
-  /** A new hive needs an empty cleared patch. */
-  const room = $derived(firstFreePatch(game) >= 0)
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
@@ -37,8 +35,8 @@
     <section>
       <h3>Seeds</h3>
       <p class="hint">
-        The shop sells no seeds. Seeds of flowers you have found are in the codex: a Common Daisy seed
-        costs {DAISY_SEED_PRICE} honey there (nothing until you have a hive). Other families come from
+        The shop sells no seeds. Seeds of flowers you have found are in the codex: Common Daisy seeds
+        are free there. Other families come from
         birds: buy a bird feeder below and fill it with seeds.
       </p>
     </section>
@@ -90,31 +88,6 @@
       </div>
     </section>
 
-    <section>
-      <h3>Hives</h3>
-      <p class="hint">
-        Bees cross your flowers and make honey: without a hive nothing gets pollinated. Every hive sends
-        out its own bees, which bring honey from the flowers on their paths into your jar, and learns its
-        own skills: a richer comb, more paths, more bees. A new hive goes on an empty cleared patch.
-      </p>
-      <div class="shop">
-        {#each HIVE_PRICES as hivePrice, i (i)}
-          {@const owned = i < game.hives.length}
-          {@const next = i === game.hives.length}
-          <button
-            class:current={owned}
-            disabled={!next || price === null || game.honey < hivePrice || !room}
-            title={owned
-              ? 'You own this hive.'
-              : !next ? 'Buy the hives before it first.' : !room ? 'Empty or clear a patch for the new hive first.' : `A new hive for ${formatNumber(hivePrice)} honey.`}
-            onclick={() => act((s) => buyHive(s))}
-          >
-            <span class="hive tier-{i}"><PixelSprite grid={ICONS.hive} scale={4} /></span>
-            <span>Hive {i + 1}<small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(hivePrice)}{/if}</small></span>
-          </button>
-        {/each}
-      </div>
-    </section>
   </div>
 </div>
 
@@ -187,15 +160,6 @@
   }
   .can.tier-cloud {
     filter: grayscale(0.8) brightness(1.6);
-  }
-  .hive.tier-0 {
-    filter: grayscale(0.6);
-  }
-  .hive.tier-2 {
-    filter: hue-rotate(-25deg) saturate(1.4);
-  }
-  .hive.tier-3 {
-    filter: hue-rotate(-45deg) saturate(1.8) brightness(1.05);
   }
   .shop button.current {
     outline: var(--p) solid var(--leaf-dark);

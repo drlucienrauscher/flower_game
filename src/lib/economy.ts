@@ -41,8 +41,11 @@ export const TIER_HONEY_GROWTH = 3
 const BASE_HONEY_RATE = 0.2
 /** A seed of a species already in the codex costs this many times the flower's worth (flowerValue), in honey. */
 export const CODEX_SEED_MULT = 5
-/** Except the Common Daisy: its seeds are the garden's endless, nearly free supply. */
-export const DAISY_SEED_PRICE = 1
+/**
+ * Except the Common Daisy: its seeds are free, the garden's endless supply. A daisy seed must never
+ * cost honey: a garden with an empty jar and no flower in bloom could never make the honey to buy one.
+ */
+export const DAISY_SEED_PRICE = 0
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
@@ -59,11 +62,6 @@ export const BEE_PATH_LENGTH = 2
 export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
-/**
- * Honey for each hive, in order. The first is paid for by the first two discoveries' bonuses (Common
- * Daisy 9 + Oxeye 18 = 27; daisy seeds are free until the first hive); a second one takes a while.
- */
-export const HIVE_PRICES = [25, 2_500, 25_000, 250_000]
 /** Honey for the bird feeder (bought once). */
 export const FEEDER_PRICE = 100
 
@@ -71,7 +69,7 @@ export const FEEDER_PRICE = 100
 export const SEED_BAG_SIZE = 5
 /** Most grown flowers the storage can hold. Stored flowers make no honey. */
 export const STORAGE_SIZE = 6
-/** A new garden has no honey: the first daisy's discovery bonus pays for the next seeds. */
+/** A new garden has no honey: its bees make all of it, from flowers on their paths. */
 export const STARTING_HONEY = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
@@ -80,8 +78,8 @@ const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
 /**
- * A flower's worth: what its codex seed costs (times CODEX_SEED_MULT) and its discovery bonus are
- * based on. Flowers are not sold: honey is the only currency.
+ * A flower's worth: what its codex seed costs (times CODEX_SEED_MULT). Flowers are not sold, and
+ * discoveries pay nothing: honey comes only from bees.
  */
 export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
@@ -134,11 +132,6 @@ export function formatDuration(seconds: number): string {
   if (s < HOUR) return two(Math.floor(s / MINUTE), 'm', s % MINUTE, 's')
   if (s < DAY) return two(Math.floor(s / HOUR), 'h', Math.floor((s % HOUR) / MINUTE), 'm')
   return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
-}
-
-/** Bonus honey the first time a species blooms. */
-export function discoveryBonus(id: SpeciesId): number {
-  return Math.round(flowerValue(id) * 3)
 }
 
 

@@ -1,31 +1,30 @@
 <script lang="ts">
-  // Details for a selected hive: its honey, bees and paths, and its own skill tree.
+  // Details for a selected hive: the honey it makes, its bees and paths, and its own skill tree.
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
-  import { hiveName, pathLength, combMult } from './hives'
-  import { hivePaths, pathDirections, setBeePath, speciesName, turnHive, type Hive } from './game'
+  import { hiveName, combMult } from './hives'
+  import { beeHoneyPerMinute, hiveHoneyPerMinute, hivePaths, pathDirections, plotNectar, setBeePath, speciesName, type Hive } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
     hive,
-    moving,
-    onmove,
     skillsOpen,
     onskills,
   }: {
     hive: Hive
-    moving: boolean
-    onmove: () => void
     /** True while this hive's skill menu is open over the field. */
     skillsOpen: boolean
     onskills: () => void
   } = $props()
 
-  const number = $derived(game.hives.indexOf(hive) + 1)
   const paths = $derived(hivePaths(hive))
   const ways = $derived(pathDirections(hive))
   const open = $derived(paths.filter((p) => p.length).length)
+  const nectar = $derived(plotNectar(game))
+  const rate = $derived(hiveHoneyPerMinute(game, hive, nectar))
+  /** Honey a minute, readable at any size: one decimal below 10. */
+  const perMin = (n: number) => (n > 0 && n < 10 ? n.toFixed(1) : formatNumber(Math.round(n)))
 
   function pick(k: number) {
     pickedBee.hive = hive.at
@@ -37,17 +36,22 @@
   <div class="portrait"><PixelSprite grid={ICONS.hive} scale={4} /></div>
   <div>
     <h2>{hiveName(hive.skills)}</h2>
-    <div class="growth">Hive {number} · faces {hive.facing}</div>
+    <div class="growth">Your hive · in the middle for good</div>
   </div>
 </div>
 
 <div class="honey">
   <PixelSprite grid={ICONS.honey} scale={3} />
-  <span>Its bees' honey goes into your jar{#if combMult(hive.skills) > 1} (×{formatNumber(combMult(hive.skills))} from its comb){/if}.</span>
+  <span><b>{perMin(rate)}</b> honey a minute into your jar{#if combMult(hive.skills) > 1} (×{formatNumber(combMult(hive.skills))} from its comb){/if}</span>
 </div>
+<p class="sub hint" title="Counts every trip as coming home with pollen: a bee that pollinates the last flower on its way back brings home nothing that trip">
+  {rate > 0
+    ? 'From the flowers in bloom on its bees\' paths, as the garden stands. Crosses cost a little: a bee that pollinates on its way home brings nothing that trip.'
+    : 'No flower in bloom on its bees\' paths, so it makes no honey. Plant flowers where its bees fly.'}
+</p>
 
 <p class="hint">
-  {hive.bees.length} bee{hive.bees.length === 1 ? '' : 's'} · {ways.length} path{ways.length === 1 ? '' : 's'} ({ways.join(', ')}) · {pathLength(hive.skills)} patches out
+  {hive.bees.length} bee{hive.bees.length === 1 ? '' : 's'} · {ways.length} path{ways.length === 1 ? '' : 's'}: {ways.join('; ')}
 </p>
 {#each hive.bees as bee, k (k)}
   {@const picked = pickedBee.hive === hive.at && pickedBee.k === k}
@@ -55,7 +59,7 @@
     <button class="bee-name small" class:primary={picked} onclick={() => pick(k)} title="Pick this bee to choose its path">
       <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}
     </button>
-    <span class="carry">carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}</span>
+    <span class="carry">{perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min · carrying {bee.carry ? `${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'nothing'}</span>
     {#if ways.length > 1}
       <select
         class="way"
@@ -78,15 +82,11 @@
 {/if}
 {#if open < paths.length}
   <p class="sub warn">
-    {open ? 'A path runs straight into the fence.' : 'The fence is right in front of it.'} Turn or move the hive so its bees have room to fly.
+    A path runs straight into the fence.
   </p>
 {/if}
 <div class="actions">
-  <button class="small" onclick={() => act((s) => turnHive(s, hive.at))} title="Turn a quarter turn clockwise">Turn</button>
-  <button class="small" class:primary={moving} onclick={onmove} title="Move the hive to an empty cleared patch">
-    {moving ? 'Cancel move' : 'Move'}
-  </button>
-  <button class="small" class:primary={skillsOpen} onclick={onskills} title="This hive's skills, paid with its own honey">
+  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The hive's skills, paid with honey from your jar: more bees and new paths">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
   </button>
 </div>

@@ -6,7 +6,7 @@
   import { FEEDER_SIZE } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, pathDirections, canClear, cantRegrow, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
+  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, straightWays, canClear, cantRegrow, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
@@ -114,7 +114,7 @@
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={5} />
             {#if selected === i}
-              {#each pathDirections(hive) as way (way)}
+              {#each straightWays(hive) as way (way)}
                 <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
               {/each}
             {/if}

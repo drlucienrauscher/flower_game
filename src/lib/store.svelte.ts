@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, findLostDaisy, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -17,6 +17,8 @@ let refundedHoney = 0 // declared before `game` so it can be set while loading
 let keptCan: string | null = null
 /** Honey an old save's coins and hives put into the jar, or null; announced once the loop starts. */
 let jarFrom: number | null = null
+/** Set when a version 20 save got its one fixed hive: the honey paid back for any other hives. */
+let fixedFrom: number | null = null
 
 export const game = $state<GameState>(tidyLoaded(loadOrNew()))
 
@@ -27,6 +29,8 @@ function tidyLoaded(loaded: GameState): GameState {
     state = toHoneyJar(loaded)
     jarFrom = state.honey
   }
+  // Version 20 could have up to four hives anywhere: one stays, fixed on the centre patch.
+  if ((state.version as number) === 20) fixedFrom = toFixedHive(state)
   refundedHoney = refundRemovedHiveSkills(state)
   keptCan = keepStrongestCan(state)
   giveFeederSkills(state)
@@ -147,7 +151,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 20) return saved as GameState
+    if (saved.version === 21) return saved as GameState
+    // Version 20 had hives that could be bought, moved and turned; tidyLoaded() keeps one in the centre.
+    if (saved.version === 20) {
+      backupSave(raw, 'version 20, before the one fixed hive')
+      return saved as unknown as GameState
+    }
     // Version 19 had coins; tidyLoaded() pours them and the hives' honey into the jar.
     if (saved.version === 19) {
       backupSave(raw, 'version 19, before the honey jar')
@@ -215,6 +224,10 @@ export function startLoop(): () => void {
   if (jarFrom !== null) {
     notify(`Honey is now the only currency: your coins and the honey in your hives went into one honey jar (${formatNumber(jarFrom)} honey). Flowers are no longer sold; arrange your garden so your bees make more honey.`, false)
     jarFrom = null
+  }
+  if (fixedFrom !== null) {
+    notify(`Your garden now has one hive, standing on the centre patch for good: it can't be moved or turned, and no other hive is added. Plan your beds around it; it grows by more bees and new paths.${fixedFrom ? ` The other hives are gone, and your jar got back the ${formatNumber(fixedFrom)} honey they and their skills cost.` : ''}`, false)
+    fixedFrom = null
   }
   if (keptCan) {
     notify(`You now carry one watering can at a time: you kept your ${keptCan}. Stronger cans in the shop replace it.`)

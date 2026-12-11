@@ -6,8 +6,8 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CAN_REFILL_SECONDS, FIELD_CELLS, FIELD_SIDE,
-  FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
-  codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
+  FEEDER_PRICE, NECTAR_SECONDS, SEED_BAG_SIZE, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
+  codexSeedPrice, flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -17,7 +17,7 @@ import {
   type FeederSkillId, type FeederSkillRanks,
 } from './feeder'
 import {
-  REMOVED_HIVE_SKILLS, beeCount, combMult, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
+  HIVE_SKILLS, REMOVED_HIVE_SKILLS, beeCount, combMult, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
   pathLength, ripenSeconds, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 import {
@@ -106,7 +106,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 20
+  version: 21
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   /** Overgrown patches the player may still clear: one comes with every new species. */
@@ -137,7 +137,6 @@ export interface GameState {
 /** A species blooming for the first time. */
 export interface Discovery {
   species: SpeciesId
-  bonus: number
 }
 
 /** Result of an action: a message for the player, and whether it succeeded. */
@@ -152,10 +151,18 @@ const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
 /**
- * A new garden is one cleared patch in the middle, one daisy seed and no hive. The daisy's first bloom
- * earns the next patch (every new species does); the first hive is bought in the shop.
+ * The garden's one hive stands on the centre patch for the whole game: it can't be moved or turned,
+ * and no other hive is ever added, so every layout is planned around it. Its bees and their paths are
+ * what grow. From the centre of the 5x5 field a two-patch path reaches the fence in every direction.
  */
-export const STARTING_CELLS = [12]
+export const CENTRE = 12
+/** Which way the hive's first path runs; the back and side paths open the other ways. */
+export const HIVE_FACING: Facing = 'right'
+/**
+ * A new garden is the hive's patch and the one its bee flies to first, and one daisy seed. The
+ * daisy's first bloom earns the next patch (every new species does).
+ */
+export const STARTING_CELLS = [CENTRE, CENTRE + 1]
 /**
  * Patches a new garden may clear before its first discovery: none. The daisy's first bloom is a
  * discovery and earns the second patch, for a second daisy beside it (which blooms as an Oxeye).
@@ -170,7 +177,7 @@ export function newFeeder(): Feeder {
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 20,
+    version: 21,
     honey: STARTING_HONEY,
     clears: STARTING_CLEARS,
     // Every garden starts with a single daisy; more come from the codex, other families from the bird.
@@ -183,7 +190,7 @@ export function newGame(): GameState {
     totalBred: 0,
     can: null,
     skills: {},
-    hives: [],
+    hives: [newHive(CENTRE, HIVE_FACING)],
     feeder: null,
     savedAt: Date.now(),
   }
@@ -382,14 +389,12 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   return discoveries
 }
 
-/** A flower just bloomed: add its species to the codex and pay the bonus if it is new. */
+/** A flower just bloomed: add its species to the codex, and earn a patch to clear, if it is new. */
 function recordBloom(state: GameState, id: SpeciesId): Discovery | null {
   if (state.codex.includes(id)) return null
-  const bonus = discoveryBonus(id)
   state.codex.push(id)
   state.clears++
-  state.honey += bonus
-  return { species: id, bonus }
+  return { species: id }
 }
 
 /**
@@ -408,26 +413,6 @@ export function buyCan(state: GameState, id: CanId): Outcome {
   state.honey -= can.cost
   state.can = { id, left: 0 }
   return done(held ? `Traded your ${held.name} up for the ${can.name}.` : `Bought the ${can.name}.`)
-}
-
-/** Honey for the next hive, or null if the garden has them all. */
-export function nextHivePrice(state: GameState): number | null {
-  return HIVE_PRICES[state.hives.length] ?? null
-}
-
-/** Buy another hive with honey. It goes on the first empty cleared patch; move it from there. */
-export function buyHive(state: GameState): Outcome {
-  const price = nextHivePrice(state)
-  if (price === null) return fail(`You already have ${HIVE_PRICES.length} hives.`)
-  const first = state.hives.length === 0
-  if (state.honey < price) return fail(`${first ? 'A hive' : 'Another hive'} costs ${formatNumber(price)} honey.`)
-  const at = firstFreePatch(state)
-  if (at < 0) return fail('A new hive needs an empty cleared patch.')
-  state.honey -= price
-  state.hives.push(newHive(at, at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right'))
-  return done(first
-    ? 'Bought your first hive. Its bee flies two patches out the way it faces and carries pollen from flower to flower: select it to move or turn it.'
-    : 'Bought a new hive. Select it to move it, turn it, and learn its own skills.')
 }
 
 /** Learn the next rank of one of a hive's skills, paid with honey from the jar. */
@@ -464,7 +449,7 @@ export function water(state: GameState, plotIndex: number): Outcome {
 }
 
 export function discoveryMessage(d: Discovery): string {
-  return `New discovery: ${speciesName(d.species)}! +${formatNumber(d.bonus)} honey, and a new patch to clear.`
+  return `New discovery: ${speciesName(d.species)}! You can clear a new patch.`
 }
 
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
@@ -487,7 +472,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
   if (!flower) return fail('There is no flower to move there.')
   if (from === to) return fail('Pick a different patch.')
   if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
-  if (isTaken(state, to)) return fail('A hive stands there. Move the hive instead.')
+  if (isTaken(state, to)) return fail('The hive stands there.')
   const other = state.plots[to]
   state.plots[to] = flower
   state.plots[from] = other
@@ -587,30 +572,65 @@ const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], le
 const TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
 const BACK: Record<Facing, Facing> = { right: 'left', down: 'up', left: 'right', up: 'down' }
 
-/** The ways a hive's paths run: its facing first, then the back, then the two sides. */
-export function pathDirections(hive: Hive): Facing[] {
+/**
+ * One of a hive's paths: straight out one way, or bent (Bent paths): one patch out, then a quarter
+ * turn clockwise (bend 1) or anticlockwise (bend -1) and on for pathLength patches, into a corner of
+ * the field that straight paths never reach.
+ */
+export interface PathSpec {
+  way: Facing
+  bend: 0 | 1 | -1
+}
+
+/** The straight ways a hive's paths run: its facing first, then the back, then the two sides. */
+export function straightWays(hive: Hive): Facing[] {
   const ways: Facing[] = [hive.facing]
   if (hiveRank(hive.skills, 'back-path')) ways.push(BACK[hive.facing])
   if (hiveRank(hive.skills, 'side-paths')) ways.push(TURN[hive.facing], BACK[TURN[hive.facing]])
   return ways
 }
 
+/** Every path a hive's bees can fly: the straight ones, then each one bent clockwise, then anticlockwise. */
+export function pathSpecs(hive: Hive): PathSpec[] {
+  const ways = straightWays(hive)
+  const bends = hiveRank(hive.skills, 'bent-paths')
+  return [
+    ...ways.map((way): PathSpec => ({ way, bend: 0 })),
+    ...(bends >= 1 ? ways.map((way): PathSpec => ({ way, bend: 1 })) : []),
+    ...(bends >= 2 ? ways.map((way): PathSpec => ({ way, bend: -1 })) : []),
+  ]
+}
+
+/** A path's name, as the player sees it: "right" or "right, bending down". */
+export function pathName(p: PathSpec): string {
+  return p.bend === 0 ? p.way : `${p.way}, bending ${p.bend === 1 ? TURN[p.way] : BACK[TURN[p.way]]}`
+}
+
+/** The names of every path of a hive, in pathSpecs order. */
+export function pathDirections(hive: Hive): string[] {
+  return pathSpecs(hive).map(pathName)
+}
+
 /** The patches of one path from a hive, nearest first (shorter where the field ends). */
-function pathFrom(hive: Hive, way: Facing): number[] {
-  const [dr, dc] = STEP[way]
-  const [r, c] = [Math.floor(hive.at / FIELD_SIDE), hive.at % FIELD_SIDE]
+function pathFrom(hive: Hive, spec: PathSpec): number[] {
+  let [r, c] = [Math.floor(hive.at / FIELD_SIDE), hive.at % FIELD_SIDE]
+  const turned = spec.bend === 1 ? TURN[spec.way] : BACK[TURN[spec.way]]
+  const steps: Facing[] = spec.bend === 0
+    ? Array(pathLength(hive.skills)).fill(spec.way)
+    : [spec.way, ...Array(pathLength(hive.skills)).fill(turned)]
   const path: number[] = []
-  for (let k = 1; k <= pathLength(hive.skills); k++) {
-    const [rr, cc] = [r + dr * k, c + dc * k]
-    if (rr < 0 || cc < 0 || rr >= FIELD_SIDE || cc >= FIELD_SIDE) break
-    path.push(rr * FIELD_SIDE + cc)
+  for (const step of steps) {
+    const [dr, dc] = STEP[step]
+    ;[r, c] = [r + dr, c + dc]
+    if (r < 0 || c < 0 || r >= FIELD_SIDE || c >= FIELD_SIDE) break
+    path.push(r * FIELD_SIDE + c)
   }
   return path
 }
 
-/** Every path of a hive, in pathDirections order. */
+/** Every path of a hive, in pathSpecs order. */
 export function hivePaths(hive: Hive): number[][] {
-  return pathDirections(hive).map((way) => pathFrom(hive, way))
+  return pathSpecs(hive).map((spec) => pathFrom(hive, spec))
 }
 
 /** Where a bee flies, stop by stop: out along its path, back the same way, and home. */
@@ -618,6 +638,29 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
   const paths = hivePaths(hive)
   const path = paths[bee.path % paths.length]
   return [...path, ...path.slice(0, -1).reverse(), hive.at]
+}
+
+/**
+ * Honey a bee makes a minute with the garden as it stands: the nectar of every flower in bloom on
+ * its route, times its hive's comb, over the time one round trip takes. It is an estimate for laying
+ * out the garden: it counts every trip as coming home with pollen, so a bee whose last flower goes to
+ * seed (a cross) makes less, and seed heads and sprouts count only once they bloom.
+ */
+export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar = plotNectar(state)): number {
+  const route = beeRoute(hive, bee)
+  const trip = route.reduce((sum, at) => (at === hive.at ? sum : sum + nectar[at]), 0)
+  return (trip * combMult(hive.skills) * 60) / (route.length * legSeconds(hive.skills))
+}
+
+/** Honey a hive's bees make a minute as the garden stands (see beeHoneyPerMinute()). */
+export function hiveHoneyPerMinute(state: GameState, hive: Hive, nectar = plotNectar(state)): number {
+  return hive.bees.reduce((sum, bee) => sum + beeHoneyPerMinute(state, hive, bee, nectar), 0)
+}
+
+/** Honey the whole garden makes a minute as it stands. */
+export function honeyPerMinute(state: GameState): number {
+  const nectar = plotNectar(state)
+  return state.hives.reduce((sum, hive) => sum + hiveHoneyPerMinute(state, hive, nectar), 0)
 }
 
 /** The patch a bee is flying to right now. */
@@ -737,6 +780,50 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
 }
 
 /**
+ * Bring a version 20 save to the single fixed hive (version 21). The hive with the most skills stays
+ * and moves to the centre; whatever stood on the centre moves to the patch it left (or, for a garden
+ * with no hive yet, to the first empty cleared patch, else storage, else the first empty patch,
+ * cleared for it). Every other hive is taken away and its price and skills are paid back into the jar.
+ * Returns the honey paid back.
+ */
+export function toFixedHive(state: GameState): number {
+  // Long reach (one rank, 2,000 honey) became Bent paths, which costs the same for its first rank.
+  for (const h of state.hives) {
+    const skills = h.skills as Record<string, number | undefined>
+    if (skills['long-reach']) { h.skills['bent-paths'] = 1; delete skills['long-reach'] }
+  }
+  const ranks = (h: Hive) => Object.values(h.skills).reduce((n, r) => n + (r ?? 0), 0)
+  const hives = [...state.hives].sort((a, b) => ranks(b) - ranks(a))
+  const keep = hives[0] ?? newHive(CENTRE, HIVE_FACING)
+  let refund = 0
+  // What the extra hives cost when they could be bought: 2,500, 25,000 and 250,000.
+  const prices = [2_500, 25_000, 250_000]
+  for (const [k, h] of hives.slice(1).entries()) {
+    refund += prices[k] ?? 0
+    for (const s of HIVE_SKILLS) for (let r = 0; r < hiveRank(h.skills, s.id); r++) refund += s.cost[r] ?? 0
+  }
+  const from = hives[0] ? keep.at : -1
+  state.hives = [keep]
+  const there = state.plots[CENTRE]
+  state.plots[CENTRE] = null
+  state.unlocked[CENTRE] = true
+  keep.at = CENTRE
+  if (there && from !== CENTRE) {
+    let to = from >= 0 ? from : state.plots.findIndex((f, i) => f === null && state.unlocked[i] && i !== CENTRE)
+    if (to < 0 && state.storage.length < STORAGE_SIZE) state.storage.push(there)
+    else {
+      if (to < 0) to = state.plots.findIndex((f, i) => f === null && i !== CENTRE)
+      state.unlocked[to] = true
+      state.plots[to] = there
+    }
+  }
+  resetBees(keep)
+  state.honey += refund
+  ;(state as { version: number }).version = 21
+  return refund
+}
+
+/**
  * Where an old save's hive goes: the starting spot if it is free, else the first empty cleared
  * patch, else the first empty patch (cleared for it). Facing right unless that path leaves the field.
  */
@@ -746,27 +833,6 @@ export function placeHiveForOldSave(plots: (Flower | null)[], unlocked: boolean[
     : (plots.findIndex((f, i) => f === null && unlocked[i]) + 1 || plots.findIndex((f) => f === null) + 1) - 1
   unlocked[at] = true
   return { at, facing: at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right' }
-}
-
-/** Move a hive to an empty cleared patch. */
-export function moveHive(state: GameState, from: number, to: number): Outcome {
-  const hive = hiveOn(state, from)
-  if (!hive) return fail('There is no hive there.')
-  if (to === from) return fail('The hive is already there.')
-  if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
-  if (state.plots[to] || isTaken(state, to)) return fail('The hive needs an empty patch.')
-  hive.at = to
-  resetBees(hive)
-  return done(`Moved the ${hiveName(hive.skills)}.`)
-}
-
-/** Turn a hive a quarter turn clockwise, so its paths run other ways. */
-export function turnHive(state: GameState, at: number): Outcome {
-  const hive = hiveOn(state, at)
-  if (!hive) return fail('There is no hive there.')
-  hive.facing = TURN[hive.facing]
-  resetBees(hive)
-  return done(`The ${hiveName(hive.skills)} now faces ${hive.facing}.`)
 }
 
 /**
@@ -847,8 +913,10 @@ export function unlockPlot(state: GameState, index: number): Outcome {
 /** Why an empty cleared patch can't be let grow over, or null when it can. */
 export function cantRegrow(state: GameState, index: number): string | null {
   if (!state.unlocked[index]) return 'That patch is already overgrown.'
-  if (state.plots[index] || isTaken(state, index)) return 'Only an empty patch can grow over.'
-  if (unlockedCount(state) <= 1) return 'You need to keep at least one patch.'
+  if (isTaken(state, index)) return 'The hive stands there for good.'
+  if (state.plots[index]) return 'Only an empty patch can grow over.'
+  // The hive's patch is always cleared; at least one more must stay to grow anything.
+  if (unlockedCount(state) - state.hives.length <= 1) return 'You need to keep at least one patch beside the hive.'
   return null
 }
 
@@ -867,15 +935,14 @@ export function regrowPlot(state: GameState, index: number): Outcome {
 
 /**
  * Buy a seed of a species already in the codex with honey, so a line of flowers pulled up is never
- * lost for good. It costs CODEX_SEED_MULT times the flower's worth; except the Common Daisy
- * (DAISY_SEED_PRICE), whose seeds are the garden's endless supply.
+ * lost for good. It costs CODEX_SEED_MULT times the flower's worth; except the Common Daisy, whose
+ * seeds are free (DAISY_SEED_PRICE), the garden's endless supply.
  */
 /**
- * What a codex seed costs this garden. Common Daisy seeds are free until the first hive: before it
- * there are no bees to make honey, so buying daisies must never cost the honey the hive needs.
+ * What a codex seed costs this garden (see codexSeedPrice(); Common Daisy seeds are free).
  */
-export function seedPrice(state: GameState, id: SpeciesId): number {
-  return id === 'common-daisy' && state.hives.length === 0 ? 0 : codexSeedPrice(id)
+export function seedPrice(_state: GameState, id: SpeciesId): number {
+  return codexSeedPrice(id)
 }
 
 export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
@@ -924,7 +991,7 @@ export function toHoneyJar(old: object): GameState {
   }
   if (rest.skills.haggler) rest.skills['sweet-shapes'] = rest.skills.haggler
   delete rest.skills.haggler
-  return { ...(rest as unknown as GameState), version: 20, honey }
+  return { ...(rest as unknown as GameState), version: 20 as unknown as GameState['version'], honey }
 }
 
 /**

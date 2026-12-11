@@ -1,12 +1,12 @@
-// Every hive has its own skill tree, bought with honey from the shared jar: a richer comb, more
-// paths, more bees and seed tricks. (The gardener's skill tree, bought with codex points, is in
+// The hive's skill tree, bought with honey from the jar: a richer comb, more paths, more bees and
+// seed tricks. The garden has one hive, fixed on the centre patch, so these are how it grows. (The gardener's skill tree, bought with codex points, is in
 // skills.ts.) The rules that use these live in game.ts.
 
 import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, POD_RIPEN_SECONDS } from './economy'
 
 export type HiveSkillId =
   | 'comb'
-  | 'back-path' | 'side-paths' | 'long-reach'
+  | 'back-path' | 'side-paths' | 'bent-paths'
   | 'more-bees' | 'quick-wings'
   | 'quick-ripening'
 
@@ -59,8 +59,9 @@ export const HIVE_SKILLS: HiveSkill[] = [
     requires: { id: 'back-path', rank: 1 },
   },
   {
-    id: 'long-reach', branch: 'paths', name: 'Long reach',
-    effect: `Every path reaches ${BEE_PATH_LENGTH + 1} patches`, maxRank: 1, cost: [2_000],
+    id: 'bent-paths', branch: 'paths', name: 'Bent paths',
+    effect: 'Every path can also bend after one patch, into a corner: clockwise, then anticlockwise too',
+    maxRank: 2, cost: [2_000, 6_000],
     requires: { id: 'back-path', rank: 1 },
   },
   {
@@ -98,7 +99,8 @@ export function hivePrerequisiteMet(ranks: HiveSkillRanks, id: HiveSkillId): boo
 export const combMult = (r: HiveSkillRanks) => 1 + COMB_BONUS * hiveRank(r, 'comb')
 export const hiveName = (r: HiveSkillRanks) => HIVE_NAMES[hiveRank(r, 'comb')]
 export const beeCount = (r: HiveSkillRanks) => 1 + hiveRank(r, 'more-bees')
-export const pathLength = (r: HiveSkillRanks) => BEE_PATH_LENGTH + hiveRank(r, 'long-reach')
+/** Patches a straight path reaches (from the centre, exactly to the fence); a bent one goes one further. */
+export const pathLength = (_r: HiveSkillRanks) => BEE_PATH_LENGTH
 /** Seconds a bee of this hive takes from one patch to the next. */
 export const legSeconds = (r: HiveSkillRanks) => BEE_LEG_SECONDS / (1 + 0.2 * hiveRank(r, 'quick-wings'))
 /** Seconds a flower this hive pollinates takes to ripen. */

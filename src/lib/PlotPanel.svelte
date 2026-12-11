@@ -93,7 +93,7 @@
       <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
     {/if}
   {:else if hive}
-    <HiveDetails {hive} {moving} {onmove} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
+    <HiveDetails {hive} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}

@@ -15,14 +15,17 @@
   import { SPECIES } from './lib/species'
   import { SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
-    bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, discardSeed,
+    bagFull, skillPoints, moveFlower, water, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
-    canClear, cantRegrow, hiveOn, isHive, ownedCan, regrowPlot, unlockPlot,
+    canClear, cantRegrow, hiveOn, ownedCan, regrowPlot, unlockPlot,
+    honeyPerMinute,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
   onMount(startLoop)
 
+  // Honey a minute from the garden as it stands, so layout changes show at once.
+  const rate = $derived(honeyPerMinute(game))
   let selectedSeed = $state<number | null>(null)
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
@@ -85,7 +88,7 @@
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
-      if (plotIndex !== from) act((s) => (isHive(s, from) ? moveHive(s, from, plotIndex) : moveFlower(s, from, plotIndex)))
+      if (plotIndex !== from) act((s) => moveFlower(s, from, plotIndex))
       selectedPlot = plotIndex
       return
     }
@@ -166,7 +169,10 @@
   <div class="stats">
     <div class="stat panel">
       <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
-      <div><span>Honey</span><strong>{formatNumber(Math.floor(game.honey))}</strong></div>
+      <div title="Honey your bees make a minute with the garden as it stands">
+        <span>Honey</span><strong>{formatNumber(Math.floor(game.honey))}</strong>
+        <small class="rate">{rate > 0 && rate < 10 ? rate.toFixed(1) : formatNumber(Math.round(rate))}/min</small>
+      </div>
     </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
@@ -188,9 +194,7 @@
     <div class="breed-bar panel">
       {#if movingFrom !== null}
         <span class="hint">
-          {isHive(game, movingFrom)
-            ? 'Click an empty cleared patch to move the hive there. Its bees start their paths afresh.'
-            : 'Click a patch to move this flower there; picking another flower swaps them. Growth is kept.'}
+          Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
       {:else if buyingPlots}
@@ -206,8 +210,8 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : game.hives.length === 0
-                ? 'Plant your daisy and watch where it grows. Flowers only cross once you have bees: buy a hive in the shop.'
+              : game.codex.length === 0
+                ? 'Plant your daisy beside the hive: its bee flies out the way the hive faces. The hive stands in the middle for good, so plan your garden around it.'
                 : 'Select a hive to see its bees\' paths and its skills. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen.'}
         </span>
         <button
@@ -505,5 +509,10 @@
     color: #fff;
     text-shadow: 2px 2px 0 var(--ink);
     font-size: 0.85rem;
+  }
+  .rate {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
   }
 </style>

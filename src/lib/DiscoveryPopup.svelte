@@ -4,7 +4,6 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { species } from './species'
-  import { formatNumber } from './economy'
   import { discoveries, dismissDiscovery } from './store.svelte'
 
   const SHOW_MS = 4000
@@ -33,7 +32,7 @@
         <span class="banner">New flower!</span>
         <strong>{species(current.species).name}</strong>
         <span class="lore">{species(current.species).lore}</span>
-        <span class="bonus"><PixelSprite grid={ICONS.honey} scale={2} />+{formatNumber(current.bonus)} discovery bonus</span>
+        <span class="bonus">A new patch to clear</span>
         {#if waiting > 0}<span class="more">+{waiting} more…</span>{/if}
       </div>
       <div class="timer" style="animation-duration: {SHOW_MS}ms"></div>
