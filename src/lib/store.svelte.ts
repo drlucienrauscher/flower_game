@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, toWiderField, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -19,6 +19,8 @@ let keptCan: string | null = null
 let jarFrom: number | null = null
 /** Set when a version 20 save got its one fixed hive: the honey paid back for any other hives. */
 let fixedFrom: number | null = null
+/** Set when a save from the 5x5 field got the bigger one. */
+let widened = false
 
 export const game = $state<GameState>(tidyLoaded(loadOrNew()))
 
@@ -29,8 +31,15 @@ function tidyLoaded(loaded: GameState): GameState {
     state = toHoneyJar(loaded)
     jarFrom = state.honey
   }
+  const version = state.version as number
+  // Up to version 21 the field was 5x5; it is 7x7 now, with the old field in the middle.
+  if (version < 22) {
+    toWiderField(state)
+    widened = true
+  }
   // Version 20 could have up to four hives anywhere: one stays, fixed on the centre patch.
-  if ((state.version as number) === 20) fixedFrom = toFixedHive(state)
+  if (version === 20) fixedFrom = toFixedHive(state)
+  state.version = 22
   refundedHoney = refundRemovedHiveSkills(state)
   keptCan = keepStrongestCan(state)
   giveFeederSkills(state)
@@ -151,7 +160,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 21) return saved as GameState
+    if (saved.version === 22) return saved as GameState
+    // Version 21 had a 5x5 field; tidyLoaded() widens it to 7x7.
+    if (saved.version === 21) {
+      backupSave(raw, 'version 21, before the bigger field')
+      return saved as unknown as GameState
+    }
     // Version 20 had hives that could be bought, moved and turned; tidyLoaded() keeps one in the centre.
     if (saved.version === 20) {
       backupSave(raw, 'version 20, before the one fixed hive')
@@ -225,6 +239,10 @@ export function startLoop(): () => void {
     notify(`Honey is now the only currency: your coins and the honey in your hives went into one honey jar (${formatNumber(jarFrom)} honey). Flowers are no longer sold; arrange your garden so your bees make more honey.`, false)
     jarFrom = null
   }
+  if (widened && fixedFrom === null) {
+    notify('Your field grew by a ring of patches on every side: there are now three patches between the hive and the fence. Clear them as you discover new flowers.')
+  }
+  widened = false
   if (fixedFrom !== null) {
     notify(`Your garden now has one hive, standing on the centre patch for good: it can't be moved or turned, and no other hive is added. Plan your beds around it; it grows by more bees and new paths.${fixedFrom ? ` The other hives are gone, and your jar got back the ${formatNumber(fixedFrom)} honey they and their skills cost.` : ''}`, false)
     fixedFrom = null

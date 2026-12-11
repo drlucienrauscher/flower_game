@@ -33,20 +33,22 @@ function mulberry32(seed: number) {
 
 // Field layout (5x5, index = row * 5 + col). The one hive stands on 12 for good, facing right.
 //
-//    0  1  2  3  4        Breeding spots, where bee 0 crosses a donor (first stop) with a receiver:
-//    5  6  7  8  9        - early, the right path: donor 13, receiver 14 (plain crosses only: a daisy
-//   10 11 [H] 13 14         row through 13 would need the hive's patch, and shapes never rotate);
-//   15 16 17 18 19        - once the side paths are learned, the up path: donor 7, receiver 2, with
-//   20 21 22 23 24          the donor's bed on 6 and 8 (a row), 3 (lily corner, tulip square) or 1 and 3 (orchid T).
+//    0  1  2  3  4  5  6     The bot works the middle 5x5 (the outer ring stays overgrown).
+//    7  8  9 10 11 12 13     Breeding spots, where bee 0 crosses a donor (first stop) with a receiver:
+//   14 15 16 17 18 19 20     - early, the right path: donor 25, receiver 26 (plain crosses only: a daisy
+//   21 22 23 [H] 25 26 27      row through 25 would need the hive's patch, and shapes never rotate);
+//   28 29 30 31 32 33 34     - once the side paths are learned, the up path: donor 17, receiver 10, with
+//   35 36 37 38 39 40 41       the donor's bed on 16 and 18 (a row), 11 (lily corner, tulip square) or 9 and 11
+//   42 43 44 45 46 47 48       (orchid T).
 interface Spot { donor: number; receiver: number; way: 'right' | 'up'; around: number[] }
-const RIGHT: Spot = { donor: 13, receiver: 14, way: 'right', around: [8, 18, 9, 19] }
-const UP: Spot = { donor: 7, receiver: 2, way: 'up', around: [1, 3, 6, 8] }
-const SOLO = 24 // a lone patch: 19 and 23 stay empty
-const TARGET = 15 // sport target; its inducer stands on 20, and 10 and 16 stay empty
-const INDUCER = 20
-const NURSERY = 21 // orchids grow here, clinging to a daisy on 22
-const HOST = 22
-const UNLOCK_ORDER = [13, 14, 8, 18, 9, 19, 7, 11, 17, 6, 2, 3, 1, 24, 23, 5, 0, 10, 15, 16, 20, 21, 22, 4]
+const RIGHT: Spot = { donor: 25, receiver: 26, way: 'right', around: [18, 32, 19, 33] }
+const UP: Spot = { donor: 17, receiver: 10, way: 'up', around: [9, 11, 16, 18] }
+const SOLO = 40 // a lone patch: 33 and 39 stay empty
+const TARGET = 29 // sport target; its inducer stands on 36, and 22 and 30 stay empty
+const INDUCER = 36
+const NURSERY = 37 // orchids grow here, clinging to a daisy on 38
+const HOST = 38
+const UNLOCK_ORDER = [25, 26, 18, 32, 19, 33, 17, 23, 31, 16, 10, 11, 9, 40, 39, 15, 8, 22, 29, 30, 36, 37, 38, 12]
 /** Hive skills the bot learns with spare honey, in order: more bees and paths over the farm first. */
 const HIVE_SKILL_ORDER: HiveSkillId[] = ['more-bees', 'back-path', 'side-paths', 'more-bees', 'comb', 'quick-wings', 'more-bees', 'comb', 'bent-paths', 'quick-wings', 'comb', 'quick-wings', 'comb', 'quick-ripening', 'quick-ripening']
 const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'sweet-shapes', 'sweet-shapes', 'sweet-shapes', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
@@ -349,7 +351,7 @@ function play(seed: number) {
   /** Cross with rich pollen: the donor stands in a bed of its family on the bee's first stop. */
   function* hybrid(donor: SpeciesId, receiver: SpeciesId, fillers: Record<number, SpeciesId>, result: SpeciesId, plantOn = SOLO) {
     yield* useUpPath()
-    const lone = plantOn === SOLO ? [19, 23] : []
+    const lone = plantOn === SOLO ? [33, 39] : []
     reserved = new Set([DONOR(), RECEIVER(), ...spot.around, plantOn, ...lone])
     for (const c of [...spot.around, ...lone]) if (!(c in fillers)) yield* clear(c)
     for (const [c, id] of Object.entries(fillers)) yield* have(+c, id)
@@ -368,9 +370,9 @@ function play(seed: number) {
 
   /** A sport: plant `id` on the target beside a grown inducer. */
   function* besides(inducer: SpeciesId, id: SpeciesId, result: SpeciesId, water = false) {
-    reserved = new Set([TARGET, INDUCER, 10, 16])
-    yield* clear(10)
-    yield* clear(16)
+    reserved = new Set([TARGET, INDUCER, 22, 30])
+    yield* clear(22)
+    yield* clear(30)
     yield* have(INDUCER, inducer)
     yield* plantAt(TARGET, id)
     if (!water) noWater.add(TARGET)
@@ -381,8 +383,8 @@ function play(seed: number) {
 
   /** Bred-only sport: cross for a seed of `want` from these parents, then plant it alone. */
   function* bredAlone(donor: SpeciesId, receiver: SpeciesId, result: SpeciesId) {
-    reserved = new Set([DONOR(), RECEIVER(), ...spot.around, SOLO, 19, 23])
-    for (const c of [...spot.around, 19, 23]) yield* clear(c)
+    reserved = new Set([DONOR(), RECEIVER(), ...spot.around, SOLO, 33, 39])
+    for (const c of [...spot.around, 33, 39]) yield* clear(c)
     // The receiver blooms first with nothing beside it, so a Common Daisy stays common (beside the
     // Oxeye donor it would bloom as an Oxeye too); the donor joins it once it has bloomed.
     yield* clear(DONOR())
@@ -439,7 +441,7 @@ function play(seed: number) {
       yield* until('oxeye-daisy')
     }],
     ['Golden Marguerite', function* () {
-      yield* unlock([19, SOLO])
+      yield* unlock([33, SOLO])
       yield* bredAlone('oxeye-daisy', 'common-daisy', 'golden-marguerite')
     }],
     ['Gerbera', function* () {
@@ -459,7 +461,7 @@ function play(seed: number) {
       yield* useUpPath()
       yield* unlock([UP.donor])
       yield* move(SOLO, UP.donor)
-      yield* hybrid('golden-marguerite', 'oxeye-daisy', { 6: 'common-daisy', 8: 'common-daisy' }, 'shasta-daisy')
+      yield* hybrid('golden-marguerite', 'oxeye-daisy', { 16: 'common-daisy', 18: 'common-daisy' }, 'shasta-daisy')
     }],
     ['Bird feeder', function* () {
       reserved = new Set()
@@ -467,60 +469,60 @@ function play(seed: number) {
       G.buyFeeder(s)
     }],
     ['Red and Yellow Tulips (bird)', () => bird('daisy', ['red-tulip', 'yellow-tulip'])],
-    ['Parrot Tulip', () => hybrid('yellow-tulip', 'red-tulip', { 3: 'yellow-tulip', 8: 'yellow-tulip' }, 'parrot-tulip')],
+    ['Parrot Tulip', () => hybrid('yellow-tulip', 'red-tulip', { 11: 'yellow-tulip', 18: 'yellow-tulip' }, 'parrot-tulip')],
     ['Dog Rose (bird)', () => bird('tulip', ['dog-rose'])],
     ['Rembrandt Tulip', function* () {
-      yield* unlock([15, 16, 20])
+      yield* unlock([29, 30, 36])
       yield* besides('dog-rose', 'red-tulip', 'rembrandt-tulip')
     }],
     ['Viceroy', function* () {
       // A Parrot Tulip on 15 blooms ringed by Rembrandts on its three neighbours, 10, 16 and 20.
-      yield* unlock([10])
-      reserved = new Set([TARGET, 10, 16, 20])
-      for (const c of [10, 16, 20]) yield* have(c, 'rembrandt-tulip')
+      yield* unlock([22])
+      reserved = new Set([TARGET, 22, 30, 36])
+      for (const c of [22, 30, 36]) yield* have(c, 'rembrandt-tulip')
       yield* plantAt(TARGET, 'parrot-tulip')
       yield* grow([TARGET])
       yield* until('viceroy-tulip')
     }],
     ['Semper Augustus', function* () {
-      reserved = new Set([DONOR(), RECEIVER(), ...spot.around, SOLO, 19, 23, TARGET])
-      for (const c of [3, 8]) yield* have(c, 'red-tulip')
+      reserved = new Set([DONOR(), RECEIVER(), ...spot.around, SOLO, 33, 39, TARGET])
+      for (const c of [11, 18]) yield* have(c, 'red-tulip')
       yield* have(DONOR(), 'rembrandt-tulip') // planted after the reds have bloomed, so they don't break
       yield* move(TARGET, RECEIVER()) // the grown Viceroy
-      yield* hybrid('rembrandt-tulip', 'viceroy-tulip', { 3: 'red-tulip', 8: 'red-tulip' }, 'semper-augustus')
+      yield* hybrid('rembrandt-tulip', 'viceroy-tulip', { 11: 'red-tulip', 18: 'red-tulip' }, 'semper-augustus')
     }],
     ['Red Rose', () => besides('dog-rose', 'dog-rose', 'red-rose')],
     ['White Rose', () => besides('common-daisy', 'dog-rose', 'white-rose')],
-    ['Tudor Rose', () => hybrid('red-rose', 'white-rose', { 8: 'dog-rose' }, 'tudor-rose')],
-    ['Black Baccara', () => hybrid('red-rose', 'red-rose', { 8: 'dog-rose' }, 'black-baccara')],
-    ['Blue Rose', () => hybrid('tudor-rose', 'black-baccara', { 8: 'dog-rose' }, 'blue-rose')],
+    ['Tudor Rose', () => hybrid('red-rose', 'white-rose', { 18: 'dog-rose' }, 'tudor-rose')],
+    ['Black Baccara', () => hybrid('red-rose', 'red-rose', { 18: 'dog-rose' }, 'black-baccara')],
+    ['Blue Rose', () => hybrid('tudor-rose', 'black-baccara', { 18: 'dog-rose' }, 'blue-rose')],
     ['Madonna and Tiger Lilies (bird)', () => bird('rose', ['madonna-lily', 'tiger-lily'])],
     ['Easter Lily', () => besides('white-rose', 'madonna-lily', 'easter-lily')],
     ['Stargazer Lily', () => bredAlone('madonna-lily', 'tiger-lily', 'stargazer-lily')],
     ['Regal Lily', function* () {
       yield* move(SOLO, DONOR())
-      yield* hybrid('stargazer-lily', 'easter-lily', { 3: 'madonna-lily' }, 'regal-lily')
+      yield* hybrid('stargazer-lily', 'easter-lily', { 11: 'madonna-lily' }, 'regal-lily')
     }],
     ['Golden-rayed Lily', function* () {
-      reserved = new Set([5, 6, 7, 11, 1, 0])
-      for (const c of [5, 7, 11]) yield* have(c, 'madonna-lily')
-      yield* plantAt(6, 'regal-lily')
-      yield* grow([6])
+      reserved = new Set([15, 16, 17, 23, 9, 8])
+      for (const c of [15, 17, 23]) yield* have(c, 'madonna-lily')
+      yield* plantAt(16, 'regal-lily')
+      yield* grow([16])
       yield* until('golden-rayed-lily')
     }],
     ['Moth and Bee Orchids (bird)', function* () {
-      yield* unlock([21, 22])
+      yield* unlock([37, 38])
       yield* bird('lily', ['moth-orchid', 'bee-orchid'])
     }],
     ['Vanilla Orchid', function* () {
-      reserved = new Set([NURSERY, HOST, 16, 20])
+      reserved = new Set([NURSERY, HOST, 30, 36])
       yield* have(HOST, 'common-daisy')
       yield* plantAt(NURSERY, 'moth-orchid')
       yield* grow([NURSERY], true) // watered on purpose: that is the sport
       yield* until('vanilla-orchid')
     }],
     ["Lady's Slipper", () => besides('dog-rose', 'bee-orchid', 'ladys-slipper')],
-    ["Darwin's Orchid", () => hybrid('vanilla-orchid', 'ladys-slipper', { 1: 'moth-orchid', 3: 'moth-orchid' }, 'darwins-orchid', NURSERY)],
+    ["Darwin's Orchid", () => hybrid('vanilla-orchid', 'ladys-slipper', { 9: 'moth-orchid', 11: 'moth-orchid' }, 'darwins-orchid', NURSERY)],
     ['Ghost Orchid', () => besides('black-baccara', 'darwins-orchid', 'ghost-orchid')],
   ]
 

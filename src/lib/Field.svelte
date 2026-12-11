@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The fenced 5x5 field. Flowers stand right in the soil; click a patch to inspect it.
+  // The fenced 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BIRD_SPRITE, ICONS } from './icons'
@@ -248,16 +248,6 @@
   }
   .field::after {
     right: -24px;
-  }
-  @media (max-width: 560px) {
-    .field {
-      grid-template-columns: repeat(var(--side), 60px);
-      grid-auto-rows: 64px;
-    }
-    .plant :global(svg) {
-      width: 46px;
-      height: 48px;
-    }
   }
 
   .tile {

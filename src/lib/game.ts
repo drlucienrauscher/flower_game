@@ -106,7 +106,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 21
+  version: 22
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   /** Overgrown patches the player may still clear: one comes with every new species. */
@@ -153,9 +153,10 @@ const done = (message: string): Outcome => ({ ok: true, message })
 /**
  * The garden's one hive stands on the centre patch for the whole game: it can't be moved or turned,
  * and no other hive is ever added, so every layout is planned around it. Its bees and their paths are
- * what grow. From the centre of the 5x5 field a two-patch path reaches the fence in every direction.
+ * what grow. The field is 7x7, so three patches lie between the hive and the fence on every side:
+ * a two-patch path leaves one more before the fence.
  */
-export const CENTRE = 12
+export const CENTRE = 24
 /** Which way the hive's first path runs; the back and side paths open the other ways. */
 export const HIVE_FACING: Facing = 'right'
 /**
@@ -177,7 +178,7 @@ export function newFeeder(): Feeder {
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 21,
+    version: 22,
     honey: STARTING_HONEY,
     clears: STARTING_CLEARS,
     // Every garden starts with a single daisy; more come from the codex, other families from the bird.
@@ -779,8 +780,29 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
   for (const { bee } of bees) bee.left = Math.max(0, bee.left - time)
 }
 
+/** Where a patch of the old 5x5 field lies on the 7x7 one: the same place, one ring further in. */
+export const widerIndex = (i: number) => (Math.floor(i / 5) + 1) * FIELD_SIDE + (i % 5) + 1
+
 /**
- * Bring a version 20 save to the single fixed hive (version 21). The hive with the most skills stays
+ * Bring a save from the 5x5 field (version 21 and older) to the 7x7 one: everything keeps its place,
+ * with a new ring of overgrown patches around it. The hive's bees start their paths afresh.
+ */
+export function toWiderField(state: GameState) {
+  if (state.plots.length !== 25) return
+  const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
+  const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
+  state.plots.forEach((f, i) => { plots[widerIndex(i)] = f })
+  state.unlocked.forEach((u, i) => { unlocked[widerIndex(i)] = u })
+  state.plots = plots
+  state.unlocked = unlocked
+  for (const h of state.hives) {
+    h.at = widerIndex(h.at)
+    resetBees(h)
+  }
+}
+
+/**
+ * Bring a version 20 save to the single fixed hive (version 21). Run after toWiderField(). The hive with the most skills stays
  * and moves to the centre; whatever stood on the centre moves to the patch it left (or, for a garden
  * with no hive yet, to the first empty cleared patch, else storage, else the first empty patch,
  * cleared for it). Every other hive is taken away and its price and skills are paid back into the jar.
@@ -819,7 +841,6 @@ export function toFixedHive(state: GameState): number {
   }
   resetBees(keep)
   state.honey += refund
-  ;(state as { version: number }).version = 21
   return refund
 }
 
@@ -832,7 +853,8 @@ export function placeHiveForOldSave(plots: (Flower | null)[], unlocked: boolean[
     ? STARTING_HIVE
     : (plots.findIndex((f, i) => f === null && unlocked[i]) + 1 || plots.findIndex((f) => f === null) + 1) - 1
   unlocked[at] = true
-  return { at, facing: at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right' }
+  // Old saves still had the 5x5 field here (toWiderField() widens them afterwards).
+  return { at, facing: at % 5 >= 3 ? 'left' : 'right' }
 }
 
 /**

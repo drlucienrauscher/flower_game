@@ -31,7 +31,7 @@ const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; honey: n
 export const THORN_SLOWDOWN = 0.25
 
 /** The field is a square grid; plots start locked except the centre row. */
-export const FIELD_SIDE = 5
+export const FIELD_SIDE = 7
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5

@@ -13,12 +13,13 @@
   import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
+  import { FIELD_SIDE, SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
     bagFull, skillPoints, moveFlower, water, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
     canClear, cantRegrow, hiveOn, ownedCan, regrowPlot, unlockPlot,
     honeyPerMinute,
+    CENTRE,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
 
@@ -26,10 +27,14 @@
 
   // Honey a minute from the garden as it stands, so layout changes show at once.
   const rate = $derived(honeyPerMinute(game))
+  /** The fenced field's full width; on a narrower screen the whole field is zoomed down to fit. */
+  const FIELD_WIDTH = FIELD_SIDE * 106 + 6 + 48
+  let gardenWidth = $state(FIELD_WIDTH)
+  const fieldZoom = $derived(Math.min(1, gardenWidth / FIELD_WIDTH))
   let selectedSeed = $state<number | null>(null)
   /** Stored flower picked to plant back on the field (by flower id). */
   let selectedStored = $state<number | null>(null)
-  let selectedPlot = $state<number | null>(12)
+  let selectedPlot = $state<number | null>(CENTRE)
   /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
@@ -151,7 +156,7 @@
     selectedStored = null
     movingFrom = null
     buyingPlots = false
-    selectedPlot = 12
+    selectedPlot = CENTRE
     resetGame()
   }
 </script>
@@ -224,25 +229,27 @@
       {/if}
     </div>
 
-    <div class="garden">
+    <div class="garden" bind:clientWidth={gardenWidth}>
       <div class="field-holder">
-        <Field
-          selected={selectedPlot}
-          {buyingPlots}
-          plantMode={planting}
-          {movingFrom}
-          onselect={clickPlot}
-          onbee={pickBee}
-          {feederSelected}
-          onfeeder={() => {
-            feederSelected = true
-            feederSkillsOpen = false
-            selectedPlot = null
-            hiveSkillsAt = null
-            movingFrom = null
-            buyingPlots = false
-          }}
-        />
+        <div style="zoom: {fieldZoom}">
+          <Field
+            selected={selectedPlot}
+            {buyingPlots}
+            plantMode={planting}
+            {movingFrom}
+            onselect={clickPlot}
+            onbee={pickBee}
+            {feederSelected}
+            onfeeder={() => {
+              feederSelected = true
+              feederSkillsOpen = false
+              selectedPlot = null
+              hiveSkillsAt = null
+              movingFrom = null
+              buyingPlots = false
+            }}
+          />
+        </div>
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
         {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (feederSkillsOpen = false)} />{/if}
       </div>
@@ -390,13 +397,13 @@
   }
   main {
     display: grid;
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: minmax(0, 1fr) 320px;
     gap: calc(6 * var(--p));
     align-items: start;
   }
   @media (max-width: 860px) {
     main {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .breed-bar {
