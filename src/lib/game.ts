@@ -11,7 +11,7 @@ import {
   type CanId, type WateringCan,
 } from './economy'
 import { shapeMultipliers } from './shapes'
-import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor, type BirdId } from './birds'
+import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, familyToBring, starters } from './birds'
 import {
   birdArrivalSeconds, feederPrerequisiteMet, feederRank, feederSkill, nextFeederRankCost, nextFlowerChance,
   type FeederSkillId, type FeederSkillRanks,
@@ -91,7 +91,7 @@ export interface Feeder {
    * The latest visit (n counts visits, so the UI can tell a new one; next when the bird brought the
    * next flower rather than a common seed of what it ate).
    */
-  lastVisit?: { n: number; bird: BirdId; species: SpeciesId; next?: boolean }
+  lastVisit?: { n: number; species: SpeciesId; next?: boolean }
   /** The feeder's own skill ranks, bought with coins (feeder.ts). */
   skills: FeederSkillRanks
 }
@@ -132,7 +132,6 @@ export interface GameState {
   /** The bird feeder, once bought. */
   feeder: Feeder | null
   /** Birds that have visited the feeder at least once. */
-  birdsSeen: BirdId[]
   savedAt: number
 }
 
@@ -180,7 +179,6 @@ export function newGame(): GameState {
     skills: {},
     hives: [newHive(STARTING_HIVE, 'right')],
     feeder: null,
-    birdsSeen: [],
     savedAt: Date.now(),
   }
 }
@@ -565,35 +563,34 @@ export function takeFromFeeder(state: GameState, seedId: number): Outcome {
 }
 
 /**
- * Once the feeder is full, a bird comes after birdArrivalSeconds(). Which one depends on the mix of
- * seed families (birdFor). It eats the seeds and may bring the next flower family; the rarer the
- * seeds, the likelier (nextFlowerChance). Otherwise it leaves a common seed of what it ate. The seed
- * goes into the bag; while the bag is full the bird waits.
+ * Once the feeder is full, a bird comes after birdArrivalSeconds(). It eats the seeds; if they are
+ * all of one family it may bring a starting seed of the next family, the rarer the seeds the likelier
+ * (nextFlowerChance). Otherwise it leaves a starting seed of a family it ate. The seed goes into the
+ * bag; while the bag is full the bird waits.
  */
 function feedBirds(state: GameState, dt: number, rng: Rng) {
   const f = state.feeder
   if (!f || !feederFull(state)) return
   f.wait = Math.max(0, f.wait - dt)
   if (f.wait > 0 || bagFull(state)) return
-  const visitor = birdFor(f.seeds.map((x) => familyOf(x.species)))
-  const next = rng() < nextFlowerChance(visitor, f.seeds.map((x) => x.species), f.skills)
-  const pool = next || !visitor.otherwise ? visitor.leaves : visitor.otherwise
+  const eaten = f.seeds.map((x) => x.species)
+  const target = familyToBring(eaten)
+  const next = !!target && rng() < nextFlowerChance(eaten, f.skills)
+  const pool = starters(next ? target! : familyOf(eaten[Math.floor(rng() * eaten.length) % eaten.length]))
   const leaves = pool[Math.floor(rng() * pool.length) % pool.length]
   f.seeds = []
   f.wait = birdArrivalSeconds(f.skills)
-  if (!state.birdsSeen.includes(visitor.id)) state.birdsSeen.push(visitor.id)
-  state.seeds.push({ id: state.nextId++, species: leaves, label: `Seed from a ${visitor.name}` })
-  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, bird: visitor.id, species: leaves, ...(next && visitor.otherwise ? { next: true } : {}) }
+  state.seeds.push({ id: state.nextId++, species: leaves, label: 'Seed from a bird' })
+  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, species: leaves, ...(next ? { next: true } : {}) }
 }
 
 /** What the latest bird did, for the log. */
 export function birdMessage(state: GameState): string {
   const v = state.feeder?.lastVisit
   if (!v) return ''
-  const b = bird(v.bird)
-  // The next flower stays a mystery until it blooms; a common seed of what it ate can be named.
-  const seed = v.next ? 'a seed from far away' : `${b.otherwise ? 'only ' : ''}a ${speciesName(v.species)} seed`
-  return `A ${b.name} came to the feeder and left ${seed} in your bag.`
+  // The next flower stays a mystery until it blooms; a starting seed of what it ate can be named.
+  const seed = v.next ? 'a seed from far away' : `a ${speciesName(v.species)} seed`
+  return `A bird came to the feeder and left ${seed} in your bag.`
 }
 
 const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
@@ -953,9 +950,14 @@ export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
   return done(`Bird feeder: learned ${s.name}${s.maxRank > 1 ? ` (rank ${feeder.skills[id]})` : ''}.`)
 }
 
-/** Saves from before feeder skills have a feeder without a skill list; ones from before it hung on the fence, a patch. */
+/**
+ * Tidies the feeder of older saves: ones from before feeder skills have no skill list, ones from
+ * before it hung on the fence a patch, and ones from before the single bird a list of birds seen.
+ */
 export function giveFeederSkills(state: GameState) {
+  delete (state as GameState & { birdsSeen?: unknown }).birdsSeen
   if (!state.feeder) return
   state.feeder.skills ??= {}
   delete (state.feeder as Feeder & { at?: number }).at
+  if (state.feeder.lastVisit) delete (state.feeder.lastVisit as { bird?: string }).bird
 }

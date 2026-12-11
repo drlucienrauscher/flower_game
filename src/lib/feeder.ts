@@ -1,8 +1,8 @@
-// How likely a bird is to bring the next flower family, and the bird feeder's own skill tree,
-// bought with coins. Every seed in a full feeder adds to the chance by its rarity, so feeding the
-// jay rarer daisies makes a tulip likelier. The rules that use these live in game.ts.
+// How likely the bird is to bring the next flower family, and the bird feeder's own skill tree,
+// bought with coins. Every seed in a full feeder adds to the chance by its rarity, so feeding it
+// rarer daisies makes a tulip likelier. The rules that use these live in game.ts.
 
-import { BIRD_ARRIVAL_SECONDS, type Bird } from './birds'
+import { BIRD_ARRIVAL_SECONDS, familyToBring } from './birds'
 import { species, type SpeciesId, type Tier } from './species'
 
 export type FeederSkillId = 'sweet-mix' | 'far-travellers'
@@ -59,11 +59,11 @@ export function feederPrerequisiteMet(ranks: FeederSkillRanks, id: FeederSkillId
 export const birdArrivalSeconds = (r: FeederSkillRanks) => BIRD_ARRIVAL_SECONDS * (1 - 0.2 * feederRank(r, 'sweet-mix'))
 
 /**
- * Chance that this bird brings the next flower when it eats these seeds, with skills. The sparrow
- * (no `otherwise`) always leaves its daisy.
+ * Chance that the bird brings the next flower family when it eats these seeds, with skills. Zero
+ * unless the seeds are all of one family that has a next family (familyToBring).
  */
-export function nextFlowerChance(b: Bird, seeds: SpeciesId[], r: FeederSkillRanks): number {
-  if (!b.otherwise) return 1
+export function nextFlowerChance(seeds: SpeciesId[], r: FeederSkillRanks): number {
+  if (!familyToBring(seeds)) return 0
   const fed = seeds.reduce((sum, id) => sum + FEED_CHANCE[species(id).tier], 0)
   return Math.min(1, fed * (1 + 0.25 * feederRank(r, 'far-travellers')))
 }

@@ -1,8 +1,8 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, birds, the shop), so it never drifts from the rules.
-import { BIRDS } from './birds'
+import { FEEDER_SIZE, nextFamily, starters } from './birds'
 import { SHOP_SEEDS } from './economy'
-import { HYBRIDS, SPECIES, family, species, type Condition, type SpeciesId } from './species'
+import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
 
 /** "A", "A or B", "A, B or C". */
 function either(names: string[]): string {
@@ -47,13 +47,9 @@ export function howFound(id: SpeciesId): string[] {
     const pair = h.a === h.b ? `two ${species(h.a).name}s` : `${species(h.a).name} with ${species(h.b).name}`
     lines.push(`Cross ${pair}, with rich pollen from a bed.`)
   }
-  for (const b of BIRDS.filter((x) => x.leaves.includes(id))) {
-    const mix = b.mix ? Object.entries(b.mix).map(([f, n]) => `${n} ${f}`).join(' and ') + ' seeds' : 'a mix no other bird wants'
-    lines.push(
-      b.otherwise
-        ? `Sometimes left by the ${b.name} when the feeder holds ${mix}: the rarer the seeds, the likelier.`
-        : `Left by the ${b.name} when the feeder holds ${mix}.`,
-    )
+  const before = FAMILIES.find((f) => nextFamily(f.id) === familyOf(id))
+  if (before && starters(familyOf(id)).includes(id)) {
+    lines.push(`Sometimes left by the bird when the feeder holds ${FEEDER_SIZE} ${before.one.toLowerCase()} seeds: the rarer the seeds, the likelier.`)
   }
   const offer = SHOP_SEEDS.find((o) => o.species === id)
   if (offer) lines.push(offer.cost ? `Sold in the shop.` : 'Its seeds are free in the shop.')

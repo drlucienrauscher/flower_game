@@ -1,8 +1,8 @@
 <script lang="ts">
   // Details for the bird feeder: its seeds, the bag to fill it from, and the latest visitor.
   import PixelSprite from './PixelSprite.svelte'
-  import { BIRD_SPRITES, ICONS } from './icons'
-  import { FEEDER_SIZE, bird, birdFor } from './birds'
+  import { BIRD_SPRITE, ICONS } from './icons'
+  import { FEEDER_SIZE, familyToBring } from './birds'
   import { nextFlowerChance } from './feeder'
   import { family, familyOf } from './species'
   import { formatDuration } from './economy'
@@ -22,9 +22,9 @@
 
   const full = $derived(feederFull(game))
   const visit = $derived(feeder.lastVisit)
-  /** The bird the seeds in the feeder call, and its chance of bringing the next flower. */
-  const visitor = $derived(birdFor(feeder.seeds.map((x) => familyOf(x.species))))
-  const chance = $derived(nextFlowerChance(visitor, feeder.seeds.map((x) => x.species), feeder.skills))
+  /** The family the seeds in the feeder may bring, and the chance the bird brings it. */
+  const target = $derived(familyToBring(feeder.seeds.map((x) => x.species)))
+  const chance = $derived(nextFlowerChance(feeder.seeds.map((x) => x.species), feeder.skills))
 </script>
 
 <div class="head">
@@ -36,9 +36,9 @@
 </div>
 
 <p class="hint">
-  Fill it with {FEEDER_SIZE} seeds and a bird comes. Which bird depends on the mix of seed families. It eats the
-  seeds and leaves one of its own in your bag. The rarer the seeds you feed,
-  the likelier it brings the next kind of flower.
+  Fill it with {FEEDER_SIZE} seeds and a bird comes, eats them and leaves a seed in your bag. Feed it
+  {FEEDER_SIZE} seeds of one family and it may bring the next kind of flower: the rarer the seeds, the
+  likelier. Otherwise it leaves a seed of what it ate.
 </p>
 
 <div class="slots">
@@ -58,8 +58,10 @@
 
 {#if full}
   <p class="sub"><PixelSprite grid={ICONS.feeder} scale={2} />A bird comes in {formatDuration(feeder.wait)}.</p>
-  {#if visitor.otherwise}
+  {#if target}
     <p class="sub">Chance it brings something new: <b>{Math.round(chance * 100)}%</b></p>
+  {:else}
+    <p class="sub">Mixed seeds, or the last family: it will leave a seed of what it ate.</p>
   {/if}
 {/if}
 {#if full && bagFull(game)}
@@ -83,7 +85,7 @@
 
 {#if visit}
   <p class="sub">
-    <PixelSprite grid={BIRD_SPRITES[visit.bird]} scale={2} />Last visitor: {bird(visit.bird).name}{#if game.codex.includes(visit.species)}, who left a {speciesName(visit.species)} seed{/if}{#if visit.next} from far away{/if}.
+    <PixelSprite grid={BIRD_SPRITE} scale={2} />The last bird left {#if visit.next}a seed from far away{:else}a {speciesName(visit.species)} seed{/if}.
   </p>
 {/if}
 

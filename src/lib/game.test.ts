@@ -17,7 +17,7 @@ import {
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { HIVE_CAPACITY, HIVE_SKILLS } from './hives'
-import { BIRDS, BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, bird, birdFor } from './birds'
+import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, familyToBring, starters } from './birds'
 import { birdArrivalSeconds, nextFlowerChance } from './feeder'
 import { FEEDER_PRICE } from './economy'
 import { RARITIES, rarityOf } from './rarity'
@@ -890,12 +890,17 @@ describe('bird feeder', () => {
     expect(old.feeder).not.toHaveProperty('at')
   })
 
-  it('picks the bird by the mix of seed families', () => {
-    expect(birdFor(['daisy', 'daisy', 'daisy']).id).toBe('jay')
-    expect(birdFor(['tulip', 'tulip', 'tulip']).id).toBe('blackbird')
-    expect(birdFor(['tulip', 'daisy', 'daisy']).id).toBe('sparrow')
-    expect(birdFor(['daisy', 'daisy', 'rose']).id).toBe('sparrow')
-    for (const b of BIRDS) if (b.mix) expect(Object.values(b.mix).reduce((a, n) => a + n!, 0)).toBe(FEEDER_SIZE)
+  it('three seeds of one family may bring the next family, in the order of the families', () => {
+    expect(familyToBring(['common-daisy', 'oxeye-daisy', 'gerbera'])).toBe('tulip')
+    expect(familyToBring(['red-tulip', 'parrot-tulip', 'red-tulip'])).toBe('rose')
+    expect(familyToBring(['dog-rose', 'dog-rose', 'dog-rose'])).toBe('lily')
+    expect(familyToBring(['tiger-lily', 'tiger-lily', 'tiger-lily'])).toBe('orchid')
+    expect(familyToBring(['moth-orchid', 'moth-orchid', 'moth-orchid'])).toBeNull() // the last family
+    expect(familyToBring(['red-tulip', 'common-daisy', 'common-daisy'])).toBeNull() // mixed
+    expect(familyToBring(['common-daisy', 'common-daisy'])).toBeNull() // not full
+    expect(starters('tulip')).toEqual(['red-tulip', 'yellow-tulip'])
+    expect(starters('rose')).toEqual(['dog-rose'])
+    for (const f of FAMILIES) for (const x of starters(f.id)) expect(species(x).tier).toBe(1)
   })
 
   it('holds FEEDER_SIZE seeds from the bag, which can be taken back', () => {
@@ -918,10 +923,9 @@ describe('bird feeder', () => {
     tick(s, 1, Infinity, luck)
     expect(s.feeder?.seeds).toEqual([])
     expect(s.plots.filter(Boolean)).toEqual([]) // nothing lands on the field
-    expect(s.seeds).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), label: 'Seed from a Jay' })]) // the jay brings a tulip this time
-    expect(s.feeder?.lastVisit).toMatchObject({ n: 1, bird: 'jay', next: true })
-    expect(s.birdsSeen).toEqual(['jay'])
-    expect(birdMessage(s)).toContain('a seed from far away')
+    expect(s.seeds).toEqual([expect.objectContaining({ species: expect.stringMatching(/-tulip$/), label: 'Seed from a bird' })]) // a tulip this time
+    expect(s.feeder?.lastVisit).toEqual({ n: 1, species: expect.stringMatching(/-tulip$/), next: true })
+    expect(birdMessage(s)).toBe('A bird came to the feeder and left a seed from far away in your bag.')
   })
 
   it('while the bag is full the bird waits, and comes once there is room', () => {
@@ -933,28 +937,47 @@ describe('bird feeder', () => {
     expect(s.feeder?.lastVisit).toBeUndefined()
     sellSeed(s, s.seeds[0].id)
     tick(s, 1, Infinity, luck)
-    expect(s.seeds.at(-1)).toMatchObject({ species: 'dog-rose', label: 'Seed from a Blackbird' })
+    expect(s.seeds.at(-1)).toMatchObject({ species: 'dog-rose', label: 'Seed from a bird' })
   })
 
-  it('the rarer the seeds fed, the likelier a bird brings the next flower; otherwise a common seed of what it ate', () => {
-    const jay = bird('jay')
-    expect(nextFlowerChance(jay, ['common-daisy', 'common-daisy', 'common-daisy'], {})).toBeCloseTo(0.15)
-    expect(nextFlowerChance(jay, ['oxeye-daisy', 'golden-marguerite', 'gerbera'], {})).toBeCloseTo(0.55)
-    expect(nextFlowerChance(jay, ['gerbera', 'gerbera', 'gerbera'], {})).toBeCloseTo(0.75)
+  it('mixed seeds, or seeds of the last family, bring only a starting seed of what it ate', () => {
+    const s = withSeeds('gerbera', 'shasta-daisy', 'red-tulip')
+    fill(s)
+    tick(s, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.99) // the last seed eaten: a tulip
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'yellow-tulip' })])
+    expect(s.feeder?.lastVisit?.next).toBeUndefined()
+    const o = withSeeds('ghost-orchid', 'ghost-orchid', 'ghost-orchid')
+    fill(o)
+    tick(o, BIRD_ARRIVAL_SECONDS, Infinity, luck)
+    expect(o.seeds).toEqual([expect.objectContaining({ species: 'moth-orchid' })])
+  })
+
+  it('tidies the birds of older saves', () => {
+    const old = withSeeds()
+    ;(old as unknown as { birdsSeen: string[] }).birdsSeen = ['jay']
+    old.feeder!.lastVisit = { n: 2, bird: 'jay', species: 'red-tulip' } as { n: number; species: SpeciesId }
+    giveFeederSkills(old)
+    expect(old).not.toHaveProperty('birdsSeen')
+    expect(old.feeder?.lastVisit).toEqual({ n: 2, species: 'red-tulip' })
+  })
+
+  it('the rarer the seeds fed, the likelier the bird brings the next flower; otherwise a starting seed of what it ate', () => {
+    expect(nextFlowerChance(['common-daisy', 'common-daisy', 'common-daisy'], {})).toBeCloseTo(0.15)
+    expect(nextFlowerChance(['oxeye-daisy', 'golden-marguerite', 'gerbera'], {})).toBeCloseTo(0.55)
+    expect(nextFlowerChance(['gerbera', 'gerbera', 'gerbera'], {})).toBeCloseTo(0.75)
     // One seed of a family's Epic flower (or Legendary) makes it certain.
-    expect(nextFlowerChance(jay, ['shasta-daisy', 'common-daisy', 'common-daisy'], {})).toBe(1)
-    expect(nextFlowerChance(bird('waxwing'), ['black-baccara', 'dog-rose', 'dog-rose'], {})).toBe(1)
-    expect(nextFlowerChance(bird('waxwing'), ['blue-rose', 'dog-rose', 'dog-rose'], {})).toBe(1)
-    expect(nextFlowerChance(bird('sparrow'), ['common-daisy'], {})).toBe(1) // the sparrow always leaves its daisy
-    for (const b of BIRDS) for (const x of b.otherwise ?? []) expect(species(x).tier).toBe(1)
-    // Three Common Daisies: 15%. A roll of 0.2 misses, so the jay leaves a Common Daisy.
+    expect(nextFlowerChance(['shasta-daisy', 'common-daisy', 'common-daisy'], {})).toBe(1)
+    expect(nextFlowerChance(['viceroy-tulip', 'red-tulip', 'red-tulip'], {})).toBe(1)
+    expect(nextFlowerChance(['black-baccara', 'dog-rose', 'dog-rose'], {})).toBe(1)
+    expect(nextFlowerChance(['blue-rose', 'dog-rose', 'dog-rose'], {})).toBe(1)
+    expect(nextFlowerChance(['shasta-daisy', 'shasta-daisy', 'red-tulip'], {})).toBe(0) // mixed
+    // Three Common Daisies: 15%. A roll of 0.2 misses, so the bird leaves a Common Daisy.
     const s = withSeeds('common-daisy', 'common-daisy', 'common-daisy')
     fill(s)
     tick(s, BIRD_ARRIVAL_SECONDS, Infinity, () => 0.2)
-    expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Seed from a Jay' })])
-    expect(s.feeder?.lastVisit).toMatchObject({ bird: 'jay', species: 'common-daisy' })
-    expect(s.feeder?.lastVisit?.next).toBeUndefined()
-    expect(birdMessage(s)).toContain('only a Common Daisy seed')
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Seed from a bird' })])
+    expect(s.feeder?.lastVisit).toEqual({ n: 1, species: 'common-daisy' })
+    expect(birdMessage(s)).toBe('A bird came to the feeder and left a Common Daisy seed in your bag.')
     // Three rarer daisies: 55%. The same roll now brings a tulip.
     const t = withSeeds('oxeye-daisy', 'golden-marguerite', 'gerbera')
     fill(t)
@@ -973,7 +996,7 @@ describe('bird feeder', () => {
     s.coins = 1_000_000
     expect(learnFeederSkill(s, 'far-travellers').ok).toBe(true)
     expect(s.coins).toBe(1_000_000 - 300)
-    expect(nextFlowerChance(bird('jay'), daisies, s.feeder!.skills)).toBeCloseTo(0.15 * 1.25)
+    expect(nextFlowerChance(daisies, s.feeder!.skills)).toBeCloseTo(0.15 * 1.25)
     s.feeder!.wait = BIRD_ARRIVAL_SECONDS
     expect(learnFeederSkill(s, 'sweet-mix').ok).toBe(true)
     expect(s.feeder!.wait).toBeCloseTo(BIRD_ARRIVAL_SECONDS * 0.8) // the wait under way gets shorter too
@@ -1093,12 +1116,12 @@ describe('pacing', () => {
   })
 
   it('every clue is a two-line poem', () => {
-    for (const x of [...SPECIES, ...BIRDS]) expect(x.clue.split('\n')).toHaveLength(2)
+    for (const x of SPECIES) expect(x.clue.split('\n')).toHaveLength(2)
   })
 })
 
 describe('how a species is found', () => {
-  it('every species has a plain-text way to find it, matching its sports, hybrids and birds', () => {
+  it('every species has a plain-text way to find it, matching its sports, hybrids and the bird', () => {
     for (const s of SPECIES) expect(howFound(s.id).length).toBeGreaterThan(0)
     expect(howFound('oxeye-daisy')).toEqual([
       'Every Common Daisy that blooms with at least 3 daisies right beside it.',
@@ -1106,7 +1129,7 @@ describe('how a species is found', () => {
     expect(howFound('black-baccara')).toEqual([
       'Cross two Red Roses, with rich pollen from a bed.',
     ])
-    expect(howFound('dog-rose')).toEqual(['Sometimes left by the Blackbird when the feeder holds 3 tulip seeds: the rarer the seeds, the likelier.'])
+    expect(howFound('dog-rose')).toEqual(['Sometimes left by the bird when the feeder holds 3 tulip seeds: the rarer the seeds, the likelier.'])
     expect(howFound('rembrandt-tulip')).toEqual([
       'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown Rembrandt Tulip or Semper Augustus.',
       'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown rose.',

@@ -98,7 +98,7 @@ function backupSave(raw: string, reason: string) {
 }
 
 /** A save from versions 10 to 15: one hive, maybe not on the field, and pollen up to version 14. */
-type OldSave = Omit<GameState, 'version' | 'clears' | 'hives' | 'feeder' | 'birdsSeen'> & {
+type OldSave = Omit<GameState, 'version' | 'clears' | 'hives' | 'feeder'> & {
   version: number
   pollen?: number
   honey?: number
@@ -129,7 +129,7 @@ function migrate(old: OldSave): GameState {
   // (Kept inside the function: the save loads before module-level constants below `game` exist.)
   const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
   if (comb) first.skills.comb = comb
-  return { ...rest, version: 19, clears: 0, hives: [first], feeder: null, birdsSeen: [] }
+  return { ...rest, version: 19, clears: 0, hives: [first], feeder: null }
 }
 
 function loadOrNew(): GameState {
@@ -152,7 +152,7 @@ function loadOrNew(): GameState {
     // Version 16 had no bird feeder.
     if (saved.version === 16) {
       backupSave(raw, 'version 16, before the bird feeder')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder' | 'birdsSeen'>), version: 19, clears: 0, feeder: null, birdsSeen: [] }
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder'>), version: 19, clears: 0, feeder: null }
     }
     if (saved.version >= 10 && saved.version <= 15) {
       backupSave(raw, `version ${saved.version}, before hives of your own`)

@@ -360,9 +360,9 @@ function play(seed: number) {
       yield* coinsFor(100)
       G.buyFeeder(s)
     }],
-    ['Red and Yellow Tulips (Jay)', () => bird('daisy', ['red-tulip', 'yellow-tulip'])],
+    ['Red and Yellow Tulips (bird)', () => bird('daisy', ['red-tulip', 'yellow-tulip'])],
     ['Parrot Tulip', () => hybrid('yellow-tulip', 'red-tulip', { 6: 'yellow-tulip', 11: 'yellow-tulip' }, 'parrot-tulip')],
-    ['Dog Rose (Blackbird)', () => bird('tulip', ['dog-rose'])],
+    ['Dog Rose (bird)', () => bird('tulip', ['dog-rose'])],
     ['Rembrandt Tulip', function* () {
       yield* unlock([15, 16, 20])
       yield* besides('dog-rose', 'red-tulip', 'rembrandt-tulip')
@@ -388,7 +388,7 @@ function play(seed: number) {
     ['Tudor Rose', () => hybrid('red-rose', 'white-rose', { 8: 'dog-rose' }, 'tudor-rose')],
     ['Black Baccara', () => hybrid('red-rose', 'red-rose', { 8: 'dog-rose' }, 'black-baccara')],
     ['Blue Rose', () => hybrid('tudor-rose', 'black-baccara', { 8: 'dog-rose' }, 'blue-rose')],
-    ['Madonna and Tiger Lilies (Waxwing)', () => bird('rose', ['madonna-lily', 'tiger-lily'])],
+    ['Madonna and Tiger Lilies (bird)', () => bird('rose', ['madonna-lily', 'tiger-lily'])],
     ['Easter Lily', () => besides('white-rose', 'madonna-lily', 'easter-lily')],
     ['Stargazer Lily', () => bredAlone('madonna-lily', 'tiger-lily', 'stargazer-lily')],
     ['Regal Lily', function* () {
@@ -402,7 +402,7 @@ function play(seed: number) {
       yield* grow([6])
       yield* until('golden-rayed-lily')
     }],
-    ['Moth and Bee Orchids (Parakeet)', function* () {
+    ['Moth and Bee Orchids (bird)', function* () {
       yield* unlock([21, 22])
       yield* bird('lily', ['moth-orchid', 'bee-orchid'])
     }],

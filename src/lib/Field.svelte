@@ -2,8 +2,8 @@
   // The fenced 5x5 field. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import { BIRD_SPRITES, ICONS } from './icons'
-  import { FEEDER_SIZE, bird } from './birds'
+  import { BIRD_SPRITE, ICONS } from './icons'
+  import { FEEDER_SIZE } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
   import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, pathDirections, canClear, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
@@ -60,14 +60,14 @@
     ),
   )
   /** The bird at the feeder for a few seconds after each visit. */
-  let visitor = $state<string | null>(null)
+  let visitor = $state(false)
   let seenVisit = game.feeder?.lastVisit?.n ?? 0
   $effect(() => {
     const v = game.feeder?.lastVisit
     if (!v || v.n === seenVisit) return
     seenVisit = v.n
-    visitor = v.bird
-    const t = setTimeout(() => (visitor = null), 4000)
+    visitor = true
+    const t = setTimeout(() => (visitor = false), 4000)
     return () => clearTimeout(t)
   })
 
@@ -175,7 +175,7 @@
         <PixelSprite grid={ICONS.feeder} scale={4} />
         <span class="fill">{game.feeder.seeds.length}/{FEEDER_SIZE}</span>
         {#if visitor}
-          <span class="visitor" title={bird(visitor as 'sparrow').name}><PixelSprite grid={BIRD_SPRITES[visitor]} scale={4} /></span>
+          <span class="visitor" title="A bird at the feeder"><PixelSprite grid={BIRD_SPRITE} scale={4} /></span>
         {/if}
       </button>
     {/if}

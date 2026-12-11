@@ -1,11 +1,10 @@
 <script lang="ts">
-  // The codex as a menu: one tab per family, one slot per species, and a tab of birds. Anything not
-  // yet found shows a clue.
+  // The codex as a menu: one tab per family, one slot per species. Anything not yet found shows a
+  // clue.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import ShapeIcon from './ShapeIcon.svelte'
-  import { BIRD_SPRITES, ICONS } from './icons'
-  import { BIRDS } from './birds'
+  import { ICONS } from './icons'
   import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { codexSeedPrice, formatNumber } from './economy'
   import { howFound } from './discovery'
@@ -16,15 +15,12 @@
 
   let { onclose }: { onclose: () => void } = $props()
 
-  let tab = $state<FamilyId | 'birds'>('daisy')
+  let tab = $state<FamilyId>('daisy')
   let picked = $state<SpeciesId | null>(null)
 
   const found = $derived(new Set(game.codex))
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
-  const fam = $derived(tab === 'birds' ? null : family(tab))
-  /** How a bird's mix reads: "3 daisy seeds", "2 daisy + 1 tulip seeds". */
-  const mixText = (mix: (typeof BIRDS)[number]['mix']) =>
-    mix ? `${Object.entries(mix).map(([f, n]) => `${n} ${f}`).join(' + ')} seeds` : 'any other mix'
+  const fam = $derived(family(tab))
   const pickedSpecies = $derived(SPECIES.find((s) => s.id === picked) ?? null)
 
   function onkey(e: KeyboardEvent) {
@@ -55,42 +51,8 @@
           {f.name} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
         </button>
       {/each}
-      <button
-        class="small family-tab"
-        class:active={tab === 'birds'}
-        role="tab"
-        aria-selected={tab === 'birds'}
-        onclick={() => { tab = 'birds'; picked = null }}
-      >
-        Birds <small>{game.birdsSeen.length}/{BIRDS.length}</small>
-      </button>
     </div>
 
-    {#if !fam}
-      <p class="hint">Birds come to the bird feeder (from the shop). Which one comes depends on the mix of seed families you put in it.</p>
-      <div class="birds">
-        {#each BIRDS as b (b.id)}
-          {@const seen = game.birdsSeen.includes(b.id)}
-          <div class="bird" class:found={seen}>
-            {#if seen}
-              <PixelSprite grid={BIRD_SPRITES[b.id]} scale={4} />
-              <div>
-                <strong>{b.name}</strong>
-                <span>Likes: {mixText(b.mix)}</span>
-                <em>{b.lore}</em>
-                <em class="poem riddle">{b.clue}</em>
-              </div>
-            {:else}
-              <span class="unknown">?</span>
-              <div>
-                <strong>Not seen yet</strong>
-                <em class="poem">{b.clue}</em>
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {:else}
     <div class="family-head">
       <ShapeIcon family={fam.id} cell={10} />
       <div>
@@ -144,41 +106,10 @@
         </p>
       {/if}
     </div>
-    {/if}
   </div>
 </div>
 
 <style>
-  .birds {
-    display: flex;
-    flex-direction: column;
-    gap: calc(2 * var(--p));
-  }
-  .bird {
-    display: flex;
-    align-items: center;
-    gap: calc(3 * var(--p));
-    padding: calc(2 * var(--p));
-    background: var(--paper-shade);
-  }
-  .bird.found {
-    background: var(--paper-light);
-    box-shadow: 0 0 0 var(--p) var(--paper-shade);
-  }
-  .bird div {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.85rem;
-  }
-  .bird em {
-    font-size: 0.8rem;
-    color: var(--muted);
-  }
-  .bird .unknown {
-    width: 40px;
-    text-align: center;
-  }
   .backdrop {
     position: fixed;
     inset: 0;
