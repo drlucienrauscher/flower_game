@@ -111,14 +111,14 @@ export const SPECIES: Species[] = [
     clue: 'No coin is asked to bring it home:\nthe humblest eye, the meadow\'s own.',
     sports: [
       { to: 'gerbera', when: { kind: 'watered' } },
-      { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 3 } },
+      { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 1 } },
       { to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['common-daisy', 'oxeye-daisy'] },
     ],
   },
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
     lore: 'A meadow weed that crowds out everything else.',
-    clue: 'Hemmed in by sisters on every side,\nthe little eye grows wild and wide.',
+    clue: 'Set two sisters side by side:\nthe little eye grows wild and wide.',
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,

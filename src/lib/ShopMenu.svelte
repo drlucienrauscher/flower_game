@@ -3,8 +3,8 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { FEEDER_PRICE, HIVE_PRICES, SHOP_SEEDS, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, buyFeeder, buyHive, canPower, canRefill, buySeed, firstFreePatch, nextCan, nextHivePrice, ownedCan } from './game'
+  import { DAISY_SEED_PRICE, FEEDER_PRICE, HIVE_PRICES, WATERING_CANS, formatDuration, formatNumber } from './economy'
+  import { bagFull, buyCan, buyFeeder, buyHive, canPower, canRefill, firstFreePatch, nextCan, nextHivePrice, ownedCan } from './game'
   import { act, game } from './store.svelte'
   import { family, familyOf, species } from './species'
 
@@ -36,20 +36,11 @@
 
     <section>
       <h3>Seeds</h3>
-      <p class="hint">Daisy seeds are free. Other flowers come from birds: buy a bird feeder below and fill it with seeds.</p>
-      {#if bagFull(game)}<p class="hint short">Your seed bag is full. Plant or sell a seed to make room.</p>{/if}
-      <div class="shop">
-        {#each SHOP_SEEDS as offer (offer.species)}
-          <button
-            disabled={bagFull(game) || game.coins < offer.cost}
-            title="{family(familyOf(offer.species)).name}: {family(familyOf(offer.species)).mechanic}"
-            onclick={() => act((s) => buySeed(s, offer.species))}
-          >
-            <span class="shop-flower"><Flower species={offer.species} scale={2} /></span>
-            <span>{species(offer.species).name}<small>{#if offer.cost}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(offer.cost)}{:else}Free{/if}</small></span>
-          </button>
-        {/each}
-      </div>
+      <p class="hint">
+        The shop sells no seeds. Seeds of flowers you have found are in the codex: a Common Daisy seed
+        costs {DAISY_SEED_PRICE} coin there, less than the daisy sells for. Other families come from
+        birds: buy a bird feeder below and fill it with seeds.
+      </p>
     </section>
 
     <section>
@@ -83,8 +74,8 @@
     <section>
       <h3>Birds</h3>
       <p class="hint">
-        Fill the feeder with seeds and a bird comes for them. Each mix of seed families brings a
-        different bird, and the rarer the seeds, the likelier it leaves a seed of a new kind of flower in your bag.
+        Fill the feeder with 3 seeds and a bird comes for them. Seeds of one family may bring the next
+        kind of flower, the rarer the likelier; it leaves its seed in your bag.
       </p>
       <div class="shop">
         <button

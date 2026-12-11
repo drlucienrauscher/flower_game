@@ -43,9 +43,13 @@ const BASE_HONEY_RATE = 0.2
  * Seeds the shop sells. Only the Common Daisy, free, so a garden can never run out of seeds to
  * start with; every other family comes from birds at the feeder (birds.ts).
  */
-export const SHOP_SEEDS: { species: SpeciesId; cost: number }[] = [{ species: 'common-daisy', cost: 0 }]
 /** A seed of a species already in the codex costs this many times what the grown flower sells for. */
 export const CODEX_SEED_MULT = 5
+/**
+ * Except the Common Daisy: its codex seed costs less than the grown daisy sells for, so planting and
+ * selling daisies always earns a little. It is the garden's endless source of seeds and coins.
+ */
+export const DAISY_SEED_PRICE = 1
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
@@ -72,7 +76,8 @@ export const SEED_BAG_SIZE = 5
 /** Most grown flowers the storage can hold. Stored flowers make no honey. */
 export const STORAGE_SIZE = 6
 export const SEED_SELL_VALUE = 1
-export const STARTING_COINS = 30
+/** A new garden has no coins: the first daisy's discovery bonus pays for the next seeds. */
+export const STARTING_COINS = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
@@ -151,5 +156,6 @@ export function formatNumber(n: number): string {
 
 /** Coins for a seed of a species already in the codex (so selling a line of flowers never loses it). */
 export function codexSeedPrice(id: SpeciesId): number {
+  if (id === 'common-daisy') return DAISY_SEED_PRICE
   return Math.round(flowerValue(id) * CODEX_SEED_MULT)
 }

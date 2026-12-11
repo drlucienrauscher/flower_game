@@ -39,7 +39,7 @@ const TARGET = 15 // sport target; its inducer stands on 20, and 10 and 16 stay 
 const INDUCER = 20
 const NURSERY = 21 // orchids grow here, clinging to a daisy on 22
 const HOST = 22
-const UNLOCK_ORDER = [7, 2, 6, 8, 5, 0, 1, 15, 16, 20, 10, 21, 22, 17, 9, 19, 3, 4, 18, 23, 24]
+const UNLOCK_ORDER = [7, 2, 6, 8, 11, 13, 5, 0, 1, 15, 16, 20, 10, 21, 22, 17, 9, 19, 3, 4, 18, 23, 24]
 const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'haggler', 'haggler', 'haggler', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
 
 interface Milestone { name: string; at: number; coins: number; can: string; plots: number; borrowed: number; waits: Record<Tag, number> }
@@ -98,7 +98,8 @@ function play(seed: number) {
       fromBirds.add(free)
       if (orchid && G.needsHost(s, free)) stranded++
     }
-    // Farm: sell grown flowers, plant free daisies.
+    // Farm: sell grown flowers, plant daisies (a coin a seed, from the codex). Daisies pay for
+    // themselves, so the farm keeps going even while saving up.
     for (const i of farmCells()) {
       const f = s.plots[i]
       if (f && G.isMature(f)) {
@@ -107,8 +108,10 @@ function play(seed: number) {
       }
       // Keep a patch free for a bird's seed waiting in the bag.
       if (s.seeds.some((x) => x.label.startsWith('Seed from'))) continue
-      if (!s.plots[i] && !G.bagFull(s) && G.buySeed(s, 'common-daisy').ok) G.plant(s, s.seeds.at(-1)!.id, i)
+      if (!s.plots[i] && !G.bagFull(s) && s.coins >= codexSeedPrice('common-daisy') && G.buyCodexSeed(s, 'common-daisy').ok) G.plant(s, s.seeds.at(-1)!.id, i)
     }
+    // The safeguard the store runs after every tick.
+    G.findLostDaisy(s)
     // Water: the step's flowers first, else turn a farm daisy into a Gerbera.
     const can = G.ownedCan(s)
     if (can && s.can!.left <= 0) {
@@ -194,16 +197,19 @@ function play(seed: number) {
   }
 
   function* getSeed(id: SpeciesId): Generator<void, number> {
+    // The garden's starting daisy seed first.
+    const own = id === 'common-daisy' && s.seeds.find((x) => x.species === id && !x.label.startsWith('Seed from'))
+    if (own) return own.id
     yield* waitFor(() => !G.bagFull(s), 'other')
-    if (id === 'common-daisy') G.buySeed(s, id)
-    else {
-      yield* coinsFor(codexSeedPrice(id))
-      G.buyCodexSeed(s, id)
-    }
+    // A daisy seed can only be bought once the first daisy has bloomed into the codex.
+    yield* waitFor(() => s.codex.includes(id), 'growth')
+    yield* coinsFor(codexSeedPrice(id))
+    G.buyCodexSeed(s, id)
     return s.seeds.at(-1)!.id
   }
 
   function* plantAt(i: number, id: SpeciesId) {
+    yield* unlock([i])
     yield* clear(i)
     const seed = yield* getSeed(id)
     G.plant(s, seed, i)
@@ -240,10 +246,12 @@ function play(seed: number) {
     G.moveFlower(s, from, to)
   }
 
-  /** Wait for the bee to pollinate the receiver, then harvest its seed. Returns the seed. */
+  /** Wait for the bee to cross the donor and receiver, then harvest the seed. Returns the seed. */
   function* pod(): Generator<void, G.Seed> {
-    yield* waitFor(() => !!s.plots[RECEIVER]?.pod && s.plots[RECEIVER]!.pod!.left <= 0 && !G.bagFull(s), 'bees')
-    G.harvestPod(s, RECEIVER)
+    // The bee may carry pollen either way, so the seed head can form on the donor too.
+    const ripe = (i: number) => !!s.plots[i]?.pod && s.plots[i]!.pod!.left <= 0
+    yield* waitFor(() => (ripe(RECEIVER) || ripe(DONOR)) && !G.bagFull(s), 'bees')
+    G.harvestPod(s, ripe(RECEIVER) ? RECEIVER : DONOR)
     return s.seeds.at(-1)!
   }
 
@@ -286,8 +294,11 @@ function play(seed: number) {
   function* bredAlone(donor: SpeciesId, receiver: SpeciesId, result: SpeciesId) {
     reserved = new Set([DONOR, RECEIVER, 6, 8, 11, 13, 17, SOLO, 1, 5])
     for (const c of [6, 8, 11, 13, 17, 1, 5]) yield* clear(c)
-    yield* have(DONOR, donor)
+    // The receiver blooms first with nothing beside it, so a Common Daisy stays common (beside the
+    // Oxeye donor it would bloom as an Oxeye too); the donor joins it once it has bloomed.
+    yield* clear(DONOR)
     yield* have(RECEIVER, receiver)
+    yield* have(DONOR, donor)
     for (;;) {
       const seed = yield* pod()
       if (seed.species !== receiver) { G.sellSeed(s, seed.id); continue }

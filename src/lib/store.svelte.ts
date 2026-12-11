@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, placeHiveForOldSave, hiveFull, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
+import { birdMessage, discoveryMessage, findLostDaisy, placeHiveForOldSave, hiveFull, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -61,6 +61,8 @@ let birdsTold = -1
 /** Advance the game and announce what happened: discoveries and a bird at the feeder. */
 function step(dt: number, maxProducing = Infinity) {
   announce(tick(game, dt, maxProducing))
+  const found = findLostDaisy(game)
+  if (found) notify(found)
   const n = game.feeder?.lastVisit?.n ?? 0
   if (birdsTold < 0) birdsTold = n
   if (n > birdsTold) {

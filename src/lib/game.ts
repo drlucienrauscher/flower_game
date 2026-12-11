@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CAN_REFILL_SECONDS, FIELD_CELLS, FIELD_SIDE,
-  FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, SHOP_SEEDS, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
+  FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
   codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
@@ -152,10 +152,16 @@ export interface Outcome {
 const fail = (message: string): Outcome => ({ ok: false, message })
 const done = (message: string): Outcome => ({ ok: true, message })
 
-/** Three middle patches start cleared. A new garden has no hive: the first one is bought in the shop. */
-export const STARTING_CELLS = [11, 12, 13]
-/** Patches a new garden may clear before its first discovery; every discovery earns one more. */
-export const STARTING_CLEARS = 1
+/**
+ * A new garden is one cleared patch in the middle, one daisy seed and no hive. The daisy's first bloom
+ * earns the next patch (every new species does); the first hive is bought in the shop.
+ */
+export const STARTING_CELLS = [12]
+/**
+ * Patches a new garden may clear before its first discovery: none. The daisy's first bloom is a
+ * discovery and earns the second patch, for a second daisy beside it (which blooms as an Oxeye).
+ */
+export const STARTING_CLEARS = 0
 /** Where an old save's single hive went when hives became placeable. */
 export const STARTING_HIVE = 11
 export function newFeeder(): Feeder {
@@ -168,7 +174,7 @@ export function newGame(): GameState {
     version: 19,
     coins: STARTING_COINS,
     clears: STARTING_CLEARS,
-    // Every garden starts with a single daisy; the other families are bought in the shop.
+    // Every garden starts with a single daisy; more come from the codex, other families from the bird.
     seeds: [starter(1, 'common-daisy')],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
     storage: [],
@@ -860,22 +866,11 @@ export function unlockPlot(state: GameState, index: number): Outcome {
   return done('Cleared a new patch of the field.')
 }
 
-/** Buy a seed from the shop (SHOP_SEEDS); the Common Daisy is free, so a garden never runs out. */
-export function buySeed(state: GameState, id: SpeciesId): Outcome {
-  const offer = SHOP_SEEDS.find((o) => o.species === id)
-  if (!offer) return fail('The shop does not sell that seed.')
-  if (bagFull(state)) return fail(BAG_FULL)
-  const name = species(id).name
-  if (state.coins < offer.cost) return fail(`A ${name} seed costs ${formatNumber(offer.cost)} coins.`)
-  state.coins -= offer.cost
-  state.seeds.push({ id: state.nextId++, species: id, label: `${name} seed` })
-  return done(offer.cost ? `Bought a ${name} seed.` : `Took a free ${name} seed.`)
-}
-
 /**
  * Buy a seed of a species already in the codex, so a line of flowers sold off is never lost for
  * good. It costs CODEX_SEED_MULT times what the grown flower sells for, so it never pays to sell
- * the flower and buy the seed back.
+ * the flower and buy the seed back; except the Common Daisy (DAISY_SEED_PRICE), whose seeds are the
+ * garden's endless supply.
  */
 export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
   if (!state.codex.includes(id)) return fail('Discover that flower first.')
@@ -888,7 +883,21 @@ export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
   return done(`Bought a ${name} seed.`)
 }
 
-/** What a seed sells for: nothing if it is of a wild species (the shop's seeds), otherwise SEED_SELL_VALUE. */
+/**
+ * The safeguard against a garden with nothing left: no seed in the bag, nothing on the field, in
+ * storage or in the feeder, and no way to buy a daisy seed (the daisy isn't in the codex yet, or the
+ * coins are short). Then the player finds a Common Daisy seed. Returns the log line, or null.
+ */
+export function findLostDaisy(state: GameState): string | null {
+  const hasSomething = state.seeds.length > 0 || state.plots.some(Boolean) || state.storage.length > 0 ||
+    (state.feeder?.seeds.length ?? 0) > 0
+  if (hasSomething) return null
+  if (state.codex.includes('common-daisy') && state.coins >= codexSeedPrice('common-daisy')) return null
+  state.seeds.push({ id: state.nextId++, species: 'common-daisy', label: 'Common Daisy seed' })
+  return 'Your garden was empty, but you found a Common Daisy seed in the grass.'
+}
+
+/** What a seed sells for: nothing if it is of a wild species, otherwise SEED_SELL_VALUE. */
 export function seedValue(seed: Seed): number {
   return WILD_SPECIES.includes(seed.species) ? 0 : SEED_SELL_VALUE
 }

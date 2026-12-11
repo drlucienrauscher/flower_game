@@ -1,7 +1,7 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, birds, the shop), so it never drifts from the rules.
 import { FEEDER_SIZE, nextFamily, starters } from './birds'
-import { SHOP_SEEDS } from './economy'
+import { DAISY_SEED_PRICE } from './economy'
 import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
 
 /** "A", "A or B", "A, B or C". */
@@ -12,6 +12,10 @@ function either(names: string[]): string {
 function when(c: Condition): string {
   switch (c.kind) {
     case 'crowd': {
+      if (c.min === 1) {
+        const one = c.family ? family(c.family).one.toLowerCase() : either(c.species!.map((s) => species(s).name))
+        return `with a ${one} right beside it`
+      }
       const what = c.family ? family(c.family).name.toLowerCase() : either(c.species!.map((s) => `${species(s).name}s`))
       return `with at least ${c.min} ${what} right beside it`
     }
@@ -51,7 +55,6 @@ export function howFound(id: SpeciesId): string[] {
   if (before && starters(familyOf(id)).includes(id)) {
     lines.push(`Sometimes left by the bird when the feeder holds ${FEEDER_SIZE} ${before.one.toLowerCase()} seeds: the rarer the seeds, the likelier.`)
   }
-  const offer = SHOP_SEEDS.find((o) => o.species === id)
-  if (offer) lines.push(offer.cost ? `Sold in the shop.` : 'Its seeds are free in the shop.')
+  if (id === 'common-daisy') lines.push(`Every garden starts with one seed. More cost ${DAISY_SEED_PRICE} coin each here in the codex.`)
   return lines
 }

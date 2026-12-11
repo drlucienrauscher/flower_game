@@ -4,7 +4,7 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, buyCodexSeed, buySeed, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
+  bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, moveHive, turnHive, placeHiveForOldSave, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
   saleValue, seedValue, sellSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
   sellFlower, tick, unlockPlot, plotNectar, honeyMultipliers, sellStoredFlower, storageFull,
   storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, buyHive, hiveFull, honeyCapacity, totalHoney,
@@ -12,7 +12,7 @@ import {
 } from './game'
 import {
   BEE_LEG_SECONDS, CAN_REFILL_SECONDS, HIVE_PRICES, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
-  SEED_SELL_VALUE, SHOP_SEEDS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
+  SEED_SELL_VALUE, DAISY_SEED_PRICE, discoveryBonus, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
@@ -52,11 +52,18 @@ function pathField(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): Gam
   return s
 }
 
-/** A new garden with a first hive bought and standing on patch 11, facing right. */
+/** A garden a little way in: the three middle patches cleared and a hive on 11, facing right. */
 function garden(): GameState {
   const s = newGame()
+  for (const i of [11, 12, 13]) s.unlocked[i] = true
+  s.clears = 1
   s.hives.push(newHive(11, 'right'))
   return s
+}
+
+/** Fill the bag with daisy seeds. */
+function fillBag(s: GameState) {
+  while (!bagFull(s)) s.seeds.push({ id: s.nextId++, species: 'common-daisy', label: 'Common Daisy seed' })
 }
 
 /** The first hive, and its first bee. */
@@ -148,10 +155,11 @@ describe('hybrids', () => {
 describe('sports', () => {
   const daisy = { species: 'common-daisy' as const, grown: false }
 
-  it('daisies: watered gives Gerbera, a crowd gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite', () => {
-      expect(bloomAs('common-daisy', around([], true))).toBe('gerbera') // watered is checked first
+  it('daisies: watered gives Gerbera, a daisy beside gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite', () => {
+      expect(bloomAs('common-daisy', around([daisy], true))).toBe('gerbera') // watered is checked first
+      expect(bloomAs('common-daisy', around([daisy]))).toBe('oxeye-daisy') // one sister beside is enough
       expect(bloomAs('common-daisy', around([daisy, daisy, daisy]))).toBe('oxeye-daisy')
-      expect(bloomAs('common-daisy', around([daisy, daisy]))).toBe('common-daisy') // two is no crowd
+      expect(bloomAs('common-daisy', around([{ species: 'red-tulip', grown: true }]))).toBe('common-daisy') // not a daisy
       expect(bloomAs('common-daisy', around([]))).toBe('common-daisy') // a pure seed never turns golden
       expect(bloomAs('common-daisy', { ...around([]), parents: ['oxeye-daisy', 'common-daisy'] })).toBe('golden-marguerite')
       expect(bloomAs('common-daisy', { ...around([]), parents: ['common-daisy', 'oxeye-daisy'] })).toBe('golden-marguerite')
@@ -206,15 +214,15 @@ describe('sports', () => {
   })
 
   it('happen in the field when a flower blooms, judged by what stands around it then', () => {
-    // A lone daisy bred from an oxeye turns golden (a pure one alone does not); the middle daisy of a
-    // plus sign becomes an oxeye.
+    // A lone daisy bred from an oxeye turns golden (a pure one alone does not); daisies beside a daisy
+    // become oxeyes.
     const s = field({ 0: 'common-daisy', 24: 'common-daisy', 7: 'common-daisy', 11: 'common-daisy', 12: 'common-daisy', 13: 'common-daisy' })
     s.plots[0]!.parents = ['oxeye-daisy', 'common-daisy']
     tick(s, 8, Infinity, luck)
     expect(s.plots[0]!.species).toBe('golden-marguerite')
     expect(s.plots[24]!.species).toBe('common-daisy')
     expect(s.plots[12]!.species).toBe('oxeye-daisy')
-    expect(s.plots[7]!.species).toBe('common-daisy') // only one daisy beside it
+    expect(s.plots[7]!.species).toBe('oxeye-daisy') // one daisy beside it is enough
     expect(s.codex).toEqual(expect.arrayContaining(['golden-marguerite', 'oxeye-daisy', 'common-daisy']))
     // A watered daisy becomes a Gerbera, fully grown, and forgets it was watered.
     const t = field({ 12: 'common-daisy' })
@@ -230,17 +238,37 @@ describe('sports', () => {
 
 
 describe('game', () => {
-  it('a new garden has no hive: the first one is bought in the shop for a few coins', () => {
+  it('a new garden is one patch, one daisy seed and no hive; the first hive costs a few coins', () => {
     const s = newGame()
+    expect(s.coins).toBe(0) // the first daisy's discovery bonus pays for the next seeds
     expect(s.hives).toEqual([])
-    expect(s.unlocked.filter(Boolean)).toHaveLength(3) // all three starting patches can be planted
+    expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([12]) // the middle patch
+    expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy'])
+    expect(s.clears).toBe(0) // the daisy's first bloom earns the next one
     s.coins = HIVE_PRICES[0] - 1
     expect(buyHive(s).ok).toBe(false)
     s.coins = HIVE_PRICES[0]
     expect(buyHive(s).ok).toBe(true)
-    expect(s.hives).toEqual([expect.objectContaining({ at: 11, facing: 'right' })])
+    expect(s.hives).toEqual([expect.objectContaining({ at: 12, facing: 'right' })])
     expect(s.coins).toBe(0)
     expect(HIVE_PRICES[0]).toBeLessThanOrEqual(100)
+  })
+
+  it('the first daisy earns the second patch, and a daisy planted beside it blooms as an Oxeye', () => {
+    const s = newGame()
+    expect(plant(s, s.seeds[0].id, 12).ok).toBe(true)
+    tick(s, 1000, Infinity, noLuck)
+    expect(s.codex).toEqual(['common-daisy'])
+    expect(s.clears).toBe(1)
+    expect(unlockPlot(s, 13).ok).toBe(true)
+    expect(s.coins).toBe(discoveryBonus('common-daisy')) // starting with nothing, the bonus buys the next seed
+    expect(s.coins).toBeGreaterThanOrEqual(DAISY_SEED_PRICE)
+    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 13).ok).toBe(true)
+    tick(s, 1000, Infinity, noLuck)
+    expect(s.plots[13]!.species).toBe('oxeye-daisy')
+    expect(s.codex).toEqual(['common-daisy', 'oxeye-daisy'])
+    expect(s.clears).toBe(1) // room for the next riddle
   })
 
   it('grows, discovers, makes honey and sells', () => {
@@ -375,7 +403,7 @@ describe('game', () => {
     expect(harvestPod(s, 12).ok).toBe(false) // not ripe
     tick(s, POD_RIPEN_SECONDS, Infinity, noLuck)
     const bred = s.totalBred
-    while (!bagFull(s)) buySeed(s, 'common-daisy')
+    fillBag(s)
     expect(harvestPod(s, 12).ok).toBe(false) // bag full: it waits
     s.seeds.pop()
     expect(harvestPod(s, 12).ok).toBe(true)
@@ -859,23 +887,28 @@ describe('moving flowers', () => {
 describe('seeds', () => {
   it('the seed bag holds at most SEED_BAG_SIZE seeds', () => {
     const s = garden()
-    while (s.seeds.length < SEED_BAG_SIZE) expect(buySeed(s, 'common-daisy').ok).toBe(true)
+    s.codex.push('common-daisy')
+    s.coins = 100
+    while (s.seeds.length < SEED_BAG_SIZE) expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true)
     expect(bagFull(s)).toBe(true)
-    expect(buySeed(s, 'common-daisy').ok).toBe(false)
+    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(false)
   })
 
-  it('the shop only gives away daisy seeds, worth nothing; other seeds sell for a coin', () => {
-    expect(SHOP_SEEDS).toEqual([{ species: 'common-daisy', cost: 0 }])
+  it('daisy seeds cost a coin in the codex, less than a daisy sells for; other codex seeds cost more than their flower', () => {
     const s = garden()
     s.coins = 1000
-    expect(buySeed(s, 'red-tulip').ok).toBe(false) // not sold: tulips come from birds
-    expect(buySeed(s, 'dog-rose').ok).toBe(false)
-    expect(buySeed(s, 'common-daisy').ok).toBe(true)
+    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(false) // not found yet
+    s.codex.push('common-daisy', 'red-tulip')
+    expect(codexSeedPrice('common-daisy')).toBe(DAISY_SEED_PRICE)
+    expect(DAISY_SEED_PRICE).toBeLessThan(saleValue(s, 'common-daisy')) // planting and selling daisies pays
+    expect(codexSeedPrice('red-tulip')).toBe(Math.round(flowerValue('red-tulip') * CODEX_SEED_MULT))
+    expect(buyCodexSeed(s, 'common-daisy').ok).toBe(true)
+    expect(s.coins).toBe(1000 - DAISY_SEED_PRICE)
     const seed = s.seeds.at(-1)!
     expect(seed).toMatchObject({ species: 'common-daisy', label: 'Common Daisy seed' })
-    expect(seedValue(seed)).toBe(0)
+    expect(seedValue(seed)).toBe(0) // a wild seed sells for nothing
     expect(sellSeed(s, seed.id).ok).toBe(true)
-    expect(s.coins).toBe(1000)
+    expect(s.coins).toBe(1000 - DAISY_SEED_PRICE)
     expect(seedValue({ id: 1, label: '', species: 'red-rose' })).toBe(SEED_SELL_VALUE)
   })
 })
@@ -948,10 +981,28 @@ describe('bird feeder', () => {
     expect(birdMessage(s)).toBe('A bird came to the feeder and left a seed from far away in your bag.')
   })
 
+  it('a garden left with nothing, and no way to buy a daisy seed, finds one', () => {
+    const s = newGame()
+    expect(findLostDaisy(s)).toBeNull() // it has its seed
+    s.seeds = []
+    expect(findLostDaisy(s)).toContain('found a Common Daisy seed')
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy' })])
+    // Daisy found and a coin to spare: no gift, buy one in the codex.
+    s.seeds = []
+    s.codex.push('common-daisy')
+    s.coins = DAISY_SEED_PRICE
+    expect(findLostDaisy(s)).toBeNull()
+    s.coins = 0
+    s.storage.push({ id: 5, species: 'common-daisy', growth: 0 })
+    expect(findLostDaisy(s)).toBeNull() // a stored flower can still be sold or planted
+    s.storage = []
+    expect(findLostDaisy(s)).not.toBeNull()
+  })
+
   it('while the bag is full the bird waits, and comes once there is room', () => {
     const s = withSeeds('red-tulip', 'yellow-tulip', 'red-tulip')
     fill(s)
-    while (!bagFull(s)) buySeed(s, 'common-daisy')
+    fillBag(s)
     tick(s, BIRD_ARRIVAL_SECONDS * 3, Infinity, luck)
     expect(feederFull(s)).toBe(true) // still waiting
     expect(s.feeder?.lastVisit).toBeUndefined()
@@ -1144,7 +1195,7 @@ describe('how a species is found', () => {
   it('every species has a plain-text way to find it, matching its sports, hybrids and the bird', () => {
     for (const s of SPECIES) expect(howFound(s.id).length).toBeGreaterThan(0)
     expect(howFound('oxeye-daisy')).toEqual([
-      'Every Common Daisy that blooms with at least 3 daisies right beside it.',
+      'Every Common Daisy that blooms with a daisy right beside it.',
     ])
     expect(howFound('black-baccara')).toEqual([
       'Cross two Red Roses, with rich pollen from a bed.',
