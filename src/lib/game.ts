@@ -1,12 +1,12 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  WILD_SPECIES, bloomAs, breed as breedSpecies, family, familyOf, species, type Rng, type SpeciesId,
+  bloomAs, breed as breedSpecies, family, familyOf, species, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
   BASE_GROWTH_RATE, CAN_REFILL_SECONDS, FIELD_CELLS, FIELD_SIDE,
-  FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, SEED_SELL_VALUE, STARTING_COINS, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
+  FEEDER_PRICE, HIVE_PRICES, NECTAR_SECONDS, SEED_BAG_SIZE, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS,
   codexSeedPrice, discoveryBonus, flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
   type CanId, type WateringCan,
 } from './economy'
@@ -17,12 +17,12 @@ import {
   type FeederSkillId, type FeederSkillRanks,
 } from './feeder'
 import {
-  REMOVED_HIVE_SKILLS, beeCount, hiveCapacity, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
+  REMOVED_HIVE_SKILLS, beeCount, combMult, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
   pathLength, ripenSeconds, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 import {
   boostPowerMult, nextRankCost, pointsSpent, honeyMult, prerequisiteMet, refillMult,
-  saleMult, skill, type SkillId, type SkillRanks,
+  shapeSkillMult, skill, type SkillId, type SkillRanks,
 } from './skills'
 
 export interface Seed {
@@ -92,24 +92,23 @@ export interface Feeder {
    * next flower rather than a common seed of what it ate).
    */
   lastVisit?: { n: number; species: SpeciesId; next?: boolean }
-  /** The feeder's own skill ranks, bought with coins (feeder.ts). */
+  /** The feeder's own skill ranks, bought with honey (feeder.ts). */
   skills: FeederSkillRanks
 }
 
-/** A hive on the field, with its own honey, skill tree and bees. */
+/** A hive on the field, with its own skill tree and bees. Its honey goes into the shared jar. */
 export interface Hive {
   /** Field patch it stands on (nothing can be planted there). */
   at: number
   facing: Facing
-  /** Honey its bees have brought home, spent on its own skills. */
-  honey: number
   skills: HiveSkillRanks
   bees: Bee[]
 }
 
 export interface GameState {
-  version: 19
-  coins: number
+  version: 20
+  /** The honey jar: every hive's bees fill it, and everything is bought with it. */
+  honey: number
   /** Overgrown patches the player may still clear: one comes with every new species. */
   clears: number
   seeds: Seed[]
@@ -171,8 +170,8 @@ export function newFeeder(): Feeder {
 export function newGame(): GameState {
   const starter = (id: number, s: SpeciesId): Seed => ({ id, species: s, label: `${species(s).name} seed` })
   return {
-    version: 19,
-    coins: STARTING_COINS,
+    version: 20,
+    honey: STARTING_HONEY,
     clears: STARTING_CLEARS,
     // Every garden starts with a single daisy; more come from the codex, other families from the bird.
     seeds: [starter(1, 'common-daisy')],
@@ -218,7 +217,7 @@ export function nextCan(state: GameState): WateringCan | null {
 }
 
 export function newHive(at: number, facing: Facing): Hive {
-  const hive: Hive = { at, facing, honey: 0, skills: {}, bees: [] }
+  const hive: Hive = { at, facing, skills: {}, bees: [] }
   resetBees(hive)
   return hive
 }
@@ -230,16 +229,6 @@ export const isHive = (state: GameState, index: number) => state.hives.some((h) 
 export const isTaken = (state: GameState, index: number) => isHive(state, index)
 /** The first empty cleared patch with nothing standing on it, or -1. */
 export const firstFreePatch = (state: GameState) => state.plots.findIndex((f, i) => f === null && state.unlocked[i] && !isTaken(state, i))
-/** Most honey a hive holds. */
-export const honeyCapacity = (hive: Hive) => hiveCapacity(hive.skills)
-export const hiveFull = (hive: Hive) => hive.honey >= honeyCapacity(hive)
-export const totalHoney = (state: GameState) => state.hives.reduce((sum, h) => sum + h.honey, 0)
-export const totalCapacity = (state: GameState) => state.hives.reduce((sum, h) => sum + honeyCapacity(h), 0)
-
-/** Coins a grown flower sells for, with skills. */
-export function saleValue(state: GameState, id: SpeciesId): number {
-  return Math.round(flowerValue(id) * saleMult(state.skills))
-}
 
 export const speciesName = (id: SpeciesId) => species(id).name
 
@@ -332,7 +321,8 @@ export function honeyMultipliers(state: GameState, grown: boolean[] = state.plot
 /** Honey one bee visit collects from every patch right now, shape bonuses included (0 unless in bloom). */
 export function plotNectar(state: GameState): number[] {
   const mult = honeyMultipliers(state)
-  return state.plots.map((f, i) => (inBloom(f) ? honeyPerSecond(f.species) * honeyMult(state.skills) * mult[i] * NECTAR_SECONDS : 0))
+  const shaped = shapeSkillMult(state.skills)
+  return state.plots.map((f, i) => (inBloom(f) ? honeyPerSecond(f.species) * honeyMult(state.skills) * mult[i] * (mult[i] > 1 ? shaped : 1) * NECTAR_SECONDS : 0))
 }
 
 /** What stands around a patch right now. */
@@ -398,7 +388,7 @@ function recordBloom(state: GameState, id: SpeciesId): Discovery | null {
   const bonus = discoveryBonus(id)
   state.codex.push(id)
   state.clears++
-  state.coins += bonus
+  state.honey += bonus
   return { species: id, bonus }
 }
 
@@ -414,33 +404,33 @@ export function buyCan(state: GameState, id: CanId): Outcome {
   if (held && WATERING_CANS.indexOf(held) >= at) {
     return fail(held.id === id ? `You already have the ${can.name}.` : `Your ${held.name} is already stronger.`)
   }
-  if (state.coins < can.cost) return fail(`The ${can.name} costs ${formatNumber(can.cost)} coins.`)
-  state.coins -= can.cost
+  if (state.honey < can.cost) return fail(`The ${can.name} costs ${formatNumber(can.cost)} honey.`)
+  state.honey -= can.cost
   state.can = { id, left: 0 }
   return done(held ? `Traded your ${held.name} up for the ${can.name}.` : `Bought the ${can.name}.`)
 }
 
-/** Coins for the next hive, or null if the garden has them all. */
+/** Honey for the next hive, or null if the garden has them all. */
 export function nextHivePrice(state: GameState): number | null {
   return HIVE_PRICES[state.hives.length] ?? null
 }
 
-/** Buy another hive for coins. It goes on the first empty cleared patch; move it from there. */
+/** Buy another hive with honey. It goes on the first empty cleared patch; move it from there. */
 export function buyHive(state: GameState): Outcome {
   const price = nextHivePrice(state)
   if (price === null) return fail(`You already have ${HIVE_PRICES.length} hives.`)
   const first = state.hives.length === 0
-  if (state.coins < price) return fail(`${first ? 'A hive' : 'Another hive'} costs ${formatNumber(price)} coins.`)
+  if (state.honey < price) return fail(`${first ? 'A hive' : 'Another hive'} costs ${formatNumber(price)} honey.`)
   const at = firstFreePatch(state)
   if (at < 0) return fail('A new hive needs an empty cleared patch.')
-  state.coins -= price
+  state.honey -= price
   state.hives.push(newHive(at, at % FIELD_SIDE >= FIELD_SIDE - 2 ? 'left' : 'right'))
   return done(first
     ? 'Bought your first hive. Its bee flies two patches out the way it faces and carries pollen from flower to flower: select it to move or turn it.'
-    : 'Bought a new hive. Select it to move it, turn it, and spend its honey on its own skills.')
+    : 'Bought a new hive. Select it to move it, turn it, and learn its own skills.')
 }
 
-/** Learn the next rank of one of a hive's skills, paid with that hive's honey. */
+/** Learn the next rank of one of a hive's skills, paid with honey from the jar. */
 export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): Outcome {
   const hive = hiveOn(state, at)
   if (!hive) return fail('There is no hive there.')
@@ -448,8 +438,8 @@ export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): O
   const cost = nextHiveRankCost(hive.skills, id)
   if (cost === null) return fail(`${s.name} is already at its highest rank.`)
   if (!hivePrerequisiteMet(hive.skills, id)) return fail(`Learn ${hiveSkill(s.requires!.id).name} first.`)
-  if (hive.honey < cost) return fail(`${s.name} needs ${formatNumber(cost)} honey in this hive.`)
-  hive.honey -= cost
+  if (state.honey < cost) return fail(`${s.name} costs ${formatNumber(cost)} honey.`)
+  state.honey -= cost
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
   if (s.branch === 'paths' || id === 'more-bees') resetBees(hive)
@@ -474,7 +464,7 @@ export function water(state: GameState, plotIndex: number): Outcome {
 }
 
 export function discoveryMessage(d: Discovery): string {
-  return `New discovery: ${speciesName(d.species)}! +${formatNumber(d.bonus)} coins, and a new patch to clear.`
+  return `New discovery: ${speciesName(d.species)}! +${formatNumber(d.bonus)} honey, and a new patch to clear.`
 }
 
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
@@ -505,26 +495,16 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
   return done(other ? `Swapped ${name} with ${isMature(other) ? flowerName(other) : 'a sprout'}.` : `Replanted ${name}.`)
 }
 
-export function sellFlower(state: GameState, plotIndex: number): Outcome {
-  const flower = state.plots[plotIndex]
-  if (!isMature(flower)) return fail('Only fully grown flowers can be sold.')
-  if (flower.pod) return fail('It has gone to seed. Harvest the seed instead.')
-  const value = saleValue(state, flower.species)
-  state.coins += value
-  state.plots[plotIndex] = null
-  return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
-}
-
 /**
- * Dig up a flower that is still growing (a sprout, or a flower growing back after giving a seed).
- * It is gone for good: nothing is paid back.
+ * Pull up a flower, grown or not (a seed head on it goes too). It is gone for good: flowers are not
+ * sold, so nothing is paid back; its codex seed can be bought again.
  */
 export function digUp(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!flower) return fail('There is nothing growing there.')
-  if (isMature(flower as Flower | null)) return fail('It is fully grown: sell or store it instead.') // (no narrowing: it is a Flower either way)
   state.plots[plotIndex] = null
-  return done(`Dug up the ${flower.regrowing ? flowerName(flower) : `${family(familyOf(flower.species)).one.toLowerCase()} sprout`}.`)
+  const grown = isMature(flower as Flower | null) // (no narrowing: it is a Flower either way)
+  return done(`Pulled up the ${grown || flower.regrowing ? flowerName(flower) : `${family(familyOf(flower.species)).one.toLowerCase()} sprout`}.`)
 }
 
 /** True when the seed bag can't take another seed. */
@@ -532,15 +512,15 @@ export function bagFull(state: GameState): boolean {
   return state.seeds.length >= SEED_BAG_SIZE
 }
 
-const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or sell a seed first.`
+const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or throw away a seed first.`
 
 export const feederFull = (state: GameState) => (state.feeder?.seeds.length ?? 0) >= FEEDER_SIZE
 
 /** Buy the bird feeder. It hangs on the fence, so it takes no patch. */
 export function buyFeeder(state: GameState): Outcome {
   if (state.feeder) return fail('You already have a bird feeder.')
-  if (state.coins < FEEDER_PRICE) return fail(`The bird feeder costs ${formatNumber(FEEDER_PRICE)} coins.`)
-  state.coins -= FEEDER_PRICE
+  if (state.honey < FEEDER_PRICE) return fail(`The bird feeder costs ${formatNumber(FEEDER_PRICE)} honey.`)
+  state.honey -= FEEDER_PRICE
   state.feeder = newFeeder()
   return done('Bought a bird feeder and hung it on the fence. Fill it with seeds and a bird will come and leave a seed in your bag.')
 }
@@ -689,8 +669,8 @@ function dropPollen(bee: Bee) {
 
 /**
  * A bee arrives at a patch.
- * - At its hive: if it brings pollen home, the nectar of the trip becomes honey (up to what the
- *   hive holds); without pollen the nectar is lost. Either way it drops its load.
+ * - At its hive: if it brings pollen home, the nectar of the trip becomes honey in the jar (more
+ *   with a richer comb); without pollen the nectar is lost. Either way it drops its load.
  * - At a flower in bloom it gathers nectar. A flower that gets pollen of its own family (not its
  *   own) is pollinated and goes to seed; only rich pollen can make a hybrid, plain pollen gives a
  *   seed of one of the parents. That holds for a flower in a bed (its family's shape) too: going to
@@ -701,7 +681,7 @@ function dropPollen(bee: Bee) {
  */
 function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: number, rng: Rng) {
   if (at === hive.at) {
-    if (bee.carry && bee.nectar) hive.honey = Math.max(hive.honey, Math.min(honeyCapacity(hive), hive.honey + bee.nectar))
+    if (bee.carry && bee.nectar) state.honey += bee.nectar * combMult(hive.skills)
     bee.nectar = 0
     dropPollen(bee)
     return
@@ -818,7 +798,7 @@ export function storeFlower(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
   if (!isMature(flower)) return fail('Only fully grown flowers can be stored.')
   if (flower.pod) return fail('It has gone to seed. Harvest the seed instead.')
-  if (storageFull(state)) return fail(`Your storage is full (${STORAGE_SIZE} flowers). Plant or sell one first.`)
+  if (storageFull(state)) return fail(`Your storage is full (${STORAGE_SIZE} flowers). Plant or throw one away first.`)
   state.storage.push(flower)
   state.plots[plotIndex] = null
   return done(`Stored ${flowerName(flower)}.`)
@@ -836,14 +816,12 @@ export function unstoreFlower(state: GameState, flowerId: number, plotIndex: num
   return done(`Planted ${flowerName(flower)} from storage.`)
 }
 
-/** Sell a stored flower for the same price as on the field. */
-export function sellStoredFlower(state: GameState, flowerId: number): Outcome {
+/** Throw away a stored flower, for nothing. */
+export function discardStored(state: GameState, flowerId: number): Outcome {
   const idx = state.storage.findIndex((f) => f.id === flowerId)
   if (idx < 0) return fail('That flower is no longer in storage.')
   const [flower] = state.storage.splice(idx, 1)
-  const value = saleValue(state, flower.species)
-  state.coins += value
-  return done(`Sold ${flowerName(flower)} for ${formatNumber(value)} coins.`)
+  return done(`Threw away ${flowerName(flower)} from storage.`)
 }
 
 /** Cleared patches, the hive's included. */
@@ -888,18 +866,25 @@ export function regrowPlot(state: GameState, index: number): Outcome {
 }
 
 /**
- * Buy a seed of a species already in the codex, so a line of flowers sold off is never lost for
- * good. It costs CODEX_SEED_MULT times what the grown flower sells for, so it never pays to sell
- * the flower and buy the seed back; except the Common Daisy (DAISY_SEED_PRICE), whose seeds are the
- * garden's endless supply.
+ * Buy a seed of a species already in the codex with honey, so a line of flowers pulled up is never
+ * lost for good. It costs CODEX_SEED_MULT times the flower's worth; except the Common Daisy
+ * (DAISY_SEED_PRICE), whose seeds are the garden's endless supply.
  */
+/**
+ * What a codex seed costs this garden. Common Daisy seeds are free until the first hive: before it
+ * there are no bees to make honey, so buying daisies must never cost the honey the hive needs.
+ */
+export function seedPrice(state: GameState, id: SpeciesId): number {
+  return id === 'common-daisy' && state.hives.length === 0 ? 0 : codexSeedPrice(id)
+}
+
 export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
   if (!state.codex.includes(id)) return fail('Discover that flower first.')
   if (bagFull(state)) return fail(BAG_FULL)
   const name = species(id).name
-  const price = codexSeedPrice(id)
-  if (state.coins < price) return fail(`A ${name} seed costs ${formatNumber(price)} coins.`)
-  state.coins -= price
+  const price = seedPrice(state, id)
+  if (state.honey < price) return fail(`A ${name} seed costs ${formatNumber(price)} honey.`)
+  state.honey -= price
   state.seeds.push({ id: state.nextId++, species: id, label: `${name} seed` })
   return done(`Bought a ${name} seed.`)
 }
@@ -907,34 +892,43 @@ export function buyCodexSeed(state: GameState, id: SpeciesId): Outcome {
 /**
  * The safeguard against a garden with nothing left: no seed in the bag, nothing on the field, in
  * storage or in the feeder, and no way to buy a daisy seed (the daisy isn't in the codex yet, or the
- * coins are short). Then the player finds a Common Daisy seed. Returns the log line, or null.
+ * honey is short). Then the player finds a Common Daisy seed. Returns the log line, or null.
  */
 export function findLostDaisy(state: GameState): string | null {
   const hasSomething = state.seeds.length > 0 || state.plots.some(Boolean) || state.storage.length > 0 ||
     (state.feeder?.seeds.length ?? 0) > 0
   if (hasSomething) return null
-  if (state.codex.includes('common-daisy') && state.coins >= codexSeedPrice('common-daisy')) return null
+  if (state.codex.includes('common-daisy') && state.honey >= seedPrice(state, 'common-daisy')) return null
   state.seeds.push({ id: state.nextId++, species: 'common-daisy', label: 'Common Daisy seed' })
   return 'Your garden was empty, but you found a Common Daisy seed in the grass.'
 }
 
-/** What a seed sells for: nothing if it is of a wild species, otherwise SEED_SELL_VALUE. */
-export function seedValue(seed: Seed): number {
-  return WILD_SPECIES.includes(seed.species) ? 0 : SEED_SELL_VALUE
-}
-
-/** Sell a seed, or throw it away if it is worth nothing (a wild seed). */
-export function sellSeed(state: GameState, seedId: number): Outcome {
+/** Throw a seed away, for nothing. */
+export function discardSeed(state: GameState, seedId: number): Outcome {
   const idx = state.seeds.findIndex((s) => s.id === seedId)
   if (idx < 0) return fail('That seed is gone.')
-  const value = seedValue(state.seeds[idx])
   state.seeds.splice(idx, 1)
-  state.coins += value
-  return done(value ? `Sold a seed for ${value} coin.` : 'Threw away a seed. The shop gives these away, so it is worth nothing.')
+  return done('Threw away a seed.')
 }
 
 /**
- * Tidy a loaded save after a hive skill was taken out of the game: each hive gets back the honey it
+ * Bring a version 19 save to the honey jar: its coins and every hive's own honey go into the jar,
+ * and the Haggler skill (better sale prices) becomes Sweet shapes at the same rank.
+ */
+export function toHoneyJar(old: object): GameState {
+  const { coins, ...rest } = old as { coins?: number; hives: { honey?: number }[]; skills: Record<string, number | undefined> }
+  let honey = coins ?? 0
+  for (const h of rest.hives) {
+    honey += h.honey ?? 0
+    delete h.honey
+  }
+  if (rest.skills.haggler) rest.skills['sweet-shapes'] = rest.skills.haggler
+  delete rest.skills.haggler
+  return { ...(rest as unknown as GameState), version: 20, honey }
+}
+
+/**
+ * Tidy a loaded save after a hive skill was taken out of the game: the jar gets back the honey
  * paid for such skills, and seed heads lose the flags those skills set. Returns the honey refunded.
  */
 export function refundRemovedHiveSkills(state: GameState): number {
@@ -943,7 +937,7 @@ export function refundRemovedHiveSkills(state: GameState): number {
     const skills = hive.skills as Record<string, number | undefined>
     for (const [id, cost] of Object.entries(REMOVED_HIVE_SKILLS)) {
       if (!skills[id]) continue
-      hive.honey += cost
+      state.honey += cost
       refunded += cost
       delete skills[id]
     }
@@ -968,7 +962,7 @@ export function keepStrongestCan(state: GameState): string | null {
   return best && Object.keys(old).length > 1 ? best.name : null
 }
 
-/** Learn the next rank of one of the feeder's skills, paid with coins. */
+/** Learn the next rank of one of the feeder's skills, paid with honey. */
 export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
   const feeder = state.feeder
   if (!feeder) return fail('Buy a bird feeder in the shop first.')
@@ -976,8 +970,8 @@ export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
   const cost = nextFeederRankCost(feeder.skills, id)
   if (cost === null) return fail(`${s.name} is already at its highest rank.`)
   if (!feederPrerequisiteMet(feeder.skills, id)) return fail(`Learn ${feederSkill(s.requires!.id).name} first.`)
-  if (state.coins < cost) return fail(`${s.name} costs ${formatNumber(cost)} coins.`)
-  state.coins -= cost
+  if (state.honey < cost) return fail(`${s.name} costs ${formatNumber(cost)} honey.`)
+  state.honey -= cost
   feeder.skills[id] = feederRank(feeder.skills, id) + 1
   // A quicker mix shortens the wait already under way, never lengthens it.
   if (id === 'sweet-mix') feeder.wait = Math.min(feeder.wait, birdArrivalSeconds(feeder.skills))

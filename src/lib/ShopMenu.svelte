@@ -30,7 +30,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="menu panel" role="dialog" aria-label="Shop" tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <div class="top">
-      <h2><PixelSprite grid={ICONS.can} scale={3} />Shop <small><PixelSprite grid={ICONS.coin} scale={2} /><b>{formatNumber(Math.floor(game.coins))}</b> coins</small></h2>
+      <h2><PixelSprite grid={ICONS.can} scale={3} />Shop <small><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b> honey</small></h2>
       <button class="small" onclick={onclose} aria-label="Close shop">Close</button>
     </div>
 
@@ -38,7 +38,7 @@
       <h3>Seeds</h3>
       <p class="hint">
         The shop sells no seeds. Seeds of flowers you have found are in the codex: a Common Daisy seed
-        costs {DAISY_SEED_PRICE} coin there, less than the daisy sells for. Other families come from
+        costs {DAISY_SEED_PRICE} honey there (nothing until you have a hive). Other families come from
         birds: buy a bird feeder below and fill it with seeds.
       </p>
     </section>
@@ -58,12 +58,12 @@
         {/if}
         {#if upgrade}
           <button
-            disabled={game.coins < upgrade.cost}
+            disabled={game.honey < upgrade.cost}
             title="A watered flower grows {formatNumber(canPower(game, upgrade))}× as fast until it blooms; the can then refills for {formatDuration(canRefill(game))}.{held ? ` It replaces your ${held.name}.` : ''}"
             onclick={() => act((s) => buyCan(s, upgrade.id))}
           >
             <span class="can tier-{upgrade.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{held ? 'Upgrade: ' : ''}{upgrade.name}<small>×{formatNumber(canPower(game, upgrade))} speed until bloom</small><small><PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(upgrade.cost)}</small></span>
+            <span>{held ? 'Upgrade: ' : ''}{upgrade.name}<small>×{formatNumber(canPower(game, upgrade))} speed until bloom</small><small><PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(upgrade.cost)}</small></span>
           </button>
         {:else}
           <p class="hint">You have the best can there is.</p>
@@ -80,12 +80,12 @@
       <div class="shop">
         <button
           class:current={!!game.feeder}
-          disabled={!!game.feeder || game.coins < FEEDER_PRICE}
-          title={game.feeder ? 'You own the bird feeder.' : `The bird feeder for ${formatNumber(FEEDER_PRICE)} coins. It hangs on the fence.`}
+          disabled={!!game.feeder || game.honey < FEEDER_PRICE}
+          title={game.feeder ? 'You own the bird feeder.' : `The bird feeder for ${formatNumber(FEEDER_PRICE)} honey. It hangs on the fence.`}
           onclick={() => act((s) => buyFeeder(s))}
         >
           <span class="hive"><PixelSprite grid={ICONS.feeder} scale={4} /></span>
-          <span>Bird feeder<small>{#if game.feeder}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(FEEDER_PRICE)}{/if}</small></span>
+          <span>Bird feeder<small>{#if game.feeder}Owned{:else}<PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(FEEDER_PRICE)}{/if}</small></span>
         </button>
       </div>
     </section>
@@ -93,9 +93,9 @@
     <section>
       <h3>Hives</h3>
       <p class="hint">
-        Bees cross your flowers: without a hive nothing gets pollinated. Every hive sends out its own
-        bees, keeps the honey they bring home, and spends it on its own skill tree: a bigger comb, more
-        paths, more bees. A new hive goes on an empty cleared patch.
+        Bees cross your flowers and make honey: without a hive nothing gets pollinated. Every hive sends
+        out its own bees, which bring honey from the flowers on their paths into your jar, and learns its
+        own skills: a richer comb, more paths, more bees. A new hive goes on an empty cleared patch.
       </p>
       <div class="shop">
         {#each HIVE_PRICES as hivePrice, i (i)}
@@ -103,14 +103,14 @@
           {@const next = i === game.hives.length}
           <button
             class:current={owned}
-            disabled={!next || price === null || game.coins < hivePrice || !room}
+            disabled={!next || price === null || game.honey < hivePrice || !room}
             title={owned
               ? 'You own this hive.'
-              : !next ? 'Buy the hives before it first.' : !room ? 'Empty or clear a patch for the new hive first.' : `A new hive for ${formatNumber(hivePrice)} coins.`}
+              : !next ? 'Buy the hives before it first.' : !room ? 'Empty or clear a patch for the new hive first.' : `A new hive for ${formatNumber(hivePrice)} honey.`}
             onclick={() => act((s) => buyHive(s))}
           >
             <span class="hive tier-{i}"><PixelSprite grid={ICONS.hive} scale={4} /></span>
-            <span>Hive {i + 1}<small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(hivePrice)}{/if}</small></span>
+            <span>Hive {i + 1}<small>{#if owned}Owned{:else}<PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(hivePrice)}{/if}</small></span>
           </button>
         {/each}
       </div>

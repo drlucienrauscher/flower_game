@@ -119,7 +119,6 @@
               {/each}
             {/if}
           </div>
-          <div class="chip honey" title="Honey in this hive">{formatNumber(Math.floor(hive.honey))}</div>
         {:else if flower}
           <div class="plant" class:seeding={!!flower.pod}>
             <div class="shadow"></div>

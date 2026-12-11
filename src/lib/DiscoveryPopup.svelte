@@ -33,7 +33,7 @@
         <span class="banner">New flower!</span>
         <strong>{species(current.species).name}</strong>
         <span class="lore">{species(current.species).lore}</span>
-        <span class="bonus"><PixelSprite grid={ICONS.coin} scale={2} />+{formatNumber(current.bonus)} discovery bonus</span>
+        <span class="bonus"><PixelSprite grid={ICONS.honey} scale={2} />+{formatNumber(current.bonus)} discovery bonus</span>
         {#if waiting > 0}<span class="more">+{waiting} more…</span>{/if}
       </div>
       <div class="timer" style="animation-duration: {SHOW_MS}ms"></div>

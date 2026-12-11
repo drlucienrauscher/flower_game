@@ -1,4 +1,4 @@
-// Every hive has its own skill tree, bought with that hive's own honey: a bigger comb, more
+// Every hive has its own skill tree, bought with honey from the shared jar: a richer comb, more
 // paths, more bees and seed tricks. (The gardener's skill tree, bought with codex points, is in
 // skills.ts.) The rules that use these live in game.ts.
 
@@ -27,8 +27,8 @@ export interface HiveSkill {
 
 export type HiveSkillRanks = Partial<Record<HiveSkillId, number>>
 
-/** Most honey a hive holds, by its rank of Bigger comb. */
-export const HIVE_CAPACITY = [40, 150, 500, 1_500, 5_000]
+/** Extra honey from a hive's bees per rank of Bigger comb. */
+export const COMB_BONUS = 0.25
 /** A hive's name follows its comb. */
 export const HIVE_NAMES = ['Straw skep', 'Wooden hive', 'Bee house', 'Apiary', 'Grand apiary']
 
@@ -40,40 +40,40 @@ export const HIVE_BRANCHES: { id: HiveBranchId; name: string }[] = [
 ]
 
 /*
- * Every cost is less than what the hive holds by then, so a hive fills up and spends. Long reach
- * (400) needs a hive that holds 500, so it waits for the second comb.
+ * Costs are honey from the shared jar. These skills multiply a hive's honey, so they cost more than
+ * the shop's early tools: five times what they cost when each hive spent only its own capped honey.
  */
 export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'comb', branch: 'comb', name: 'Bigger comb',
-    effect: `Holds more honey: ${HIVE_CAPACITY.map((c) => c.toLocaleString('en-US')).join(' → ')}`,
-    maxRank: 4, cost: [30, 120, 400, 1_200],
+    effect: `+${COMB_BONUS * 100}% honey from this hive's bees`,
+    maxRank: 4, cost: [150, 600, 2_000, 6_000],
   },
   {
     id: 'back-path', branch: 'paths', name: 'Back path',
-    effect: 'A second path out of the back of the hive', maxRank: 1, cost: [30],
+    effect: 'A second path out of the back of the hive', maxRank: 1, cost: [150],
   },
   {
     id: 'side-paths', branch: 'paths', name: 'Side paths',
-    effect: 'Paths out of both sides of the hive too', maxRank: 1, cost: [120],
+    effect: 'Paths out of both sides of the hive too', maxRank: 1, cost: [600],
     requires: { id: 'back-path', rank: 1 },
   },
   {
     id: 'long-reach', branch: 'paths', name: 'Long reach',
-    effect: `Every path reaches ${BEE_PATH_LENGTH + 1} patches`, maxRank: 1, cost: [400],
+    effect: `Every path reaches ${BEE_PATH_LENGTH + 1} patches`, maxRank: 1, cost: [2_000],
     requires: { id: 'back-path', rank: 1 },
   },
   {
     id: 'more-bees', branch: 'bees', name: 'More bees',
-    effect: '+1 bee, which you can send down its own path', maxRank: 3, cost: [30, 120, 400],
+    effect: '+1 bee, which you can send down its own path', maxRank: 3, cost: [150, 600, 2_000],
   },
   {
     id: 'quick-wings', branch: 'bees', name: 'Quick wings',
-    effect: 'Bees fly 20% faster', maxRank: 3, cost: [40, 150, 500],
+    effect: 'Bees fly 20% faster', maxRank: 3, cost: [200, 750, 2_500],
   },
   {
     id: 'quick-ripening', branch: 'seeds', name: 'Quick ripening',
-    effect: 'Flowers this hive pollinates ripen 25% faster', maxRank: 2, cost: [30, 120],
+    effect: 'Flowers this hive pollinates ripen 25% faster', maxRank: 2, cost: [150, 600],
   },
 ]
 
@@ -94,7 +94,8 @@ export function hivePrerequisiteMet(ranks: HiveSkillRanks, id: HiveSkillId): boo
 
 // Effects. All take the hive's ranks, so the rules stay plain functions.
 
-export const hiveCapacity = (r: HiveSkillRanks) => HIVE_CAPACITY[hiveRank(r, 'comb')]
+/** Multiplier on the honey this hive's bees bring home. */
+export const combMult = (r: HiveSkillRanks) => 1 + COMB_BONUS * hiveRank(r, 'comb')
 export const hiveName = (r: HiveSkillRanks) => HIVE_NAMES[hiveRank(r, 'comb')]
 export const beeCount = (r: HiveSkillRanks) => 1 + hiveRank(r, 'more-bees')
 export const pathLength = (r: HiveSkillRanks) => BEE_PATH_LENGTH + hiveRank(r, 'long-reach')

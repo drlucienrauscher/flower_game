@@ -15,8 +15,8 @@
   import { SPECIES } from './lib/species'
   import { SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
-    bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, seedValue, sellFlower, sellSeed,
-    saleValue, sellStoredFlower, storageFull, storeFlower, unstoreFlower,
+    bagFull, skillPoints, moveFlower, moveHive, water, flowerName, isMature, plant, discardSeed,
+    discardStored, storageFull, storeFlower, unstoreFlower,
     canClear, cantRegrow, hiveOn, isHive, ownedCan, regrowPlot, unlockPlot,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
@@ -130,17 +130,13 @@
     act((s) => storeFlower(s, plotIndex))
   }
 
-  function sellStored(id: number) {
-    if (act((s) => sellStoredFlower(s, id)) && selectedStored === id) selectedStored = null
+  function throwAwayStored(id: number) {
+    if (act((s) => discardStored(s, id)) && selectedStored === id) selectedStored = null
   }
 
-  function sellAt(plotIndex: number) {
-    act((s) => sellFlower(s, plotIndex))
-  }
-
-  function sellSelectedSeed() {
+  function throwAwaySelectedSeed() {
     if (selectedSeed === null) return
-    if (act((s) => sellSeed(s, selectedSeed!))) selectedSeed = null
+    if (act((s) => discardSeed(s, selectedSeed!))) selectedSeed = null
   }
 
   /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
@@ -169,8 +165,8 @@
   </div>
   <div class="stats">
     <div class="stat panel">
-      <PixelSprite grid={ICONS.coin} scale={4} label="Coins" />
-      <div><span>Coins</span><strong>{formatNumber(game.coins)}</strong></div>
+      <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
+      <div><span>Honey</span><strong>{formatNumber(Math.floor(game.honey))}</strong></div>
     </div>
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
@@ -198,7 +194,7 @@
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
       {:else if buyingPlots}
-        <PixelSprite grid={ICONS.coin} scale={3} />
+        <PixelSprite grid={ICONS.seed} scale={3} />
         <span class="grow">
           Click an outlined patch to clear it, or an empty patch of soil to let it grow over and clear it somewhere else; both are free.
           You can clear <b>{clears}</b> more; every new flower you discover earns another. Only patches next to your land can be cleared.
@@ -257,7 +253,6 @@
           {seedLabel}
           onplant={() => plantAt(i)}
           onbuyplots={startBuyingPlots}
-          onsell={() => sellAt(i)}
           onstore={() => storeAt(i)}
           onwater={() => act((s) => water(s, i))}
           moving={movingFrom === i}
@@ -276,9 +271,9 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Harvest flowers that have gone to seed, or get seeds in the shop: daisies are free.</p>
+        <p class="hint">No seeds. Harvest flowers that have gone to seed, or buy seeds of flowers you have found in the codex.</p>
       {:else if bagFull(game)}
-        <p class="hint short">Your seed bag is full. Plant or sell a seed to make room for new ones.</p>
+        <p class="hint short">Your seed bag is full. Plant or throw away a seed to make room for new ones.</p>
       {/if}
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
@@ -292,14 +287,7 @@
       {#if selectedSeed !== null}
         {@const seed = game.seeds.find((s) => s.id === selectedSeed)}
         {#if seed}
-          {@const value = seedValue(seed)}
-          <button
-            class="small"
-            onclick={sellSelectedSeed}
-            title={value ? 'Sell this seed' : 'Free shop seeds are worth nothing, so this throws it away'}
-          >
-            {#if value}Sell seed <PixelSprite grid={ICONS.coin} scale={2} />{value}{:else}Throw away{/if}
-          </button>
+          <button class="small" onclick={throwAwaySelectedSeed} title="Seeds are not sold: this throws it away">Throw away</button>
         {/if}
       {/if}
     </section>
@@ -315,9 +303,7 @@
             <button class="seed" class:primary={selectedStored === f.id} title="Pick to plant it back on the field" onclick={() => pickToPlant('stored', f.id)}>
               <span class="stored-flower"><Flower species={f.species} scale={1} /></span><span>{flowerName(f)}</span>
             </button>
-            <button class="small" title="Sell this flower" onclick={() => sellStored(f.id)}>
-              <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, f.species))}
-            </button>
+            <button class="small" title="Throw this flower away: flowers are not sold" onclick={() => throwAwayStored(f.id)}>Throw away</button>
           </li>
         {/each}
       </ul>

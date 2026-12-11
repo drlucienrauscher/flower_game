@@ -3,8 +3,8 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
-  import { hiveName, pathLength } from './hives'
-  import { hivePaths, honeyCapacity, pathDirections, setBeePath, speciesName, turnHive, type Hive } from './game'
+  import { hiveName, pathLength, combMult } from './hives'
+  import { hivePaths, pathDirections, setBeePath, speciesName, turnHive, type Hive } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
@@ -43,8 +43,7 @@
 
 <div class="honey">
   <PixelSprite grid={ICONS.honey} scale={3} />
-  <span><b>{formatNumber(Math.floor(hive.honey))}</b> / {formatNumber(honeyCapacity(hive))} honey</span>
-  <span class="bar"><span style="width: {Math.min(1, hive.honey / honeyCapacity(hive)) * 100}%"></span></span>
+  <span>Its bees' honey goes into your jar{#if combMult(hive.skills) > 1} (×{formatNumber(combMult(hive.skills))} from its comb){/if}.</span>
 </div>
 
 <p class="hint">
@@ -116,17 +115,6 @@
     gap: calc(2 * var(--p));
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
-  }
-  .honey .bar {
-    flex: 1;
-    height: calc(3 * var(--p));
-    background: var(--wood-shade);
-    box-shadow: 0 0 0 var(--p) var(--ink);
-  }
-  .honey .bar span {
-    display: block;
-    height: 100%;
-    background: #f6b830;
   }
   .sub {
     margin: 0;

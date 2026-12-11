@@ -90,7 +90,7 @@
 {/if}
 
 <div class="actions">
-  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with coins: rarer seeds and quicker birds">
+  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with honey: rarer seeds and quicker birds">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
   </button>
 </div>

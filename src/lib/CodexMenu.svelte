@@ -6,9 +6,9 @@
   import ShapeIcon from './ShapeIcon.svelte'
   import { ICONS } from './icons'
   import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { codexSeedPrice, formatNumber } from './economy'
+  import { formatNumber } from './economy'
   import { howFound } from './discovery'
-  import { bagFull, buyCodexSeed, saleValue } from './game'
+  import { bagFull, buyCodexSeed, seedPrice } from './game'
   import { act, game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
@@ -84,15 +84,14 @@
           <em>{s.lore}</em>
           <em class="poem riddle">{s.clue}</em>
           {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
-          <span><PixelSprite grid={ICONS.coin} scale={2} />Sells for {formatNumber(saleValue(game, s.id))}</span>
         </div>
         <button
           class="small"
-          disabled={bagFull(game) || game.coins < codexSeedPrice(s.id)}
-          title={bagFull(game) ? 'Your seed bag is full. Plant or sell a seed first.' : `A ${s.name} seed for your bag`}
+          disabled={bagFull(game) || game.honey < seedPrice(game, s.id)}
+          title={bagFull(game) ? 'Your seed bag is full. Plant or throw away a seed first.' : `A ${s.name} seed for your bag`}
           onclick={() => act((g) => buyCodexSeed(g, s.id))}
         >
-          Buy seed <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(codexSeedPrice(s.id))}
+          Buy seed <PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(seedPrice(game, s.id))}
         </button>
       {:else if pickedSpecies}
         <div class="info">
@@ -101,7 +100,7 @@
         </div>
       {:else}
         <p class="hint">
-          Grow flowers to fill your codex; each new species pays a coin bonus and a skill point.
+          Grow flowers to fill your codex; each new species pays a honey bonus and a skill point.
           Click a slot to read about it or buy its seed, or for a riddle if you haven't found it yet.
         </p>
       {/if}

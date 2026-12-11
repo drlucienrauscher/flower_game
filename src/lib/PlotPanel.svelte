@@ -9,7 +9,7 @@
   } from './economy'
   import {
     bagFull, canClear, canPower, ownedCan, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, saleValue, storageFull, underThorns, needsHost, digUp, cantRegrow, regrowPlot,
+    honeyMultipliers, storageFull, underThorns, needsHost, digUp, cantRegrow, regrowPlot,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -23,7 +23,6 @@
     seedLabel,
     onplant,
     onbuyplots,
-    onsell,
     onstore,
     onwater,
     moving,
@@ -37,7 +36,6 @@
     onplant: () => void
     /** Enter buy-plots mode. */
     onbuyplots: () => void
-    onsell: () => void
     /** Move this grown flower into storage. */
     onstore: () => void
     onwater: () => void
@@ -176,7 +174,7 @@
         {#if pod.left <= 0}
           <div class="actions">
             <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
-              title={bagFull(game) ? 'Your seed bag is full. Plant or sell a seed first.' : 'Put the seed in your bag'}>
+              title={bagFull(game) ? 'Your seed bag is full. Plant or throw away a seed first.' : 'Put the seed in your bag'}>
               Harvest seed
             </button>
           </div>
@@ -201,19 +199,22 @@
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
         {#if !flower.pod}
-        <button class="small" onclick={onsell} title="Sell this flower">
-          Sell <PixelSprite grid={ICONS.coin} scale={2} />{formatNumber(saleValue(game, flower.species))}
-        </button>
         <button
           class="small"
           onclick={onstore}
           disabled={storageFull(game)}
-          title={storageFull(game) ? 'Your storage is full. Plant or sell a stored flower first.' : 'Keep this flower in storage for later; it makes no honey there'}
+          title={storageFull(game) ? 'Your storage is full. Plant or throw away a stored flower first.' : 'Keep this flower in storage for later; it makes no honey there'}
         >
           Store
         </button>
         {/if}
         {@render moveButton()}
+        {#if digging === flower.id}
+          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold; its codex seed can be bought again">Pull it up for good</button>
+          <button class="small" onclick={() => (digging = null)}>Keep it</button>
+        {:else}
+          <button class="small" onclick={() => (digging = flower.id)} title="Remove this flower to free the patch">Pull up</button>
+        {/if}
       </div>
     {/if}
   {/if}

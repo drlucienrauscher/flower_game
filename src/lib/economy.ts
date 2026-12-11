@@ -39,16 +39,9 @@ export const BASE_FLOWER_VALUE = 5
 export const TIER_HONEY_GROWTH = 3
 /** Honey rate of a tier-1 flower, before its family's factor (see NECTAR_SECONDS). */
 const BASE_HONEY_RATE = 0.2
-/**
- * Seeds the shop sells. Only the Common Daisy, free, so a garden can never run out of seeds to
- * start with; every other family comes from birds at the feeder (birds.ts).
- */
-/** A seed of a species already in the codex costs this many times what the grown flower sells for. */
+/** A seed of a species already in the codex costs this many times the flower's worth (flowerValue), in honey. */
 export const CODEX_SEED_MULT = 5
-/**
- * Except the Common Daisy: its codex seed costs less than the grown daisy sells for, so planting and
- * selling daisies always earns a little. It is the garden's endless source of seeds and coins.
- */
+/** Except the Common Daisy: its seeds are the garden's endless, nearly free supply. */
 export const DAISY_SEED_PRICE = 1
 
 /*
@@ -66,25 +59,30 @@ export const BEE_PATH_LENGTH = 2
 export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
-/** Coins for each hive, in order: the first comes with the garden; a second one takes a while. */
-export const HIVE_PRICES = [50, 2_500, 25_000, 250_000]
-/** Coins for the bird feeder (bought once). */
+/**
+ * Honey for each hive, in order. The first is paid for by the first two discoveries' bonuses (Common
+ * Daisy 9 + Oxeye 18 = 27; daisy seeds are free until the first hive); a second one takes a while.
+ */
+export const HIVE_PRICES = [25, 2_500, 25_000, 250_000]
+/** Honey for the bird feeder (bought once). */
 export const FEEDER_PRICE = 100
 
-/** Most seeds the bag can hold. Plant or sell seeds to make room. */
+/** Most seeds the bag can hold. Plant or throw away seeds to make room. */
 export const SEED_BAG_SIZE = 5
 /** Most grown flowers the storage can hold. Stored flowers make no honey. */
 export const STORAGE_SIZE = 6
-export const SEED_SELL_VALUE = 1
-/** A new garden has no coins: the first daisy's discovery bonus pays for the next seeds. */
-export const STARTING_COINS = 0
+/** A new garden has no honey: the first daisy's discovery bonus pays for the next seeds. */
+export const STARTING_HONEY = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
 const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
-/** Coins a grown flower sells for before skills. */
+/**
+ * A flower's worth: what its codex seed costs (times CODEX_SEED_MULT) and its discovery bonus are
+ * based on. Flowers are not sold: honey is the only currency.
+ */
 export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }
@@ -103,7 +101,7 @@ export type CanId = 'tin' | 'copper' | 'brass' | 'silver' | 'gold' | 'crystal' |
 export interface WateringCan {
   id: CanId
   name: string
-  /** Coins to buy it; it replaces the can you had. */
+  /** Honey to buy it; it replaces the can you had. */
   cost: number
   /** A watered flower grows this many times faster until it blooms. */
   power: number
@@ -112,16 +110,17 @@ export interface WateringCan {
 /**
  * The watering can upgrades, cheapest first. The player owns one can at a time: buying a stronger
  * one replaces it. A watering lasts until the flower blooms, and the can then refills in
- * CAN_REFILL_SECONDS; only their power differs.
+ * CAN_REFILL_SECONDS; only their power differs. Prices are honey. The tin can costs more than
+ * the first finds' bonuses: once the hive is bought, its bees make the rest.
  */
 export const WATERING_CANS: WateringCan[] = [
-  { id: 'tin', name: 'Tin can', cost: 15, power: 2 },
-  { id: 'copper', name: 'Copper can', cost: 200, power: 5 },
-  { id: 'brass', name: 'Brass can', cost: 1_500, power: 10 },
-  { id: 'silver', name: 'Silver can', cost: 6_000, power: 20 },
-  { id: 'gold', name: 'Gold can', cost: 50_000, power: 100 },
-  { id: 'crystal', name: 'Crystal can', cost: 400_000, power: 300 },
-  { id: 'cloud', name: 'Cloud can', cost: 3_000_000, power: 1_000 },
+  { id: 'tin', name: 'Tin can', cost: 60, power: 2 },
+  { id: 'copper', name: 'Copper can', cost: 600, power: 5 },
+  { id: 'brass', name: 'Brass can', cost: 4_500, power: 10 },
+  { id: 'silver', name: 'Silver can', cost: 18_000, power: 20 },
+  { id: 'gold', name: 'Gold can', cost: 150_000, power: 100 },
+  { id: 'crystal', name: 'Crystal can', cost: 1_200_000, power: 300 },
+  { id: 'cloud', name: 'Cloud can', cost: 9_000_000, power: 1_000 },
 ]
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
@@ -137,7 +136,7 @@ export function formatDuration(seconds: number): string {
   return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
 }
 
-/** Bonus coins the first time a species blooms. */
+/** Bonus honey the first time a species blooms. */
 export function discoveryBonus(id: SpeciesId): number {
   return Math.round(flowerValue(id) * 3)
 }
@@ -154,7 +153,7 @@ export function formatNumber(n: number): string {
   return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + units[i]
 }
 
-/** Coins for a seed of a species already in the codex (so selling a line of flowers never loses it). */
+/** Honey for a seed of a species already in the codex, so a line of flowers pulled up is never lost. */
 export function codexSeedPrice(id: SpeciesId): number {
   if (id === 'common-daisy') return DAISY_SEED_PRICE
   return Math.round(flowerValue(id) * CODEX_SEED_MULT)

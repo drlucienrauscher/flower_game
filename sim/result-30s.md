@@ -1,37 +1,37 @@
 Check-in every 30s, 5 runs. Times are game time from a new garden (median run shown, min-max in brackets).
 
-| # | Milestone | Reached at | Step took | Waiting on (median run) | Coins then | Can, plots | Patches borrowed |
+| # | Milestone | Reached at | Step took | Waiting on (median run) | Honey then | Can, plots | Patches borrowed |
 |---|---|---|---|---|---|---|---|
-| 1 | Oxeye Daisy | 1m 1s (58s–1m 3s) | 1m 1s | growth 1m | 24 | none, 6 | 4 |
-| 2 | Gerbera | 1m 59s (1m 56s–2m 2s) | 58s | growth 1m | 94 | Tin can, 7 | 4 |
-| 3 | First hive bought | 1m 59s (1m 56s–2m 2s) | 0s |  | 44 | Tin can, 7 | 4 |
-| 4 | Golden Marguerite | 3m 32s (3m 26s–4m 7s) | 1m 33s | growth 1m 30s | 76 | Tin can, 10 | 6 |
-| 5 | Shasta Daisy | 18m 1s (17m 50s–19m 31s) | 14m 29s | growth 14m 30s | 375 | Copper can, 11 | 6 |
-| 6 | Bird feeder | 18m 1s (17m 50s–19m 31s) | 0s |  | 275 | Copper can, 11 | 6 |
-| 7 | Red and Yellow Tulips (bird) | 33m (32m 29s–1h 7m) | 14m 59s | bird 11m, growth 4m | 1.49K | Copper can, 13 | 6 |
-| 8 | Parrot Tulip | 35m 58s (35m 15s–1h 10m) | 2m 58s | growth 2m 30s, coins 30s | 127 | Brass can, 14 | 6 |
-| 9 | Dog Rose (bird) | 42m 12s (39m 4s–1h 13m) | 6m 14s | bird 5m, growth 2m | 1.49K | Brass can, 15 | 6 |
-| 10 | Rembrandt Tulip | 43m 10s (40m 7s–1h 14m) | 58s | growth 1m | 1.80K | Brass can, 17 | 6 |
-| 11 | Viceroy | 46m 36s (43m 32s–1h 18m) | 3m 26s | growth 3m 30s | 2.31K | Brass can, 18 | 6 |
-| 12 | Semper Augustus | 1h 48m (1h 47m–2h 15m) | 1h 1m | growth 1h 1m, bees 30s | 7.09K | Silver can, 19 | 6 |
-| 13 | Red Rose | 1h 49m (1h 48m–2h 16m) | 1m 2s | growth 1m | 7.81K | Silver can, 20 | 6 |
-| 14 | White Rose | 1h 50m (1h 49m–2h 17m) | 58s | growth 1m | 8.10K | Silver can, 21 | 6 |
-| 15 | Tudor Rose | 1h 52m (1h 51m–2h 19m) | 2m 34s | growth 2m 30s | 8.54K | Silver can, 21 | 6 |
-| 16 | Black Baccara | 2h (1h 59m–2h 28m) | 7m 56s | growth 8m | 10.6K | Silver can, 22 | 6 |
-| 17 | Blue Rose | 3h 31m (3h 30m–3h 59m) | 1h 30m | growth 1h 31m | 33.3K | Silver can, 23 | 6 |
-| 18 | Madonna and Tiger Lilies (bird) | 3h 46m (3h 45m–4h 10m) | 14m 40s | bird 8m, growth 6m 30s | 15.1K | Silver can, 24 | 6 |
-| 19 | Easter Lily | 3h 47m (3h 46m–4h 11m) | 1m 27s | growth 1m 30s | 15.6K | Silver can, 24 | 6 |
-| 20 | Stargazer Lily | 3h 49m (3h 49m–4h 14m) | 1m 45s | growth 1m 30s, bees 1m | 15.9K | Silver can, 24 | 6 |
-| 21 | Regal Lily | 3h 54m (3h 51m–4h 16m) | 5m 10s | bees 3m 30s, growth 2m | 17.5K | Silver can, 24 | 6 |
-| 22 | Golden-rayed Lily | 3h 57m (3h 53m–4h 18m) | 2m 26s | growth 2m 30s | 18.2K | Silver can, 24 | 6 |
-| 23 | Moth and Bee Orchids (bird) | 4h 3m (4h 1m–4h 27m) | 6m | growth 3m, bird 3m | 15.4K | Silver can, 24 | 6 |
-| 24 | Vanilla Orchid | 4h 4m (4h 2m–4h 28m) | 1m 6s | growth 1m | 15.8K | Silver can, 24 | 6 |
-| 25 | Lady's Slipper | 4h 5m (4h 3m–4h 30m) | 1m 29s | growth 1m 30s | 16.2K | Silver can, 24 | 6 |
-| 26 | Darwin's Orchid | 4h 13m (4h 11m–4h 37m) | 7m 39s | growth 7m, bees 30s | 18.0K | Silver can, 24 | 6 |
-| 27 | Ghost Orchid | 5h 13m (5h 11m–5h 38m) | 1h | growth 1h | 38.8K | Silver can, 24 | 6 |
+| 1 | Oxeye Daisy | 1m 1s (58s–1m 3s) | 1m 1s | growth 1m | 27 | none, 6 | 4 |
+| 2 | First hive bought | 1m 1s (58s–1m 3s) | 0s |  | 2 | none, 6 | 4 |
+| 3 | Golden Marguerite | 3m 31s (3m 24s–4m 5s) | 2m 30s | growth 1m 30s, honey 1m | 45 | none, 10 | 7 |
+| 4 | Gerbera | 4m 32s (3m 52s–5m 4s) | 1m 1s |  | 304 | Tin can, 11 | 7 |
+| 5 | Shasta Daisy | 15m 59s (15m 1s–17m 5s) | 11m 27s | growth 11m 30s | 2.67K | Copper can, 12 | 7 |
+| 6 | Bird feeder | 15m 59s (15m 1s–17m 5s) | 0s |  | 2.57K | Copper can, 12 | 7 |
+| 7 | Red and Yellow Tulips (bird) | 22m 38s (20m 32s–26m 16s) | 6m 39s | bird 4m 30s, growth 1m | 3.47K | Copper can, 14 | 7 |
+| 8 | Parrot Tulip | 25m 8s (23m 38s–29m 32s) | 2m 30s | growth 2m 30s | 3.89K | Copper can, 15 | 7 |
+| 9 | Dog Rose (bird) | 27m 35s (26m 10s–37m 1s) | 2m 27s | bird 2m, growth 30s | 1.46K | Brass can, 16 | 7 |
+| 10 | Rembrandt Tulip | 28m 38s (27m 9s–38m 4s) | 1m 3s | growth 1m | 1.99K | Brass can, 18 | 7 |
+| 11 | Viceroy | 32m 11s (30m 43s–41m 37s) | 3m 33s | growth 3m 30s | 6.25K | Brass can, 19 | 7 |
+| 12 | Semper Augustus | 1h 31m (1h 20m–3h) | 59m 32s | growth 58m 30s | 139K | Silver can, 20 | 7 |
+| 13 | Red Rose | 1h 32m (1h 21m–3h 2m) | 1m 3s | growth 1m | 146K | Silver can, 21 | 7 |
+| 14 | White Rose | 1h 33m (1h 22m–3h 3m) | 1m 3s | growth 1m | 153K | Silver can, 22 | 7 |
+| 15 | Tudor Rose | 1h 35m (1h 24m–3h 5m) | 1m 59s | growth 2m | 15.3K | Gold can, 22 | 7 |
+| 16 | Black Baccara | 1h 38m (1h 26m–3h 7m) | 2m 32s | growth 2m 30s | 24.9K | Gold can, 23 | 7 |
+| 17 | Blue Rose | 1h 57m (1h 46m–3h 26m) | 18m 59s | growth 19m | 126K | Gold can, 24 | 7 |
+| 18 | Madonna and Tiger Lilies (bird) | 2h 9m (2h 2m–3h 31m) | 12m 16s | bird 7m 30s, growth 5m | 235K | Gold can, 24 | 7 |
+| 19 | Easter Lily | 2h 11m (2h 4m–3h 33m) | 1m 34s | growth 1m 30s | 251K | Gold can, 24 | 7 |
+| 20 | Stargazer Lily | 2h 13m (2h 5m–3h 35m) | 2m 26s | growth 1m 30s, bees 1m | 264K | Gold can, 24 | 7 |
+| 21 | Regal Lily | 2h 18m (2h 10m–3h 40m) | 4m 30s | bees 3m, growth 1m 30s | 269K | Gold can, 24 | 7 |
+| 22 | Golden-rayed Lily | 2h 20m (2h 12m–3h 42m) | 2m 2s | growth 2m | 274K | Gold can, 24 | 7 |
+| 23 | Moth and Bee Orchids (bird) | 2h 27m (2h 17m–3h 47m) | 7m 22s | bird 4m 30s, growth 3m | 294K | Gold can, 24 | 7 |
+| 24 | Vanilla Orchid | 2h 28m (2h 18m–3h 48m) | 1m 4s | growth 1m | 298K | Gold can, 24 | 7 |
+| 25 | Lady's Slipper | 2h 30m (2h 19m–3h 50m) | 1m 30s | growth 1m 30s | 303K | Gold can, 24 | 7 |
+| 26 | Darwin's Orchid | 2h 41m (2h 30m–3h 56m) | 11m 7s | growth 6m, bees 5m | 338K | Gold can, 24 | 7 |
+| 27 | Ghost Orchid | 3h 36m (3h 25m–4h 51m) | 54m 56s | growth 55m | 524K | Gold can, 24 | 7 |
 
 Patches are earned: 3 to start, 1 to clear at once, 1 per discovery. "Patches borrowed" is how many more the bot's fixed layout had needed by then.
 
-Run 1 ended with can: silver, plots: 24, codex 29/29, coins earned selling: 82.3K
+Run 1 ended with can: gold, plots: 24, codex 29/29, honey made by bees: 749K
 Orchid seeds from birds planted with no host, per run: 0, 0, 0, 0, 0
 Growth needed (base seconds): shasta-daisy 1h, semper-augustus 1d, black-baccara 4h, blue-rose 2d, golden-rayed-lily 6h, ghost-orchid 4d

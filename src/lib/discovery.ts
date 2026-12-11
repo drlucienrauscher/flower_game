@@ -55,6 +55,6 @@ export function howFound(id: SpeciesId): string[] {
   if (before && starters(familyOf(id)).includes(id)) {
     lines.push(`Sometimes left by the bird when the feeder holds ${FEEDER_SIZE} ${before.one.toLowerCase()} seeds: the rarer the seeds, the likelier.`)
   }
-  if (id === 'common-daisy') lines.push(`Every garden starts with one seed. More cost ${DAISY_SEED_PRICE} coin each here in the codex.`)
+  if (id === 'common-daisy') lines.push(`Every garden starts with one seed. More cost ${DAISY_SEED_PRICE} honey each here in the codex, and nothing until you have a hive.`)
   return lines
 }

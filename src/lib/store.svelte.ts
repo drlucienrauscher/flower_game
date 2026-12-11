@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, findLostDaisy, placeHiveForOldSave, hiveFull, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, totalHoney, type Discovery, type Facing, type GameState, type Outcome } from './game'
+import { birdMessage, discoveryMessage, findLostDaisy, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -15,10 +15,18 @@ let replacedOldSave = false // declared before `game` so loadOrNew() can set it
 let refundedHoney = 0 // declared before `game` so it can be set while loading
 /** Name of the can an old save kept when it had several; announced once the loop starts. */
 let keptCan: string | null = null
+/** Honey an old save's coins and hives put into the jar, or null; announced once the loop starts. */
+let jarFrom: number | null = null
 
 export const game = $state<GameState>(tidyLoaded(loadOrNew()))
 
-function tidyLoaded(state: GameState): GameState {
+function tidyLoaded(loaded: GameState): GameState {
+  // Version 19 had coins and honey in each hive: both go into the jar.
+  let state = loaded
+  if ((loaded.version as number) === 19) {
+    state = toHoneyJar(loaded)
+    jarFrom = state.honey
+  }
   refundedHoney = refundRemovedHiveSkills(state)
   keptCan = keepStrongestCan(state)
   giveFeederSkills(state)
@@ -126,12 +134,12 @@ function migrate(old: OldSave): GameState {
   if (version < 14) for (const f of rest.plots) if (f) delete f.pod
   const spot = version >= 14 && hiveAt !== undefined && hiveFacing ? { at: hiveAt, facing: hiveFacing } : placeHiveForOldSave(rest.plots, rest.unlocked)
   const first = newHive(spot.at, spot.facing)
-  first.honey = honey ?? pollen ?? 0
+  ;(first as Hive & { honey?: number }).honey = honey ?? pollen ?? 0
   // The old upgrades held 40, 400, 1,500 and 5,000: the comb rank that holds at least as much.
   // (Kept inside the function: the save loads before module-level constants below `game` exist.)
   const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
   if (comb) first.skills.comb = comb
-  return { ...rest, version: 19, clears: 0, hives: [first], feeder: null }
+  return { ...rest, version: 19, clears: 0, hives: [first], feeder: null } as unknown as GameState
 }
 
 function loadOrNew(): GameState {
@@ -139,22 +147,27 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 19) return saved as GameState
+    if (saved.version === 20) return saved as GameState
+    // Version 19 had coins; tidyLoaded() pours them and the hives' honey into the jar.
+    if (saved.version === 19) {
+      backupSave(raw, 'version 19, before the honey jar')
+      return saved as unknown as GameState
+    }
     // Version 18 bought patches with coins. The cleared ones stay; from now on discoveries earn them.
     if (saved.version === 18) {
       backupSave(raw, 'version 18, before discoveries cleared the field')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'clears'>), version: 19, clears: 0 }
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'clears'>), version: 19 as unknown as GameState['version'], clears: 0 }
     }
     // Version 17 had a free feeder on the fence; now it is bought and placed. Its seeds go back to the bag.
     if (saved.version === 17) {
       backupSave(raw, 'version 17, before the feeder was bought')
       const old = saved as unknown as Omit<GameState, 'version' | 'feeder'> & { feeder: { seeds: GameState['seeds'] } }
-      return { ...old, version: 19, clears: 0, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null }
+      return { ...old, version: 19 as unknown as GameState['version'], clears: 0, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null }
     }
     // Version 16 had no bird feeder.
     if (saved.version === 16) {
       backupSave(raw, 'version 16, before the bird feeder')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder'>), version: 19, clears: 0, feeder: null }
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder'>), version: 19 as unknown as GameState['version'], clears: 0, feeder: null }
     }
     if (saved.version >= 10 && saved.version <= 15) {
       backupSave(raw, `version ${saved.version}, before hives of your own`)
@@ -196,8 +209,12 @@ export function startLoop(): () => void {
     notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
   }
   if (refundedHoney) {
-    notify(`The Gatherer hive skill is gone: seeds no longer drop into the bag by themselves. Your hives got back the ${formatNumber(refundedHoney)} honey it cost.`)
+    notify(`The Gatherer hive skill is gone: seeds no longer drop into the bag by themselves. Your jar got back the ${formatNumber(refundedHoney)} honey it cost.`)
     refundedHoney = 0
+  }
+  if (jarFrom !== null) {
+    notify(`Honey is now the only currency: your coins and the honey in your hives went into one honey jar (${formatNumber(jarFrom)} honey). Flowers are no longer sold; arrange your garden so your bees make more honey.`, false)
+    jarFrom = null
   }
   if (keptCan) {
     notify(`You now carry one watering can at a time: you kept your ${keptCan}. Stronger cans in the shop replace it.`)
@@ -207,11 +224,11 @@ export function startLoop(): () => void {
   // but bees only fly for up to MAX_OFFLINE_SECONDS.
   const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
   if (away > 5) {
-    const honeyBefore = totalHoney(game)
+    const honeyBefore = game.honey
     birdsTold = game.feeder?.lastVisit?.n ?? 0
     step(away, MAX_OFFLINE_SECONDS)
-    const made = formatNumber(Math.max(0, totalHoney(game) - honeyBefore))
-    notify(`While you were away your bees brought home ${made} honey${game.hives.some(hiveFull) ? ` and filled ${game.hives.length > 1 ? 'a hive' : 'your hive'}` : ''}.`)
+    const made = formatNumber(Math.max(0, game.honey - honeyBefore))
+    notify(`While you were away your bees brought home ${made} honey.`)
   }
 
   let last = performance.now()

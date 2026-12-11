@@ -1,5 +1,5 @@
 // How likely the bird is to bring the next flower family, and the bird feeder's own skill tree,
-// bought with coins. Every seed in a full feeder adds to the chance by its rarity, so feeding it
+// bought with honey. Every seed in a full feeder adds to the chance by its rarity, so feeding it
 // rarer daisies makes a tulip likelier. The rules that use these live in game.ts.
 
 import { BIRD_ARRIVAL_SECONDS, familyToBring } from './birds'
@@ -13,7 +13,7 @@ export interface FeederSkill {
   /** What one rank does, for the tree. */
   effect: string
   maxRank: number
-  /** Coins for each rank: cost[0] buys rank 1, and so on. */
+  /** Honey for each rank: cost[0] buys rank 1, and so on. */
   cost: number[]
   /** Skill (and rank) of the feeder that must be learned first. */
   requires?: { id: FeederSkillId; rank: number }
@@ -43,7 +43,7 @@ export const FEEDER_SKILLS: FeederSkill[] = [
 export const feederSkill = (id: FeederSkillId): FeederSkill => FEEDER_SKILLS.find((s) => s.id === id)!
 export const feederRank = (ranks: FeederSkillRanks, id: FeederSkillId): number => ranks[id] ?? 0
 
-/** Coins for the next rank of a skill, or null if it is maxed. */
+/** Honey for the next rank of a skill, or null if it is maxed. */
 export function nextFeederRankCost(ranks: FeederSkillRanks, id: FeederSkillId): number | null {
   const s = feederSkill(id)
   const r = feederRank(ranks, id)

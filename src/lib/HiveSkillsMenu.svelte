@@ -4,7 +4,7 @@
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
   import { HIVE_BRANCHES, HIVE_SKILLS, hivePrerequisiteMet, hiveName, hiveRank, hiveSkill, nextHiveRankCost } from './hives'
-  import { honeyCapacity, learnHiveSkill, type Hive } from './game'
+  import { learnHiveSkill, type Hive } from './game'
   import { act, game } from './store.svelte'
 
   let { hive, onclose }: { hive: Hive; onclose: () => void } = $props()
@@ -21,10 +21,10 @@
 <div class="menu panel" role="dialog" aria-label="Hive skills">
   <div class="top">
     <h2><PixelSprite grid={ICONS.hive} scale={2} />{hiveName(hive.skills)} <small>hive {number}</small></h2>
-    <span class="honey"><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(hive.honey))}</b>/{formatNumber(honeyCapacity(hive))}</span>
+    <span class="honey"><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b></span>
     <button class="small" onclick={onclose} aria-label="Close hive skills">Close</button>
   </div>
-  <p class="hint">Paid with this hive's own honey.</p>
+  <p class="hint">Paid with honey from your jar; each hive learns its own.</p>
   <div class="branches">
     {#each HIVE_BRANCHES as branch (branch.id)}
       <div class="branch">
@@ -36,12 +36,12 @@
           <button
             class="skill"
             class:learned={rank > 0}
-            disabled={cost === null || !ready || hive.honey < cost}
+            disabled={cost === null || !ready || game.honey < cost}
             title={cost === null
               ? 'Fully learned'
               : !ready
                 ? `Learn ${hiveSkill(s.requires!.id).name} first`
-                : hive.honey < cost
+                : game.honey < cost
                   ? `Needs ${formatNumber(cost)} honey in this hive`
                   : `Learn for ${formatNumber(cost)} honey`}
             onclick={() => act((st) => learnHiveSkill(st, hive.at, s.id))}

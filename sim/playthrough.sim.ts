@@ -7,17 +7,18 @@
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import * as G from '../src/lib/game'
-import { HIVE_PRICES, codexSeedPrice, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
+import { HIVE_PRICES, codexSeedPrice, discoveryBonus, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
 import { FEED_CHANCE, nextFeederRankCost } from '../src/lib/feeder'
 import { SPECIES, familyOf, species, type FamilyId, type SpeciesId } from '../src/lib/species'
 import type { SkillId } from '../src/lib/skills'
+import { nextHiveRankCost, type HiveSkillId } from '../src/lib/hives'
 
 const INTERVAL = Number(process.env.SIM_INTERVAL ?? 30)
 const RUNS = Number(process.env.SIM_RUNS ?? 5)
 const FIRST_SEED = Number(process.env.SIM_SEED ?? 1)
 const LIMIT = Number(process.env.SIM_DAYS ?? 120) * 24 * 3600
 
-type Tag = 'coins' | 'growth' | 'bird' | 'bees' | 'other'
+type Tag = 'honey' | 'growth' | 'bird' | 'bees' | 'other'
 
 /** Seeded RNG, so runs can be repeated. */
 function mulberry32(seed: number) {
@@ -40,9 +41,11 @@ const INDUCER = 20
 const NURSERY = 21 // orchids grow here, clinging to a daisy on 22
 const HOST = 22
 const UNLOCK_ORDER = [7, 2, 6, 8, 11, 13, 5, 0, 1, 15, 16, 20, 10, 21, 22, 17, 9, 19, 3, 4, 18, 23, 24]
-const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'haggler', 'haggler', 'haggler', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
+/** Hive skills the bot learns with spare honey, in order: more bees and paths over the farm first. */
+const HIVE_SKILL_ORDER: HiveSkillId[] = ['more-bees', 'back-path', 'side-paths', 'more-bees', 'comb', 'quick-wings', 'more-bees', 'comb', 'long-reach', 'quick-wings', 'comb', 'quick-wings', 'comb', 'quick-ripening', 'quick-ripening']
+const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'sweet-shapes', 'sweet-shapes', 'sweet-shapes', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
 
-interface Milestone { name: string; at: number; coins: number; can: string; plots: number; borrowed: number; waits: Record<Tag, number> }
+interface Milestone { name: string; at: number; honey: number; can: string; plots: number; borrowed: number; waits: Record<Tag, number> }
 
 function play(seed: number) {
   const rng = mulberry32(seed)
@@ -50,7 +53,7 @@ function play(seed: number) {
   let t = 0
   const milestones: Milestone[] = []
   const found = new Map<SpeciesId, number>()
-  let waits: Record<Tag, number> = { coins: 0, growth: 0, bird: 0, bees: 0, other: 0 }
+  let waits: Record<Tag, number> = { honey: 0, growth: 0, bird: 0, bees: 0, other: 0 }
   let stepStart = 0
   /** Cells the current step controls: the farm keeps off them. */
   let reserved = new Set<number>()
@@ -62,6 +65,7 @@ function play(seed: number) {
   let saving = 0
   let birdFamily: FamilyId | null = null
   let skillIdx = 0
+  let hiveSkillIdx = 0
   let earned = 0
   let stranded = 0
   /** Patches the bot's layout needed beyond those discoveries had earned (it borrows them to go on). */
@@ -77,9 +81,9 @@ function play(seed: number) {
   const blocked = (i: number) => reserved.has(i) || permanent().has(i)
   const farmCells = () => s.plots.map((_, i) => i).filter((i) => s.unlocked[i] && !G.isTaken(s, i) && !blocked(i))
 
-  function sell(i: number) {
-    const before = s.coins
-    if (G.sellFlower(s, i).ok) earned += s.coins - before
+  /** Pull up a flower (flowers are not sold). */
+  function pullUp(i: number) {
+    G.digUp(s, i)
   }
 
   /** What a player does at every check-in, besides the step at hand. */
@@ -92,23 +96,28 @@ function play(seed: number) {
       const empty = farmCells().filter((i) => !s.plots[i])
       const orchid = familyOf(seed.species) === 'orchid'
       const held = (i: number) => G.orthogonalNeighbors(i).some((n) => G.isTaken(s, n) || (G.isMature(s.plots[n]) && familyOf(s.plots[n]!.species) !== 'orchid'))
-      const free = (orchid ? empty.find(held) : undefined) ?? empty[0]
-      if (free === undefined) break
+      let free = (orchid ? empty.find(held) : undefined) ?? empty[0]
+      if (free === undefined) {
+        // Farm flowers stay planted now: make room by pulling up a farm daisy.
+        const daisies = farmCells().filter((i) => s.plots[i] && familyOf(s.plots[i]!.species) === 'daisy' && !fromBirds.has(i))
+        free = (orchid ? daisies.find(held) : undefined) ?? daisies[0]
+        if (free === undefined) break
+        pullUp(free)
+      }
       G.plant(s, seed.id, free)
       fromBirds.add(free)
       if (orchid && G.needsHost(s, free)) stranded++
     }
-    // Farm: sell grown flowers, plant daisies (a coin a seed, from the codex). Daisies pay for
-    // themselves, so the farm keeps going even while saving up.
+    // Farm: grown flowers stay and make honey when a bee visits; seed heads are harvested so they
+    // bloom again; empty patches get a daisy (1 honey a seed, from the codex), even while saving.
     for (const i of farmCells()) {
       const f = s.plots[i]
       if (f && G.isMature(f)) {
-        if (f.pod) { if (f.pod.left <= 0 && !G.bagFull(s)) { G.harvestPod(s, i); sellJunkSeeds() } }
-        else sell(i)
+        if (f.pod && f.pod.left <= 0 && !G.bagFull(s)) harvestJunk(i)
       }
       // Keep a patch free for a bird's seed waiting in the bag.
       if (s.seeds.some((x) => x.label.startsWith('Seed from'))) continue
-      if (!s.plots[i] && !G.bagFull(s) && s.coins >= codexSeedPrice('common-daisy') && G.buyCodexSeed(s, 'common-daisy').ok) G.plant(s, s.seeds.at(-1)!.id, i)
+      if (!s.plots[i] && !G.bagFull(s) && s.honey >= G.seedPrice(s, 'common-daisy') && G.buyCodexSeed(s, 'common-daisy').ok) G.plant(s, s.seeds.at(-1)!.id, i)
     }
     // The safeguard the store runs after every tick.
     G.findLostDaisy(s)
@@ -126,9 +135,27 @@ function play(seed: number) {
       if (target !== undefined) G.water(s, target)
     }
     // Buy: cans, then plots, then feeder skills, keeping what the step is saving for.
-    const spare = () => s.coins - saving
+    const spare = () => s.honey - saving
     const next = G.nextCan(s)
     if (next && spare() >= next.cost) G.buyCan(s, next.id)
+    // Hive skills: more bees and paths over the farm, paid from the jar.
+    const h = s.hives[0]
+    while (h && hiveSkillIdx < HIVE_SKILL_ORDER.length) {
+      const id = HIVE_SKILL_ORDER[hiveSkillIdx]
+      const cost = nextHiveRankCost(h.skills, id)
+      if (cost === null) { hiveSkillIdx++; continue }
+      if (spare() < cost * 2 || !G.learnHiveSkill(s, h.at, id).ok) break
+      hiveSkillIdx++
+    }
+    // Only the first bee flies the breeding path (path 0); the others work the side paths over the
+    // farm (a second bee on the breeding path would carry the receiver's pollen back to the donor).
+    if (h) {
+      const paths = G.hivePaths(h)
+      const side = paths.flatMap((p, k) => (k > 0 && p.length ? [k] : []))
+      h.bees.forEach((b, k) => {
+        if (k > 0 && b.path === 0 && side.length) G.setBeePath(s, h.at, k, side[k % side.length])
+      })
+    }
     // Patches are earned by discoveries now: spare ones grow the farm.
     while (s.clears > 0) {
       const cell = UNLOCK_ORDER.find((i) => !s.unlocked[i] && G.canClear(s, i))
@@ -142,19 +169,25 @@ function play(seed: number) {
     }
   }
 
-  function sellJunkSeeds() {
-    for (const seed of [...s.seeds]) if (!seed.label.startsWith('Seed from') && seed.label.includes(' × ')) G.sellSeed(s, seed.id)
+  /** Harvest a seed head the bot has no use for, and throw its seed away (and only that seed). */
+  function harvestJunk(i: number) {
+    const before = new Set(s.seeds.map((x) => x.id))
+    if (!G.harvestPod(s, i).ok) return
+    for (const seed of [...s.seeds]) if (!before.has(seed.id)) G.discardSeed(s, seed.id)
   }
 
   /** Let one check-in interval pass. */
   function pass() {
     chores()
     const before = new Set(s.codex)
+    const honeyBefore = s.honey
     // Real check-ins are never perfectly regular.
     const dt = INTERVAL + Math.floor(rng() * 7) - 3
     G.tick(s, dt, Infinity, rng)
     t += dt
-    for (const id of s.codex) if (!before.has(id)) found.set(id, t)
+    let bonuses = 0
+    for (const id of s.codex) if (!before.has(id)) { found.set(id, t); bonuses += discoveryBonus(id) }
+    earned += s.honey - honeyBefore - bonuses
   }
 
   function* waitFor(cond: () => boolean, tag: Tag): Generator<void, void> {
@@ -165,10 +198,18 @@ function play(seed: number) {
     }
   }
 
-  function* coinsFor(amount: number): Generator<void, void> {
+  function* honeyFor(amount: number): Generator<void, void> {
     saving = amount
-    yield* waitFor(() => s.coins >= amount, 'coins')
+    // While saving, farm on the step's empty patches too, or a layout that reserves every patch
+    // would leave nowhere to make the honey.
+    const keep = reserved
+    const lent = [...keep].filter((i) => !s.plots[i] && !G.isTaken(s, i))
+    reserved = new Set([...keep].filter((i) => !lent.includes(i)))
+    yield* waitFor(() => s.honey >= amount, 'honey')
+    reserved = keep
     saving = 0
+    // Farm flowers stay where they are planted now (they are not sold), so give the step its patches back.
+    for (const i of lent) yield* clear(i)
   }
 
   function* unlock(cells: number[]) {
@@ -181,18 +222,17 @@ function play(seed: number) {
     }
   }
 
-  /** Empty a patch: sell a grown flower, dig up a growing one, harvest a seed head first. */
+  /** Empty a patch: pull up its flower, harvesting a seed head first. */
   function* clear(i: number): Generator<void, void> {
     for (;;) {
       const f = s.plots[i]
       if (!f) return
       if (f.pod) {
         yield* waitFor(() => !s.plots[i]?.pod || (s.plots[i]!.pod!.left <= 0 && !G.bagFull(s)), 'other')
-        if (s.plots[i]?.pod) { G.harvestPod(s, i); sellJunkSeeds() }
+        if (s.plots[i]?.pod) harvestJunk(i)
         continue
       }
-      if (G.isMature(f)) sell(i)
-      else G.digUp(s, i)
+      pullUp(i)
     }
   }
 
@@ -203,7 +243,7 @@ function play(seed: number) {
     yield* waitFor(() => !G.bagFull(s), 'other')
     // A daisy seed can only be bought once the first daisy has bloomed into the codex.
     yield* waitFor(() => s.codex.includes(id), 'growth')
-    yield* coinsFor(codexSeedPrice(id))
+    yield* honeyFor(G.seedPrice(s, id))
     G.buyCodexSeed(s, id)
     return s.seeds.at(-1)!.id
   }
@@ -269,7 +309,7 @@ function play(seed: number) {
     let seed: G.Seed
     do {
       seed = yield* pod()
-      if (seed.species !== result) G.sellSeed(s, seed.id)
+      if (seed.species !== result) G.discardSeed(s, seed.id)
     } while (seed.species !== result)
     yield* clear(plantOn)
     G.plant(s, seed.id, plantOn)
@@ -301,7 +341,7 @@ function play(seed: number) {
     yield* have(DONOR, donor)
     for (;;) {
       const seed = yield* pod()
-      if (seed.species !== receiver) { G.sellSeed(s, seed.id); continue }
+      if (seed.species !== receiver) { G.discardSeed(s, seed.id); continue }
       yield* clear(SOLO)
       G.plant(s, seed.id, SOLO)
       noWater.add(SOLO)
@@ -320,7 +360,7 @@ function play(seed: number) {
         const options = s.codex.filter((x) => familyOf(x) === family)
         if (!options.length) throw new Error(`no ${family} to feed`)
         for (let k = 0; k < 3; k++) {
-          const affordable = options.filter((x) => codexSeedPrice(x) <= Math.max(50, (s.coins - saving) * 0.1))
+          const affordable = options.filter((x) => codexSeedPrice(x) <= Math.max(50, (s.honey - saving) * 0.1))
           const pick = (affordable.length ? affordable : options).sort((a, b) => FEED_CHANCE[species(b).tier] - FEED_CHANCE[species(a).tier] || codexSeedPrice(a) - codexSeedPrice(b))[0]
           const seed = yield* getSeed(pick)
           G.fillFeeder(s, seed)
@@ -347,16 +387,12 @@ function play(seed: number) {
       noWater.delete(RECEIVER)
       yield* until('oxeye-daisy')
     }],
-    ['Gerbera', function* () {
-      reserved = new Set()
-      yield* until('gerbera')
-    }],
     ['First hive bought', function* () {
       // A new garden has no hive: buy one, then move it to the breeding spot facing down.
       reserved = new Set([HIVE])
       yield* unlock([HIVE])
       yield* clear(HIVE)
-      yield* coinsFor(HIVE_PRICES[0])
+      yield* honeyFor(HIVE_PRICES[0])
       G.buyHive(s)
       const at = s.hives[0].at
       if (at !== HIVE) { yield* clear(HIVE); G.moveHive(s, at, HIVE) }
@@ -367,13 +403,26 @@ function play(seed: number) {
       yield* unlock([5, SOLO, 1])
       yield* bredAlone('oxeye-daisy', 'common-daisy', 'golden-marguerite')
     }],
+    ['Gerbera', function* () {
+      // Farm daisies stay grown now, so plant a fresh one for the can to water (again if it bloomed first).
+      reserved = new Set()
+      while (!s.codex.includes('gerbera')) {
+        const growing = farmCells().some((i) => s.plots[i]?.species === 'common-daisy' && !G.isMature(s.plots[i]))
+        if (!growing) {
+          const c = farmCells().find((i) => !s.plots[i]) ?? farmCells().find((i) => s.plots[i] && familyOf(s.plots[i]!.species) === 'daisy' && !fromBirds.has(i))
+          if (c !== undefined) { pullUp(c); yield* plantAt(c, 'common-daisy') }
+        }
+        yield* waitFor(() => true, 'growth')
+        yield
+      }
+    }],
     ['Shasta Daisy', function* () {
       yield* move(SOLO, DONOR)
       yield* hybrid('golden-marguerite', 'oxeye-daisy', { 6: 'common-daisy', 8: 'common-daisy' }, 'shasta-daisy')
     }],
     ['Bird feeder', function* () {
       reserved = new Set()
-      yield* coinsFor(100)
+      yield* honeyFor(100)
       G.buyFeeder(s)
     }],
     ['Red and Yellow Tulips (bird)', () => bird('daisy', ['red-tulip', 'yellow-tulip'])],
@@ -435,7 +484,7 @@ function play(seed: number) {
   ]
 
   for (const [name, step] of steps) {
-    waits = { coins: 0, growth: 0, bird: 0, bees: 0, other: 0 }
+    waits = { honey: 0, growth: 0, bird: 0, bees: 0, other: 0 }
     stepStart = t
     const it = step()
     for (;;) {
@@ -445,11 +494,11 @@ function play(seed: number) {
       if (t > LIMIT) break
     }
     reserved = new Set()
-    milestones.push({ name, at: t, coins: s.coins, can: G.ownedCan(s)?.name ?? 'none', plots: G.unlockedCount(s), borrowed, waits })
+    milestones.push({ name, at: t, honey: s.honey, can: G.ownedCan(s)?.name ?? 'none', plots: G.unlockedCount(s), borrowed, waits })
     if (t > LIMIT) break
   }
   void stepStart
-  if (process.env.SIM_DUMP) writeFileSync('sim/dump.json', JSON.stringify({ seeds: s.seeds, plots: s.plots.map((p, i) => p && { i, ...p }).filter(Boolean), hives: s.hives, feeder: s.feeder, codex: s.codex, coins: s.coins, reserved: [...reserved] }, null, 1))
+  if (process.env.SIM_DUMP) writeFileSync('sim/dump.json', JSON.stringify({ seeds: s.seeds, plots: s.plots.map((p, i) => p && { i, ...p }).filter(Boolean), hives: s.hives, feeder: s.feeder, codex: s.codex, honey: s.honey, reserved: [...reserved], unlocked: s.unlocked, clears: s.clears, saving }, null, 1))
   return { milestones, found, earned, s, stranded }
 }
 
@@ -458,19 +507,19 @@ it('playthrough', () => {
   const lines: string[] = [`Check-in every ${INTERVAL}s, ${RUNS} runs. Times are game time from a new garden (median run shown, min-max in brackets).`, '']
   const names = runs[0].milestones.map((m) => m.name)
   let prev = 0
-  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Coins then | Can, plots | Patches borrowed |')
+  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Honey then | Can, plots | Patches borrowed |')
   lines.push('|---|---|---|---|---|---|---|---|')
   names.forEach((name, k) => {
     const ats = runs.map((r) => r.milestones[k]?.at ?? NaN).sort((a, b) => a - b)
     const med = runs.map((r) => r.milestones[k]).filter(Boolean).sort((a, b) => a.at - b.at)[Math.floor(runs.length / 2)]
     if (!med) return
     const waits = Object.entries(med.waits).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([tag, v]) => `${tag} ${formatDuration(v)}`).join(', ')
-    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.coins)} | ${med.can}, ${med.plots} | ${med.borrowed} |`)
+    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.honey)} | ${med.can}, ${med.plots} | ${med.borrowed} |`)
     prev = med.at
   })
   const last = runs[0].s
   lines.push('', 'Patches are earned: 3 to start, 1 to clear at once, 1 per discovery. "Patches borrowed" is how many more the bot\'s fixed layout had needed by then.')
-  lines.push('', `Run 1 ended with can: ${last.can?.id}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, coins earned selling: ${formatNumber(runs[0].earned)}`)
+  lines.push('', `Run 1 ended with can: ${last.can?.id}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, honey made by bees: ${formatNumber(runs[0].earned)}`)
   lines.push(`Orchid seeds from birds planted with no host, per run: ${runs.map((r) => r.stranded).join(', ')}`)
   lines.push(`Growth needed (base seconds): ${['shasta-daisy', 'semper-augustus', 'black-baccara', 'blue-rose', 'golden-rayed-lily', 'ghost-orchid'].map((x) => `${x} ${formatDuration(growthNeeded(x as SpeciesId))}`).join(', ')}`)
   console.log(lines.join('\n'))

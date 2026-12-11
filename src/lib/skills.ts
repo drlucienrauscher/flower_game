@@ -3,7 +3,7 @@
 
 export type SkillId =
   | 'deep-soak' | 'quick-refill'
-  | 'busy-bees' | 'haggler'
+  | 'busy-bees' | 'sweet-shapes'
 
 export type BranchId = 'watering' | 'garden'
 
@@ -40,8 +40,8 @@ export const SKILLS: Skill[] = [
     effect: '+20% honey from every flower', maxRank: 3, cost: [1, 2, 3],
   },
   {
-    id: 'haggler', branch: 'garden', name: 'Haggler',
-    effect: '+20% coins when selling flowers', maxRank: 3, cost: [1, 2, 3],
+    id: 'sweet-shapes', branch: 'garden', name: 'Sweet shapes',
+    effect: '+20% honey from flowers in their family\'s shape', maxRank: 3, cost: [1, 2, 3],
     requires: { id: 'busy-bees', rank: 1 },
   },
 ]
@@ -74,4 +74,5 @@ export function prerequisiteMet(ranks: SkillRanks, id: SkillId): boolean {
 export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
 export const refillMult = (r: SkillRanks) => 1 - 0.15 * rankOf(r, 'quick-refill')
 export const honeyMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'busy-bees')
-export const saleMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'haggler')
+/** Multiplier on the honey of flowers that stand in their family's shape. */
+export const shapeSkillMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'sweet-shapes')
