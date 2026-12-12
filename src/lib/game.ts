@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, FIELD_CELLS, FIELD_SIDE,
-  NECTAR_SECONDS, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN,
+  NECTAR_SECONDS, STARTING_HONEY, THORN_SLOWDOWN,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
@@ -94,14 +94,12 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 26
+  version: 27
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
-  /** Grown flowers kept off the field (at most STORAGE_SIZE). They neither grow nor make honey. */
-  storage: Flower[]
   /** Species that have bloomed at least once. */
   codex: SpeciesId[]
   nextId: number
@@ -138,12 +136,11 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 26,
+    version: 27,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: its bee forages the first daisy seed.
     seeds: [],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
-    storage: [],
     codex: [],
     nextId: 1,
     totalBred: 0,
@@ -736,41 +733,6 @@ export function harvestPod(state: GameState, index: number): Outcome {
   f.growth = 0
   f.regrowing = true
   return done(`Harvested a seed: ${pod.label}. The ${speciesName(f.species)} grows back.`)
-}
-
-/** True when the storage can't take another flower. */
-export function storageFull(state: GameState): boolean {
-  return state.storage.length >= STORAGE_SIZE
-}
-
-/** Lift a grown flower off the field into storage. It makes no honey until it is planted again. */
-export function storeFlower(state: GameState, plotIndex: number): Outcome {
-  const flower = state.plots[plotIndex]
-  if (!isMature(flower)) return fail('Only fully grown flowers can be stored.')
-  if (flower.pod) return fail('It has gone to seed. Harvest the seed instead.')
-  if (storageFull(state)) return fail(`Your storage is full (${STORAGE_SIZE} flowers). Plant or throw one away first.`)
-  state.storage.push(flower)
-  state.plots[plotIndex] = null
-  return done(`Stored ${flowerName(flower)}.`)
-}
-
-/** Plant a stored flower back on an empty cleared patch, fully grown. */
-export function unstoreFlower(state: GameState, flowerId: number, plotIndex: number): Outcome {
-  const idx = state.storage.findIndex((f) => f.id === flowerId)
-  if (idx < 0) return fail('That flower is no longer in storage.')
-  if (isHive(state, plotIndex)) return fail('A hive stands there.')
-  if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
-  const [flower] = state.storage.splice(idx, 1)
-  state.plots[plotIndex] = flower
-  return done(`Planted ${flowerName(flower)} from storage.`)
-}
-
-/** Throw away a stored flower, for nothing. */
-export function discardStored(state: GameState, flowerId: number): Outcome {
-  const idx = state.storage.findIndex((f) => f.id === flowerId)
-  if (idx < 0) return fail('That flower is no longer in storage.')
-  const [flower] = state.storage.splice(idx, 1)
-  return done(`Threw away ${flowerName(flower)} from storage.`)
 }
 
 /** Throw a seed away, for nothing. */

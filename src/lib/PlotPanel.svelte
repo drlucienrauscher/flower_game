@@ -10,7 +10,7 @@
   } from './economy'
   import {
     bagFull, beeRoute, harvestPod, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, storageFull, underThorns, needsHost, digUp,
+    honeyMultipliers, underThorns, needsHost, digUp,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -23,7 +23,6 @@
     index,
     seedLabel,
     onplant,
-    onstore,
     moving,
     onmove,
     hiveSkillsOpen,
@@ -33,8 +32,6 @@
     /** Label of the seed selected in the bag, if any. */
     seedLabel: string | null
     onplant: () => void
-    /** Move this grown flower into storage. */
-    onstore: () => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
     onmove: () => void
@@ -167,16 +164,6 @@
       <p class="lore">{species(flower.species).lore}</p>
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">
-        {#if !flower.pod}
-        <button
-          class="small"
-          onclick={onstore}
-          disabled={storageFull(game)}
-          title={storageFull(game) ? 'Your storage is full. Plant or throw away a stored flower first.' : 'Keep this flower in storage for later; it makes no honey there'}
-        >
-          Store
-        </button>
-        {/if}
         {@render moveButton()}
         {#if digging === flower.id}
           <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold">Pull it up for good</button>

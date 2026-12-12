@@ -1,10 +1,10 @@
 // Bringing old saves up to date. Each step takes a save from one version to the next and keeps
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
-import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, STORAGE_SIZE } from './economy'
+import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE } from './economy'
 import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, forageSeconds, pointsSpent, type HiveSkillId, type HiveSkillRanks } from './hives'
 import { FAMILIES, familyOf } from './species'
-import { CENTRE, HIVE_FACING, growthProgress, newHive, resetBees, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+import { CENTRE, HIVE_FACING, growthProgress, hivePaths, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
 /** The bird feeder old saves had on the fence. */
 export interface OldFeeder {
@@ -33,7 +33,12 @@ export type OldState = Omit<GameState, 'version' | 'hives'> & {
   clears: number
   feeder: OldFeeder
   hives: OldHive[]
+  /** Grown flowers kept off the field. */
+  storage: Flower[]
 }
+
+/** How many flowers the storage held, before version 27 took it away. */
+const STORAGE_SIZE = 6
 
 /** Where an old save's single hive went when hives became placeable. */
 const STARTING_HIVE = 11
@@ -284,6 +289,36 @@ export function toHiveTree(old: OldState): number {
     resetBees(hive)
     return hive
   })
-  state.version = 26
+  ;(state as { version: number }).version = 26
   return back
+}
+
+/**
+ * Version 26 kept up to six grown flowers in storage; version 27 has none (with every patch open,
+ * the field itself is the place to keep a flower). Each stored flower goes back on the field, grown,
+ * on an empty patch no bee flies over (farthest from the hive first), so the bees' work is unchanged.
+ * Any that don't fit become seeds in the bag, even past its size, so nothing is lost. Returns what
+ * went where.
+ */
+export function toNoStorage(state: GameState & { storage?: Flower[] }): { planted: number; seeds: number } {
+  const stored = state.storage ?? []
+  delete state.storage
+  state.version = 27
+  const onPath = new Set(state.hives.flatMap((h) => hivePaths(h).flat()))
+  const hive = state.hives[0]?.at ?? CENTRE
+  const far = (i: number) => Math.abs((i % FIELD_SIDE) - (hive % FIELD_SIDE)) + Math.abs(Math.floor(i / FIELD_SIDE) - Math.floor(hive / FIELD_SIDE))
+  const free = state.plots.map((_, i) => i).filter((i) => !state.plots[i] && !isTaken(state, i) && !onPath.has(i)).sort((a, b) => far(b) - far(a))
+  let planted = 0
+  let seeds = 0
+  for (const f of stored) {
+    const at = free.shift()
+    if (at !== undefined) {
+      state.plots[at] = f
+      planted++
+    } else {
+      state.seeds.push({ id: f.id, species: f.species, label: `${speciesName(f.species)} seed (from storage)` })
+      seeds++
+    }
+  }
+  return { planted, seeds }
 }

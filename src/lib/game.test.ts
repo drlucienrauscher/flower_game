@@ -6,18 +6,18 @@ import {
 import {
   bagFull, harvestPod, setBeePath, beeRoute, hivePaths, learnHiveSkill, newHive as makeHive, pathDirections, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn,
-  tick, plotNectar, honeyMultipliers, discardStored, storageFull, honeyPerMinute, hiveHoneyPerMinute,
-  storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
+  tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
+  underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   buyHivePoint, freePoints, resetHiveSkills, evolveHive, setForage, setBeeAsleep, wildSeeds, beeHoneyPerMinute,
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
-  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toWiderField, widerIndex,
+  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toWiderField, widerIndex,
   type OldState,
 } from './legacy'
 import {
   BEE_LEG_SECONDS, FIELD_SIDE, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
-  STORAGE_SIZE, THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
+  THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
@@ -112,6 +112,7 @@ function oldGame(): OldState {
   s.unlocked = Array.from({ length: FIELD_SIDE * FIELD_SIDE }, (_, i) => i === CENTRE || i === CENTRE + 1)
   s.clears = 0
   s.feeder = { seeds: [], wait: 0, points: 0, skills: {} }
+  s.storage = []
   return s
 }
 
@@ -504,7 +505,6 @@ describe('game', () => {
     const head = s.plots[24]!
     expect(inBloom(head)).toBe(false)
     expect(plotNectar(s)[12]).toBe(0)
-    expect(storeFlower(s, 24).ok).toBe(false)
     expect(harvestPod(s, 24).ok).toBe(false) // not ripe
     tick(s, POD_RIPEN_SECONDS, Infinity, noLuck)
     const bred = s.totalBred
@@ -556,37 +556,6 @@ describe('game', () => {
     const s = pathField({ 23: ['red-tulip', true] })
     tick(s, 1000, 4 * BEE_LEG_SECONDS, noLuck) // one round trip (11, 12, 11, home): patch 1 is visited twice
     expect(s.honey).toBeCloseTo(2 * honeyPerSecond('red-tulip') * NECTAR_SECONDS)
-  })
-
-  it('stores grown flowers off the field, where they make no honey, and plants or sells them later', () => {
-    const s = field({ 23: 'dog-rose' })
-    const id = s.plots[23]!.id
-    expect(storeFlower(s, 23).ok).toBe(false) // still growing
-    expect(storeFlower(s, 24).ok).toBe(false) // empty patch
-    tick(s, 1e6, Infinity, noLuck)
-    expect(storeFlower(s, 23).ok).toBe(true)
-    expect(s.plots[23]).toBeNull()
-    expect(plotNectar(s).every((n) => n === 0)).toBe(true)
-    expect(unstoreFlower(s, id, 0).ok).toBe(false) // overgrown
-    s.plots[25] = { id: 99, species: 'red-tulip', growth: 0 }
-    expect(unstoreFlower(s, id, 25).ok).toBe(false) // occupied
-    expect(unstoreFlower(s, id, 24).ok).toBe(true)
-    expect(isMature(s.plots[24])).toBe(true)
-    expect(storeFlower(s, 24).ok).toBe(true)
-    const honey = s.honey
-    expect(discardStored(s, id).ok).toBe(true) // thrown away, for nothing
-    expect(s.honey).toBe(honey)
-    expect(s.storage).toHaveLength(0)
-    expect(discardStored(s, id).ok).toBe(false)
-  })
-
-  it('the storage holds at most STORAGE_SIZE flowers', () => {
-    const cells: Record<number, [SpeciesId, boolean]> = {}
-    for (let i = 0; i <= STORAGE_SIZE; i++) cells[i] = ['dog-rose', true]
-    const s = field(cells)
-    for (let i = 0; i < STORAGE_SIZE; i++) expect(storeFlower(s, i).ok).toBe(true)
-    expect(storageFull(s)).toBe(true)
-    expect(storeFlower(s, STORAGE_SIZE).ok).toBe(false)
   })
 })
 
@@ -1082,6 +1051,27 @@ describe('honey shapes', () => {
 })
 
 describe('old saves', () => {
+  it('version 26 loses its storage: stored flowers go back on empty patches off the bee paths, the rest to the bag', () => {
+    const s = garden() as GameState & { storage?: Flower[] }
+    ;(s as { version: number }).version = 26
+    const rose: Flower = { id: 70, species: 'red-rose', growth: 1e6 }
+    s.storage = [rose]
+    expect(toNoStorage(s)).toEqual({ planted: 1, seeds: 0 })
+    expect(s.version).toBe(27)
+    expect('storage' in s).toBe(false)
+    const at = s.plots.findIndex((f) => f?.id === 70)
+    expect(hivePaths(s.hives[0]).flat()).not.toContain(at)
+    expect([0, 6, 42, 48]).toContain(at) // a far corner
+    // With no free patch, a stored flower becomes a seed, even past the bag's size.
+    const t = garden() as GameState & { storage?: Flower[] }
+    t.plots = t.plots.map((f, i) => f ?? (t.hives.some((h) => h.at === i) ? null : { id: 200 + i, species: 'common-daisy', growth: 0 }))
+    fillBag(t)
+    t.storage = [{ id: 71, species: 'white-rose', growth: 1e6 }]
+    expect(toNoStorage(t)).toEqual({ planted: 0, seeds: 1 })
+    expect(t.seeds.at(-1)).toMatchObject({ id: 71, species: 'white-rose' })
+    expect(t.seeds.length).toBe(bagSize(t) + 1)
+  })
+
   it('version 25 comes to the hive: every patch open, the feeder gone, skills kept as points, found families foraged', () => {
     const s = oldGarden()
     s.codex = ['common-daisy', 'red-tulip', 'dog-rose']

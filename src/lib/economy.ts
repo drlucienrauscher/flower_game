@@ -67,8 +67,6 @@ export const NECTAR_SECONDS = 10
 
 /** Most seeds the bag can hold. Plant or throw away seeds to make room. */
 export const SEED_BAG_SIZE = 5
-/** Most grown flowers the storage can hold. Stored flowers make no honey. */
-export const STORAGE_SIZE = 6
 /** A new garden has no honey: its bees make all of it, from flowers on their paths. */
 export const STARTING_HONEY = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */

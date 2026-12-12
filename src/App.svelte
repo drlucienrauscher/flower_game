@@ -10,10 +10,9 @@
   import CodexMenu from './lib/CodexMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { FIELD_SIDE, STORAGE_SIZE, formatNumber } from './lib/economy'
+  import { FIELD_SIDE, formatNumber } from './lib/economy'
   import {
-    bagFull, bagSize, moveFlower, flowerName, isMature, plant, discardSeed,
-    discardStored, storageFull, storeFlower, unstoreFlower,
+    bagFull, bagSize, moveFlower, isMature, plant, discardSeed,
     hiveOn,
     honeyPerMinute,
     CENTRE,
@@ -29,8 +28,6 @@
   let gardenWidth = $state(FIELD_WIDTH)
   const fieldZoom = $derived(Math.min(1, gardenWidth / FIELD_WIDTH))
   let selectedSeed = $state<number | null>(null)
-  /** Stored flower picked to plant back on the field (by flower id). */
-  let selectedStored = $state<number | null>(null)
   let selectedPlot = $state<number | null>(CENTRE)
   /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
@@ -38,17 +35,12 @@
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
-  const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
-  /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
-  const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
-  const planting = $derived(selectedSeed !== null || storedFlower !== null)
+  /** What the next click on empty soil plants: the picked seed. */
+  const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
+  const planting = $derived(selectedSeed !== null)
   let codexOpen = $state(false)
 
   function plantAt(plotIndex: number) {
-    if (storedFlower) {
-      if (act((s) => unstoreFlower(s, storedFlower.id, plotIndex))) selectedStored = null
-      return
-    }
     if (selectedSeed === null) return
     if (act((s) => plant(s, selectedSeed!, plotIndex))) selectedSeed = null
   }
@@ -82,24 +74,12 @@
     hiveSkillsAt = null
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
-    selectedStored = null
   }
 
-  /** Pick a seed or a stored flower to plant (clicking the picked one again un-picks it). */
-  function pickToPlant(kind: 'seed' | 'stored', id: number) {
-    const seedId = kind === 'seed' && selectedSeed !== id ? id : null
-    const storedId = kind === 'stored' && selectedStored !== id ? id : null
-    selectedSeed = seedId
-    selectedStored = storedId
+  /** Pick a seed to plant (clicking the picked one again un-picks it). */
+  function pickSeed(id: number) {
+    selectedSeed = selectedSeed !== id ? id : null
     movingFrom = null
-  }
-
-  function storeAt(plotIndex: number) {
-    act((s) => storeFlower(s, plotIndex))
-  }
-
-  function throwAwayStored(id: number) {
-    if (act((s) => discardStored(s, id)) && selectedStored === id) selectedStored = null
   }
 
   function throwAwaySelectedSeed() {
@@ -113,7 +93,6 @@
   function reset() {
     confirmingReset = false
     selectedSeed = null
-    selectedStored = null
     movingFrom = null
     selectedPlot = CENTRE
     pickedBee.hive = null
@@ -159,9 +138,7 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : storedFlower
-              ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : game.codex.length === 0
+            : game.codex.length === 0
                 ? 'Your bee flies out of the hive and brings home a wild daisy seed: it sows it on the empty patch of its path. Watch it grow.'
                 : 'Select the hive for its skills and its bees. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen, and honey buys skill points.'}
         </span>
@@ -192,7 +169,6 @@
         index={i}
         {seedLabel}
         onplant={() => plantAt(i)}
-        onstore={() => storeAt(i)}
         moving={movingFrom === i}
         onmove={() => toggleMove(i)}
         hiveSkillsOpen={hiveSkillsAt === i}
@@ -212,7 +188,7 @@
       <ul class="seeds">
         {#each game.seeds as seed (seed.id)}
           <li>
-            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => pickToPlant('seed', seed.id)}>
+            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => pickSeed(seed.id)}>
               <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
             </button>
           </li>
@@ -224,23 +200,6 @@
           <button class="small" onclick={throwAwaySelectedSeed} title="Seeds are not sold: this throws it away">Throw away</button>
         {/if}
       {/if}
-    </section>
-
-    <section class="panel">
-      <h2>Storage <small class:full={storageFull(game)}>({game.storage.length}/{STORAGE_SIZE})</small></h2>
-      {#if game.storage.length === 0}
-        <p class="hint">Store grown flowers here to keep them for later. Stored flowers make no honey.</p>
-      {/if}
-      <ul class="stored">
-        {#each game.storage as f (f.id)}
-          <li>
-            <button class="seed" class:primary={selectedStored === f.id} title="Pick to plant it back on the field" onclick={() => pickToPlant('stored', f.id)}>
-              <span class="stored-flower"><Flower species={f.species} scale={1} /></span><span>{flowerName(f)}</span>
-            </button>
-            <button class="small" title="Throw this flower away: flowers are not sold" onclick={() => throwAwayStored(f.id)}>Throw away</button>
-          </li>
-        {/each}
-      </ul>
     </section>
 
     <section class="panel">
@@ -370,29 +329,6 @@
     justify-content: flex-start;
     text-align: left;
     font-size: 0.8rem;
-  }
-  .stored {
-    list-style: none;
-    padding: var(--p);
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: calc(2 * var(--p));
-  }
-  .stored li {
-    display: flex;
-    gap: calc(2 * var(--p));
-    align-items: stretch;
-  }
-  .stored .seed {
-    flex: 1;
-    min-width: 0;
-  }
-  .stored-flower {
-    height: 20px;
-    overflow: hidden;
-    display: inline-flex;
-    align-items: flex-start;
   }
   .log {
     list-style: none;

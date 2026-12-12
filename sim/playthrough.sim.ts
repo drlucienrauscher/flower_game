@@ -101,7 +101,6 @@ function play(seed: number) {
   let earned = 0
   let copies = 0
   let dug = 0
-  let stored = 0
 
   const permanent = () => {
     const out = new Set<number>()
@@ -157,7 +156,7 @@ function play(seed: number) {
     if (!f) return
     const orchid = familyOf(f.species) === 'orchid' && !G.isMature(f)
     let to = parking(orchid)
-    const many = (id: SpeciesId) => s.plots.filter((g) => g?.species === id).length + s.storage.filter((g) => g.species === id).length > 1
+    const many = (id: SpeciesId) => s.plots.filter((g) => g?.species === id).length > 1
     if (to === undefined && (species(f.species).tier > 1 || !many(f.species))) {
       // A full field: pull up a common flower or a spare copy the step doesn't use, and park it there.
       const spareOnes = s.plots.map((_, j) => j)
@@ -166,7 +165,6 @@ function play(seed: number) {
       if (spareOnes.length) { pull(spareOnes[0]); to = parking(orchid) }
     }
     if (to !== undefined) G.moveFlower(s, i, to)
-    else if (!many(f.species) && G.isMature(f) && G.storeFlower(s, i).ok) stored++
     else { pull(i); dug++ }
   }
 
@@ -412,15 +410,6 @@ function play(seed: number) {
       yield* grow([i])
       return
     }
-    const kept = s.storage.find((g) => g.species === id)
-    if (!fresh && kept && spare(id, i, false) === undefined) {
-      yield* clear(i)
-      G.unstoreFlower(s, kept.id, i)
-      placed.add(kept.id)
-      yield* unpod(i)
-      yield* grow([i])
-      return
-    }
     if (!fresh) {
       const j = spare(id, i, false) ?? spare(id, i, 'any')
       if (j !== undefined) {
@@ -478,10 +467,8 @@ function play(seed: number) {
     }
     if (s.plots[26]?.species !== id) {
       const j = spare(id, 26, false) ?? spare(id, 26, 'any')
-      const kept = s.storage.find((g) => g.species === id)
-      if (j !== undefined) moveTo(j, 26)
-      else if (kept) { G.unstoreFlower(s, kept.id, 26); placed.add(kept.id) }
-      else throw new Error(`no ${id} to copy`)
+      if (j === undefined) throw new Error(`no ${id} to copy`)
+      moveTo(j, 26)
     }
     placed.add(s.plots[26]!.id)
     // The donor: another of it, else the cheapest grown flower of its family that can be spared.
@@ -762,7 +749,7 @@ function play(seed: number) {
     milestones.push({ name, at: t, honey: s.honey, tending: h.skills.tending ?? 0, points: h.points, bees: beeSpecies(h).name, waits })
   }
   if (process.env.SIM_DUMP) writeFileSync('sim/dump.json', JSON.stringify({ failed, seeds: s.seeds, plots: s.plots.map((p, i) => p && { i, ...p }).filter(Boolean), hive: h, codex: s.codex, honey: s.honey, reserved: [...reserved], placed: [...placed], saving, t, lost, benching, waitingOn, fetching, wanted: [...wanted], milestones: milestones.map((m) => [m.name, m.at]) }, null, 1))
-  return { milestones, earned, s, copies, dug, stored, failed }
+  return { milestones, earned, s, copies, dug, failed }
 }
 
 it('playthrough', () => {
@@ -806,7 +793,7 @@ it('playthrough', () => {
   lines.push('', 'growth: a flower growing or a sport/hybrid coming up; forage: bees bringing a wild seed; bees: a seed head forming and ripening (crosses and copies); honey: saving up for a skill point; other: anything else.')
   const last = runs[0].s
   lines.push('', `Run 1 ended with ${beeSpecies(last.hives[0]).name}s, ${last.hives[0].points} points (Tending ${last.hives[0].skills.tending ?? 0}), codex ${last.codex.length}/${SPECIES.length}, honey made by bees: ${formatNumber(runs[0].earned)}`)
-  lines.push(`Seeds bred on the copy bench, per run: ${runs.map((r) => r.copies).join(', ')}. Rare flowers pulled up for want of room: ${runs.map((r) => r.dug).join(', ')}; stored: ${runs.map((r) => r.stored).join(', ')}.`)
+  lines.push(`Seeds bred on the copy bench, per run: ${runs.map((r) => r.copies).join(', ')}. Rare flowers pulled up for want of room: ${runs.map((r) => r.dug).join(', ')}.`)
   lines.push(`Growth needed (base seconds): ${['shasta-daisy', 'semper-augustus', 'black-baccara', 'blue-rose', 'golden-rayed-lily', 'ghost-orchid'].map((x) => `${x} ${formatDuration(growthNeeded(x as SpeciesId))}`).join(', ')}`)
   console.log(lines.join('\n'))
   writeFileSync(`sim/result-${INTERVAL}s.md`, lines.join('\n') + '\n')

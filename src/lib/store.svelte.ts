@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -30,6 +30,8 @@ let feederFrom: number | null = null
 let calledFrom: number | null = null
 /** Set when a version 25 save came to the hive-centred garden: seeds the feeder gave back. */
 let treeFrom: number | null = null
+/** Set when a version 26 save lost its storage: where the stored flowers went. */
+let storageTo: { planted: number; seeds: number } | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -57,7 +59,8 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 26) return loaded
+  if (loaded.version === 27) return loaded
+  if (loaded.version === 26) return toStorageless(loaded)
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -83,7 +86,14 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return state as unknown as GameState
+  return toStorageless(state as unknown as GameState)
+}
+
+/** Version 26 had a storage for grown flowers: they go back on the field. */
+function toStorageless(state: GameState): GameState {
+  const to = toNoStorage(state)
+  if (to.planted + to.seeds) storageTo = to
+  return state
 }
 
 /** The bee the player clicked on the field: its hive's patch and its number in that hive. UI only, not saved. */
@@ -189,7 +199,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 26) return saved as GameState
+    if (saved.version === 27) return saved as GameState
+    // Version 26 had a storage for grown flowers; tidyLoaded() puts them back on the field.
+    if (saved.version === 26) {
+      backupSave(raw, 'version 26, before the storage went')
+      return saved as unknown as GameState
+    }
     // Version 25 had the bird feeder and patches to clear; tidyLoaded() brings it up to date.
     if (saved.version === 25) {
       backupSave(raw, 'version 25, before everything went through the hive')
@@ -302,6 +317,11 @@ export function startLoop(): () => void {
   if (feederFrom !== null) {
     notify(`Every garden now has its bird feeder from the start, and the shop and the gardener's skill tree are gone. Seeds come from the bird, or from crossing two of a flower. Each seed it eats gives the feeder seed points for its skills.${feederFrom ? ` Far travellers is gone too, and your jar got back the ${formatNumber(feederFrom)} honey it cost.` : ''}`, false)
     feederFrom = null
+  }
+  if (storageTo) {
+    const { planted, seeds } = storageTo
+    notify(`The storage is gone: with every patch open, the field is the place to keep a flower.${planted ? ` ${planted} stored flower${planted === 1 ? ' is' : 's are'} back on the field, on patches no bee flies over.` : ''}${seeds ? ` ${seeds} didn't fit and became seed${seeds === 1 ? '' : 's'} in your bag.` : ''}`, false)
+    storageTo = null
   }
   if (treeFrom !== null) {
     notify(`Everything now goes through the hive. Every patch of the field is open, and the bird feeder is gone: your bees bring wild seeds home and sow them on the empty patches of their paths. Honey buys skill points for the hive's skill tree; your hive kept every skill it had.${treeFrom ? ` The seed in the feeder went back to your bag.` : ''} Open the hive's Bees tab to see each bee's path or put a bee to sleep.`, false)
