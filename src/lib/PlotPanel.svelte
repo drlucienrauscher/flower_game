@@ -136,7 +136,7 @@
         <p class="sub">
           <PixelSprite grid={ICONS.pod} scale={2} />Gone to seed: {pod.label}{#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
         </p>
-        <p class="sub hint">It makes no honey now. Harvesting gives one seed, and the flower grows back.</p>
+        <p class="sub hint">It gives no pollen now. Harvesting gives one seed, and the flower grows back.</p>
         {#if pod.left <= 0}
           <div class="actions">
             <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
@@ -147,7 +147,7 @@
         {/if}
       {:else}
         <p class="sub">
-          <PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(plotNectar(game)[index!])} nectar per bee visit
+          <PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(plotNectar(game)[index!])} pollen per bee visit
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
         {#if multiplier > 1}
@@ -158,7 +158,7 @@
             <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On a path of hive {v.n}, patch {v.at} from the hive.</p>
           {/each}
         {:else}
-          <p class="sub warn">No bee visits it, so it makes no honey. Put it on a hive's path.</p>
+          <p class="sub warn">No bee visits it, so its pollen blows away on the wind. Put it on a hive's path, or catch the puffs.</p>
         {/if}
       {/if}
       <p class="lore">{species(flower.species).lore}</p>

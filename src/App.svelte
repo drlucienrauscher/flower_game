@@ -11,6 +11,7 @@
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, formatNumber } from './lib/economy'
+  import { forageFamilies } from './lib/hives'
   import {
     bagFull, bagSize, moveFlower, isMature, plant, discardSeed,
     hiveOn,
@@ -39,6 +40,9 @@
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const planting = $derived(selectedSeed !== null)
   let codexOpen = $state(false)
+  /** The seed bag shows once seeds are part of the game: from Wild sowing, or the first seed or flower. */
+  const bagShown = $derived(game.seeds.length > 0 || game.codex.length > 0 || game.hives.some((h) => forageFamilies(h.skills).length > 0))
+  const hasBee = $derived(game.hives.some((h) => h.bees.length > 0))
 
   function plantAt(plotIndex: number) {
     if (selectedSeed === null) return
@@ -113,9 +117,9 @@
   </div>
   <div class="stats">
     <div class="stat panel">
-      <PixelSprite grid={ICONS.honey} scale={4} label="Honey" />
-      <div title="Honey your bees make a minute with the garden as it stands">
-        <span>Honey</span><strong>{formatNumber(Math.floor(game.honey))}</strong>
+      <PixelSprite grid={ICONS.puff} scale={4} label="Pollen" />
+      <div title="Pollen your bees bring home a minute with the garden as it stands">
+        <span>Pollen</span><strong>{formatNumber(Math.floor(game.honey))}</strong>
         <small class="rate">{rate > 0 && rate < 10 ? rate.toFixed(1) : formatNumber(Math.round(rate))}/min</small>
       </div>
     </div>
@@ -138,9 +142,13 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : game.codex.length === 0
-                ? 'Your bee flies out of the hive and brings home a wild daisy seed: it sows it on the empty patch of its path. Watch it grow.'
-                : 'Select the hive for its skills and its bees. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen, and honey buys skill points.'}
+            : !hasBee
+              ? 'Pollen drifts in from the meadow. Click a puff to take it to the hive, then select the hive to make your first honeycomb: put it into a Worker bee.'
+              : game.codex.length === 0
+                ? bagShown
+                  ? 'Your bee brings home a wild daisy seed and sows it on the empty patch of its path. Watch it grow: a flower in bloom on its path is pollen every trip.'
+                  : 'Your bee flies its path and catches the pollen drifting past. Your next skill, Wild sowing, has it bring home wild seeds to grow flowers.'
+                : 'Select the hive for its skills and its bees. Bees take the pollen of the flowers in bloom on their paths home, and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed, and that trip brings nothing home. The hive makes pollen into honeycombs, for its skill tree.'}
         </span>
       {/if}
     </div>
@@ -178,6 +186,7 @@
         }}
       />
     {/if}
+    {#if bagShown}
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{bagSize(game)})</small></h2>
       {#if game.seeds.length === 0}
@@ -201,6 +210,7 @@
         {/if}
       {/if}
     </section>
+    {/if}
 
     <section class="panel">
       <h2>Log</h2>

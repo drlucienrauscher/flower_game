@@ -90,6 +90,30 @@ export const ICONS: Record<string, PixelGrid> = {
     '..w..',
     '..o..',
   ], { o: '#f6d040', w: '#ffffff', y: '#fff2a0' }),
+  /** A puff of pollen drifting on the wind. */
+  puff: sprite([
+    '..o.o..',
+    '.oyyyo.',
+    'oywyyyo',
+    '.yyyyy.',
+    'oyyyyyo',
+    '.o.o.o.',
+  ], { o: '#e0a826', y: '#ffe680', w: '#fffbe0' }),
+  /** A rare golden puff, worth a minute of honey. */
+  goldenPuff: sprite([
+    '..o.o..',
+    '.oyyyo.',
+    'oywyyyo',
+    '.yyyyy.',
+    'oyyyyyo',
+    '.o.o.o.',
+  ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
+  /** Pollen on a flower no bee has come for yet. */
+  pollen: sprite([
+    'y...y..',
+    '..w...y',
+    '.y..y..',
+  ], { y: '#ffd84a', w: '#fffbe0' }),
   bee: sprite([
     '....lll.lll.',
     '...lwwwlwwwl',

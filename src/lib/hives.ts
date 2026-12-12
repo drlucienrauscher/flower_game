@@ -9,8 +9,8 @@ import type { FamilyId } from './species'
 
 export type HiveSkillId =
   | 'longer-paths' | 'back-path' | 'side-paths' | 'bent-paths'
-  | 'tending' | 'more-bees' | 'quick-wings' | 'comb'
-  | 'quick-foraging' | 'tulip-fields' | 'rose-hedges' | 'lily-ponds' | 'orchid-glades'
+  | 'worker-bee' | 'tending' | 'more-bees' | 'quick-wings' | 'comb'
+  | 'wild-sowing' | 'quick-foraging' | 'tulip-fields' | 'rose-hedges' | 'lily-ponds' | 'orchid-glades'
   | 'quick-ripening' | 'bigger-bag'
 
 export type HiveBranchId = 'paths' | 'bees' | 'foraging' | 'seeds'
@@ -54,8 +54,10 @@ export const HIVE_NAMES = ['Straw skep', 'Wooden hive', 'Bee house', 'Apiary', '
 
 /** Points spent in the tree that open each next row. */
 export const ROW_POINTS = 3
-/** Honey for the first skill point; every point bought makes the next POINT_STEP times dearer. */
+/** Honey for the third skill point; every point bought makes the next POINT_STEP times dearer. */
 export const POINT_BASE = 25
+/** The first points are cheap, so the first minute of clicking pollen buys the first bee. */
+export const FIRST_POINTS = [10, 13]
 export const POINT_STEP = 1.3
 
 /** Seconds between wild seeds the bees bring home, before Quick foraging. */
@@ -73,7 +75,7 @@ export const HIVE_BRANCHES: { id: HiveBranchId; name: string }[] = [
 export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'longer-paths', branch: 'paths', row: 0, name: 'Longer paths', maxRank: 2,
-    effect: 'Every path reaches one patch further from the hive',
+    effect: 'Every path reaches one patch further from the hive', requires: { id: 'worker-bee', rank: 1 },
   },
   {
     id: 'back-path', branch: 'paths', row: 1, name: 'Back path', maxRank: 1,
@@ -89,28 +91,38 @@ export const HIVE_SKILLS: HiveSkill[] = [
     requires: { id: 'side-paths', rank: 1 },
   },
   {
-    id: 'tending', branch: 'bees', row: 0, name: 'Tending bees', maxRank: TENDING_SECONDS.length,
+    id: 'worker-bee', branch: 'bees', row: 0, name: 'Worker bee', maxRank: 1,
+    effect: "The hive's first bee: it flies its path and back, takes the pollen of the flowers on it home, and catches the puffs of pollen drifting past",
+  },
+  {
+    id: 'tending', branch: 'seeds', row: 0, name: 'Tending bees', maxRank: TENDING_SECONDS.length,
     effect: `Each bee visit to a growing flower gives it ${LEVEL_STEP} times the growth of the rank before (${TENDING_SECONDS[0]} seconds at rank 1): keep it a rank below your best flowers`,
+    requires: { id: 'worker-bee', rank: 1 },
   },
   {
     id: 'more-bees', branch: 'bees', row: 1, name: 'More bees', maxRank: 3,
-    effect: '+1 bee, which you can send down its own path',
+    effect: '+1 bee, which you can send down its own path', requires: { id: 'worker-bee', rank: 1 },
   },
   {
     id: 'quick-wings', branch: 'bees', row: 2, name: 'Quick wings', maxRank: 3,
     effect: 'Bees fly 20% faster',
   },
   {
-    id: 'comb', branch: 'bees', row: 3, name: 'Bigger comb', maxRank: 4,
-    effect: `+${COMB_BONUS * 100}% honey from the hive's bees`,
+    id: 'comb', branch: 'bees', row: 3, name: 'Pollen baskets', maxRank: 4,
+    effect: `+${COMB_BONUS * 100}% pollen from the hive's bees`,
   },
   {
-    id: 'quick-foraging', branch: 'foraging', row: 0, name: 'Quick foraging', maxRank: 3,
+    id: 'wild-sowing', branch: 'foraging', row: 0, name: 'Wild sowing', maxRank: 1, family: 'daisy',
+    effect: 'Bees bring home wild daisy seeds and sow them on the empty patches of their paths',
+    requires: { id: 'worker-bee', rank: 1 },
+  },
+  {
+    id: 'quick-foraging', branch: 'seeds', row: 3, name: 'Quick foraging', maxRank: 3,
     effect: `Bees bring a wild seed ${QUICK_FORAGING * 100}% sooner`,
   },
   {
     id: 'tulip-fields', branch: 'foraging', row: 1, name: 'Tulip fields', maxRank: 1, family: 'tulip',
-    effect: 'Bees can forage wild Red and Yellow Tulip seeds',
+    effect: 'Bees can forage wild Red and Yellow Tulip seeds', requires: { id: 'wild-sowing', rank: 1 },
   },
   {
     id: 'rose-hedges', branch: 'foraging', row: 2, name: 'Rose hedges', maxRank: 1, family: 'rose',
@@ -147,7 +159,7 @@ export const BEE_SPECIES: {
   { id: 'honeybee', name: 'Honeybee', about: 'Where every garden starts.', needs: 0, speed: 1, tending: 1, honey: 1, bees: 0, reach: 0 },
   { id: 'bumblebee', name: 'Bumblebee', about: 'Big and fuzzy: tends growing flowers twice as hard.', needs: 2_000, speed: 1, tending: 2, honey: 1.25, bees: 0, reach: 0 },
   { id: 'mason-bee', name: 'Mason bee', about: 'Flies one patch further down every path.', needs: 30_000, speed: 1.1, tending: 2, honey: 1.5, bees: 0, reach: 1 },
-  { id: 'carpenter-bee', name: 'Carpenter bee', about: 'A strong builder: one more bee and twice the honey.', needs: 300_000, speed: 1.25, tending: 3, honey: 2, bees: 1, reach: 1 },
+  { id: 'carpenter-bee', name: 'Carpenter bee', about: 'A strong builder: one more bee and twice the pollen.', needs: 300_000, speed: 1.25, tending: 3, honey: 2, bees: 1, reach: 1 },
   { id: 'orchid-bee', name: 'Orchid bee', about: 'Shining and swift, at home among orchids.', needs: 3_000_000, speed: 1.5, tending: 4, honey: 3, bees: 1, reach: 1 },
 ]
 
@@ -161,7 +173,8 @@ export const hiveRank = (ranks: HiveSkillRanks, id: HiveSkillId): number => rank
 /** Points spent in the tree: one per rank learned. */
 export const pointsSpent = (ranks: HiveSkillRanks) => HIVE_SKILLS.reduce((n, s) => n + hiveRank(ranks, s.id), 0)
 /** Honey for the next skill point, when `bought` points have been bought before. */
-export const pointCost = (bought: number) => Math.round(POINT_BASE * POINT_STEP ** bought)
+export const pointCost = (bought: number) =>
+  FIRST_POINTS[bought] ?? Math.round(POINT_BASE * POINT_STEP ** (bought - FIRST_POINTS.length))
 /** Points spent needed before a row of the tree opens. */
 export const rowNeeds = (row: number) => row * ROW_POINTS
 export const rowOpen = (ranks: HiveSkillRanks, row: number) => pointsSpent(ranks) >= rowNeeds(row)
@@ -175,21 +188,23 @@ export function hivePrerequisiteMet(ranks: HiveSkillRanks, id: HiveSkillId): boo
 export function cantLearn(ranks: HiveSkillRanks, id: HiveSkillId): string | null {
   const s = hiveSkill(id)
   if (hiveRank(ranks, id) >= s.maxRank) return `${s.name} is already at its highest rank.`
-  if (!rowOpen(ranks, s.row)) return `Spend ${rowNeeds(s.row)} points in the tree to open this row.`
+  if (!rowOpen(ranks, s.row)) return `Put ${rowNeeds(s.row)} honeycombs into the tree to open this row.`
   if (!hivePrerequisiteMet(ranks, id)) return `Learn ${hiveSkill(s.requires!.id).name} first.`
   return null
 }
 
-/** Families whose wild seeds a hive's bees can forage: daisies always, the others by Foraging node. */
+/** Families whose wild seeds a hive's bees can forage, by Foraging node: daisies from Wild sowing on. */
 export const forageFamilies = (ranks: HiveSkillRanks): FamilyId[] =>
-  ['daisy', ...HIVE_SKILLS.filter((s) => s.family && hiveRank(ranks, s.id)).map((s) => s.family!)]
+  HIVE_SKILLS.filter((s) => s.family && hiveRank(ranks, s.id)).map((s) => s.family!)
 
 // Effects. All take the hive (its ranks and species), so the rules stay plain functions.
 
 /** Multiplier on the honey a hive's bees bring home. */
 export const combMult = (h: HiveStats) => (1 + COMB_BONUS * hiveRank(h.skills, 'comb')) * beeSpecies(h).honey
 export const hiveName = (h: HiveStats) => HIVE_NAMES[hiveRank(h.skills, 'comb')]
-export const beeCount = (h: HiveStats) => 1 + hiveRank(h.skills, 'more-bees') + beeSpecies(h).bees
+/** Bees of a hive: none until Worker bee, then one more per rank of More bees and from the species. */
+export const beeCount = (h: HiveStats) =>
+  hiveRank(h.skills, 'worker-bee') && hiveRank(h.skills, 'worker-bee') + hiveRank(h.skills, 'more-bees') + beeSpecies(h).bees
 /**
  * Patches a straight path reaches: one at first, up to three (the edge, from the centre) with
  * Longer paths and the Mason bee's reach. A bent one goes one further.

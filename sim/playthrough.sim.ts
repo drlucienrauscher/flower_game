@@ -193,7 +193,7 @@ function play(seed: number) {
     }
     // Foraging: the family the step waits for, else the best one for honey, unless a sport is near.
     const families = forageFamilies(h.skills)
-    const want = fetching ?? (quiet ? null : families.at(-1)!)
+    const want = fetching ?? (quiet ? null : (families.at(-1) ?? null))
     if (h.forage.family !== want) G.setForage(s, h.at, want)
     if (fetching) {
       // Bees only sow on empty patches of their paths: make room if every one is taken.
@@ -261,6 +261,10 @@ function play(seed: number) {
     // flower would grow the whole time before any bee could tend it).
     for (let done = 0; done < dt; done++) {
       G.tick(s, Math.min(1, dt - done), Infinity, rng)
+      // The opening is played with the page in view: until Wild sowing, the player clicks every puff
+      // of pollen (a puff drifts for 8 seconds, so one look a second catches them all). After that
+      // the bot clicks nothing, so its times are those of a player who never catches pollen.
+      if (!h.skills['wild-sowing']) for (const p of [...s.puffs]) G.catchPuff(s, p.id)
       // A player waiting for a wild seed watches for it, and moves it the moment it lands.
       if (catching && !s.plots[catching.at]) {
         const j = spare(catching.id, catching.at, true)
@@ -614,6 +618,10 @@ function play(seed: number) {
 
   const steps: [string, SpeciesId[], () => Generator<void, void>][] = [
     ['Oxeye Daisy', ['oxeye-daisy'], function* () {
+      // A new hive has no bee: clicked pollen buys Worker bee, then Wild sowing.
+      yield* learn('worker-bee')
+      yield* learn('wild-sowing')
+      h.forage.family = 'daisy'
       // The first wild daisy lands on 25, beside the hive; grown, it moves to 26, and the next daisy
       // sown on 25 blooms beside it as an Oxeye.
       reserved = new Set([25, 26])
@@ -741,7 +749,7 @@ function play(seed: number) {
         if (t > LIMIT) break
       }
     } catch (e) {
-      failed = `${name}: ${(e as Error).message}`
+      failed = `${name}: ${(e as Error).message}`; if (process.env.SIM_STACK) console.log((e as Error).stack)
     }
     if (!failed && t > LIMIT) failed = `${name}: time limit`
     if (failed) break

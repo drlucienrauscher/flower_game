@@ -10,7 +10,7 @@
     beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, hivePaths, pathDirections,
     plotNectar, setBeeAsleep, setBeePath, setForage, speciesName, wildSeeds, type Bee, type Hive,
   } from './game'
-  import { act, game, pickedBee } from './store.svelte'
+  import { act, game, hiveView, pickedBee } from './store.svelte'
 
   let {
     hive,
@@ -23,8 +23,8 @@
     onskills: () => void
   } = $props()
 
-  /** Which tab of the hive panel shows: the hive itself, or its bees. */
-  let tab = $state<'hive' | 'bees'>('hive')
+  /** Which tab of the hive panel shows: the hive itself, or its bees (shared with the field's arrows). */
+  const view = hiveView
 
   const paths = $derived(hivePaths(hive))
   const ways = $derived(pathDirections(hive))
@@ -34,6 +34,9 @@
   const next = $derived(nextBeeSpecies(hive))
   const free = $derived(freePoints(hive))
   const awake = $derived(hive.bees.filter((b) => !b.asleep).length)
+  /** The panel grows with the hive: the Skills tab once a point is affordable, Bees and Foraging once it has a bee. */
+  const hasBee = $derived(hive.bees.length > 0)
+  const treeShown = $derived(hive.points > 0 || game.honey >= pointCost(0))
   /** The picked bee of this hive, if any. */
   const picked = $derived(pickedBee.hive === hive.at && pickedBee.k !== null ? pickedBee.k : null)
   /** Honey a minute, readable at any size: one decimal below 10. */
@@ -41,7 +44,7 @@
 
   // A bee picked on the field opens the Bees tab.
   $effect(() => {
-    if (picked !== null) tab = 'bees'
+    if (picked !== null) view.tab = 'bees'
   })
 
   function pick(k: number | null) {
@@ -72,48 +75,51 @@
 </div>
 
 <div class="tabs" role="tablist">
-  <button class="small" role="tab" aria-selected={tab === 'hive'} class:primary={tab === 'hive'} onclick={() => (tab = 'hive')}>
+  <button class="small" role="tab" aria-selected={view.tab === 'hive'} class:primary={view.tab === 'hive'} onclick={() => (view.tab = 'hive')}>
     <PixelSprite grid={ICONS.hive} scale={1} />Hive
   </button>
+  {#if treeShown}
   <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's skill tree, opened over the field">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills{#if free > 0}<span class="badge">{free}</span>{/if}
   </button>
-  <button class="small" role="tab" aria-selected={tab === 'bees'} class:primary={tab === 'bees'} onclick={() => (tab = 'bees')}>
+  {/if}
+  {#if hasBee}
+  <button class="small" role="tab" aria-selected={view.tab === 'bees'} class:primary={view.tab === 'bees'} onclick={() => (view.tab = 'bees')}>
     <PixelSprite grid={ICONS.bee} scale={2} />Bees <small>{awake}/{hive.bees.length}</small>
   </button>
+  {/if}
 </div>
 
-{#if tab === 'hive'}
+{#if view.tab === 'hive' || !hasBee}
   <div class="honey">
-    <PixelSprite grid={ICONS.honey} scale={3} />
-    <span><b>{perMin(rate)}</b> honey a minute into your jar{#if combMult(hive) > 1} (×{formatNumber(combMult(hive))} from its comb and bees){/if}</span>
+    <PixelSprite grid={ICONS.puff} scale={3} />
+    <span><b>{perMin(rate)}</b> pollen a minute into the hive{#if combMult(hive) > 1} (×{formatNumber(combMult(hive))} from its baskets and bees){/if}</span>
   </div>
   <p class="sub hint">
-    {rate > 0
-      ? 'From the flowers in bloom on its bees\' paths, as the garden stands. A bee that pollinates on its way home brings nothing that trip.'
-      : 'No flower in bloom on its awake bees\' paths, so it makes no honey. Plant flowers where its bees fly.'}
+    {!hasBee
+      ? 'The hive has no bee yet. Pollen drifts in from the meadow: click a puff to take it to the hive. The hive makes pollen into honeycombs for its skill tree: put the first into a Worker bee.'
+      : rate > 0
+        ? 'From the flowers in bloom on its bees\' paths, as the garden stands. A bee that pollinates on its way home brings nothing that trip. Flowers off their paths let their pollen go on the wind: click it to catch it.'
+        : 'No flower in bloom on its awake bees\' paths, so it brings no pollen home. Plant flowers where its bees fly; meanwhile, catch the pollen on the wind.'}
   </p>
 
-  <div class="block">
-    <span class="label">Skill points</span>
-    <p class="sub">
-      {free} free · {hive.points} bought · next costs {formatNumber(pointCost(hive.points))} honey
-    </p>
-  </div>
-
+  {#if hasBee}
   <div class="block">
     <span class="label">Bees</span>
     <p class="sub"><b>{kind.name}</b>: {kind.about}</p>
     {#if next}
       {@const share = Math.min(1, hive.made / next.needs)}
-      <div class="bar" title="Honey your bees have brought home in all"><span style="width: {share * 100}%"></span></div>
-      <p class="sub hint">{formatNumber(Math.floor(hive.made))} of {formatNumber(next.needs)} honey brought home to evolve into {next.name}s. {next.about}</p>
+      <div class="bar" title="Pollen your bees have brought home in all"><span style="width: {share * 100}%"></span></div>
+      <p class="sub hint">{formatNumber(Math.floor(hive.made))} of {formatNumber(next.needs)} pollen brought home to evolve into {next.name}s. {next.about}</p>
       <button class="small" class:primary={share >= 1} disabled={share < 1} onclick={() => act((s) => evolveHive(s, hive.at))}>Evolve into {next.name}s</button>
     {:else}
       <p class="sub hint">The last bees there are.</p>
     {/if}
   </div>
 
+  {/if}
+
+  {#if forageFamilies(hive.skills).length}
   <div class="block">
     <span class="label">Foraging</span>
     <select
@@ -133,6 +139,7 @@
         : 'Your bees bring no wild seeds: handy while you keep a puzzle tidy.'}
     </p>
   </div>
+  {/if}
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">

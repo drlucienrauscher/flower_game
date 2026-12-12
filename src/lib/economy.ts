@@ -65,6 +65,24 @@ export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 
+/** Seconds a puff of pollen drifts across the field before it is gone. */
+export const PUFF_SECONDS = 12
+/** Seconds between the puffs of wild pollen that blow in from the meadow. */
+export const WILD_PUFF_SECONDS = 6
+/** Honey a puff of wild pollen makes, caught by you or a bee. */
+export const WILD_PUFF_HONEY = 1
+/**
+ * A flower in bloom fills with pollen over NECTAR_SECONDS; once full, it waits this long for a bee
+ * before the wind takes its pollen as a puff (worth what the bee would have brought home).
+ */
+export const PUFF_WAIT = 8
+/** Chance that a wild puff is golden: worth GOLDEN_HONEY. */
+export const GOLDEN_CHANCE = 1 / 30
+/** Honey a golden puff is worth: a lot at the start, when pollen is clicked most. */
+export const GOLDEN_HONEY = 5
+/** A bee arriving at a patch catches the puffs within this many patches of it. */
+export const CATCH_REACH = 0.8
+
 /** Most seeds the bag can hold. Plant or throw away seeds to make room. */
 export const SEED_BAG_SIZE = 5
 /** A new garden has no honey: its bees make all of it, from flowers on their paths. */

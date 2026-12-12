@@ -303,7 +303,7 @@ export function toHiveTree(old: OldState): number {
 export function toNoStorage(state: GameState & { storage?: Flower[] }): { planted: number; seeds: number } {
   const stored = state.storage ?? []
   delete state.storage
-  state.version = 27
+  ;(state as { version: number }).version = 27
   const onPath = new Set(state.hives.flatMap((h) => hivePaths(h).flat()))
   const hive = state.hives[0]?.at ?? CENTRE
   const far = (i: number) => Math.abs((i % FIELD_SIDE) - (hive % FIELD_SIDE)) + Math.abs(Math.floor(i / FIELD_SIDE) - Math.floor(hive / FIELD_SIDE))
@@ -321,4 +321,23 @@ export function toNoStorage(state: GameState & { storage?: Flower[] }): { plante
     }
   }
   return { planted, seeds }
+}
+
+/**
+ * Version 27 started every hive with a bee that foraged daisies; version 28 starts with neither
+ * (you click drifting pollen until the first skill point buys a Worker bee, and the next Wild
+ * sowing). An old hive learns both for free, with a point each, so it works as before and its next
+ * point costs what it did. The wind starts blowing pollen.
+ */
+export function toPollen(state: GameState) {
+  for (const hive of state.hives) {
+    for (const id of ['worker-bee', 'wild-sowing'] as const) {
+      if (hive.skills[id]) continue
+      hive.skills[id] = 1
+      hive.points++
+    }
+  }
+  state.puffs ??= []
+  state.nextPuff ??= 1
+  state.version = 28
 }

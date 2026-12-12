@@ -3,10 +3,13 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { FIELD_SIDE, NECTAR_SECONDS, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, straightWays, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
-  import { act, game, pickedBee } from './store.svelte'
+  import {
+    beeRoute, beeTarget, catchPuff, hiveOn, hivePaths, inBloom, isTaken, puffSpot, straightWays, growthProgress, harvestPod,
+    plotTimeToBloom, honeyMultipliers, type Puff,
+  } from './game'
+  import { act, game, hiveView, pickedBee } from './store.svelte'
 
   let {
     selected,
@@ -61,6 +64,24 @@
     return `left: ${GAP + c * (TILE + GAP) + 58 - 18 * (k % 2)}px; top: ${GAP + r * (TILE + GAP) + 8 + 14 * Math.floor(k / 2)}px`
   }
 
+  /** Where a puff is drawn, snapped to the 3px art grid (its 7x6 sprite centred on its spot). */
+  function puffStyle(p: Puff): string {
+    const [x, y] = puffSpot(p)
+    const snap = (v: number) => Math.round(v / 3) * 3
+    return `left: ${snap(GAP + x * (TILE + GAP) + TILE / 2 - 10)}px; top: ${snap(GAP + y * (TILE + GAP) + TILE / 2 - 9)}px`
+  }
+
+  /** "+honey" labels rising from where a puff was caught, for a moment. */
+  let pops = $state<{ id: number; style: string; text: string }[]>([])
+  function catchIt(p: Puff) {
+    const style = puffStyle(p)
+    const before = game.honey
+    if (!catchPuff(game, p.id).ok) return
+    const pop = { id: p.id, style, text: `+${formatNumber(game.honey - before)}` }
+    pops.push(pop)
+    setTimeout(() => (pops = pops.filter((x) => x.id !== pop.id)), 900)
+  }
+
   function onkey(e: KeyboardEvent, i: number) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -91,7 +112,7 @@
           <div class="plant hive-tile" title="{hiveName(hive)}: select it for its skills and its bees">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
-            {#if selected === i}
+            {#if selected === i && hiveView.tab === 'bees' && hive.bees.length > 0}
               {#each straightWays(hive) as way (way)}
                 <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
               {/each}
@@ -102,6 +123,9 @@
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
+          {#if inBloom(flower) && (flower.idle ?? 0) >= NECTAR_SECONDS}
+            <div class="pollen" title="Full of pollen: a bee takes it home, or the wind soon takes it"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
+          {/if}
           {#if progress < 1}
             <div class="chip growing">
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
@@ -152,6 +176,22 @@
       >
         <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
       </button>
+    {/each}
+    {#each game.puffs as p (p.id)}
+      <button
+        class="puff"
+        class:golden={p.golden}
+        style={puffStyle(p)}
+        title={p.golden ? 'Golden pollen: click to catch it' : 'Pollen on the wind: click to take it to the hive'}
+        aria-label={p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
+        onclick={(e) => { e.stopPropagation(); catchIt(p) }}
+        onkeydown={(e) => e.stopPropagation()}
+      >
+        <PixelSprite grid={p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} />
+      </button>
+    {/each}
+    {#each pops as pop (pop.id)}
+      <div class="pop" style={pop.style}>{pop.text}</div>
     {/each}
   </div>
 </div>
@@ -307,6 +347,66 @@
     to {
       transform: translateY(-4px);
       filter: drop-shadow(0 0 4px #ffe066);
+    }
+  }
+  /* Pollen drifting on the wind: drawn over everything, and big enough to click. */
+  .puff {
+    position: absolute;
+    z-index: 6;
+    padding: 6px;
+    margin: -6px 0 0 -6px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    cursor: pointer;
+    line-height: 0;
+  }
+  .puff:hover {
+    filter: brightness(1.15) drop-shadow(0 0 3px #fff6b0);
+  }
+  .puff.golden {
+    animation: glint 0.6s steps(1, end) infinite;
+  }
+  @keyframes glint {
+    50% {
+      filter: drop-shadow(0 0 4px #fff6b0) brightness(1.3);
+    }
+  }
+  .pop {
+    position: absolute;
+    z-index: 7;
+    pointer-events: none;
+    font-weight: bold;
+    color: #fff2a0;
+    text-shadow: 0 2px 0 #6b4a10;
+    animation: rise 0.9s steps(9, end) forwards;
+  }
+  @keyframes rise {
+    to {
+      transform: translateY(-27px);
+      opacity: 0;
+    }
+  }
+  /* Pollen waiting on a flower: it bobs a pixel above the bloom. */
+  .pollen {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    margin-left: -10px;
+    pointer-events: none;
+    line-height: 0;
+    animation: bob 1s steps(1, end) infinite;
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(-3px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .puff.golden,
+    .pollen,
+    .pop {
+      animation: none;
     }
   }
   .bee {

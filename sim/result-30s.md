@@ -1,42 +1,49 @@
 Check-in every 30s, 1 runs. Times are game time from a new garden (median run shown, min-max in brackets).
 
-Run 1 stopped at Stargazer Lily: time limit
 | # | Milestone | Reached at | Step took | Waiting on (median run) | Honey then | Tending, points, bees |
 |---|---|---|---|---|---|---|
-| 1 | Oxeye Daisy | 1m 28s (1m 28s–1m 28s) | 1m 28s | forage 1m 1s, growth 27s | 22 | 0, 0, Honeybee |
-| 2 | Golden Marguerite | 3m 5s (3m 5s–3m 5s) | 1m 37s | honey 33s, bees 33s, growth 31s | 112 | 0, 2, Honeybee |
-| 3 | Gerbera | 3m 34s (3m 34s–3m 34s) | 29s | forage 29s | 70 | 1, 3, Honeybee |
-| 4 | Shasta Daisy | 10m 23s (10m 23s–10m 23s) | 6m 49s | growth 3m 25s, honey 2m 28s, bees 29s, forage 27s | 658 | 5, 10, Honeybee |
-| 5 | Red and Yellow Tulips (foraged) | 10m 54s (10m 54s–10m 54s) | 31s | forage 31s | 427 | 5, 11, Honeybee |
-| 6 | Parrot Tulip | 16m 22s (16m 22s–16m 22s) | 5m 28s | forage 3m 4s, growth 1m 57s, bees 27s | 1.09K | 7, 13, Bumblebee |
-| 7 | Dog Rose (foraged) | 17m 21s (17m 21s–17m 21s) | 59s | forage 59s | 690 | 7, 14, Bumblebee |
-| 8 | Rembrandt Tulip | 19m 28s (19m 28s–19m 28s) | 2m 7s | growth 1m 6s, forage 1m 1s | 1.37K | 7, 14, Bumblebee |
-| 9 | Viceroy | 46m 29s (46m 29s–46m 29s) | 27m 1s | growth 25m 33s, bees 1m 28s | 17.7K | 8, 22, Mason bee |
-| 10 | Semper Augustus | 50m 53s (50m 53s–50m 53s) | 4m 24s | forage 2m 31s, growth 1m 23s, bees 30s | 34.2K | 8, 24, Mason bee |
-| 11 | Red Rose | 50m 53s (50m 53s–50m 53s) | 0s |  | 34.2K | 8, 24, Mason bee |
-| 12 | White Rose | 50m 53s (50m 53s–50m 53s) | 0s |  | 34.2K | 8, 24, Mason bee |
-| 13 | Tudor Rose | 51m 52s (51m 52s–51m 52s) | 59s | growth 32s, bees 27s | 35.9K | 8, 25, Mason bee |
-| 14 | Black Baccara | 52m 51s (52m 51s–52m 51s) | 59s | bees 31s, growth 28s | 27.5K | 8, 26, Mason bee |
-| 15 | Blue Rose | 54m 16s (54m 16s–54m 16s) | 1m 25s | growth 1m 25s | 54.1K | 8, 26, Mason bee |
-| 16 | Madonna and Tiger Lilies (foraged) | 55m 16s (55m 16s–55m 16s) | 1m | forage 1m | 74.0K | 8, 27, Mason bee |
-| 17 | Easter Lily | 1h 2m (1h 2m–1h 2m) | 6m 51s | growth 6m 21s, forage 30s | 459K | 8, 35, Carpenter bee |
+| 1 | Oxeye Daisy | 1m 56s (1m 56s–1m 56s) | 1m 56s | forage 56s, honey 31s, growth 29s | 29 | 0, 2, Honeybee |
+| 2 | Golden Marguerite | 3m 57s (3m 57s–3m 57s) | 2m 1s | bees 1m 34s, growth 27s | 145 | 0, 5, Honeybee |
+| 3 | Gerbera | 4m 26s (4m 26s–4m 26s) | 29s | forage 29s | 175 | 1, 6, Honeybee |
+| 4 | Shasta Daisy | 7m 4s (7m 4s–7m 4s) | 2m 38s | growth 1m 38s, forage 32s, bees 28s | 501 | 4, 11, Honeybee |
+| 5 | Red and Yellow Tulips (foraged) | 8m 6s (8m 6s–8m 6s) | 1m 2s | forage 1m 2s | 688 | 4, 12, Honeybee |
+| 6 | Parrot Tulip | 14m 11s (14m 11s–14m 11s) | 6m 5s | forage 3m 37s, growth 2m, bees 28s | 1.32K | 7, 15, Bumblebee |
+| 7 | Dog Rose (foraged) | 15m 11s (15m 11s–15m 11s) | 1m | forage 1m | 1.11K | 7, 16, Bumblebee |
+| 8 | Rembrandt Tulip | 17m 37s (17m 37s–17m 37s) | 2m 26s | growth 1m 27s, forage 59s | 2.14K | 7, 16, Bumblebee |
+| 9 | Viceroy | 38m 17s (38m 17s–38m 17s) | 20m 40s | growth 16m 43s, bees 3m 57s | 24.2K | 8, 27, Mason bee |
+| 10 | Semper Augustus | 43m 12s (43m 12s–43m 12s) | 4m 55s | forage 2m 55s, growth 1m 32s, bees 28s | 57.8K | 8, 29, Mason bee |
+| 11 | Red Rose | 43m 12s (43m 12s–43m 12s) | 0s |  | 57.8K | 8, 29, Mason bee |
+| 12 | White Rose | 43m 12s (43m 12s–43m 12s) | 0s |  | 57.8K | 8, 29, Mason bee |
+| 13 | Tudor Rose | 54m 11s (54m 11s–54m 11s) | 10m 59s | bees 9m 29s, growth 1m 1s, forage 29s | 352K | 8, 35, Carpenter bee |
+| 14 | Black Baccara | 55m 13s (55m 13s–55m 13s) | 1m 2s | bees 32s, growth 30s | 299K | 8, 36, Carpenter bee |
+| 15 | Blue Rose | 56m 16s (56m 16s–56m 16s) | 1m 3s | bees 32s, growth 31s | 338K | 8, 37, Carpenter bee |
+| 16 | Madonna and Tiger Lilies (foraged) | 57m 17s (57m 17s–57m 17s) | 1m 1s | forage 1m 1s | 641K | 8, 37, Carpenter bee |
+| 17 | Easter Lily | 58m 20s (58m 20s–58m 20s) | 1m 3s | forage 32s, growth 31s | 1.02M | 8, 39, Carpenter bee |
+| 18 | Stargazer Lily | 1h 7m (1h 7m–1h 7m) | 9m 37s | growth 9m 37s | 1.78M | 8, 44, Orchid bee |
+| 19 | Regal Lily | 1h 8m (1h 8m–1h 8m) | 57s | growth 29s, bees 28s | 2.12M | 8, 44, Orchid bee |
+| 20 | Golden-rayed Lily | 1h 12m (1h 12m–1h 12m) | 3m 57s | bees 2m 27s, growth 1m 30s | 2.79M | 8, 44, Orchid bee |
+| 21 | Moth and Bee Orchids (foraged) | 1h 14m (1h 14m–1h 14m) | 1m 27s | forage 1m 27s | 3.21M | 8, 44, Orchid bee |
+| 22 | Vanilla Orchid | 1h 14m (1h 14m–1h 14m) | 29s | forage 29s | 1.77M | 8, 45, Orchid bee |
+| 23 | Lady's Slipper | 1h 14m (1h 14m–1h 14m) | 0s |  | 1.77M | 8, 45, Orchid bee |
+| 24 | Darwin's Orchid | 1h 15m (1h 15m–1h 15m) | 58s | bees 31s, growth 27s | 2.35M | 8, 45, Orchid bee |
+| 25 | Ghost Orchid | 1h 18m (1h 18m–1h 18m) | 2m 58s | bees 2m 2s, growth 56s | 3.28M | 8, 45, Orchid bee |
 
 ## Time spent waiting
 
-The bot acts the moment it can at each check-in, so all 1h 2m of the median run is waiting. What held it up, over the whole game:
+The bot acts the moment it can at each check-in, so all 1h 18m of the median run is waiting. What held it up, over the whole game:
 
 | Waiting on | Median run | Share | Range over runs |
 |---|---|---|---|
-| growth | 43m 8s | 69% | 43m 8s–43m 8s |
-| forage | 11m 33s | 19% | 11m 33s–11m 33s |
-| bees | 4m 25s | 7% | 4m 25s–4m 25s |
-| honey | 3m 1s | 5% | 3m 1s–3m 1s |
+| growth | 39m 48s | 51% | 39m 48s–39m 48s |
+| forage | 15m 28s | 20% | 15m 28s–15m 28s |
+| bees | 22m 56s | 29% | 22m 56s–22m 56s |
+| honey | 31s | 1% | 31s–31s |
 | other | 0s | 0% | 0s–0s |
 
-Longest single waits (median run): Viceroy on growth 25m 33s; Easter Lily on growth 6m 21s; Shasta Daisy on growth 3m 25s; Parrot Tulip on forage 3m 4s; Semper Augustus on forage 2m 31s; Shasta Daisy on honey 2m 28s.
+Longest single waits (median run): Viceroy on growth 16m 43s; Stargazer Lily on growth 9m 37s; Tudor Rose on bees 9m 29s; Viceroy on bees 3m 57s; Parrot Tulip on forage 3m 37s; Semper Augustus on forage 2m 55s.
 
 growth: a flower growing or a sport/hybrid coming up; forage: bees bringing a wild seed; bees: a seed head forming and ripening (crosses and copies); honey: saving up for a skill point; other: anything else.
 
-Run 1 ended with Orchid bees, 60 points (Tending 8), codex 20/29, honey made by bees: 748M
-Seeds bred on the copy bench, per run: 4. Rare flowers pulled up for want of room: 5; stored: 0.
+Run 1 ended with Orchid bees, 45 points (Tending 8), codex 29/29, honey made by bees: 9.89M
+Seeds bred on the copy bench, per run: 6. Rare flowers pulled up for want of room: 4.
 Growth needed (base seconds): shasta-daisy 9m, semper-augustus 1h 21m, black-baccara 1h 21m, blue-rose 4h 3m, golden-rayed-lily 4h 3m, ghost-orchid 1d 12h

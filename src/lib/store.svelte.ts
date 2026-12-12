@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -43,6 +43,8 @@ const page = ((globalThis as { __bloomcraft?: PageState }).__bloomcraft ??= newP
 interface PageState {
   game: GameState
   pickedBee: { hive: number | null; k: number | null }
+  /** The hive panel's open tab: the field shows the hive's path arrows only on Bees. */
+  hiveView: { tab: 'hive' | 'bees' }
   notices: Notice[]
   discoveries: QueuedDiscovery[]
   stopLoop: (() => void) | null
@@ -51,16 +53,18 @@ interface PageState {
 function newPageState(): PageState {
   const game = $state<GameState>(tidyLoaded(loadOrNew()))
   const pickedBee = $state<{ hive: number | null; k: number | null }>({ hive: null, k: null })
+  const hiveView = newHiveView()
   const notices = $state<Notice[]>([])
   const discoveries = $state<QueuedDiscovery[]>([])
-  return { game, pickedBee, notices, discoveries, stopLoop: null }
+  return { game, pickedBee, hiveView, notices, discoveries, stopLoop: null }
 }
 
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 27) return loaded
-  if (loaded.version === 26) return toStorageless(loaded)
+  if (loaded.version === 28) return loaded
+  if ((loaded.version as number) === 27) return toPollenSave(loaded)
+  if ((loaded.version as number) === 26) return toPollenSave(toStorageless(loaded))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -86,7 +90,13 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toStorageless(state as unknown as GameState)
+  return toPollenSave(toStorageless(state as unknown as GameState))
+}
+
+/** Version 27 hives started with a bee foraging daisies: they keep both as free skills. */
+function toPollenSave(state: GameState): GameState {
+  toPollen(state)
+  return state
 }
 
 /** Version 26 had a storage for grown flowers: they go back on the field. */
@@ -98,6 +108,13 @@ function toStorageless(state: GameState): GameState {
 
 /** The bee the player clicked on the field: its hive's patch and its number in that hive. UI only, not saved. */
 export const pickedBee = page.pickedBee
+/** Which tab of the hive panel is open (shared with the field). UI only, not saved. */
+export const hiveView = (page.hiveView ??= newHiveView())
+
+function newHiveView() {
+  const view = $state<{ tab: 'hive' | 'bees' }>({ tab: 'hive' })
+  return view
+}
 
 export interface Notice {
   id: number
@@ -199,7 +216,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 27) return saved as GameState
+    if (saved.version === 28) return saved as GameState
+    // Version 27 hives had a bee and foraged from the start; tidyLoaded() gives them both as skills.
+    if ((saved.version as number) === 27) {
+      backupSave(raw, 'version 27, before pollen drifted in')
+      return saved as unknown as GameState
+    }
     // Version 26 had a storage for grown flowers; tidyLoaded() puts them back on the field.
     if (saved.version === 26) {
       backupSave(raw, 'version 26, before the storage went')
@@ -338,7 +360,7 @@ export function startLoop(): () => void {
     const honeyBefore = game.honey
     step(away, MAX_OFFLINE_SECONDS)
     const made = formatNumber(Math.max(0, game.honey - honeyBefore))
-    notify(`While you were away your bees brought home ${made} honey.`)
+    notify(`While you were away your bees brought home ${made} pollen.`)
   }
 
   let last = performance.now()
