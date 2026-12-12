@@ -26,7 +26,7 @@
 
 <div class="menu panel" role="dialog" aria-label="Hive skills">
   <div class="top">
-    <h2><PixelSprite grid={ICONS.hive} scale={2} />{hiveName(hive)} skills</h2>
+    <h2><PixelSprite grid={ICONS.hive} scale={1} />{hiveName(hive)} skills</h2>
     <span class="honey"><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b></span>
     <button class="small" onclick={onclose} aria-label="Close hive skills">Close</button>
   </div>

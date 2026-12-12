@@ -3,6 +3,7 @@
   import Flower from './lib/Flower.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import Field from './lib/Field.svelte'
+  import Meadow from './lib/Meadow.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
@@ -123,6 +124,8 @@
 
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
+
+<Meadow />
 
 <header>
   <div class="title panel">

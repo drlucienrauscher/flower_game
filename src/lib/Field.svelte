@@ -90,7 +90,7 @@
         {#if hive}
           <div class="plant hive-tile" title="{hiveName(hive)}: select it for its skills and its bees">
             <div class="shadow"></div>
-            <PixelSprite grid={ICONS.hive} scale={5} />
+            <PixelSprite grid={ICONS.hive} scale={3} />
             {#if selected === i}
               {#each straightWays(hive) as way (way)}
                 <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
@@ -157,12 +157,11 @@
 </div>
 
 <style>
+  /* The field is the same grass as the page: only the patches are marked out. */
   .border {
     padding: 12px;
     width: fit-content;
     max-width: 100%;
-    background: #3f7a2c;
-    box-shadow: 0 0 0 4px var(--ink);
   }
   .field {
     position: relative;
@@ -171,7 +170,6 @@
     grid-auto-rows: 100px;
     gap: 6px;
     padding: 6px;
-    background: #4f9038;
   }
 
   .tile {
@@ -182,12 +180,15 @@
     cursor: pointer;
     outline: none;
   }
+  /* A patch: a little darker than the grass around it, with a pixel bevel (light on the top and
+     left, dark on the bottom and right), so you can see where things go. */
   .tile.soil {
-    background: #8a5a34 var(--tile-soil) repeat;
-    background-size: 64px 32px;
+    background: #1e4a1a26;
     box-shadow:
-      inset 0 3px 0 0 #a87448,
-      inset 0 -3px 0 0 #5a3418;
+      inset 0 3px 0 0 #a8d88a70,
+      inset 3px 0 0 0 #a8d88a70,
+      inset 0 -3px 0 0 #2a521f99,
+      inset -3px 0 0 0 #2a521f99;
   }
   .tile:hover,
   .tile:focus-visible {
@@ -199,9 +200,8 @@
       inset 0 0 0 6px #ffe066;
   }
   .tile.plantable {
-    box-shadow:
-      inset 0 0 0 3px #ffe066,
-      inset 0 3px 0 0 #a87448;
+    background: #ffe0661f;
+    box-shadow: inset 0 0 0 3px #ffe066;
   }
   .tile.moving .plant {
     opacity: 0.5;
@@ -421,14 +421,21 @@
   }
   .bee span {
     display: block;
-    animation: buzz 0.7s ease-in-out infinite alternate;
+    /* A hover in whole art pixels (no tilt), so the bee stays on the same pixel grid as the rest. */
+    animation: buzz 0.5s steps(1, end) infinite;
   }
   @keyframes buzz {
-    from {
-      transform: translate(0, 0) rotate(-8deg);
+    0% {
+      transform: translate(0, 0);
     }
-    to {
-      transform: translate(-6px, 4px) rotate(8deg);
+    25% {
+      transform: translate(0, -3px);
+    }
+    50% {
+      transform: translate(-3px, -3px);
+    }
+    75% {
+      transform: translate(-3px, 0);
     }
   }
   .plant-hint {

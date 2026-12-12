@@ -1,0 +1,194 @@
+<script lang="ts">
+  // The grass the whole garden stands on, generated for the whole page so nothing repeats: smooth
+  // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
+  // over it that sway a pixel in passing gusts of wind. One art pixel is one --p, like every sprite.
+  import { onMount } from 'svelte'
+  import { GRASS_GREENS } from './icons'
+
+  const P = 3
+  /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
+  const FPS = 6
+
+  /** A small thing on the grass: pixels relative to its root, and which of them sway. */
+  interface Deco {
+    x: number
+    y: number
+    pixels: [number, number, string, boolean][]
+    phase: number
+  }
+
+  let canvas: HTMLCanvasElement
+
+  /** A stable pseudo-random number in [0, 1) for a point and a channel: the same meadow every time. */
+  function hash(x: number, y: number, k = 0): number {
+    let h = (x * 374761393 + y * 668265263 + k * 2246822519) | 0
+    h = Math.imul(h ^ (h >>> 13), 1274126177)
+    h ^= h >>> 16
+    return (h >>> 0) / 4294967296
+  }
+
+  /** Smooth value noise: random values on a grid of this size, blended between. */
+  function noise(x: number, y: number, size: number, k: number): number {
+    const [gx, gy] = [Math.floor(x / size), Math.floor(y / size)]
+    const [fx, fy] = [x / size - gx, y / size - gy]
+    const s = (t: number) => t * t * (3 - 2 * t)
+    const [a, b, c, d] = [hash(gx, gy, k), hash(gx + 1, gy, k), hash(gx, gy + 1, k), hash(gx + 1, gy + 1, k)]
+    return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy)
+  }
+
+  const BAYER = [
+    [0, 8, 2, 10],
+    [12, 4, 14, 6],
+    [3, 11, 1, 9],
+    [15, 7, 13, 5],
+  ]
+
+  const PETALS = ['#f4f0e0', '#f6d860', '#f2a0c0', '#a8c8f0', '#c8a8f0', '#f4f0e0']
+
+  /** What may grow at a point: a tuft of blades, a clover, or a tiny flower (none in the field's patches). */
+  function decoAt(x: number, y: number, inField: boolean): Deco | null {
+    const [deep, dark, , mid, light, tip] = GRASS_GREENS
+    const r = hash(x, y, 9)
+    const pixels: Deco['pixels'] = []
+    if (r < 0.62) {
+      // A tuft: two to four blades of different heights, the taller ones bending in the wind.
+      const blades = 2 + Math.floor(hash(x, y, 10) * 3)
+      for (let b = 0; b < blades; b++) {
+        const dx = b * 2 - blades + 1 + (hash(x, y, 20 + b) < 0.3 ? 1 : 0)
+        const h = 2 + Math.floor(hash(x, y, 30 + b) * 3)
+        pixels.push([dx, 0, deep, false])
+        for (let j = 1; j < h; j++) pixels.push([dx, -j, j === h - 1 ? tip : j === 1 ? mid : light, j >= 2])
+      }
+    } else if (r < 0.74) {
+      // A clover: three leaves, flat on the ground.
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 0]]) pixels.push([dx, dy, dy === -1 ? light : mid, false])
+      pixels.push([0, 1, dark, false])
+    } else if (!inField) {
+      // A tiny wild flower on a stem: its head sways.
+      const petal = PETALS[Math.floor(hash(x, y, 11) * PETALS.length)]
+      const h = 2 + Math.floor(hash(x, y, 12) * 2)
+      pixels.push([0, 0, deep, false])
+      for (let j = 1; j < h; j++) pixels.push([0, -j, mid, j >= 2])
+      const top = -h - 1
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) pixels.push([dx, top + dy, petal, true])
+      pixels.push([0, top, petal === '#f6d860' ? '#c87a20' : '#f6c430', true])
+      if (hash(x, y, 13) < 0.5) pixels.push([1, -1, light, false])
+    } else return null
+    return { x, y, pixels, phase: hash(x, y, 14) * Math.PI * 2 }
+  }
+
+  onMount(() => {
+    const ctx = canvas.getContext('2d')!
+    let W = 0
+    let H = 0
+    let ground: ImageData | null = null
+    let decos: Deco[] = []
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    /** Paint the ground and place the small things, for the page as it is laid out now. */
+    function build() {
+      // Sized to the window's width and the game's height, rounded down, so the meadow itself never
+      // makes the page bigger (and never grows itself a scrollbar).
+      const app = document.getElementById('app')
+      const bottom = app ? app.offsetTop + app.offsetHeight : 0
+      const [w, h] = [Math.floor(document.documentElement.clientWidth / P), Math.floor(Math.max(bottom, innerHeight) / P)]
+      if (w === W && h === H && ground) return
+      ;[W, H] = [w, h]
+      canvas.width = W
+      canvas.height = H
+      canvas.style.width = `${W * P}px`
+      canvas.style.height = `${H * P}px`
+      const [, dark, base, mid, light] = GRASS_GREENS
+      const shades = [dark, base, base, mid].map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)])
+      const speck = [light, dark].map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)])
+      ground = ctx.createImageData(W, H)
+      const d = ground.data
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          // Broad soft patches, smaller variation on top, dithered into a few greens.
+          const n = 0.55 * noise(x, y, 46, 1) + 0.3 * noise(x, y, 15, 2) + 0.15 * noise(x, y, 5, 3)
+          const v = n + (BAYER[y & 3][x & 3] / 16 - 0.5) * 0.18
+          let rgb = shades[Math.max(0, Math.min(3, Math.floor((v - 0.2) * 6.5)))]
+          const s = hash(x, y, 4)
+          if (s < 0.012) rgb = speck[0]
+          else if (s < 0.03) rgb = speck[1]
+          const i = (y * W + x) * 4
+          ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [rgb[0], rgb[1], rgb[2], 255]
+        }
+      }
+      // No wild flowers among the field's patches, where they'd look like the real thing.
+      const field = document.querySelector('.field')?.getBoundingClientRect()
+      const box = field && { l: (field.left + scrollX) / P - 4, r: (field.right + scrollX) / P + 4, t: (field.top + scrollY) / P - 6, b: (field.bottom + scrollY) / P + 2 }
+      // Scattered, not on a grid: one try per 7x7 cell, jittered within it.
+      decos = []
+      const C = 7
+      for (let cy = 0; cy * C < H + C; cy++) {
+        for (let cx = 0; cx * C < W + C; cx++) {
+          if (hash(cx, cy, 5) > 0.55) continue
+          const x = cx * C + Math.floor(hash(cx, cy, 6) * C)
+          const y = cy * C + Math.floor(hash(cx, cy, 7) * C)
+          const inField = !!box && x > box.l && x < box.r && y > box.t && y < box.b
+          const deco = decoAt(x, y, inField)
+          if (deco) decos.push(deco)
+        }
+      }
+      draw(performance.now())
+    }
+
+    /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
+    function draw(now: number) {
+      if (!ground) return
+      const frame = new ImageData(new Uint8ClampedArray(ground.data), W, H)
+      const d = frame.data
+      const t = still ? 0 : now / 1000
+      for (const deco of decos) {
+        // Gusts roll across the meadow left to right; between them, now and then a single stir.
+        const gust = Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6
+        const stir = Math.sin(t * 2.3 + deco.phase) > 0.92
+        const lean = still ? 0 : gust ? 1 : stir ? -1 : 0
+        for (const [dx, dy, color, sways] of deco.pixels) {
+          const x = deco.x + dx + (sways ? lean : 0)
+          const y = deco.y + dy
+          if (x < 0 || y < 0 || x >= W || y >= H) continue
+          const i = (y * W + x) * 4
+          d[i] = parseInt(color.slice(1, 3), 16)
+          d[i + 1] = parseInt(color.slice(3, 5), 16)
+          d[i + 2] = parseInt(color.slice(5, 7), 16)
+        }
+      }
+      ctx.putImageData(frame, 0, 0)
+    }
+
+    build()
+    const resize = new ResizeObserver(() => build())
+    resize.observe(document.getElementById('app') ?? document.body)
+    addEventListener('resize', build)
+    let raf = 0
+    let last = 0
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop)
+      if (now - last < 1000 / FPS) return
+      last = now
+      draw(now)
+    }
+    if (!still) raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      resize.disconnect()
+      removeEventListener('resize', build)
+    }
+  })
+</script>
+
+<canvas bind:this={canvas} class="meadow" aria-hidden="true"></canvas>
+
+<style>
+  .meadow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    pointer-events: none;
+    image-rendering: pixelated;
+  }
+</style>

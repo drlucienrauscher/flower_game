@@ -22,8 +22,8 @@
   font-size: 18px;
   line-height: 1.25;
   color: var(--text);
-  background: #6bb04a var(--tile-grass) repeat;
-  background-size: 64px; /* 4 screen px per tile pixel, matching flower sprites */
+  /* The grass itself is drawn by Meadow.svelte; this is only its colour while it loads. */
+  background: var(--grass);
   image-rendering: pixelated;
   -webkit-font-smoothing: none;
 }

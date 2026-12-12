@@ -64,7 +64,7 @@
 </script>
 
 <div class="head">
-  <div class="portrait"><PixelSprite grid={ICONS.hive} scale={4} /></div>
+  <div class="portrait"><PixelSprite grid={ICONS.hive} scale={3} /></div>
   <div>
     <h2>{hiveName(hive)}</h2>
     <div class="growth">{kind.name}s · in the middle for good</div>
@@ -73,7 +73,7 @@
 
 <div class="tabs" role="tablist">
   <button class="small" role="tab" aria-selected={tab === 'hive'} class:primary={tab === 'hive'} onclick={() => (tab = 'hive')}>
-    <PixelSprite grid={ICONS.hive} scale={2} />Hive
+    <PixelSprite grid={ICONS.hive} scale={1} />Hive
   </button>
   <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's skill tree, opened over the field">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills{#if free > 0}<span class="badge">{free}</span>{/if}

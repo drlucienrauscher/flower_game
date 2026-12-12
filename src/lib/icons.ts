@@ -101,18 +101,26 @@ export const ICONS: Record<string, PixelGrid> = {
     '..ooooooooo.',
     '...o..o..o..',
   ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc' }),
+  // A straw skep on a wooden stand, 20x17: drawn at the same pixel size as bees and flowers.
   hive: sprite([
-    '....oooo....',
-    '..oottttoo..',
-    '.ottyyyytto.',
-    '.oyyyyyyyyo.',
-    'otttttttttto',
-    'oyyyyyyyyyyo',
-    'oyyyoddoyyyo',
-    'otttoddottto',
-    'oyyyoddoyyyo',
-    'oooooooooooo',
-  ], { o: '#5a3418', t: '#c89040', y: '#f0c860', d: '#2b1d14' }),
+    '........oooo........',
+    '......ollyyyto......',
+    '....ollyyyyyyyto....',
+    '...oyttttttttttso...',
+    '..ollyyyyyyyyyyyto..',
+    '..ollyyyyyyyyyyyto..',
+    '.oyttttttttttttttso.',
+    '.ollyyyyyyyyyyyyyto.',
+    '.ollyyyyyyyyyyyyyto.',
+    'oytttttttddtttttttso',
+    'ollyyyyyoddoyyyyyyto',
+    'ollyyyyyddddyyyyyyto',
+    'oyttttttddddttttttso',
+    'oooooooooooooooooooo',
+    '.owwwwwwwwwwwwwwwwo.',
+    '.oWWWWWWWWWWWWWWWWo.',
+    '.oo..............oo.',
+  ], { o: '#5a3418', t: '#c89040', s: '#9a6a2c', y: '#f0c860', l: '#fbe39a', d: '#2b1d14', w: '#a8743e', W: '#7a4e28' }),
   arrow: sprite([
     '....o...',
     '....oo..',
@@ -145,24 +153,10 @@ export const ICONS: Record<string, PixelGrid> = {
   ], { o: '#5a1020', r: '#e04a5a', l: '#ff9aa0' }),
 }
 
-const GRASS = sprite([
-  'gggggggggggggggg',
-  'gggdgggggggggLgg',
-  'ggdLgggggggggggg',
-  'gggggggggdgggggg',
-  'gggggggggLdggggg',
-  'gLgggggggggggggg',
-  'gggggggggggggdgg',
-  'gggggdgggggggLgg',
-  'ggggdLgggggggggg',
-  'gggggggggggggggg',
-  'ggggggggggLggggg',
-  'gdgggggggggggggg',
-  'gLgggggggggdgggg',
-  'ggggggLgggdLgggg',
-  'gggggdgggggggggg',
-  'gggggggggggggggg',
-], { g: '#6bb04a', d: '#4f9038', L: '#94d468' })
+/** Grass greens, darkest to lightest. */
+export const GRASS_GREENS = ['#3f7434', '#4a823a', '#548f41', '#62a04b', '#78b45c', '#94c874']
+/** The grass the whole garden stands on, page and field alike. */
+export const GRASS_BASE = GRASS_GREENS[2]
 
 const SOIL = sprite([
   'bbbbbbbbbbbbbbbb',
@@ -216,7 +210,7 @@ const FENCE_V = sprite([
 
 /** Expose tiles to CSS as custom properties. */
 export function installTiles(root: HTMLElement) {
-  root.style.setProperty('--tile-grass', `url("${toDataUri(GRASS)}")`)
+  root.style.setProperty('--grass', GRASS_BASE)
   root.style.setProperty('--tile-soil', `url("${toDataUri(SOIL)}")`)
   root.style.setProperty('--tile-paper', `url("${toDataUri(PAPER)}")`)
   root.style.setProperty('--tile-fence-h', `url("${toDataUri(FENCE_H)}")`)
