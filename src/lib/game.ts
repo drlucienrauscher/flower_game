@@ -391,9 +391,11 @@ function driftingSeed(state: GameState, rng: Rng): SpeciesId {
   return seeds[Math.floor(rng() * seeds.length) % seeds.length]
 }
 
-/** Seconds until the next seed drifts in: quickly until a flower has bloomed, then slower. */
+/** Seconds from one seed being gone to the next drifting in: quickly until a flower is planted, then slower. */
 const seedWait = (state: GameState) =>
-  state.codex.length === 0 ? FIRST_SEED_SECONDS : state.hives[0] ? seedSeconds(state.hives[0]) : SEED_SECONDS
+  state.codex.length === 0 && state.plots.every((f) => !f)
+    ? FIRST_SEED_SECONDS
+    : state.hives[0] ? seedSeconds(state.hives[0]) : SEED_SECONDS
 
 export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
@@ -797,44 +799,48 @@ function catchNear(state: GameState, at: number) {
   }
 }
 
+/** A puff blown in from the meadow, from one side of the field to the other, age seconds ago. */
+function blowIn(rng: Rng, age: number): Pick<Puff, 'from' | 'to' | 'age'> {
+  const side = FIELD_SIDE
+  const along = () => rng() * (side - 1)
+  const edges: [number, number][][] = [
+    [[-1, along()], [side, along()]], [[side, along()], [-1, along()]],
+    [[along(), -1], [along(), side]], [[along(), side], [along(), -1]],
+  ]
+  const [from, to] = edges[Math.floor(rng() * 4) % 4]
+  return { from, to, age }
+}
+
 /**
- * The wind, for dt seconds: puffs drift on and blow away after PUFF_SECONDS, and wild pollen blows
- * in from the meadow every WILD_PUFF_SECONDS, across the field from one side to the other. Puffs
- * that would already have blown away by the end of dt (offline time) are never made.
+ * One stream of puffs from the meadow, one on the field at a time: its timer only runs while none
+ * of its puffs is on the field, and once it runs out the next blows in and the timer starts again
+ * at gap. Called before the puffs age by dt; whole cycles of offline time are skipped.
+ */
+function stream(state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mine: (p: Puff) => boolean, gap: number, make: (age: number) => Puff) {
+  const on = state.puffs.find(mine)
+  const run = on ? Math.max(0, on.age + dt - PUFF_SECONDS) : dt
+  state[timer] -= run
+  if (state[timer] > 0) return
+  const age = -state[timer] % (PUFF_SECONDS + gap)
+  if (age < PUFF_SECONDS) {
+    state.puffs.push(make(age - dt)) // aged by dt with the others below
+    state[timer] = gap
+  } else state[timer] = gap - (age - PUFF_SECONDS)
+}
+
+/**
+ * The wind, for dt seconds: puffs drift on and blow away after PUFF_SECONDS. Wild pollen and seeds
+ * blow in from the meadow, one of each at a time, across the field from one side to the other.
  */
 function drift(state: GameState, dt: number, rng: Rng) {
+  stream(state, dt, 'nextPuff', (p) => p.at === undefined && !p.seed, WILD_PUFF_SECONDS, (age) => ({
+    id: state.nextId++, ...blowIn(rng, age), honey: WILD_PUFF_HONEY, ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}),
+  }))
+  stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), (age) => ({
+    id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
+  }))
   for (const p of state.puffs) p.age += dt
   for (let i = state.puffs.length - 1; i >= 0; i--) if (state.puffs[i].age >= PUFF_SECONDS) state.puffs.splice(i, 1)
-  const side = FIELD_SIDE
-  state.nextPuff -= dt
-  if (state.nextPuff < -PUFF_SECONDS) state.nextPuff += Math.floor(-state.nextPuff / WILD_PUFF_SECONDS) * WILD_PUFF_SECONDS
-  while (state.nextPuff <= 0) {
-    const age = -state.nextPuff
-    state.nextPuff += WILD_PUFF_SECONDS
-    const along = () => rng() * (side - 1)
-    // In from one side of the field, out of the other.
-    const edges: [number, number][][] = [
-      [[-1, along()], [side, along()]], [[side, along()], [-1, along()]],
-      [[along(), -1], [along(), side]], [[along(), side], [along(), -1]],
-    ]
-    const [from, to] = edges[Math.floor(rng() * 4) % 4]
-    state.puffs.push({ id: state.nextId++, from, to, age, honey: WILD_PUFF_HONEY, ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}) })
-  }
-  // Seeds drift in the same way, more slowly once a flower has bloomed.
-  state.nextSeed -= dt
-  const wait = seedWait(state)
-  if (state.nextSeed < -PUFF_SECONDS) state.nextSeed += Math.floor(-state.nextSeed / wait) * wait
-  while (state.nextSeed <= 0) {
-    const age = -state.nextSeed
-    state.nextSeed += seedWait(state)
-    const along = () => rng() * (side - 1)
-    const edges: [number, number][][] = [
-      [[-1, along()], [side, along()]], [[side, along()], [-1, along()]],
-      [[along(), -1], [along(), side]], [[along(), side], [along(), -1]],
-    ]
-    const [from, to] = edges[Math.floor(rng() * 4) % 4]
-    state.puffs.push({ id: state.nextId++, from, to, age, honey: 0, seed: driftingSeed(state, rng) })
-  }
 }
 
 /**

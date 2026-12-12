@@ -382,9 +382,13 @@ describe('game', () => {
     expect(drifting[0].seed).toBe('common-daisy') // only daisies at first
     expect(catchPuff(s, drifting[0].id).ok).toBe(true)
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Unknown seed' })])
-    expect(s.nextSeed).toBeLessThanOrEqual(FIRST_SEED_SECONDS) // quickly, until a flower blooms
-    tick(s, FIRST_SEED_SECONDS, Infinity, noLuck)
+    // One at a time: the next comes FIRST_SEED_SECONDS after the last is gone, until a flower is planted.
+    tick(s, FIRST_SEED_SECONDS - 0.5, Infinity, noLuck)
+    expect(s.puffs.some((p) => p.seed)).toBe(false)
+    tick(s, 1, Infinity, noLuck)
     const second = s.puffs.find((p) => p.seed)!
+    tick(s, PUFF_SECONDS / 2, Infinity, noLuck)
+    expect(s.puffs.filter((p) => p.seed)).toHaveLength(1) // no other while it drifts
     expect(catchPuff(s, second.id).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 25).ok).toBe(true)
     s.nextSeed = 1e9
@@ -393,7 +397,7 @@ describe('game', () => {
     expect(s.seeds[0].label).toBe('Common Daisy seed') // the one still in the bag, named now
     s.nextSeed = 0.5
     tick(s, 1, Infinity, noLuck)
-    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS - 0.5) // slower once a flower has bloomed
+    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS) // slower once a flower is planted, counted once this one is gone
     const third = s.puffs.find((p) => p.seed)!
     fillBag(s)
     expect(catchPuff(s, third.id).ok).toBe(false) // no room: it drifts past
@@ -967,6 +971,7 @@ describe('new families', () => {
     s.nextSeed = 0.5
     tick(s, 1, Infinity, luck)
     expect(s.puffs.at(-1)!.seed).toBe('red-tulip')
+    s.puffs = [] // caught: the next can come
     s.nextSeed = 0.5
     tick(s, 1, Infinity, noLuck)
     expect(s.puffs.at(-1)!.seed).toBe('common-daisy')
@@ -1073,18 +1078,25 @@ describe('pollen', () => {
     expect([p.from[0], p.to[0], p.honey]).toEqual([-1, FIELD_SIDE, WILD_PUFF_HONEY])
     expect(p.age).toBeCloseTo(0.5)
     expect(puffSpot(p)[0]).toBeCloseTo(-1 + (FIELD_SIDE + 1) * (0.5 / PUFF_SECONDS))
-    expect(s.nextPuff).toBeCloseTo(WILD_PUFF_SECONDS - 0.5)
+    expect(s.nextPuff).toBeCloseTo(WILD_PUFF_SECONDS) // waits while the puff is on the field
+    tick(s, 2, Infinity, () => 0.5)
+    expect(s.puffs).toHaveLength(1) // one at a time
     expect(catchPuff(s, p.id).ok).toBe(true)
     expect(s.honey).toBe(WILD_PUFF_HONEY)
     expect(s.hives[0].made).toBe(WILD_PUFF_HONEY) // it counts toward evolving
     expect(catchPuff(s, p.id).ok).toBe(false) // already caught
-    tick(s, WILD_PUFF_SECONDS, Infinity, noLuck)
+    tick(s, WILD_PUFF_SECONDS - 0.5, Infinity, noLuck)
+    expect(s.puffs).toHaveLength(0) // the gap starts once it is caught
+    tick(s, 1, Infinity, noLuck)
     expect(s.puffs).toHaveLength(1)
+    // Missed, it blows away after PUFF_SECONDS, and the next comes WILD_PUFF_SECONDS later.
     tick(s, PUFF_SECONDS, Infinity, () => 0.5)
-    expect(s.puffs.every((x) => x.age < PUFF_SECONDS)).toBe(true) // the first blew away
-    // Hours offline make only the puffs still drifting at the end.
+    expect(s.puffs).toHaveLength(0)
+    tick(s, WILD_PUFF_SECONDS, Infinity, () => 0.5)
+    expect(s.puffs).toHaveLength(1)
+    // Hours offline make at most the one still drifting at the end.
     tick(s, 3600, Infinity, () => 0.5)
-    expect(s.puffs.length).toBeLessThanOrEqual(Math.ceil(PUFF_SECONDS / WILD_PUFF_SECONDS))
+    expect(s.puffs.length).toBeLessThanOrEqual(1)
   })
 
   it('a golden puff is worth GOLDEN_HONEY', () => {

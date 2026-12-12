@@ -67,8 +67,11 @@ export const NECTAR_SECONDS = 10
 
 /** Seconds a puff of pollen drifts across the field before it is gone. */
 export const PUFF_SECONDS = 12
-/** Seconds between the puffs of wild pollen that blow in from the meadow. */
-export const WILD_PUFF_SECONDS = 6
+/**
+ * Wild pollen blows in one puff at a time: once a puff is gone (caught, or blown away after
+ * PUFF_SECONDS), the next comes this many seconds later. So catching puffs quickly brings more.
+ */
+export const WILD_PUFF_SECONDS = 4
 /** Honey a puff of wild pollen makes, caught by you or a bee. */
 export const WILD_PUFF_HONEY = 1
 /** A flower in bloom fills with pollen for this long; only then can a bee take it. */
@@ -77,11 +80,14 @@ export const FILL_SECONDS = 5
  * Once full, a flower's pollen waits this long for a bee before the wind takes it as a puff (worth
  * what the bee would have brought home). So a bee that comes as it fills up collects twice as often.
  */
-export const READY_SECONDS = 5
-/** Seconds between the seeds that drift in from the meadow, until the first flower blooms. */
-export const FIRST_SEED_SECONDS = 8
-/** Seconds between drifting seeds once a flower has bloomed (Seed winds makes it shorter). */
-export const SEED_SECONDS = 60
+export const READY_SECONDS = 10
+/**
+ * Seeds drift in one at a time too: once a seed is gone (caught or blown away), the next comes this
+ * many seconds later, until the first flower is planted.
+ */
+export const FIRST_SEED_SECONDS = 5
+/** Seconds after a seed is gone before the next, once a flower is planted (Seed winds makes it shorter). */
+export const SEED_SECONDS = 90
 /**
  * Once a family's Epic flower is found, this share of drifting seeds is of the next family; each
  * flower discovered after that adds NEW_FAMILY_STEP, up to NEW_FAMILY_MOST.
