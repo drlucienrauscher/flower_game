@@ -7,7 +7,7 @@
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import * as G from '../src/lib/game'
-import { SEED_BAG_SIZE, flowerValue, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
+import { flowerValue, formatDuration, formatNumber, growthNeeded } from '../src/lib/economy'
 import { nextFeederRankCost, seedsPerVisit } from '../src/lib/feeder'
 import { FAMILIES, SPECIES, familyOf, species, type FamilyId, type SpeciesId } from '../src/lib/species'
 import { nextHiveRankCost, type HiveSkillId } from '../src/lib/hives'
@@ -66,6 +66,8 @@ function play(seed: number) {
   const milestones: Milestone[] = []
   const found = new Map<SpeciesId, number>()
   let waits: Record<Tag, number> = { honey: 0, growth: 0, bird: 0, bees: 0, other: 0 }
+  /** What the bot is waiting on during the check-in under way. */
+  let waitingOn: Tag = 'other'
   let stepStart = 0
   /** Cells the current step controls: the farm keeps off them. */
   let reserved = new Set<number>()
@@ -176,7 +178,7 @@ function play(seed: number) {
     }
     // Feeder skills, paid with the seed points birds earn: more seeds per visit first.
     if (s.feeder) {
-      for (const id of ['bigger-table', 'sweet-mix'] as const) {
+      for (const id of ['bigger-table', 'bigger-bag', 'sweet-mix'] as const) {
         const cost = nextFeederRankCost(s.feeder.skills, id)
         if (cost !== null && s.feeder.points >= cost) G.learnFeederSkill(s, id)
       }
@@ -201,6 +203,7 @@ function play(seed: number) {
     // flower would grow the whole time before any bee could tend it).
     for (let done = 0; done < dt; done++) G.tick(s, Math.min(1, dt - done), Infinity, rng)
     t += dt
+    waits[waitingOn] += dt
     for (const id of s.codex) if (!before.has(id)) found.set(id, t)
     earned += s.honey - honeyBefore
   }
@@ -208,7 +211,7 @@ function play(seed: number) {
   function* waitFor(cond: () => boolean, tag: Tag): Generator<void, void> {
     while (!cond()) {
       if (t > LIMIT) throw new Error('time limit')
-      waits[tag] += INTERVAL // (close enough: check-ins vary by a few seconds)
+      waitingOn = tag // pass() counts the check-in's real length against it
       yield
     }
   }
@@ -342,7 +345,7 @@ function play(seed: number) {
     G.setFeederWish(s, wish)
     const per = seedsPerVisit(s.feeder.skills)
     yield* waitFor(() => {
-      while (s.seeds.length + per > SEED_BAG_SIZE && discardOne());
+      while (s.seeds.length + per > G.bagSize(s) && discardOne());
       return G.callBird(s).ok
     }, 'bird')
   }
@@ -643,6 +646,28 @@ it('playthrough', () => {
     lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.honey)} | ${med.tending}, ${med.plots} | ${med.borrowed} |`)
     prev = med.at
   })
+  // Waiting over the whole game: every moment of the bot's game is a wait for something, since it
+  // acts at once at each check-in; the tag says what held it up.
+  const TAGS: Tag[] = ['growth', 'bird', 'bees', 'honey', 'other']
+  const total = (r: (typeof runs)[number]) => r.milestones.at(-1)?.at ?? 0
+  const sum = (r: (typeof runs)[number], tag: Tag) => r.milestones.reduce((a, m) => a + m.waits[tag], 0)
+  const byTotal = [...runs].sort((a, b) => total(a) - total(b))
+  const medRun = byTotal[Math.floor(runs.length / 2)]
+  const T = total(medRun)
+  lines.push('', '## Time spent waiting', '')
+  lines.push(`The bot acts the moment it can at each check-in, so all ${formatDuration(T)} of the median run is waiting. What held it up, over the whole game:`, '')
+  lines.push('| Waiting on | Median run | Share | Range over runs |')
+  lines.push('|---|---|---|---|')
+  for (const tag of TAGS) {
+    const all = runs.map((r) => sum(r, tag)).sort((a, b) => a - b)
+    lines.push(`| ${tag} | ${formatDuration(sum(medRun, tag))} | ${Math.round((100 * sum(medRun, tag)) / T)}% | ${formatDuration(all[0])}–${formatDuration(all.at(-1)!)} |`)
+  }
+  const longest = medRun.milestones
+    .flatMap((m) => TAGS.map((tag) => ({ name: m.name, tag, v: m.waits[tag] })))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 6)
+  lines.push('', `Longest single waits (median run): ${longest.map((x) => `${x.name} on ${x.tag} ${formatDuration(x.v)}`).join('; ')}.`)
+  lines.push('', 'growth: a flower growing or a sport/hybrid coming up; bird: the bird resting, or bag room for its seed; bees: a seed head forming and ripening; honey: saving up for a hive skill; other: a seed head ripening on a patch the bot needs to clear.')
   const last = runs[0].s
   lines.push('', 'Patches are earned: 3 to start, 1 to clear at once, 1 per discovery. "Patches borrowed" is how many more the bot\'s fixed layout had needed by then.')
   lines.push('', `Run 1 ended with Tending bees ${last.hives[0].skills.tending ?? 0}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, honey made by bees: ${formatNumber(runs[0].earned)}`)

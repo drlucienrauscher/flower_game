@@ -6,13 +6,13 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, FIELD_CELLS, FIELD_SIDE,
-  NECTAR_SECONDS, SEED_BAG_SIZE, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, REMOVED_CANS,
+  NECTAR_SECONDS, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, REMOVED_CANS,
   flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import { FEEDER_SIZE } from './birds'
 import {
-  REMOVED_FEEDER_SKILLS, batchWorth, birdRestSeconds, birdBrings, birdChoices, farFamily, feederPrerequisiteMet, feederRank,
+  REMOVED_FEEDER_SKILLS, bagSizeWith, batchWorth, birdRestSeconds, birdBrings, birdChoices, farFamily, feederPrerequisiteMet, feederRank,
   feederSkill, nextFeederRankCost, seedsPerVisit, type FeederSkillId, type FeederSkillRanks,
 } from './feeder'
 import {
@@ -420,10 +420,13 @@ export function digUp(state: GameState, plotIndex: number): Outcome {
 
 /** True when the seed bag can't take another seed. */
 export function bagFull(state: GameState): boolean {
-  return state.seeds.length >= SEED_BAG_SIZE
+  return state.seeds.length >= bagSize(state)
 }
 
-const BAG_FULL = `Your seed bag is full (${SEED_BAG_SIZE} seeds). Plant or throw away a seed first.`
+/** Spaces in the seed bag: SEED_BAG_SIZE, more with the feeder's Bigger bag. */
+export const bagSize = (state: GameState) => bagSizeWith(state.feeder?.skills ?? {})
+
+const BAG_FULL = 'Your seed bag is full. Plant or throw away a seed first.'
 
 export const feederFull = (state: GameState) => (state.feeder?.seeds.length ?? 0) >= FEEDER_SIZE
 
@@ -451,7 +454,7 @@ export function takeFromFeeder(state: GameState, seedId: number): Outcome {
 
 /**
  * Call the bird. It comes at once if it has rested (Feeder.wait), eats the seed in the feeder, adds
- * its worth to the feeder's seed points and leaves seedsPerVisit() seeds of one kind in the bag
+ * its worth to the feeder's seed points and leaves seedsPerVisit() seeds in the bag
  * (birdBrings: the seed asked for if the seed eaten can bring it, a new family's starting seed, or
  * the dearest it can; a Common Daisy seed when the feeder is empty). Then it rests birdRestSeconds().
  */
@@ -460,7 +463,7 @@ export function callBird(state: GameState): Outcome {
   if (!f) return fail('There is no bird feeder.')
   if (f.wait > 0) return fail(`The bird is resting. Call it again in ${formatDuration(f.wait)}.`)
   const count = seedsPerVisit(f.skills)
-  if (state.seeds.length + count > SEED_BAG_SIZE) return fail(count > 1 ? `Your seed bag needs room for ${count} seeds first.` : BAG_FULL)
+  if (state.seeds.length + count > bagSize(state)) return fail(count > 1 ? `Your seed bag needs room for ${count} seeds first.` : BAG_FULL)
   const eaten = f.seeds.map((x) => x.species)
   const leaves = birdBrings(state.codex, eaten, f.wish)
   const next = !!farFamily(eaten) && !state.codex.includes(leaves) && familyOf(leaves) !== familyOf(eaten[0])
@@ -1026,7 +1029,7 @@ export function toCalledBird(state: GameState): number {
   delete (f as Feeder & { daisyWait?: number }).daisyWait
   f.wait = 0
   const extra = f.seeds.splice(FEEDER_SIZE)
-  const back = extra.slice(0, Math.max(0, SEED_BAG_SIZE - state.seeds.length))
+  const back = extra.slice(0, Math.max(0, bagSize(state) - state.seeds.length))
   state.seeds.push(...back)
   return back.length
 }

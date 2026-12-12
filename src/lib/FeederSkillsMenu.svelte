@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The bird feeder's skill tree, opened over the field from the feeder's Skills button. Paid with seed points.
+  // The bird feeder's skill tree, opened over the garden from the Skills button in the feeder's menu. Paid with seed points.
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatNumber } from './economy'

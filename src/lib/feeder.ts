@@ -7,10 +7,10 @@
 // feeder's seed points, which buy its skills. The rules that use these live in game.ts.
 
 import { BIRD_REST_SECONDS, familyToBring, starters } from './birds'
-import { flowerValue } from './economy'
+import { SEED_BAG_SIZE, flowerValue } from './economy'
 import { SPECIES, species, type FamilyId, type SpeciesId } from './species'
 
-export type FeederSkillId = 'sweet-mix' | 'bigger-table'
+export type FeederSkillId = 'sweet-mix' | 'bigger-table' | 'bigger-bag'
 
 export interface FeederSkill {
   id: FeederSkillId
@@ -33,7 +33,11 @@ export const FEEDER_SKILLS: FeederSkill[] = [
   },
   {
     id: 'bigger-table', name: 'Bigger table',
-    effect: 'The bird leaves one more seed of the same kind', maxRank: 2, cost: [60, 400],
+    effect: 'The bird leaves one more seed', maxRank: 2, cost: [60, 400],
+  },
+  {
+    id: 'bigger-bag', name: 'Bigger bag',
+    effect: 'One more space in your seed bag', maxRank: 5, cost: [20, 60, 200, 600, 2_000],
   },
 ]
 
@@ -58,7 +62,10 @@ export function feederPrerequisiteMet(ranks: FeederSkillRanks, id: FeederSkillId
 /** Seconds the bird rests after a visit, with skills. */
 export const birdRestSeconds = (r: FeederSkillRanks) => BIRD_REST_SECONDS * (1 - 0.2 * feederRank(r, 'sweet-mix'))
 
-/** Seeds the bird leaves per visit, with skills: all of the same kind. */
+/** Spaces in the seed bag, with the feeder's Bigger bag. */
+export const bagSizeWith = (r: FeederSkillRanks) => SEED_BAG_SIZE + feederRank(r, 'bigger-bag')
+
+/** Seeds the bird leaves per visit, with skills. */
 export const seedsPerVisit = (r: FeederSkillRanks) => 1 + feederRank(r, 'bigger-table')
 
 /** What a batch of seeds is worth to the bird: the sum of their flowers' worth. */

@@ -11,9 +11,9 @@
   import CodexMenu from './lib/CodexMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
-  import { FIELD_SIDE, SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
+  import { FIELD_SIDE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
-    bagFull, moveFlower, flowerName, isMature, plant, discardSeed,
+    bagFull, bagSize, moveFlower, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
     canClear, cantRegrow, hiveOn, regrowPlot, unlockPlot,
     honeyPerMinute,
@@ -240,33 +240,40 @@
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
         {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (feederSkillsOpen = false)} />{/if}
       </div>
-      {#if feederSelected && game.feeder}
-        <div class="panel details">
-          <FeederPanel feeder={game.feeder} skillsOpen={feederSkillsOpen} onskills={() => (feederSkillsOpen = !feederSkillsOpen)} />
-        </div>
-      {:else if selectedPlot !== null}
-        {@const i = selectedPlot}
-        <PlotPanel
-          index={i}
-          {seedLabel}
-          onplant={() => plantAt(i)}
-          onbuyplots={startBuyingPlots}
-          onstore={() => storeAt(i)}
-          moving={movingFrom === i}
-          onmove={() => toggleMove(i)}
-          hiveSkillsOpen={hiveSkillsAt === i}
-          onhiveskills={() => {
-            movingFrom = null
-            hiveSkillsAt = hiveSkillsAt === i ? null : i
-          }}
-        />
-      {/if}
     </div>
   </section>
 
   <aside>
+    <!-- The selected feeder, hive or patch: at the top of the column, beside the field. -->
+    {#if feederSelected && game.feeder}
+      <FeederPanel
+        feeder={game.feeder}
+        skillsOpen={feederSkillsOpen}
+        onskills={() => (feederSkillsOpen = !feederSkillsOpen)}
+        onclose={() => {
+          feederSelected = false
+          feederSkillsOpen = false
+        }}
+      />
+    {:else if selectedPlot !== null}
+      {@const i = selectedPlot}
+      <PlotPanel
+        index={i}
+        {seedLabel}
+        onplant={() => plantAt(i)}
+        onbuyplots={startBuyingPlots}
+        onstore={() => storeAt(i)}
+        moving={movingFrom === i}
+        onmove={() => toggleMove(i)}
+        hiveSkillsOpen={hiveSkillsAt === i}
+        onhiveskills={() => {
+          movingFrom = null
+          hiveSkillsAt = hiveSkillsAt === i ? null : i
+        }}
+      />
+    {/if}
     <section class="panel">
-      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
+      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{bagSize(game)})</small></h2>
       {#if game.seeds.length === 0}
         <p class="hint">No seeds. Call the bird at the feeder (a daisy seed when the feeder is empty), or harvest flowers that have gone to seed.</p>
       {:else if bagFull(game)}
@@ -383,7 +390,7 @@
   }
   main {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) 360px;
     gap: calc(6 * var(--p));
     align-items: start;
   }
@@ -412,9 +419,6 @@
   }
   .field-holder {
     position: relative;
-  }
-  .garden > :global(.details) {
-    flex: 1 1 240px;
   }
   aside {
     display: flex;

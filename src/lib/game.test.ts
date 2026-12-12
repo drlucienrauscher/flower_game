@@ -8,7 +8,7 @@ import {
   discardSeed, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, plant,
   tick, unlockPlot, regrowPlot, cantRegrow, plotNectar, honeyMultipliers, discardStored, storageFull, toHoneyJar, honeyPerMinute, hiveHoneyPerMinute,
   storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom,
-  unlockedCount, fillFeeder, takeFromFeeder, feederFull, newFeeder, birdMessage, setFeederWish, feederPreview, toSeedFeeder, toCalledBird, callBird, type Flower, type GameState, type Hive,
+  unlockedCount, fillFeeder, takeFromFeeder, feederFull, newFeeder, birdMessage, setFeederWish, feederPreview, toSeedFeeder, toCalledBird, callBird, bagSize, type Flower, type GameState, type Hive,
   type Facing,
 } from './game'
 import {
@@ -1123,6 +1123,23 @@ describe('bird feeder', () => {
     giveFeederSkills(old)
     expect(old.feeder.skills).toEqual({})
     expect(old.feeder.points).toBe(0)
+  })
+
+  it('Bigger bag gives the seed bag one more space a rank', () => {
+    const s = withSeeds()
+    expect(bagSize(s)).toBe(SEED_BAG_SIZE)
+    fillBag(s)
+    expect(callBird(s).ok).toBe(false) // no room
+    s.feeder.points = 10_000
+    expect(learnFeederSkill(s, 'bigger-bag').ok).toBe(true)
+    expect(s.feeder.points).toBe(10_000 - 20)
+    expect(bagSize(s)).toBe(SEED_BAG_SIZE + 1)
+    expect(bagFull(s)).toBe(false)
+    expect(callBird(s).ok).toBe(true)
+    expect(s.seeds).toHaveLength(SEED_BAG_SIZE + 1)
+    for (let i = 0; i < 4; i++) expect(learnFeederSkill(s, 'bigger-bag').ok).toBe(true)
+    expect(learnFeederSkill(s, 'bigger-bag').ok).toBe(false) // maxed
+    expect(bagSize(s)).toBe(SEED_BAG_SIZE + 5)
   })
 
   it('version 23 saves lose Far travellers and get its honey back', () => {
