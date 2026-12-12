@@ -71,11 +71,24 @@ export const PUFF_SECONDS = 12
 export const WILD_PUFF_SECONDS = 6
 /** Honey a puff of wild pollen makes, caught by you or a bee. */
 export const WILD_PUFF_HONEY = 1
+/** A flower in bloom fills with pollen for this long; only then can a bee take it. */
+export const FILL_SECONDS = 5
 /**
- * A flower in bloom fills with pollen over NECTAR_SECONDS; once full, it waits this long for a bee
- * before the wind takes its pollen as a puff (worth what the bee would have brought home).
+ * Once full, a flower's pollen waits this long for a bee before the wind takes it as a puff (worth
+ * what the bee would have brought home). So a bee that comes as it fills up collects twice as often.
  */
-export const PUFF_WAIT = 8
+export const READY_SECONDS = 5
+/** Seconds between the seeds that drift in from the meadow, until the first flower blooms. */
+export const FIRST_SEED_SECONDS = 8
+/** Seconds between drifting seeds once a flower has bloomed (Seed winds makes it shorter). */
+export const SEED_SECONDS = 60
+/**
+ * Once a family's Epic flower is found, this share of drifting seeds is of the next family; each
+ * flower discovered after that adds NEW_FAMILY_STEP, up to NEW_FAMILY_MOST.
+ */
+export const NEW_FAMILY_CHANCE = 0.25
+export const NEW_FAMILY_STEP = 0.1
+export const NEW_FAMILY_MOST = 0.75
 /** Chance that a wild puff is golden: worth GOLDEN_HONEY. */
 export const GOLDEN_CHANCE = 1 / 30
 /** Honey a golden puff is worth: a lot at the start, when pollen is clicked most. */

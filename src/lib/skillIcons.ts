@@ -1,5 +1,5 @@
-// Pixel icons for the hive's skill tree: one per skill. The Foraging nodes show their family's
-// wild flower instead (drawn by Flower.svelte), so they are listed by species.
+// Pixel icons for the hive's skill tree: one per skill. A skill may show a flower instead (drawn by
+// Flower.svelte), listed by species.
 import { sprite, type PixelGrid } from './pixel'
 import { ICONS } from './icons'
 import type { HiveSkillId } from './hives'
@@ -92,19 +92,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..bkbkb..',
     '...bbb...',
   ], { y: '#f6c430', Y: '#fff2a0', b: '#c08a52', k: '#6a4024' }),
-  'wild-sowing': { flower: 'common-daisy' },
-  'quick-foraging': sprite([
-    '.....bb..',
-    'k...bbbb.',
-    '...bbBbbb',
-    'kk.bbbbbb',
-    '....bbbb.',
-    'k....bb..',
-  ], { b: '#c89040', B: '#f0c878', k: INK }),
-  'tulip-fields': { flower: 'red-tulip' },
-  'rose-hedges': { flower: 'dog-rose' },
-  'lily-ponds': { flower: 'madonna-lily' },
-  'orchid-glades': { flower: 'moth-orchid' },
   'quick-ripening': ICONS.pod,
   'bigger-bag': sprite([
     '...kkk...',
@@ -116,4 +103,12 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     'bbbbbbbbb',
     '.bbbbbbb.',
   ], { b: '#b07a44', B: '#e8c890', k: INK }),
+  'seed-winds': sprite([
+    '.....bb..',
+    'k...bbbb.',
+    '...bbBbbb',
+    'kk.bbbbbb',
+    '....bbbb.',
+    'k....bb..',
+  ], { b: '#c89040', B: '#f0c878', k: INK }),
 }

@@ -3,10 +3,10 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { FIELD_SIDE, NECTAR_SECONDS, formatDuration, formatNumber } from './economy'
+  import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, hiveOn, hivePaths, inBloom, isTaken, puffSpot, straightWays, growthProgress, harvestPod,
+    beeRoute, beeTarget, catchPuff, hiveOn, hivePaths, inBloom, isTaken, pollenReady, puffSpot, straightWays, growthProgress, harvestPod,
     plotTimeToBloom, honeyMultipliers, type Puff,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -76,8 +76,12 @@
   function catchIt(p: Puff) {
     const style = puffStyle(p)
     const before = game.honey
-    if (!catchPuff(game, p.id).ok) return
-    const pop = { id: p.id, style, text: `+${formatNumber(game.honey - before)}` }
+    const out = catchPuff(game, p.id)
+    if (!out.ok) {
+      if (p.seed) act(() => out) // say why (a full bag)
+      return
+    }
+    const pop = { id: p.id, style, text: p.seed ? '+1 seed' : `+${formatNumber(game.honey - before)}` }
     pops.push(pop)
     setTimeout(() => (pops = pops.filter((x) => x.id !== pop.id)), 900)
   }
@@ -123,8 +127,8 @@
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
-          {#if inBloom(flower) && (flower.idle ?? 0) >= NECTAR_SECONDS}
-            <div class="pollen" title="Full of pollen: a bee takes it home, or the wind soon takes it"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
+          {#if inBloom(flower) && pollenReady(flower)}
+            <div class="pollen" title="Full of pollen: a bee can take it home now, or the wind soon takes it"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
           {/if}
           {#if progress < 1}
             <div class="chip growing">
@@ -181,13 +185,14 @@
       <button
         class="puff"
         class:golden={p.golden}
+        class:seed={!!p.seed}
         style={puffStyle(p)}
-        title={p.golden ? 'Golden pollen: click to catch it' : 'Pollen on the wind: click to take it to the hive'}
-        aria-label={p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
+        title={p.seed ? 'A seed on the wind: click to catch it' : p.golden ? 'Golden pollen: click to catch it' : 'Pollen on the wind: click to take it to the hive'}
+        aria-label={p.seed ? 'Catch the seed' : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        <PixelSprite grid={p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} />
+        <PixelSprite grid={p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} />
       </button>
     {/each}
     {#each pops as pop (pop.id)}

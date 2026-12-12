@@ -108,6 +108,16 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
+  /** A seed drifting on the wind, under its little tuft. */
+  windSeed: sprite([
+    '.w.w.w.',
+    '..www..',
+    '...k...',
+    '..bbb..',
+    '.bbBbb.',
+    '.bbbbb.',
+    '..bbb..',
+  ], { w: '#ffffff', k: '#8a6a4a', b: '#b07a44', B: '#e8c890' }),
   /** Pollen on a flower no bee has come for yet. */
   pollen: sprite([
     'y...y..',

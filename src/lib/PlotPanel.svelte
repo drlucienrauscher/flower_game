@@ -85,9 +85,6 @@
     {:else}
       <p class="hint">Pick a seed from your bag, then click this patch to plant it.</p>
     {/if}
-    {#if hive === undefined && game.hives.some((h) => h.forage.family && hivePaths(h).some((p) => p.includes(index!)))}
-      <p class="hint">On a bee's path: left empty, it may get a wild seed when a bee comes home.</p>
-    {/if}
   {:else}
     <div class="head">
       <div class="portrait"><Flower species={flower.species} {progress} scale={3} /></div>

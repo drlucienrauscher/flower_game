@@ -1,9 +1,8 @@
 // Bringing old saves up to date. Each step takes a save from one version to the next and keeps
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
-import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE } from './economy'
-import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, forageSeconds, pointsSpent, type HiveSkillId, type HiveSkillRanks } from './hives'
-import { FAMILIES, familyOf } from './species'
+import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
+import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, pointsSpent, type HiveSkillRanks } from './hives'
 import { CENTRE, HIVE_FACING, growthProgress, hivePaths, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
 /** The bird feeder old saves had on the fence. */
@@ -257,8 +256,8 @@ export function toSeedFeeder(state: OldState): number {
  * Bring a version 25 save to the hive-centred garden (version 26). Every patch is open, so the
  * clearing budget goes; the bird feeder goes too, and a seed left in it goes back to the bag. The
  * hive keeps every rank it had (one skill point each, bought for nothing), gets the feeder's Bigger
- * bag ranks, and the Foraging node of every family already found, so its bees can forage what the
- * bird used to bring. Its bees are honeybees and forage daisies. Returns the seeds put back in the bag.
+ * bag ranks. (It also got a Foraging node for every family found, until version 29 took foraging
+ * away.) Its bees are honeybees. Returns the seeds put back in the bag.
  */
 export function toHiveTree(old: OldState): number {
   const back = old.feeder?.seeds.length ?? 0
@@ -275,17 +274,10 @@ export function toHiveTree(old: OldState): number {
       if (r) skills[s.id] = r
     }
     if (bag) skills['bigger-bag'] = Math.min(3, bag)
-    // A family found needs every Foraging node before it too.
-    const found = FAMILIES.map((f) => f.id).filter((f) => old.codex.some((x) => familyOf(x) === f))
-    const last = Math.max(0, ...found.map((f) => FAMILIES.findIndex((x) => x.id === f)))
-    for (const s of HIVE_SKILLS) {
-      if (s.family && FAMILIES.findIndex((x) => x.id === s.family) <= last) skills[s.id as HiveSkillId] = 1
-    }
     const hive = newHive(h.at, h.facing)
     hive.skills = skills
     hive.points = pointsSpent(skills)
     hive.bees = h.bees
-    hive.forage.left = forageSeconds(hive)
     resetBees(hive)
     return hive
   })
@@ -331,13 +323,38 @@ export function toNoStorage(state: GameState & { storage?: Flower[] }): { plante
  */
 export function toPollen(state: GameState) {
   for (const hive of state.hives) {
-    for (const id of ['worker-bee', 'wild-sowing'] as const) {
-      if (hive.skills[id]) continue
-      hive.skills[id] = 1
+    const skills = hive.skills as Record<string, number>
+    for (const id of ['worker-bee', 'wild-sowing']) {
+      if (skills[id]) continue
+      skills[id] = 1
       hive.points++
     }
   }
   state.puffs ??= []
   state.nextPuff ??= 1
-  state.version = 28
+  ;(state as { version: number }).version = 28
+}
+
+/** Foraging skills taken out in version 29, when seeds began to drift in by themselves. */
+const FORAGING_SKILLS = ['wild-sowing', 'quick-foraging', 'tulip-fields', 'rose-hedges', 'lily-ponds', 'orchid-glades']
+
+/**
+ * Version 28 hives foraged wild seeds onto their bees' paths; version 29 has no foraging: seeds
+ * drift in from the meadow, and new families come with discoveries. Honeycombs in the foraging
+ * skills come back out, to put in again (the hive keeps them, so its next costs the same). Returns
+ * how many came back.
+ */
+export function toDriftingSeeds(state: GameState): number {
+  let back = 0
+  for (const hive of state.hives) {
+    const skills = hive.skills as Record<string, number>
+    for (const id of FORAGING_SKILLS) {
+      back += skills[id] ?? 0
+      delete skills[id]
+    }
+    delete (hive as Hive & { forage?: unknown }).forage
+  }
+  state.nextSeed ??= SEED_SECONDS
+  state.version = 29
+  return back
 }

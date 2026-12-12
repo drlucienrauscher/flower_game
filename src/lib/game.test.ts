@@ -8,23 +8,24 @@ import {
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
-  buyHivePoint, freePoints, resetHiveSkills, evolveHive, setForage, setBeeAsleep, wildSeeds, beeHoneyPerMinute,
-  catchPuff, puffSpot,
+  buyHivePoint, freePoints, resetHiveSkills, evolveHive, setBeeAsleep, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
+  catchPuff, puffSpot, pollenReady,
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
-  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toWiderField, widerIndex,
+  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toWiderField, widerIndex,
   type OldState,
 } from './legacy'
 import {
   BEE_LEG_SECONDS, FIELD_SIDE, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
-  GOLDEN_HONEY, PUFF_SECONDS, PUFF_WAIT, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
+  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, READY_SECONDS, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
+  FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
-  BEE_SPECIES, COMB_BONUS, FIRST_POINTS, FORAGE_SECONDS, HIVE_SKILLS, POINT_BASE, POINT_STEP, TENDING_SECONDS, forageSeconds, hiveSkill, pointCost, combMult,
+  BEE_SPECIES, COMB_BONUS, FIRST_POINTS, SEED_WINDS, HIVE_SKILLS, POINT_BASE, POINT_STEP, TENDING_SECONDS, seedSeconds, hiveSkill, pointCost, combMult,
   pointsSpent, rowNeeds, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -35,21 +36,17 @@ const noLuck = () => 0.999
 /** Rolls low: every random pick takes the first option. */
 const luck = () => 0
 
-/**
- * A hive with its first bee (Worker bee and Wild sowing learned), but foraging nothing, so no wild
- * seed lands in a test by surprise.
- */
+/** A hive with its first bee (Worker bee learned). */
 function newHive(at: number, facing: Facing): Hive {
   const h = makeHive(at, facing)
-  h.skills = { 'worker-bee': 1, 'wild-sowing': 1 }
-  h.points = 2
-  h.forage.family = null
+  h.skills = { 'worker-bee': 1 }
+  h.points = 1
   resetBees(h)
   return h
 }
 
 /** Ranks that don't change how bees fly, to open rows of the tree in tests. */
-const PADDING: HiveSkillId[] = ['quick-foraging', 'quick-foraging', 'quick-foraging', 'bigger-bag', 'bigger-bag', 'bigger-bag', 'tulip-fields', 'rose-hedges', 'lily-ponds', 'orchid-glades']
+const PADDING: HiveSkillId[] = ['bigger-bag', 'bigger-bag', 'bigger-bag', 'seed-winds', 'seed-winds', 'seed-winds', 'quick-ripening', 'quick-ripening']
 
 /** Learn the next rank of a skill as a player could: open its row with padding, then spend a fresh point on it. */
 function teach(s: GameState, at: number, id: HiveSkillId) {
@@ -75,7 +72,8 @@ function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameSta
   s.hives = [newHive(0, 'up')]
   for (const [i, v] of Object.entries(cells)) {
     const [id, grown] = Array.isArray(v) ? v : [v, false]
-    s.plots[+i] = { id: s.nextId++, species: id, growth: grown ? growthNeeded(id) : 0 }
+    // A grown flower starts full of pollen, so a bee's first visit takes it.
+    s.plots[+i] = { id: s.nextId++, species: id, growth: grown ? growthNeeded(id) : 0, ...(grown ? { idle: FILL_SECONDS } : {}) }
   }
   return s
 }
@@ -90,7 +88,8 @@ function pathField(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): Gam
 /** A garden a little way in: a hive on 23, facing right (bee: 24, 25), and a daisy seed in the bag. */
 function garden(): GameState {
   const s = newGame()
-  s.nextPuff = Infinity // no wild pollen unless a test asks for it
+  s.nextPuff = Infinity // no wild pollen or seeds unless a test asks for them
+  s.nextSeed = Infinity
   s.hives = [twoPatchHive(23, 'right')]
   s.seeds = [{ id: 1, species: 'common-daisy', label: 'Common Daisy seed' }]
   s.nextId = 2
@@ -100,8 +99,8 @@ function garden(): GameState {
 /** A hive whose paths reach two patches (one rank of Longer paths), as most rules need for a cross. */
 function twoPatchHive(at: number, facing: Facing): Hive {
   const h = newHive(at, facing)
-  h.skills = { 'worker-bee': 1, 'wild-sowing': 1, 'longer-paths': 1 }
-  h.points = 3
+  h.skills = { 'worker-bee': 1, 'longer-paths': 1 }
+  h.points = 2
   return h
 }
 
@@ -317,7 +316,7 @@ describe('game', () => {
     expect(CENTRE).toBe(24) // the middle of the 7x7 field: three patches to the edge on every side
     expect(hivePaths(s.hives[0])).toEqual([[25]]) // one patch out at first; Longer paths reach further
     expect(s.seeds).toEqual([])
-    expect(s.hives[0].forage).toEqual({ family: 'daisy', left: FORAGE_SECONDS, n: 0 })
+    expect(s.hives[0].bees).toEqual([]) // no bee until Worker bee
     s.seeds.push({ id: 9, species: 'common-daisy', label: 'x' }, { id: 10, species: 'common-daisy', label: 'x' })
     expect(plant(s, 9, 0).ok).toBe(true) // any patch: nothing to clear
     expect(plant(s, 10, CENTRE).ok).toBe(false) // the hive stands there
@@ -374,33 +373,30 @@ describe('game', () => {
     expect(s.plots).toHaveLength(49)
   })
 
-  it('a new hive has no bee; with Worker bee and Wild sowing it forages the first daisy, and a daisy beside it blooms as an Oxeye', () => {
+  it('seeds drift in from the meadow: caught, an unknown seed grows into a Common Daisy and gets its name', () => {
     const s = newGame()
     s.nextPuff = Infinity
-    const h = s.hives[0]
-    expect(h.bees).toHaveLength(0)
-    tick(s, 100, Infinity, noLuck)
-    expect(s.plots.every((f) => !f)).toBe(true) // nothing flies, nothing is sown
-    h.points = 2
-    expect(learnHiveSkill(s, CENTRE, 'worker-bee').ok).toBe(true)
-    tick(s, 100, Infinity, noLuck)
-    expect(s.plots.every((f) => !f)).toBe(true) // a bee, but no Wild sowing yet
-    expect(learnHiveSkill(s, CENTRE, 'wild-sowing').ok).toBe(true)
-    h.forage.left = FORAGE_SECONDS
-    resetBees(h) // start the bee's trip afresh, as at the start of a game
-    tick(s, FORAGE_SECONDS - 1, Infinity, noLuck)
-    expect(s.plots[25]).toBeNull() // not yet
-    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // the bee comes home with it and sows it
-    expect(s.plots[25]).toMatchObject({ species: 'common-daisy' })
-    tick(s, 100, Infinity, noLuck)
+    tick(s, 3, Infinity, noLuck)
+    const drifting = s.puffs.filter((p) => p.seed)
+    expect(drifting).toHaveLength(1)
+    expect(drifting[0].seed).toBe('common-daisy') // only daisies at first
+    expect(catchPuff(s, drifting[0].id).ok).toBe(true)
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Unknown seed' })])
+    expect(s.nextSeed).toBeLessThanOrEqual(FIRST_SEED_SECONDS) // quickly, until a flower blooms
+    tick(s, FIRST_SEED_SECONDS, Infinity, noLuck)
+    const second = s.puffs.find((p) => p.seed)!
+    expect(catchPuff(s, second.id).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 25).ok).toBe(true)
+    s.nextSeed = 1e9
+    tick(s, 300, Infinity, noLuck)
     expect(s.codex).toEqual(['common-daisy'])
-    // Its path is full, so the next seed waits; move the daisy beside it and another lands on 25.
-    expect(moveFlower(s, 25, 18).ok).toBe(true)
-    tick(s, FORAGE_SECONDS + 2 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(s.plots[25]).toMatchObject({ species: 'common-daisy' })
-    tick(s, 100, Infinity, noLuck)
-    expect(s.plots[25]!.species).toBe('oxeye-daisy')
-    expect(s.codex).toEqual(['common-daisy', 'oxeye-daisy'])
+    expect(s.seeds[0].label).toBe('Common Daisy seed') // the one still in the bag, named now
+    s.nextSeed = 0.5
+    tick(s, 1, Infinity, noLuck)
+    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS - 0.5) // slower once a flower has bloomed
+    const third = s.puffs.find((p) => p.seed)!
+    fillBag(s)
+    expect(catchPuff(s, third.id).ok).toBe(false) // no room: it drifts past
   })
 
   it('grows, discovers, makes honey, and flowers are pulled up rather than sold', () => {
@@ -461,7 +457,7 @@ describe('game', () => {
     expect(bee(s).carry).toBe('red-tulip') // picks the red up again on the way back
     leg(s, luck)
     expect(bee(s).carry).toBeNull() // dropped at the hive
-    expect(s.honey).toBeCloseTo(2 * nectar[23] + nectar[24]) // home with pollen: the whole trip's nectar
+    expect(s.honey).toBeCloseTo(nectar[23] + nectar[24]) // home with pollen: the whole trip's (23 had not refilled the second time)
     expect(s.plots[23]!.pod).toBeUndefined()
     // Next rounds: the seed head is passed over, and the red rose never pollinates itself.
     tick(s, 8 * BEE_LEG_SECONDS, Infinity, luck)
@@ -574,8 +570,8 @@ describe('game', () => {
 
   it('offline, bees only fly for the capped time', () => {
     const s = pathField({ 23: ['red-tulip', true] })
-    tick(s, 1000, 4 * BEE_LEG_SECONDS, noLuck) // one round trip (11, 12, 11, home): patch 1 is visited twice
-    expect(s.honey).toBeCloseTo(2 * honeyPerSecond('red-tulip') * NECTAR_SECONDS)
+    tick(s, 1000, 4 * BEE_LEG_SECONDS, noLuck) // one round trip (23, 24, 23, home): 23 is emptied once, not yet refilled the second time
+    expect(s.honey).toBeCloseTo(honeyPerSecond('red-tulip') * NECTAR_SECONDS)
   })
 })
 
@@ -642,8 +638,8 @@ describe('honey', () => {
   it('comes only from bee visits: NECTAR_SECONDS of the flower\'s rate, shape bonus included', () => {
     const s = pathField({ 23: ['dog-rose', true], 37: ['red-tulip', true] }) // 37 is off the path
     expect(plotNectar(s)[23]).toBeCloseTo(honeyPerSecond('dog-rose') * NECTAR_SECONDS)
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // 23, 24, 23, home
-    expect(s.honey).toBeCloseTo(2 * plotNectar(s)[23])
+    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // 23, 24, 23 (still filling), home
+    expect(s.honey).toBeCloseTo(plotNectar(s)[23])
     // A rose pair beside each other: a visit to either pays double, even if only one is on a path.
     const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true] })
     expect(plotNectar(t)[23]).toBeCloseTo(2 * honeyPerSecond('dog-rose') * NECTAR_SECONDS)
@@ -666,7 +662,7 @@ describe('honey', () => {
     expect(rate).toBeGreaterThan(0)
     expect(hiveHoneyPerMinute(s, hive(s))).toBeCloseTo(rate)
     tick(s, 600, Infinity, noLuck) // ten minutes; the rose and tulip never cross
-    expect(s.honey / 10).toBeCloseTo(rate, 0)
+    expect(s.honey / 10).toBeCloseTo(rate, -1) // the last trip may not be home yet
     // Flowers off every path make nothing; a richer comb raises the estimate like the honey itself.
     expect(honeyPerMinute(pathField({ 37: ['dog-rose', true] }))).toBe(0)
     hive(s).skills.comb = 1
@@ -700,9 +696,9 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'tending').ok).toBe(false) // no point left
     h.points = 6
     expect(learnHiveSkill(s, 22, 'tending').ok).toBe(true)
-    expect(learnHiveSkill(s, 22, 'quick-foraging').ok).toBe(false) // needs Wild sowing
+    expect(learnHiveSkill(s, 22, 'seed-winds').ok).toBe(false) // its row is not open
     expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true) // 3 spent: the second row is open
-    expect(learnHiveSkill(s, 22, 'rose-hedges').ok).toBe(false) // needs Tulip fields (and its row)
+    expect(learnHiveSkill(s, 22, 'side-paths').ok).toBe(false) // needs Back path (and its row)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
@@ -837,8 +833,8 @@ describe('hive skills', () => {
     expect(h.bees.map((b) => b.path)).toEqual([0, 1])
     tick(s, BEE_LEG_SECONDS, Infinity, noLuck)
     expect(h.bees.map((b) => b.carry)).toEqual(['dog-rose', 'red-tulip'])
-    tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // both trips end at home, with pollen
-    expect(s.honey).toBeCloseTo(2 * plotNectar(s)[25] + 2 * plotNectar(s)[23])
+    tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // two trips each, home with pollen; the second finds the flower refilling
+    expect(s.honey).toBeCloseTo(plotNectar(s)[25] + plotNectar(s)[23])
   })
 
   it('quick wings fly faster and quick ripening speeds up seeds; ripe seeds wait to be harvested', () => {
@@ -876,8 +872,8 @@ describe('hives', () => {
   it('every hive sends its own bees, and all their honey goes into the one jar', () => {
     const s = field({ 23: ['dog-rose', true], 25: ['red-tulip', true] })
     s.hives = [newHive(22, 'right'), newHive(26, 'left')]
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // one round trip each, home with pollen
-    expect(s.honey).toBeCloseTo(2 * plotNectar(s)[23] + 2 * plotNectar(s)[25])
+    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // two round trips each; the second finds the flower refilling
+    expect(s.honey).toBeCloseTo(plotNectar(s)[23] + plotNectar(s)[25])
   })
 })
 
@@ -957,40 +953,32 @@ describe('seeds', () => {
   })
 })
 
-describe('foraging', () => {
-  it('bees sow wild seeds of the chosen family on the first empty patch of their path, nearest first', () => {
-    const s = field({ 25: ['dog-rose', true] })
-    s.hives = [twoPatchHive(24, 'right')]
-    const h = hive(s)
-    expect(setForage(s, 24, 'tulip').ok).toBe(false) // needs Tulip fields
-    expect(setForage(s, 24, 'daisy').ok).toBe(true)
-    h.forage.left = 0
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // 25, 26, 25, home: sown on 26, past the rose
-    expect(s.plots[26]).toMatchObject({ species: 'common-daisy' })
-    expect(h.forage).toMatchObject({ n: 1, left: FORAGE_SECONDS })
-    // Tulip fields: red and yellow in turn.
-    teach(s, 24, 'tulip-fields')
-    expect(setForage(s, 24, 'tulip').ok).toBe(true)
-    expect(wildSeeds('tulip')).toEqual(['red-tulip', 'yellow-tulip'])
-    s.plots[26] = null
-    h.forage.left = 0
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(s.plots[26]!.species).toBe('yellow-tulip') // the second seed sown
-    // With its path full, the seed waits; and nothing is sown while foraging is off.
-    h.forage.left = 0
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(h.forage.n).toBe(2)
-    expect(setForage(s, 24, null).ok).toBe(true)
-    s.plots[26] = null
-    tick(s, 100, Infinity, noLuck)
-    expect(s.plots[26]).toBeNull()
+describe('new families', () => {
+  it('the next family drifts in once the family before has given its Epic flower, more often with every find', () => {
+    const s = newGame()
+    expect(seedFamilies(s)).toEqual(['daisy'])
+    expect(newFamilyChance(s)).toEqual({ family: 'tulip', chance: 0 })
+    s.codex = ['common-daisy', 'oxeye-daisy', 'shasta-daisy']
+    expect(newFamilyChance(s)!.chance).toBeCloseTo(NEW_FAMILY_CHANCE)
+    s.codex.push('gerbera', 'golden-marguerite')
+    expect(newFamilyChance(s)!.chance).toBeCloseTo(NEW_FAMILY_CHANCE + 2 * NEW_FAMILY_STEP)
+    // A low roll brings a tulip (a Common one), a high roll a daisy.
+    s.nextPuff = Infinity
+    s.nextSeed = 0.5
+    tick(s, 1, Infinity, luck)
+    expect(s.puffs.at(-1)!.seed).toBe('red-tulip')
+    s.nextSeed = 0.5
+    tick(s, 1, Infinity, noLuck)
+    expect(s.puffs.at(-1)!.seed).toBe('common-daisy')
+    // Once a tulip has bloomed, tulips drift in like daisies, and roses wait for the tulips' Epic.
+    s.codex.push('red-tulip')
+    expect(seedFamilies(s)).toEqual(['daisy', 'tulip'])
+    expect(newFamilyChance(s)).toEqual({ family: 'rose', chance: 0 })
+    for (const f of FAMILIES) expect(wildSeeds(f.id).every((x) => SPECIES.find((y) => y.id === x)!.tier === 1)).toBe(true)
   })
 
-  it('quick foraging brings seeds sooner, and every family has a Foraging node in order', () => {
-    expect(forageSeconds({ skills: { 'quick-foraging': 2 } })).toBe(FORAGE_SECONDS / 2)
-    const nodes = HIVE_SKILLS.filter((x) => x.family).map((x) => x.family)
-    expect(nodes).toEqual(FAMILIES.map((f) => f.id)) // daisies from Wild sowing
-    for (const f of FAMILIES) expect(wildSeeds(f.id).length).toBeGreaterThan(0)
+  it('Seed winds brings seeds sooner', () => {
+    expect(seedSeconds({ skills: { 'seed-winds': 2 } })).toBeCloseTo(SEED_SECONDS * (1 - 2 * SEED_WINDS))
   })
 })
 
@@ -998,14 +986,11 @@ describe('bees', () => {
   it('a bee put to sleep stays home: no visits, no honey, no seeds sown, until woken', () => {
     const s = pathField({ 23: ['red-tulip', true] })
     const h = hive(s)
-    h.forage.family = 'daisy'
     expect(setBeeAsleep(s, 22, 0, true).ok).toBe(true)
     expect(setBeeAsleep(s, 22, 0, true).ok).toBe(false)
     expect(beeHoneyPerMinute(s, h, bee(s))).toBe(0)
     tick(s, 200, Infinity, noLuck)
     expect(s.honey).toBe(0)
-    expect(s.plots[24]).toBeNull()
-    expect(h.forage.left).toBe(FORAGE_SECONDS) // the forage time waits too
     expect(setBeeAsleep(s, 22, 0, false).ok).toBe(true)
     tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
     expect(s.honey).toBeGreaterThan(0)
@@ -1079,6 +1064,7 @@ describe('honey shapes', () => {
 describe('pollen', () => {
   it('wild pollen blows across the field; a click catches it as honey, and it blows away if missed', () => {
     const s = newGame()
+    s.nextSeed = Infinity
     s.nextPuff = 0.5
     tick(s, 1, Infinity, () => 0.04) // low rolls: in from the left, but not golden (that takes under 1/30)
     expect(s.puffs).toHaveLength(1)
@@ -1108,19 +1094,32 @@ describe('pollen', () => {
     expect(s.honey).toBe(GOLDEN_HONEY)
   })
 
-  it('a flower no bee visits lets its pollen go as a puff worth a bee trip; a visited flower never does', () => {
+  it('a flower fills, then is ready; a bee takes it only when ready, else the wind does, as a puff worth a bee trip', () => {
     const s = pathField({ 23: ['red-tulip', true], 10: ['red-tulip', true] })
-    tick(s, NECTAR_SECONDS + PUFF_WAIT - 1, Infinity, noLuck)
+    s.plots[10]!.idle = 0
+    s.plots[23]!.idle = 0
+    expect(pollenReady(s.plots[10]!)).toBe(false) // just emptied: filling
+    tick(s, FILL_SECONDS + READY_SECONDS - 1, Infinity, noLuck)
     expect(s.puffs).toHaveLength(0)
-    expect(s.plots[10]!.idle).toBeCloseTo(NECTAR_SECONDS + PUFF_WAIT - 1) // full, and waiting
+    expect(pollenReady(s.plots[10]!)).toBe(true) // full, and waiting
     tick(s, 2, Infinity, noLuck)
     const off = s.puffs.filter((p) => p.at === 10)
     expect(off).toHaveLength(1)
     expect(off[0].honey).toBeCloseTo(plotNectar(s)[10] * combMult(hive(s)))
     expect(s.plots[10]!.idle).toBeCloseTo(1) // filling again
-    expect(s.puffs.some((p) => p.at === 23)).toBe(false) // the bee takes 23's pollen every trip
+    expect(s.puffs.some((p) => p.at === 23)).toBe(false) // the bee takes 23's pollen once it is ready
     tick(s, 600, Infinity, noLuck)
     expect(s.puffs.some((p) => p.at === 23)).toBe(false)
+  })
+
+  it('a bee only takes pollen that has filled: visiting every 4 seconds, it empties a flower every 8', () => {
+    const s = pathField({ 23: ['red-tulip', true] })
+    s.hives[0].skills = { 'worker-bee': 1 } // one patch: 23 and home, a visit every 2 legs
+    resetBees(s.hives[0])
+    tick(s, 80 + 0.01, Infinity, noLuck)
+    // Visits at 2, 6, 10, ...: filled at 6 (5s), then 14, 22, ... : one in two visits.
+    expect(s.honey / plotNectar(s)[23]).toBeCloseTo(10, 0)
+    expect(beeHoneyPerMinute(s, s.hives[0], bee(s))).toBeCloseTo((plotNectar(s)[23] * 60) / 8)
   })
 
   it('a bee catches the puffs drifting by where it lands', () => {
@@ -1147,12 +1146,29 @@ describe('old saves', () => {
     delete (s as Partial<GameState>).puffs
     toPollen(s)
     expect(s.version).toBe(28)
-    expect(h.skills).toEqual({ 'longer-paths': 1, 'worker-bee': 1, 'wild-sowing': 1 })
+    expect(h.skills).toEqual({ 'longer-paths': 1, 'worker-bee': 1, 'wild-sowing': 1 } as never)
     expect(h.points).toBe(3)
     expect(pointCost(h.points)).toBe(Math.round(cost))
     expect(s.puffs).toEqual([])
     toPollen(s) // only once
     expect(h.points).toBe(3)
+  })
+
+  it('version 28 loses foraging: its honeycombs come back out of the foraging skills, to use again', () => {
+    const s = garden()
+    const h = s.hives[0] as Hive & { forage?: unknown }
+    ;(h.skills as Record<string, number>)['wild-sowing'] = 1
+    ;(h.skills as Record<string, number>)['tulip-fields'] = 1
+    h.points = 4
+    h.forage = { family: 'daisy', left: 3, n: 2 }
+    ;(s as { version: number }).version = 28
+    delete (s as Partial<GameState>).nextSeed
+    expect(toDriftingSeeds(s)).toBe(2)
+    expect(s.version).toBe(29)
+    expect(h.skills).toEqual({ 'worker-bee': 1, 'longer-paths': 1 })
+    expect(freePoints(h)).toBe(2)
+    expect('forage' in h).toBe(false)
+    expect(s.nextSeed).toBe(SEED_SECONDS)
   })
 
   it('version 26 loses its storage: stored flowers go back on empty patches off the bee paths, the rest to the bag', () => {
@@ -1187,10 +1203,10 @@ describe('old saves', () => {
     expect('unlocked' in t || 'clears' in t || 'feeder' in t).toBe(false)
     expect(t.seeds.map((x) => x.id)).toContain(77)
     const h = t.hives[0]
-    expect(h.skills).toEqual({ 'longer-paths': 1, tending: 3, comb: 2, 'bigger-bag': 2, 'wild-sowing': 1, 'tulip-fields': 1, 'rose-hedges': 1 })
-    expect(h.points).toBe(11)
+    expect(h.skills).toEqual({ 'longer-paths': 1, tending: 3, comb: 2, 'bigger-bag': 2 })
+    expect(h.points).toBe(8)
     expect(freePoints(h)).toBe(0)
-    expect(h).toMatchObject({ species: 'honeybee', made: 0, forage: { family: 'daisy' } })
+    expect(h).toMatchObject({ species: 'honeybee', made: 0 })
     expect(hivePaths(h)).toEqual([[24, 25]])
   })
 
@@ -1209,8 +1225,8 @@ describe('old saves', () => {
 })
 
 describe('pacing', () => {
-  it('the first wild seed comes within half a minute', () => {
-    expect(FORAGE_SECONDS).toBeLessThanOrEqual(30)
+  it('the first seed drifts in within seconds', () => {
+    expect(newGame().nextSeed).toBeLessThanOrEqual(FIRST_SEED_SECONDS)
   })
 
   it('every clue is a two-line poem', () => {
@@ -1219,7 +1235,7 @@ describe('pacing', () => {
 })
 
 describe('how a species is found', () => {
-  it('every species has a plain-text way to find it, matching its sports, hybrids and foraging', () => {
+  it('every species has a plain-text way to find it, matching its sports, hybrids and wild seeds', () => {
     for (const s of SPECIES) expect(howFound(s.id).length).toBeGreaterThan(0)
     expect(howFound('oxeye-daisy')).toEqual([
       'Every Common Daisy that blooms with a daisy right beside it.',
@@ -1227,7 +1243,7 @@ describe('how a species is found', () => {
     expect(howFound('black-baccara')).toEqual([
       'Cross two Red Roses, with rich pollen from a bed.',
     ])
-    expect(howFound('dog-rose')).toEqual(['Brought home wild by your bees once the hive has learned Rose hedges and forages roses.'])
+    expect(howFound('dog-rose')).toEqual(['Its seeds start to drift in from the meadow once you have found the Epic flower of the tulip family, and more often the more flowers you find.'])
     expect(howFound('rembrandt-tulip')).toEqual([
       'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown Rembrandt Tulip or Semper Augustus.',
       'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown rose.',

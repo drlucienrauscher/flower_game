@@ -1,19 +1,17 @@
 // The hive: everything in the garden grows through it. Honey from the jar buys skill points, each
 // dearer than the last, and points go into the hive's skill tree (paths, bees, foraging, seeds).
-// Its bees forage wild seeds onto the empty patches of their paths, and once the hive has made
+// Its bees take the pollen of the flowers on their paths home, and once the hive has made
 // enough honey it can evolve into a new bee species with better base stats. The rules that use all
 // this live in game.ts.
 
-import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, LEVEL_STEP, POD_RIPEN_SECONDS, SEED_BAG_SIZE } from './economy'
-import type { FamilyId } from './species'
+import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, LEVEL_STEP, POD_RIPEN_SECONDS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
 
 export type HiveSkillId =
   | 'longer-paths' | 'back-path' | 'side-paths' | 'bent-paths'
   | 'worker-bee' | 'tending' | 'more-bees' | 'quick-wings' | 'comb'
-  | 'wild-sowing' | 'quick-foraging' | 'tulip-fields' | 'rose-hedges' | 'lily-ponds' | 'orchid-glades'
-  | 'quick-ripening' | 'bigger-bag'
+  | 'quick-ripening' | 'bigger-bag' | 'seed-winds'
 
-export type HiveBranchId = 'paths' | 'bees' | 'foraging' | 'seeds'
+export type HiveBranchId = 'paths' | 'bees' | 'seeds'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -26,8 +24,6 @@ export interface HiveSkill {
   maxRank: number
   /** Skill (and rank) that must be learned first. */
   requires?: { id: HiveSkillId; rank: number }
-  /** A Foraging node that lets the bees bring this family's wild seeds. */
-  family?: FamilyId
 }
 
 export type HiveSkillRanks = Partial<Record<HiveSkillId, number>>
@@ -60,15 +56,12 @@ export const POINT_BASE = 25
 export const FIRST_POINTS = [10, 13]
 export const POINT_STEP = 1.3
 
-/** Seconds between wild seeds the bees bring home, before Quick foraging. */
-export const FORAGE_SECONDS = 20
-/** Each rank of Quick foraging takes this share of FORAGE_SECONDS off. */
-export const QUICK_FORAGING = 0.25
+/** Each rank of Seed winds takes this share of SEED_SECONDS off. */
+export const SEED_WINDS = 0.2
 
 export const HIVE_BRANCHES: { id: HiveBranchId; name: string }[] = [
   { id: 'paths', name: 'Paths' },
   { id: 'bees', name: 'Bees' },
-  { id: 'foraging', name: 'Foraging' },
   { id: 'seeds', name: 'Seeds' },
 ]
 
@@ -112,37 +105,16 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: `+${COMB_BONUS * 100}% pollen from the hive's bees`,
   },
   {
-    id: 'wild-sowing', branch: 'foraging', row: 0, name: 'Wild sowing', maxRank: 1, family: 'daisy',
-    effect: 'Bees bring home wild daisy seeds and sow them on the empty patches of their paths',
-    requires: { id: 'worker-bee', rank: 1 },
-  },
-  {
-    id: 'quick-foraging', branch: 'seeds', row: 3, name: 'Quick foraging', maxRank: 3,
-    effect: `Bees bring a wild seed ${QUICK_FORAGING * 100}% sooner`,
-  },
-  {
-    id: 'tulip-fields', branch: 'foraging', row: 1, name: 'Tulip fields', maxRank: 1, family: 'tulip',
-    effect: 'Bees can forage wild Red and Yellow Tulip seeds', requires: { id: 'wild-sowing', rank: 1 },
-  },
-  {
-    id: 'rose-hedges', branch: 'foraging', row: 2, name: 'Rose hedges', maxRank: 1, family: 'rose',
-    effect: 'Bees can forage wild Dog Rose seeds', requires: { id: 'tulip-fields', rank: 1 },
-  },
-  {
-    id: 'lily-ponds', branch: 'foraging', row: 3, name: 'Lily ponds', maxRank: 1, family: 'lily',
-    effect: 'Bees can forage wild Madonna and Tiger Lily seeds', requires: { id: 'rose-hedges', rank: 1 },
-  },
-  {
-    id: 'orchid-glades', branch: 'foraging', row: 4, name: 'Orchid glades', maxRank: 1, family: 'orchid',
-    effect: 'Bees can forage wild Moth and Bee Orchid seeds', requires: { id: 'lily-ponds', rank: 1 },
-  },
-  {
     id: 'quick-ripening', branch: 'seeds', row: 1, name: 'Quick ripening', maxRank: 2,
     effect: 'Flowers the bees pollinate ripen 25% faster',
   },
   {
     id: 'bigger-bag', branch: 'seeds', row: 2, name: 'Bigger bag', maxRank: 3,
     effect: 'One more space in your seed bag',
+  },
+  {
+    id: 'seed-winds', branch: 'seeds', row: 3, name: 'Seed winds', maxRank: 3,
+    effect: `Seeds drift in from the meadow ${SEED_WINDS * 100}% more often`,
   },
 ]
 
@@ -193,10 +165,6 @@ export function cantLearn(ranks: HiveSkillRanks, id: HiveSkillId): string | null
   return null
 }
 
-/** Families whose wild seeds a hive's bees can forage, by Foraging node: daisies from Wild sowing on. */
-export const forageFamilies = (ranks: HiveSkillRanks): FamilyId[] =>
-  HIVE_SKILLS.filter((s) => s.family && hiveRank(ranks, s.id)).map((s) => s.family!)
-
 // Effects. All take the hive (its ranks and species), so the rules stay plain functions.
 
 /** Multiplier on the honey a hive's bees bring home. */
@@ -216,8 +184,8 @@ export const tendingSeconds = (h: HiveStats) => (TENDING_SECONDS[hiveRank(h.skil
 export const legSeconds = (h: HiveStats) => BEE_LEG_SECONDS / (1 + 0.2 * hiveRank(h.skills, 'quick-wings')) / beeSpecies(h).speed
 /** Seconds a flower a hive's bees pollinate takes to ripen. */
 export const ripenSeconds = (h: HiveStats) => POD_RIPEN_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
-/** Seconds between the wild seeds a hive's bees bring home. */
-export const forageSeconds = (h: HiveStats) => FORAGE_SECONDS * (1 - QUICK_FORAGING * hiveRank(h.skills, 'quick-foraging'))
+/** Seconds between the seeds that drift in once a flower has bloomed. */
+export const seedSeconds = (h: HiveStats) => SEED_SECONDS * (1 - SEED_WINDS * hiveRank(h.skills, 'seed-winds'))
 /** Spaces in the seed bag. */
 export const bagSizeOf = (h: HiveStats) => SEED_BAG_SIZE + hiveRank(h.skills, 'bigger-bag')
 

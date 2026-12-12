@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -32,6 +32,8 @@ let calledFrom: number | null = null
 let treeFrom: number | null = null
 /** Set when a version 26 save lost its storage: where the stored flowers went. */
 let storageTo: { planted: number; seeds: number } | null = null
+/** Set when a version 28 save lost its foraging: the honeycombs that came back out of the tree. */
+let seedsFrom: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -62,9 +64,10 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 28) return loaded
-  if ((loaded.version as number) === 27) return toPollenSave(loaded)
-  if ((loaded.version as number) === 26) return toPollenSave(toStorageless(loaded))
+  if (loaded.version === 29) return loaded
+  if ((loaded.version as number) === 28) return toSeedSave(loaded)
+  if ((loaded.version as number) === 27) return toSeedSave(toPollenSave(loaded))
+  if ((loaded.version as number) === 26) return toSeedSave(toPollenSave(toStorageless(loaded)))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -90,12 +93,18 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toPollenSave(toStorageless(state as unknown as GameState))
+  return toSeedSave(toPollenSave(toStorageless(state as unknown as GameState)))
 }
 
 /** Version 27 hives started with a bee foraging daisies: they keep both as free skills. */
 function toPollenSave(state: GameState): GameState {
   toPollen(state)
+  return state
+}
+
+/** Version 28 hives foraged wild seeds: now seeds drift in, and the foraging skills give their honeycombs back. */
+function toSeedSave(state: GameState): GameState {
+  seedsFrom = toDriftingSeeds(state)
   return state
 }
 
@@ -216,7 +225,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 28) return saved as GameState
+    if (saved.version === 29) return saved as GameState
+    // Version 28 hives foraged wild seeds; tidyLoaded() takes foraging away.
+    if ((saved.version as number) === 28) {
+      backupSave(raw, 'version 28, before seeds drifted in')
+      return saved as unknown as GameState
+    }
     // Version 27 hives had a bee and foraged from the start; tidyLoaded() gives them both as skills.
     if ((saved.version as number) === 27) {
       backupSave(raw, 'version 27, before pollen drifted in')
@@ -339,6 +353,10 @@ export function startLoop(): () => void {
   if (feederFrom !== null) {
     notify(`Every garden now has its bird feeder from the start, and the shop and the gardener's skill tree are gone. Seeds come from the bird, or from crossing two of a flower. Each seed it eats gives the feeder seed points for its skills.${feederFrom ? ` Far travellers is gone too, and your jar got back the ${formatNumber(feederFrom)} honey it cost.` : ''}`, false)
     feederFrom = null
+  }
+  if (seedsFrom !== null) {
+    notify(`Your bees no longer forage. Seeds now drift in from the meadow: click one to catch it. Seeds of a new flower family start to drift in once you have found the Epic flower of the family before it, and more of them the more flowers you find.${seedsFrom ? ` ${seedsFrom} honeycomb${seedsFrom === 1 ? '' : 's'} came back out of the foraging skills, to put into the tree again.` : ''}`, false)
+    seedsFrom = null
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

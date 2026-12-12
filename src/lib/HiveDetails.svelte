@@ -4,11 +4,11 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
-  import { beeSpecies, combMult, forageFamilies, hiveName, nextBeeSpecies, pointCost } from './hives'
+  import { beeSpecies, combMult, hiveName, nextBeeSpecies, pointCost } from './hives'
   import { family, type FamilyId } from './species'
   import {
     beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, hivePaths, pathDirections,
-    plotNectar, setBeeAsleep, setBeePath, setForage, speciesName, wildSeeds, type Bee, type Hive,
+    plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type Hive,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
 
@@ -61,9 +61,6 @@
     return `Flying to ${where}, ${load}`
   }
 
-  function forageLabel(f: FamilyId): string {
-    return `${family(f).name} (${wildSeeds(f).map(speciesName).join(', ')})`
-  }
 </script>
 
 <div class="head">
@@ -119,27 +116,6 @@
 
   {/if}
 
-  {#if forageFamilies(hive.skills).length}
-  <div class="block">
-    <span class="label">Foraging</span>
-    <select
-      class="way"
-      aria-label="What wild seeds the bees bring"
-      value={hive.forage.family ?? ''}
-      onchange={(e) => { const v = e.currentTarget.value; act((s) => setForage(s, hive.at, v ? (v as FamilyId) : null)) }}
-    >
-      {#each forageFamilies(hive.skills) as f (f)}<option value={f}>{forageLabel(f)}</option>{/each}
-      <option value="">Nothing</option>
-    </select>
-    <p class="sub hint">
-      {hive.forage.family
-        ? hive.forage.left > 0
-          ? `The next wild seed comes home in ${formatDuration(hive.forage.left)}: the bee sows it on the first empty patch of its path.`
-          : 'A wild seed is ready: the next bee home sows it on the first empty patch of its path.'
-        : 'Your bees bring no wild seeds: handy while you keep a puzzle tidy.'}
-    </p>
-  </div>
-  {/if}
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">

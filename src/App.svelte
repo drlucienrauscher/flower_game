@@ -10,7 +10,6 @@
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, formatNumber } from './lib/economy'
-  import { forageFamilies } from './lib/hives'
   import {
     bagFull, bagSize, moveFlower, isMature, plant, discardSeed,
     hiveOn,
@@ -39,8 +38,8 @@
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const planting = $derived(selectedSeed !== null)
   let codexOpen = $state(false)
-  /** The seed bag shows once seeds are part of the game: from Wild sowing, or the first seed or flower. */
-  const bagShown = $derived(game.seeds.length > 0 || game.codex.length > 0 || game.hives.some((h) => forageFamilies(h.skills).length > 0))
+  /** The seed bag shows once you have caught your first seed. */
+  const bagShown = $derived(game.seeds.length > 0 || game.plots.some((f) => f) || game.codex.length > 0)
   const hasBee = $derived(game.hives.some((h) => h.bees.length > 0))
 
   function plantAt(plotIndex: number) {
@@ -141,13 +140,11 @@
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
-            : !hasBee
-              ? 'Pollen drifts in from the meadow. Click a puff to take it to the hive, then select the hive to make your first honeycomb: put it into a Worker bee.'
-              : game.codex.length === 0
-                ? bagShown
-                  ? 'Your bee brings home a wild daisy seed and sows it on the empty patch of its path. Watch it grow: a flower in bloom on its path is pollen every trip.'
-                  : 'Your bee flies its path and catches the pollen drifting past. Your next skill, Wild sowing, has it bring home wild seeds to grow flowers.'
-                : 'Select the hive for its skills and its bees. Bees take the pollen of the flowers in bloom on their paths home, and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed, and that trip brings nothing home. The hive makes pollen into honeycombs, for its skill tree.'}
+            : !bagShown
+              ? 'Seeds drift in from the meadow. Click one to catch it, then plant it on any patch. Pollen drifts in too: click a puff to take it to the hive.'
+              : !hasBee
+                ? 'A flower in bloom fills with pollen, then glows. Soon the wind takes its pollen as a puff: click it to catch it. Pollen makes honeycombs: select the hive and put your first into a Worker bee.'
+                : 'Select the hive for its skills and its bees. A bee takes a flower\'s pollen home if it comes while the flower glows, so a flower on a bee\'s path gives twice the pollen. Bees carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Pollen makes honeycombs, for the hive\'s skill tree.'}
         </span>
       {/if}
     </div>
