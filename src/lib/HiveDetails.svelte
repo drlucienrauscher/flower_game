@@ -4,7 +4,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
-  import { beeSpecies, combMult, hiveName, nextBeeSpecies, pointCost } from './hives'
+  import { beeSpecies, combMult, hiveName, nextBeeSpecies } from './hives'
   import { family, type FamilyId } from './species'
   import {
     beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, hivePaths, pathDirections,
@@ -34,9 +34,8 @@
   const next = $derived(nextBeeSpecies(hive))
   const free = $derived(freePoints(hive))
   const awake = $derived(hive.bees.filter((b) => !b.asleep).length)
-  /** The panel grows with the hive: the Skills tab once a point is affordable, Bees and Foraging once it has a bee. */
+  /** The panel grows with the hive: the Skills tab from the start, Bees once it has a bee. */
   const hasBee = $derived(hive.bees.length > 0)
-  const treeShown = $derived(hive.points > 0 || game.honey >= pointCost(0))
   /** The picked bee of this hive, if any. */
   const picked = $derived(pickedBee.hive === hive.at && pickedBee.k !== null ? pickedBee.k : null)
   /** Honey a minute, readable at any size: one decimal below 10. */
@@ -75,11 +74,9 @@
   <button class="small" role="tab" aria-selected={view.tab === 'hive'} class:primary={view.tab === 'hive'} onclick={() => (view.tab = 'hive')}>
     <PixelSprite grid={ICONS.hive} scale={1} />Hive
   </button>
-  {#if treeShown}
   <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's skill tree, opened over the field">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills{#if free > 0}<span class="badge">{free}</span>{/if}
   </button>
-  {/if}
   {#if hasBee}
   <button class="small" role="tab" aria-selected={view.tab === 'bees'} class:primary={view.tab === 'bees'} onclick={() => (view.tab = 'bees')}>
     <PixelSprite grid={ICONS.bee} scale={2} />Bees <small>{awake}/{hive.bees.length}</small>
