@@ -43,17 +43,23 @@ function mulberry32(seed: number) {
 interface Spot { donor: number; receiver: number; way: 'right' | 'up'; around: number[] }
 const RIGHT: Spot = { donor: 25, receiver: 26, way: 'right', around: [18, 32, 19, 33] }
 const UP: Spot = { donor: 17, receiver: 10, way: 'up', around: [9, 11, 16, 18] }
-const SOLO = 40 // a lone patch: 33 and 39 stay empty
+const SOLO = 40 // a lone patch: 33 and 39 stay empty (no bee path reaches it, so it is never tended)
+const GROW = 31 // where slow hybrids grow: on the down path, so a bee tends them
 const TARGET = 29 // sport target; its inducer stands on 36, and 22 and 30 stay empty
 const INDUCER = 36
 const NURSERY = 37 // orchids grow here, clinging to a daisy on 38
 const HOST = 38
 const UNLOCK_ORDER = [25, 26, 18, 32, 19, 33, 17, 23, 31, 16, 10, 11, 9, 40, 39, 15, 8, 22, 29, 30, 36, 37, 38, 12]
 /** Hive skills the bot learns with spare honey, in order: more bees and paths over the farm first. */
-const HIVE_SKILL_ORDER: HiveSkillId[] = ['more-bees', 'back-path', 'side-paths', 'more-bees', 'comb', 'quick-wings', 'more-bees', 'comb', 'bent-paths', 'quick-wings', 'comb', 'quick-wings', 'comb', 'quick-ripening', 'quick-ripening']
-const SKILL_ORDER: SkillId[] = ['deep-soak', 'busy-bees', 'sweet-shapes', 'sweet-shapes', 'sweet-shapes', 'deep-soak', 'deep-soak', 'quick-refill', 'quick-refill', 'quick-refill', 'busy-bees', 'busy-bees']
+/**
+ * Hive skills the bot learns with spare honey, in order: more bees and paths over the farm first,
+ * then Tending bees for the slow flowers. Tending waits for the Gerbera step (a tended lone Common
+ * Daisy blooms as a Gerbera, which would spoil the Golden Marguerite's common receiver).
+ */
+const HIVE_SKILL_ORDER: HiveSkillId[] = ['more-bees', 'back-path', 'side-paths', 'tending', 'more-bees', 'tending', 'comb', 'more-bees', 'tending', 'bent-paths', 'quick-wings', 'tending', 'comb', 'bent-paths', 'quick-wings', 'tending', 'comb', 'quick-wings', 'comb', 'quick-ripening', 'quick-ripening']
+const SKILL_ORDER: SkillId[] = ['busy-bees', 'sweet-shapes', 'sweet-shapes', 'sweet-shapes', 'busy-bees', 'busy-bees']
 
-interface Milestone { name: string; at: number; honey: number; can: string; plots: number; borrowed: number; waits: Record<Tag, number> }
+interface Milestone { name: string; at: number; honey: number; tending: number; plots: number; borrowed: number; waits: Record<Tag, number> }
 
 function play(seed: number) {
   const rng = mulberry32(seed)
@@ -65,10 +71,10 @@ function play(seed: number) {
   let stepStart = 0
   /** Cells the current step controls: the farm keeps off them. */
   let reserved = new Set<number>()
-  /** Growing flowers to water first. */
+  /** Growing flowers the step waits on: spare bees fly paths over them so they are tended. */
   const priority = new Set<number>()
-  /** Never water these (it would change what they bloom as). */
-  const noWater = new Set<number>()
+  /** True while the first bee is crossing the donor and receiver: no other bee may fly over the spot. */
+  let crossing = false
   /** Coins the current step is saving for, so the chores don't spend them. */
   let saving = 0
   let birdFamily: FamilyId | null = null
@@ -136,41 +142,35 @@ function play(seed: number) {
     }
     // The safeguard the store runs after every tick.
     G.findLostDaisy(s)
-    // Water: the step's flowers first, else turn a farm daisy into a Gerbera.
-    const can = G.ownedCan(s)
-    if (can && s.can!.left <= 0) {
-      const power = G.canPower(s, can)
-      const growing = (i: number) => {
-        const f = s.plots[i]
-        return !!f && !G.isMature(f) && !noWater.has(i) && (f.boost?.power ?? 0) < power && !G.needsHost(s, i)
-      }
-      const first = [...priority].filter(growing).sort((a, b) => G.plotTimeToBloom(s, b) - G.plotTimeToBloom(s, a))[0]
-      const farm = farmCells().find((i) => growing(i) && s.plots[i]!.species === 'common-daisy')
-      const target = first ?? farm
-      if (target !== undefined) G.water(s, target)
-    }
-    // Buy: cans, then plots, then feeder skills, keeping what the step is saving for.
+    // Buy: hive skills, then feeder skills, keeping what the step is saving for.
     const spare = () => s.honey - saving
-    const next = G.nextCan(s)
-    if (next && spare() >= next.cost) G.buyCan(s, next.id)
     // Hive skills: more bees and paths over the farm, paid from the jar.
     const h = s.hives[0]
     while (h && hiveSkillIdx < HIVE_SKILL_ORDER.length) {
       const id = HIVE_SKILL_ORDER[hiveSkillIdx]
       const cost = nextHiveRankCost(h.skills, id)
       if (cost === null) { hiveSkillIdx++; continue }
+      if (id === 'tending' && !s.codex.includes('gerbera')) break
       if (spare() < cost * 2 || !G.learnHiveSkill(s, h.at, id).ok) break
       hiveSkillIdx++
     }
-    // Only the first bee flies the breeding path; the others work paths over the farm that keep off
-    // the breeding spot (a second bee there would carry pollen between the donor's bed and the receiver).
+    // Only the first bee flies the breeding path. The others first tend the growing flowers the step
+    // waits on (on paths that keep off the breeding spot while a cross is under way: a second bee there
+    // would carry pollen between the donor's bed and the receiver), then work paths over the farm.
     if (h) {
       const paths = G.hivePaths(h)
       const breed = G.pathDirections(h).indexOf(spot.way)
       const spotCells = new Set([spot.donor, spot.receiver, ...spot.around])
-      const farm = paths.flatMap((p, k) => (k !== breed && p.length && !p.some((c) => spotCells.has(c)) ? [k] : []))
+      const clearOfSpot = (p: number[]) => !p.some((c) => spotCells.has(c))
+      const growing = [...priority].filter((c) => s.plots[c] && !G.isMature(s.plots[c]) && !paths[breed]?.includes(c))
+      const tend = growing.flatMap((c) => {
+        const k = paths.map((p, k) => [p, k] as const).filter(([p, k]) => k !== breed && p.includes(c) && (!crossing || clearOfSpot(p))).sort((a, b) => a[0].indexOf(c) - b[0].indexOf(c))[0]?.[1]
+        return k === undefined ? [] : [k]
+      })
+      const farm = paths.flatMap((p, k) => (k !== breed && p.length && clearOfSpot(p) ? [k] : []))
+      const others = [...new Set([...tend, ...farm])]
       h.bees.forEach((b, k) => {
-        const want = k === 0 ? breed : farm.length ? farm[(k - 1) % farm.length] : breed
+        const want = k === 0 ? breed : others.length ? others[(k - 1) % others.length] : breed
         if (b.path !== want) G.setBeePath(s, h.at, k, want)
       })
     }
@@ -201,7 +201,9 @@ function play(seed: number) {
     const honeyBefore = s.honey
     // Real check-ins are never perfectly regular.
     const dt = INTERVAL + Math.floor(rng() * 7) - 3
-    G.tick(s, dt, Infinity, rng)
+    // The game itself runs every frame; one-second steps are close enough (in one long step every
+    // flower would grow the whole time before any bee could tend it).
+    for (let done = 0; done < dt; done++) G.tick(s, Math.min(1, dt - done), Infinity, rng)
     t += dt
     for (const id of s.codex) if (!before.has(id)) found.set(id, t)
     earned += s.honey - honeyBefore
@@ -283,11 +285,8 @@ function play(seed: number) {
     G.plant(s, seed, i)
   }
 
-  function* grow(cells: number[], wantWatered = false) {
-    // Never water a flower that has a "watered" sport (a Common Daisy would bloom as a Gerbera, a Moth
-    // Orchid as a Vanilla Orchid) unless that is the point.
-    const sportsWhenWatered = (c: number) => (species(s.plots[c]!.species).sports ?? []).some((x) => x.when.kind === 'watered')
-    for (const c of cells) if (s.plots[c] && (wantWatered || !sportsWhenWatered(c))) priority.add(c)
+  function* grow(cells: number[]) {
+    for (const c of cells) if (s.plots[c]) priority.add(c)
     yield* waitFor(() => cells.every((c) => G.isMature(s.plots[c])), 'growth')
     for (const c of cells) priority.delete(c)
   }
@@ -305,6 +304,14 @@ function play(seed: number) {
       G.moveFlower(s, NURSERY, i)
       return
     }
+    // A slow flower for a patch no bee path reaches grows on the tended patch first, then moves in.
+    const reached = (c: number) => s.hives.some((h) => G.hivePaths(h).some((p) => p.includes(c)))
+    if (growthNeeded(id) >= 10 * 60 && !reached(i) && i !== GROW && !reserved.has(GROW)) {
+      yield* plantAt(GROW, id) // (plantAt clears the patch first)
+      yield* grow([GROW])
+      yield* move(GROW, i)
+      return
+    }
     yield* plantAt(i, id)
     yield* grow([i])
   }
@@ -318,17 +325,25 @@ function play(seed: number) {
   function* pod(): Generator<void, G.Seed> {
     // The bee may carry pollen either way, so the seed head can form on the donor too.
     const ripe = (i: number) => !!s.plots[i]?.pod && s.plots[i]!.pod!.left <= 0
-    // Water the pair while they grow back after a cross (a flower never sports while growing back).
-    priority.add(DONOR()).add(RECEIVER())
+    crossing = true
     yield* waitFor(() => (ripe(RECEIVER()) || ripe(DONOR())) && !G.bagFull(s), 'bees')
-    priority.delete(DONOR())
-    priority.delete(RECEIVER())
+    crossing = false
     G.harvestPod(s, ripe(RECEIVER()) ? RECEIVER() : DONOR())
     return s.seeds.at(-1)!
   }
 
   function* until(id: SpeciesId) {
     yield* waitFor(() => s.codex.includes(id), 'growth')
+  }
+
+  /** Learn a hive skill up to a rank, saving honey for each rank. */
+  function* learn(id: HiveSkillId, rank: number) {
+    const h = s.hives[0]
+    while ((h.skills[id] ?? 0) < rank) {
+      const cost = nextHiveRankCost(h.skills, id)!
+      yield* honeyFor(cost)
+      G.learnHiveSkill(s, h.at, id)
+    }
   }
 
   /**
@@ -349,7 +364,7 @@ function play(seed: number) {
   }
 
   /** Cross with rich pollen: the donor stands in a bed of its family on the bee's first stop. */
-  function* hybrid(donor: SpeciesId, receiver: SpeciesId, fillers: Record<number, SpeciesId>, result: SpeciesId, plantOn = SOLO) {
+  function* hybrid(donor: SpeciesId, receiver: SpeciesId, fillers: Record<number, SpeciesId>, result: SpeciesId, plantOn = GROW) {
     yield* useUpPath()
     const lone = plantOn === SOLO ? [33, 39] : []
     reserved = new Set([DONOR(), RECEIVER(), ...spot.around, plantOn, ...lone])
@@ -362,6 +377,7 @@ function play(seed: number) {
       seed = yield* pod()
       if (seed.species !== result) G.discardSeed(s, seed.id)
     } while (seed.species !== result)
+    yield* unlock([plantOn])
     yield* clear(plantOn)
     G.plant(s, seed.id, plantOn)
     yield* grow([plantOn])
@@ -369,15 +385,13 @@ function play(seed: number) {
   }
 
   /** A sport: plant `id` on the target beside a grown inducer. */
-  function* besides(inducer: SpeciesId, id: SpeciesId, result: SpeciesId, water = false) {
+  function* besides(inducer: SpeciesId, id: SpeciesId, result: SpeciesId) {
     reserved = new Set([TARGET, INDUCER, 22, 30])
     yield* clear(22)
     yield* clear(30)
     yield* have(INDUCER, inducer)
     yield* plantAt(TARGET, id)
-    if (!water) noWater.add(TARGET)
     yield* grow([TARGET])
-    noWater.delete(TARGET)
     yield* until(result)
   }
 
@@ -395,9 +409,7 @@ function play(seed: number) {
       if (seed.species !== receiver) { G.discardSeed(s, seed.id); continue }
       yield* clear(SOLO)
       G.plant(s, seed.id, SOLO)
-      noWater.add(SOLO)
       yield* grow([SOLO])
-      noWater.delete(SOLO)
       if (s.codex.includes(result)) return
     }
   }
@@ -435,26 +447,30 @@ function play(seed: number) {
       yield* plantAt(RIGHT.donor, 'common-daisy')
       yield* grow([RIGHT.donor])
       yield* plantAt(RIGHT.receiver, 'common-daisy')
-      noWater.add(RIGHT.receiver)
       yield* grow([RIGHT.receiver])
-      noWater.delete(RIGHT.receiver)
       yield* until('oxeye-daisy')
     }],
     ['Golden Marguerite', function* () {
+      // A cross needs two stops: the first rank of Longer paths makes the path two patches long.
+      const cost = nextHiveRankCost(s.hives[0].skills, 'longer-paths')
+      if (cost !== null) {
+        yield* honeyFor(cost)
+        G.learnHiveSkill(s, s.hives[0].at, 'longer-paths')
+      }
       yield* unlock([33, SOLO])
       yield* bredAlone('oxeye-daisy', 'common-daisy', 'golden-marguerite')
     }],
     ['Gerbera', function* () {
-      // Farm daisies stay grown now, so plant a fresh one for the can to water (again if it bloomed first).
-      reserved = new Set()
+      // A Common Daisy tended by bees, with no daisy beside it, blooms as a Gerbera: learn Tending bees,
+      // then grow a fresh daisy on the right path's second stop with the first stop left empty.
+      yield* learn('tending', 1)
+      reserved = new Set([RIGHT.donor, RIGHT.receiver, ...G.orthogonalNeighbors(RIGHT.receiver)])
+      for (const c of G.orthogonalNeighbors(RIGHT.receiver)) if (s.plots[c] && familyOf(s.plots[c]!.species) === 'daisy') yield* clear(c)
+      yield* clear(RIGHT.donor)
       while (!s.codex.includes('gerbera')) {
-        const growing = farmCells().some((i) => s.plots[i]?.species === 'common-daisy' && !G.isMature(s.plots[i]))
-        if (!growing) {
-          const c = farmCells().find((i) => !s.plots[i]) ?? farmCells().find((i) => s.plots[i] && familyOf(s.plots[i]!.species) === 'daisy' && !fromBirds.has(i))
-          if (c !== undefined) { pullUp(c); yield* plantAt(c, 'common-daisy') }
-        }
-        yield* waitFor(() => true, 'growth')
-        yield
+        yield* clear(RIGHT.receiver)
+        yield* plantAt(RIGHT.receiver, 'common-daisy')
+        yield* grow([RIGHT.receiver])
       }
     }],
     ['Shasta Daisy', function* () {
@@ -515,11 +531,16 @@ function play(seed: number) {
       yield* bird('lily', ['moth-orchid', 'bee-orchid'])
     }],
     ['Vanilla Orchid', function* () {
+      // A Moth Orchid tended by bees: the nursery is on the left path bending down, so it needs both
+      // ranks of Bent paths.
+      yield* learn('bent-paths', 2)
       reserved = new Set([NURSERY, HOST, 30, 36])
       yield* have(HOST, 'common-daisy')
-      yield* plantAt(NURSERY, 'moth-orchid')
-      yield* grow([NURSERY], true) // watered on purpose: that is the sport
-      yield* until('vanilla-orchid')
+      while (!s.codex.includes('vanilla-orchid')) {
+        yield* clear(NURSERY)
+        yield* plantAt(NURSERY, 'moth-orchid')
+        yield* grow([NURSERY])
+      }
     }],
     ["Lady's Slipper", () => besides('dog-rose', 'bee-orchid', 'ladys-slipper')],
     ["Darwin's Orchid", () => hybrid('vanilla-orchid', 'ladys-slipper', { 9: 'moth-orchid', 11: 'moth-orchid' }, 'darwins-orchid', NURSERY)],
@@ -537,7 +558,7 @@ function play(seed: number) {
       if (t > LIMIT) break
     }
     reserved = new Set()
-    milestones.push({ name, at: t, honey: s.honey, can: G.ownedCan(s)?.name ?? 'none', plots: G.unlockedCount(s), borrowed, waits })
+    milestones.push({ name, at: t, honey: s.honey, tending: s.hives[0].skills.tending ?? 0, plots: G.unlockedCount(s), borrowed, waits })
     if (t > LIMIT) break
   }
   void stepStart
@@ -550,19 +571,19 @@ it('playthrough', () => {
   const lines: string[] = [`Check-in every ${INTERVAL}s, ${RUNS} runs. Times are game time from a new garden (median run shown, min-max in brackets).`, '']
   const names = runs[0].milestones.map((m) => m.name)
   let prev = 0
-  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Honey then | Can, plots | Patches borrowed |')
+  lines.push('| # | Milestone | Reached at | Step took | Waiting on (median run) | Honey then | Tending, plots | Patches borrowed |')
   lines.push('|---|---|---|---|---|---|---|---|')
   names.forEach((name, k) => {
     const ats = runs.map((r) => r.milestones[k]?.at ?? NaN).sort((a, b) => a - b)
     const med = runs.map((r) => r.milestones[k]).filter(Boolean).sort((a, b) => a.at - b.at)[Math.floor(runs.length / 2)]
     if (!med) return
     const waits = Object.entries(med.waits).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([tag, v]) => `${tag} ${formatDuration(v)}`).join(', ')
-    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.honey)} | ${med.can}, ${med.plots} | ${med.borrowed} |`)
+    lines.push(`| ${k + 1} | ${name} | ${formatDuration(med.at)} (${formatDuration(ats[0])}–${formatDuration(ats.at(-1)!)}) | ${formatDuration(med.at - prev)} | ${waits} | ${formatNumber(med.honey)} | ${med.tending}, ${med.plots} | ${med.borrowed} |`)
     prev = med.at
   })
   const last = runs[0].s
   lines.push('', 'Patches are earned: 3 to start, 1 to clear at once, 1 per discovery. "Patches borrowed" is how many more the bot\'s fixed layout had needed by then.')
-  lines.push('', `Run 1 ended with can: ${last.can?.id}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, honey made by bees: ${formatNumber(runs[0].earned)}`)
+  lines.push('', `Run 1 ended with Tending bees ${last.hives[0].skills.tending ?? 0}, plots: ${G.unlockedCount(last)}, codex ${last.codex.length}/${SPECIES.length}, honey made by bees: ${formatNumber(runs[0].earned)}`)
   lines.push(`Orchid seeds from birds planted with no host, per run: ${runs.map((r) => r.stranded).join(', ')}`)
   lines.push(`Growth needed (base seconds): ${['shasta-daisy', 'semper-augustus', 'black-baccara', 'blue-rose', 'golden-rayed-lily', 'ghost-orchid'].map((x) => `${x} ${formatDuration(growthNeeded(x as SpeciesId))}`).join(', ')}`)
   console.log(lines.join('\n'))

@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, toWiderField, placeHiveForOldSave, newGame, newHive, giveFeederSkills, keepStrongestCan, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, toWiderField, toGrowingPaths, placeHiveForOldSave, newGame, newHive, giveFeederSkills, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -13,16 +13,39 @@ let replacedOldSave = false // declared before `game` so loadOrNew() can set it
 
 /** Honey refunded on load for hive skills taken out of the game; announced once the loop starts. */
 let refundedHoney = 0 // declared before `game` so it can be set while loading
-/** Name of the can an old save kept when it had several; announced once the loop starts. */
-let keptCan: string | null = null
 /** Honey an old save's coins and hives put into the jar, or null; announced once the loop starts. */
 let jarFrom: number | null = null
 /** Set when a version 20 save got its one fixed hive: the honey paid back for any other hives. */
 let fixedFrom: number | null = null
 /** Set when a save from the 5x5 field got the bigger one. */
 let widened = false
+/** Set when a save from before bees tended flowers was brought up to date: the honey its can paid back, or 0. */
+let pathsFrom: number | null = null
 
-export const game = $state<GameState>(tidyLoaded(loadOrNew()))
+/**
+ * The page's one copy of the running game. While code is edited on the dev server, a reload can race
+ * an edit and load this module twice (two ?t= versions), leaving half the page on each copy: a reset
+ * then cleared the header but not the field. Every copy of the module shares this object instead.
+ */
+const page = ((globalThis as { __bloomcraft?: PageState }).__bloomcraft ??= newPageState())
+
+interface PageState {
+  game: GameState
+  pickedBee: { hive: number | null; k: number | null }
+  notices: Notice[]
+  discoveries: QueuedDiscovery[]
+  stopLoop: (() => void) | null
+}
+
+function newPageState(): PageState {
+  const game = $state<GameState>(tidyLoaded(loadOrNew()))
+  const pickedBee = $state<{ hive: number | null; k: number | null }>({ hive: null, k: null })
+  const notices = $state<Notice[]>([])
+  const discoveries = $state<QueuedDiscovery[]>([])
+  return { game, pickedBee, notices, discoveries, stopLoop: null }
+}
+
+export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
   // Version 19 had coins and honey in each hive: both go into the jar.
@@ -39,22 +62,23 @@ function tidyLoaded(loaded: GameState): GameState {
   }
   // Version 20 could have up to four hives anywhere: one stays, fixed on the centre patch.
   if (version === 20) fixedFrom = toFixedHive(state)
-  state.version = 22
+  // Up to version 22 paths reached two patches: the hive keeps that as a free rank of Longer paths.
+  if (version < 23) pathsFrom = toGrowingPaths(state)
+  state.version = 23
   refundedHoney = refundRemovedHiveSkills(state)
-  keptCan = keepStrongestCan(state)
   giveFeederSkills(state)
   return state
 }
 
 /** The bee the player clicked on the field: its hive's patch and its number in that hive. UI only, not saved. */
-export const pickedBee = $state<{ hive: number | null; k: number | null }>({ hive: null, k: null })
+export const pickedBee = page.pickedBee
 
 export interface Notice {
   id: number
   text: string
   ok: boolean
 }
-export const notices = $state<Notice[]>([])
+export const notices = page.notices
 let noticeId = 0
 
 export function notify(text: string, ok = true) {
@@ -66,7 +90,7 @@ export interface QueuedDiscovery extends Discovery {
   id: number
 }
 /** Discoveries waiting to be shown in the pop-up, oldest first. */
-export const discoveries = $state<QueuedDiscovery[]>([])
+export const discoveries = page.discoveries
 let discoveryId = 0
 
 function announce(found: Discovery[]) {
@@ -160,7 +184,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 22) return saved as GameState
+    if (saved.version === 23) return saved as GameState
+    // Version 22 had two-patch paths and watering cans; tidyLoaded() brings it up to date.
+    if (saved.version === 22) {
+      backupSave(raw, 'version 22, before bees tended flowers and the cans went')
+      return saved as unknown as GameState
+    }
     // Version 21 had a 5x5 field; tidyLoaded() widens it to 7x7.
     if (saved.version === 21) {
       backupSave(raw, 'version 21, before the bigger field')
@@ -223,10 +252,9 @@ export function resetGame() {
 
 /** Starts the game loop and autosave; returns a cleanup function. */
 /** Stops the running loop, if any; only one loop may run and autosave at a time. */
-let stopLoop: (() => void) | null = null
 
 export function startLoop(): () => void {
-  stopLoop?.()
+  page.stopLoop?.()
   if (replacedOldSave) {
     replacedOldSave = false
     notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
@@ -247,9 +275,9 @@ export function startLoop(): () => void {
     notify(`Your garden now has one hive, standing on the centre patch for good: it can't be moved or turned, and no other hive is added. Plan your beds around it; it grows by more bees and new paths.${fixedFrom ? ` The other hives are gone, and your jar got back the ${formatNumber(fixedFrom)} honey they and their skills cost.` : ''}`, false)
     fixedFrom = null
   }
-  if (keptCan) {
-    notify(`You now carry one watering can at a time: you kept your ${keptCan}. Stronger cans in the shop replace it.`)
-    keptCan = null
+  if (pathsFrom !== null) {
+    notify(`Watering cans are gone: a new hive skill, Tending bees, lets every bee visit speed up a growing flower, and a daisy or Moth Orchid tended by bees may bloom as something new.${pathsFrom ? ` Your jar got back the ${formatNumber(pathsFrom)} honey your can cost.` : ''} Bee paths now start one patch long and grow with Longer paths; your hive got its first rank free, so its paths stay as they were.`, false)
+    pathsFrom = null
   }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but bees only fly for up to MAX_OFFLINE_SECONDS.
@@ -293,9 +321,9 @@ export function startLoop(): () => void {
     clearInterval(interval)
     document.removeEventListener('visibilitychange', onVisibility)
     window.removeEventListener('beforeunload', save)
-    if (stopLoop === stop) stopLoop = null
+    if (page.stopLoop === stop) page.stopLoop = null
   }
-  stopLoop = stop
+  page.stopLoop = stop
   return stop
 }
 
@@ -304,7 +332,7 @@ export function startLoop(): () => void {
 // overwrite progress. Instead the old copy stops its loop and saves once, then the page reloads.
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
-    stopLoop?.()
+    page.stopLoop?.()
     save()
   })
   import.meta.hot.accept(() => location.reload())

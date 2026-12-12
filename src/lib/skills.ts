@@ -2,10 +2,9 @@
 // one point, so points can't be farmed; they only come from discovering new flowers.
 
 export type SkillId =
-  | 'deep-soak' | 'quick-refill'
   | 'busy-bees' | 'sweet-shapes'
 
-export type BranchId = 'watering' | 'garden'
+export type BranchId = 'garden'
 
 export interface Skill {
   id: SkillId
@@ -21,20 +20,10 @@ export interface Skill {
 }
 
 export const BRANCHES: { id: BranchId; name: string }[] = [
-  { id: 'watering', name: 'Watering' },
   { id: 'garden', name: 'Garden' },
 ]
 
 export const SKILLS: Skill[] = [
-  {
-    id: 'deep-soak', branch: 'watering', name: 'Deep soak',
-    effect: 'Watered flowers grow 25% faster still', maxRank: 3, cost: [1, 2, 3],
-  },
-  {
-    id: 'quick-refill', branch: 'watering', name: 'Quick refill',
-    effect: '-15% watering can refill time', maxRank: 3, cost: [1, 2, 3],
-    requires: { id: 'deep-soak', rank: 1 },
-  },
   {
     id: 'busy-bees', branch: 'garden', name: 'Busy bees',
     effect: '+20% honey from every flower', maxRank: 3, cost: [1, 2, 3],
@@ -70,9 +59,6 @@ export function prerequisiteMet(ranks: SkillRanks, id: SkillId): boolean {
 
 // Effects. All take the learned ranks, so the rules stay plain functions.
 
-/** Multiplies every can's power. */
-export const boostPowerMult = (r: SkillRanks) => 1 + 0.25 * rankOf(r, 'deep-soak')
-export const refillMult = (r: SkillRanks) => 1 - 0.15 * rankOf(r, 'quick-refill')
 export const honeyMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'busy-bees')
 /** Multiplier on the honey of flowers that stand in their family's shape. */
 export const shapeSkillMult = (r: SkillRanks) => 1 + 0.2 * rankOf(r, 'sweet-shapes')

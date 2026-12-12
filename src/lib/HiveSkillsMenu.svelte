@@ -9,7 +9,6 @@
 
   let { hive, onclose }: { hive: Hive; onclose: () => void } = $props()
 
-  const number = $derived(game.hives.indexOf(hive) + 1)
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
@@ -20,11 +19,11 @@
 
 <div class="menu panel" role="dialog" aria-label="Hive skills">
   <div class="top">
-    <h2><PixelSprite grid={ICONS.hive} scale={2} />{hiveName(hive.skills)} <small>hive {number}</small></h2>
+    <h2><PixelSprite grid={ICONS.hive} scale={2} />{hiveName(hive.skills)}</h2>
     <span class="honey"><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b></span>
     <button class="small" onclick={onclose} aria-label="Close hive skills">Close</button>
   </div>
-  <p class="hint">Paid with honey from your jar; each hive learns its own.</p>
+  <p class="hint">Paid with honey from your jar.</p>
   <div class="branches">
     {#each HIVE_BRANCHES as branch (branch.id)}
       <div class="branch">
@@ -42,7 +41,7 @@
               : !ready
                 ? `Learn ${hiveSkill(s.requires!.id).name} first`
                 : game.honey < cost
-                  ? `Needs ${formatNumber(cost)} honey in this hive`
+                  ? `Needs ${formatNumber(cost)} honey in your jar`
                   : `Learn for ${formatNumber(cost)} honey`}
             onclick={() => act((st) => learnHiveSkill(st, hive.at, s.id))}
           >
@@ -79,11 +78,6 @@
     display: flex;
     align-items: center;
     gap: var(--p);
-  }
-  .top h2 small {
-    font-weight: normal;
-    color: var(--muted);
-    font-size: 0.75rem;
   }
   .honey {
     display: inline-flex;

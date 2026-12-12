@@ -20,8 +20,8 @@ function when(c: Condition): string {
     }
     case 'alone':
       return 'with no flower right beside it'
-    case 'watered':
-      return 'after being watered while it grew'
+    case 'tended':
+      return 'after bees tended it while it grew'
     case 'beside': {
       const what = [...(c.families ?? []).map((f) => family(f).one.toLowerCase()), ...(c.species ?? []).map((s) => species(s).name)]
       return `beside a grown ${either(what)}`

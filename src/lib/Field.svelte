@@ -129,9 +129,6 @@
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
               {formatDuration(plotTimeToBloom(game, i))}
             </div>
-            {#if flower.boost}
-              <div class="chip boost" title="Watered: growing faster until it blooms">×{formatNumber(flower.boost.power)}</div>
-            {/if}
           {/if}
           {#if multipliers[i] > 1}
             <div class="chip bonus">×{multipliers[i]}</div>

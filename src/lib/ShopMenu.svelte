@@ -1,19 +1,15 @@
 <script lang="ts">
-  // The shop menu: seeds, watering cans and the bird feeder, opened from the header. There is one
-  // hive, fixed in the middle of the field: it is never bought.
-  import Flower from './Flower.svelte'
+  // The shop menu, opened from the header: it sells the bird feeder. Seeds come from the codex, and
+  // there is one hive, fixed in the middle of the field, that is never bought. (Watering cans were
+  // sold here until 2026-12-12; the hive's Tending bees speed growth up now.)
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { FEEDER_PRICE, WATERING_CANS, formatDuration, formatNumber } from './economy'
-  import { bagFull, buyCan, buyFeeder, canPower, canRefill, nextCan, ownedCan } from './game'
+  import { FEEDER_PRICE, formatNumber } from './economy'
+  import { buyFeeder } from './game'
   import { act, game } from './store.svelte'
-  import { family, familyOf, species } from './species'
 
   let { onclose }: { onclose: () => void } = $props()
 
-  const held = $derived(ownedCan(game))
-  const upgrade = $derived(nextCan(game))
-  const canTier = $derived(held ? WATERING_CANS.indexOf(held) : -1)
 
 
   function onkey(e: KeyboardEvent) {
@@ -28,7 +24,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="menu panel" role="dialog" aria-label="Shop" tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <div class="top">
-      <h2><PixelSprite grid={ICONS.can} scale={3} />Shop <small><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b> honey</small></h2>
+      <h2><PixelSprite grid={ICONS.feeder} scale={3} />Shop <small><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b> honey</small></h2>
       <button class="small" onclick={onclose} aria-label="Close shop">Close</button>
     </div>
 
@@ -39,34 +35,6 @@
         are free there. Other families come from
         birds: buy a bird feeder below and fill it with seeds.
       </p>
-    </section>
-
-    <section>
-      <h3>Watering can</h3>
-      <p class="hint">
-        You carry one can. A stronger one replaces it
-        ({canTier + 1}/{WATERING_CANS.length}{held ? `: the ${held.name}` : ''}).
-      </p>
-      <div class="shop">
-        {#if held}
-          <button class="current" disabled title="The can you carry: water a growing flower from its patch">
-            <span class="can tier-{held.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{held.name}<small>×{formatNumber(canPower(game, held))} speed until bloom</small><small>In hand</small></span>
-          </button>
-        {/if}
-        {#if upgrade}
-          <button
-            disabled={game.honey < upgrade.cost}
-            title="A watered flower grows {formatNumber(canPower(game, upgrade))}× as fast until it blooms; the can then refills for {formatDuration(canRefill(game))}.{held ? ` It replaces your ${held.name}.` : ''}"
-            onclick={() => act((s) => buyCan(s, upgrade.id))}
-          >
-            <span class="can tier-{upgrade.id}"><PixelSprite grid={ICONS.can} scale={4} /></span>
-            <span>{held ? 'Upgrade: ' : ''}{upgrade.name}<small>×{formatNumber(canPower(game, upgrade))} speed until bloom</small><small><PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(upgrade.cost)}</small></span>
-          </button>
-        {:else}
-          <p class="hint">You have the best can there is.</p>
-        {/if}
-      </div>
     </section>
 
     <section>
@@ -134,42 +102,16 @@
     border-bottom: var(--p) solid var(--paper-shade);
     padding-bottom: var(--p);
   }
-  .hint.short {
-    margin: 0;
-    color: var(--bad);
-  }
   .shop {
     display: flex;
     flex-wrap: wrap;
     gap: calc(3 * var(--p));
-  }
-  .can.tier-copper {
-    filter: hue-rotate(185deg) saturate(1.4);
-  }
-  .can.tier-brass {
-    filter: hue-rotate(200deg) saturate(1.1) brightness(1.05);
-  }
-  .can.tier-silver {
-    filter: grayscale(1) brightness(1.15);
-  }
-  .can.tier-gold {
-    filter: hue-rotate(210deg) saturate(2) brightness(1.1);
-  }
-  .can.tier-crystal {
-    filter: hue-rotate(-30deg) saturate(0.7) brightness(1.35);
-  }
-  .can.tier-cloud {
-    filter: grayscale(0.8) brightness(1.6);
   }
   .shop button.current {
     outline: var(--p) solid var(--leaf-dark);
   }
   section > .hint {
     margin: 0;
-  }
-  .shop-flower {
-    height: 36px;
-    overflow: hidden;
   }
   .shop button {
     flex: 1 1 100px;

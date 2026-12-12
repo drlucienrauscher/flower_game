@@ -28,7 +28,7 @@ export const FAMILIES: Family[] = [
     name: 'Daisies',
     one: 'Daisy',
     theme: 'Beginnings',
-    mechanic: 'Cheap and quick. Where they grow decides what they become: crowded, alone or watered.',
+    mechanic: 'Cheap and quick. Where they grow decides what they become: crowded, alone or tended by bees.',
   },
   {
     id: 'tulip',
@@ -75,8 +75,8 @@ export type Condition =
   | { kind: 'crowd'; family?: FamilyId; species?: SpeciesId[]; min: number }
   /** No flower at all right beside it. */
   | { kind: 'alone' }
-  /** It was watered at least once while growing. */
-  | { kind: 'watered' }
+  /** A bee with Tending bees visited it at least once while it grew. */
+  | { kind: 'tended' }
   /** A grown flower of one of these families or species stands right beside it. */
   | { kind: 'beside'; families?: FamilyId[]; species?: SpeciesId[] }
 
@@ -110,9 +110,10 @@ export const SPECIES: Species[] = [
     lore: 'The "day\'s eye": it opens at dawn and closes at dusk.',
     clue: 'No coin is asked to bring it home:\nthe humblest eye, the meadow\'s own.',
     sports: [
-      { to: 'gerbera', when: { kind: 'watered' } },
       { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 1 } },
       { to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['common-daisy', 'oxeye-daisy'] },
+      // Checked last: a tended daisy that would turn Oxeye or Golden Marguerite still does.
+      { to: 'gerbera', when: { kind: 'tended' } },
     ],
   },
   {
@@ -128,7 +129,7 @@ export const SPECIES: Species[] = [
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
     lore: 'The pampered daisy of flower shops.',
-    clue: 'A daisy pampered, drink by drink,\nblooms grander than the meadows think.',
+    clue: 'A daisy pampered by the bees\nblooms grander than the meadow sees.',
   },
   {
     id: 'shasta-daisy', family: 'daisy', name: 'Shasta Daisy', tier: 4,
@@ -254,7 +255,7 @@ export const SPECIES: Species[] = [
     id: 'moth-orchid', family: 'orchid', name: 'Moth Orchid', tier: 1,
     lore: 'Its petals were once mistaken for moths in flight.',
     clue: 'A green escapee screeching in the park\nbrings it for lilies, before the dark.',
-    sports: [{ to: 'vanilla-orchid', when: { kind: 'watered' } }],
+    sports: [{ to: 'vanilla-orchid', when: { kind: 'tended' } }],
   },
   {
     id: 'bee-orchid', family: 'orchid', name: 'Bee Orchid', tier: 1,
@@ -270,7 +271,7 @@ export const SPECIES: Species[] = [
   {
     id: 'vanilla-orchid', family: 'orchid', name: 'Vanilla Orchid', tier: 2,
     lore: 'In 1841 Edmond Albius, a twelve-year-old enslaved boy on Réunion, found how to pollinate it by hand.',
-    clue: 'Give the moth a drink, and then\nit smells of sweets for children and men.',
+    clue: 'Let bees nurse the moth, and then\nit smells of sweets for children and men.',
   },
   {
     id: 'darwins-orchid', family: 'orchid', name: 'Darwin\'s Orchid', tier: 3,
@@ -339,7 +340,8 @@ export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, rng: Rng = 
 export interface Surroundings {
   /** Flowers right beside it (growing or grown). */
   neighbors: { species: SpeciesId; grown: boolean }[]
-  watered: boolean
+  /** A bee with Tending bees visited it while it grew. */
+  tended: boolean
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
@@ -350,8 +352,8 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       return s.neighbors.filter((n) => familyOf(n.species) === c.family || c.species?.includes(n.species)).length >= c.min
     case 'alone':
       return s.neighbors.length === 0
-    case 'watered':
-      return s.watered
+    case 'tended':
+      return s.tended
     case 'beside':
       return s.neighbors.some(
         (n) => n.grown && (c.families?.includes(familyOf(n.species)) || c.species?.includes(n.species)),

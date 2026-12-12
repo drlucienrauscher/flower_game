@@ -15,9 +15,9 @@
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
-    bagFull, skillPoints, moveFlower, water, flowerName, isMature, plant, discardSeed,
+    bagFull, skillPoints, moveFlower, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
-    canClear, cantRegrow, hiveOn, ownedCan, regrowPlot, unlockPlot,
+    canClear, cantRegrow, hiveOn, regrowPlot, unlockPlot,
     honeyPerMinute,
     CENTRE,
   } from './lib/game'
@@ -61,7 +61,6 @@
   let codexOpen = $state(false)
   let skillsOpen = $state(false)
   let shopOpen = $state(false)
-  const heldCan = $derived(ownedCan(game))
 
   function plantAt(plotIndex: number) {
     if (storedFlower) {
@@ -188,8 +187,8 @@
       <div><span>Gardener</span><strong>{skillPoints(game)} pts</strong></div>
     </button>
     <button class="stat panel codex-button" title="Open the shop" onclick={() => (shopOpen = true)}>
-      <PixelSprite grid={ICONS.can} scale={4} label="Shop" />
-      <div><span>Shop</span><strong>{heldCan ? heldCan.name : 'No can'}</strong></div>
+      <PixelSprite grid={ICONS.feeder} scale={4} label="Shop" />
+      <div><span>Shop</span><strong>{game.feeder ? 'Feeder owned' : 'Bird feeder'}</strong></div>
     </button>
   </div>
 </header>
@@ -265,7 +264,6 @@
           onplant={() => plantAt(i)}
           onbuyplots={startBuyingPlots}
           onstore={() => storeAt(i)}
-          onwater={() => act((s) => water(s, i))}
           moving={movingFrom === i}
           onmove={() => toggleMove(i)}
           hiveSkillsOpen={hiveSkillsAt === i}

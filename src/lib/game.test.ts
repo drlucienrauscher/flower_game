@@ -4,19 +4,20 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, ownedCan, nextCan, keepStrongestCan, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, placeHiveForOldSave, toFixedHive, toWiderField, widerIndex, pathDirections, CENTRE, inBloom, learnSkill, skillPoints, canPower, canRefill, timeToBloom,
-  discardSeed, buyCan, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, water, plant,
+  bagFull, buyCodexSeed, findLostDaisy, harvestPod, setBeePath, refundRemovedHiveSkills, learnFeederSkill, giveFeederSkills, beeRoute, hivePaths, learnHiveSkill, newHive, placeHiveForOldSave, toFixedHive, toWiderField, toGrowingPaths, widerIndex, pathDirections, CENTRE, inBloom, learnSkill, skillPoints, timeToBloom,
+  discardSeed, canClear, orthogonalNeighbors, moveFlower, isMature, newGame, plant,
   tick, unlockPlot, regrowPlot, cantRegrow, plotNectar, honeyMultipliers, discardStored, storageFull, toHoneyJar, seedPrice, honeyPerMinute, hiveHoneyPerMinute,
   storeFlower, unstoreFlower, underThorns, needsHost, digUp, plotTimeToBloom,
   unlockedCount, fillFeeder, takeFromFeeder, feederFull, buyFeeder, newFeeder, birdMessage, type Flower, type GameState, type Hive,
+  type Facing,
 } from './game'
 import {
-  BEE_LEG_SECONDS, CAN_REFILL_SECONDS, FIELD_SIDE, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
-  DAISY_SEED_PRICE, STORAGE_SIZE, THORN_SLOWDOWN, WATERING_CANS, flowerValue, formatDuration, growthNeeded,
+  BEE_LEG_SECONDS, FIELD_SIDE, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
+  DAISY_SEED_PRICE, STORAGE_SIZE, THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, CODEX_SEED_MULT, codexSeedPrice,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
-import { COMB_BONUS, HIVE_SKILLS } from './hives'
+import { COMB_BONUS, HIVE_SKILLS, TENDING_SECONDS } from './hives'
 import { BIRD_ARRIVAL_SECONDS, FEEDER_SIZE, familyToBring, starters } from './birds'
 import { birdArrivalSeconds, nextFlowerChance } from './feeder'
 import { FEEDER_PRICE } from './economy'
@@ -45,10 +46,10 @@ function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameSta
   return s
 }
 
-/** A field whose hive stands on patch 22 facing right, so the bee's path is patch 23, then 24. */
+/** A field whose hive stands on patch 22 facing right, its paths two patches long: the bee flies to 23, then 24. */
 function pathField(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameState {
   const s = field(cells)
-  s.hives = [newHive(22, 'right')]
+  s.hives = [twoPatchHive(22, 'right')]
   return s
 }
 
@@ -57,8 +58,16 @@ function garden(): GameState {
   const s = newGame()
   for (const i of [23, 24, 25]) s.unlocked[i] = true
   s.clears = 1
-  s.hives = [newHive(23, 'right')]
+  s.hives = [twoPatchHive(23, 'right')]
   return s
+}
+
+/** A hive whose paths reach two patches (one rank of Longer paths), as most rules need for a cross. */
+function twoPatchHive(at: number, facing: Facing): Hive {
+  const h = newHive(at, facing)
+  h.skills = { 'longer-paths': 1 }
+  h.bees = newHive(at, facing).bees
+  return h
 }
 
 /** Fill the bag with daisy seeds. */
@@ -73,7 +82,7 @@ const bee = (s: GameState) => s.hives[0].bees[0]
 /** Fly the bee one leg (to its next stop). */
 const leg = (s: GameState, rng: () => number = noLuck) => tick(s, BEE_LEG_SECONDS, Infinity, rng)
 
-const around = (neighbors: Surroundings['neighbors'], watered = false): Surroundings => ({ neighbors, watered })
+const around = (neighbors: Surroundings['neighbors'], tended = false): Surroundings => ({ neighbors, tended })
 
 describe('species data', () => {
   it('every family has a wild species to start from and a name for one member', () => {
@@ -122,9 +131,9 @@ describe('the Viceroy', () => {
     expect(rarityOf('viceroy-tulip').name).toBe('Epic')
   })
   it('a Parrot Tulip ringed by three Rembrandts becomes a Viceroy, with two it only breaks', () => {
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem, rem], watered: false })).toBe('viceroy-tulip')
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, { ...rem, grown: false }, rem], watered: false })).toBe('viceroy-tulip')
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem], watered: false })).toBe('rembrandt-tulip')
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem, rem], tended: false })).toBe('viceroy-tulip')
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, { ...rem, grown: false }, rem], tended: false })).toBe('viceroy-tulip')
+    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem], tended: false })).toBe('rembrandt-tulip')
   })
   it('the codex says how it is found', () => {
     expect(howFound('viceroy-tulip')).toEqual(['Every Parrot Tulip that blooms with at least 3 Rembrandt Tulips right beside it.'])
@@ -155,8 +164,10 @@ describe('hybrids', () => {
 describe('sports', () => {
   const daisy = { species: 'common-daisy' as const, grown: false }
 
-  it('daisies: watered gives Gerbera, a daisy beside gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite', () => {
-      expect(bloomAs('common-daisy', around([daisy], true))).toBe('gerbera') // watered is checked first
+  it('daisies: a daisy beside gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite; else tended gives Gerbera', () => {
+      expect(bloomAs('common-daisy', around([daisy], true))).toBe('oxeye-daisy') // tended is checked last
+      expect(bloomAs('common-daisy', around([], true))).toBe('gerbera')
+      expect(bloomAs('common-daisy', { ...around([], true), parents: ['oxeye-daisy', 'common-daisy'] })).toBe('golden-marguerite')
       expect(bloomAs('common-daisy', around([daisy]))).toBe('oxeye-daisy') // one sister beside is enough
       expect(bloomAs('common-daisy', around([daisy, daisy, daisy]))).toBe('oxeye-daisy')
       expect(bloomAs('common-daisy', around([{ species: 'red-tulip', grown: true }]))).toBe('common-daisy') // not a daisy
@@ -199,10 +210,10 @@ describe('sports', () => {
 
 
   it('a species never seen blooms as itself first, so a flower is met before its varieties', () => {
-    // A Dog Rose beside a grown daisy, and a watered Moth Orchid, before either is in the codex.
+    // A Dog Rose beside a grown daisy, and a tended Moth Orchid, before either is in the codex.
     const s = field({ 24: 'dog-rose', 25: ['common-daisy', true], 17: 'moth-orchid', 18: ['common-daisy', true] })
     s.codex = ['common-daisy']
-    s.plots[17]!.watered = true
+    s.plots[17]!.tended = true
     tick(s, 100, 0, luck)
     expect(s.plots[24]!.species).toBe('dog-rose')
     expect(s.plots[17]!.species).toBe('moth-orchid')
@@ -224,14 +235,21 @@ describe('sports', () => {
     expect(s.plots[24]!.species).toBe('oxeye-daisy')
     expect(s.plots[17]!.species).toBe('oxeye-daisy') // one daisy beside it is enough
     expect(s.codex).toEqual(expect.arrayContaining(['golden-marguerite', 'oxeye-daisy', 'common-daisy']))
-    // A watered daisy becomes a Gerbera, fully grown, and forgets it was watered.
+    // A daisy tended by bees becomes a Gerbera, fully grown, and forgets it was tended.
     const t = field({ 24: 'common-daisy' })
-    t.can = { id: 'tin', left: 0 }
-    water(t, 24)
+    t.plots[24]!.tended = true
     tick(t, 100, Infinity, luck)
     expect(t.plots[24]!.species).toBe('gerbera')
-    expect(t.plots[24]!.watered).toBeUndefined()
+    expect(t.plots[24]!.tended).toBeUndefined()
     expect(isMature(t.plots[24])).toBe(true)
+    // But tending never stops an Oxeye or a Golden Marguerite: those are checked first.
+    const u = field({ 24: 'common-daisy', 25: 'common-daisy', 8: 'common-daisy' })
+    u.plots[24]!.tended = true
+    u.plots[8]!.tended = true
+    u.plots[8]!.parents = ['oxeye-daisy', 'common-daisy']
+    tick(u, 100, Infinity, luck)
+    expect(u.plots[24]!.species).toBe('oxeye-daisy')
+    expect(u.plots[8]!.species).toBe('golden-marguerite')
   })
 
 })
@@ -244,7 +262,7 @@ describe('game', () => {
     expect(s.hives).toEqual([expect.objectContaining({ at: CENTRE, facing: 'right' })])
     expect(CENTRE).toBe(24) // the middle of the 7x7 field: three patches to the fence on every side
     expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([24, 25])
-    expect(hivePaths(s.hives[0])).toEqual([[25, 26]]) // two patches out, one short of the fence
+    expect(hivePaths(s.hives[0])).toEqual([[25]]) // one patch out at first; Longer paths reach further
     expect(s.seeds.map((x) => x.species)).toEqual(['common-daisy'])
     expect(s.clears).toBe(0) // the daisy's first bloom earns the next one
     expect(plant(s, s.seeds[0].id, CENTRE).ok).toBe(false) // the hive stands there
@@ -252,6 +270,7 @@ describe('game', () => {
 
   it('old saves keep one hive, the one with most skills, moved to the centre; the rest are paid back', () => {
     const s = garden() // a hive on 23
+    s.hives[0].skills = {}
     s.unlocked.fill(true)
     s.plots[24] = { id: 60, species: 'dog-rose', growth: 0 }
     const second = newHive(36, 'up')
@@ -295,7 +314,7 @@ describe('game', () => {
     expect(s.plots[25]).toMatchObject({ id: 70, growth: 3 }) // beside the hive, as before
     expect(s.plots[8]).toMatchObject({ id: 71 }) // the old corner, one ring in
     expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([8, 24, 25])
-    expect(hivePaths(s.hives[0])).toEqual([[25, 26]])
+    expect(hivePaths(s.hives[0])).toEqual([[25]])
     toWiderField(s) // only once
     expect(s.plots).toHaveLength(49)
   })
@@ -643,6 +662,9 @@ describe('hive skills', () => {
     const h = hive(s)
     h.skills = { comb: 4 }
     s.honey = 5000
+    expect(hivePaths(h)).toEqual([[25]]) // one patch at first
+    expect(learnHiveSkill(s, 24, 'longer-paths').ok).toBe(true)
+    expect(hivePaths(h)).toEqual([[25, 26]])
     expect(learnHiveSkill(s, 24, 'back-path').ok).toBe(true)
     expect(hivePaths(h)).toEqual([[25, 26], [23, 22]])
     tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // the right path and home
@@ -667,6 +689,66 @@ describe('hive skills', () => {
     expect(pathDirections(h)).toHaveLength(12)
     expect(setBeePath(s, 24, 0, 4).ok).toBe(true)
     expect(beeRoute(h, bee(s))).toEqual([25, 32, 39, 32, 25, 24])
+    // The second rank of Longer paths reaches the fence from the centre (the bent ones stop there too).
+    expect(learnHiveSkill(s, 24, 'longer-paths').ok).toBe(true)
+    expect(hivePaths(h).slice(0, 5)).toEqual([[25, 26, 27], [23, 22, 21], [31, 38, 45], [17, 10, 3], [25, 32, 39, 46]])
+  })
+
+  it('tending bees give a growing flower a few seconds of growth each visit, at its own rate', () => {
+    const s = field({ 25: 'rembrandt-tulip', 26: 'rembrandt-tulip' })
+    s.hives = [newHive(24, 'right')]
+    s.honey = 1e5
+    tick(s, BEE_LEG_SECONDS, Infinity, noLuck) // without the skill a visit changes nothing
+    expect(s.plots[25]!.growth).toBeCloseTo(BEE_LEG_SECONDS)
+    expect(s.plots[25]!.tended).toBeUndefined()
+    expect(learnHiveSkill(s, 24, 'tending').ok).toBe(true)
+    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // home, then out to 25 again
+    expect(s.plots[25]!.growth).toBeCloseTo(3 * BEE_LEG_SECONDS + TENDING_SECONDS[0])
+    expect(s.plots[25]!.tended).toBe(true)
+    expect(s.plots[26]!.growth).toBeCloseTo(3 * BEE_LEG_SECONDS) // off the path
+    learnHiveSkill(s, 24, 'tending') // each rank gives much more: what late flowers need
+    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck)
+    expect(s.plots[25]!.growth).toBeCloseTo(5 * BEE_LEG_SECONDS + TENDING_SECONDS[0] + TENDING_SECONDS[1])
+    expect(TENDING_SECONDS).toEqual([...TENDING_SECONDS].sort((a, b) => a - b))
+    // Tending never finishes a flower by itself: it blooms in the next tick, sporting as usual.
+    const d = field({ 25: 'common-daisy', 26: ['common-daisy', true] })
+    d.hives = [newHive(24, 'right')]
+    d.hives[0].skills = { tending: 3 }
+    d.plots[25]!.growth = growthNeeded('common-daisy') - 3 // 2 seconds of growing, then the visit
+    tick(d, BEE_LEG_SECONDS, Infinity, noLuck)
+    expect(isMature(d.plots[25])).toBe(false)
+    tick(d, 0.01, Infinity, noLuck)
+    expect(d.plots[25]!.species).toBe('oxeye-daisy') // a daisy beside a daisy
+    // An orchid with no host gets nothing.
+    const o = field({ 26: 'moth-orchid' })
+    o.hives = [twoPatchHive(24, 'right')]
+    o.hives[0].skills.tending = 3
+    tick(o, 2 * BEE_LEG_SECONDS, Infinity, noLuck)
+    expect(o.plots[26]!.growth).toBe(0)
+  })
+
+  it('old saves keep two-patch paths as a free rank of Longer paths, and get their can paid back', () => {
+    type Old = GameState & { can?: { id: string; left: number } | null; cans?: Record<string, number> }
+    const s = garden() as Old
+    s.hives[0].skills = { comb: 1 }
+    s.can = { id: 'gold', left: 3 }
+    s.honey = 5
+    s.skills = { 'deep-soak': 2, 'busy-bees': 1 } as GameState['skills']
+    s.plots[24] = { id: 90, species: 'common-daisy', growth: 1, boost: { power: 5 }, watered: true } as GameState['plots'][number]
+    expect(toGrowingPaths(s)).toBe(150_000)
+    expect(s.hives[0].skills).toEqual({ comb: 1, 'longer-paths': 1 })
+    expect(hivePaths(s.hives[0])).toEqual([[24, 25]])
+    expect(s.can).toBeUndefined()
+    expect(s.honey).toBe(150_005)
+    expect(s.plots[24]).toEqual({ id: 90, species: 'common-daisy', growth: 1, tended: true }) // a watered sprout still turns Gerbera
+    expect(s.skills).toEqual({ 'busy-bees': 1 }) // the watering skills' points come back
+    expect(toGrowingPaths(s)).toBe(0) // only once
+    expect(s.hives[0].skills['longer-paths']).toBe(1)
+    // Saves from before the one-can rule held several: the strongest is paid back.
+    const t = garden() as Old
+    t.cans = { tin: 3, brass: 0, copper: 1 }
+    expect(toGrowingPaths(t)).toBe(4_500)
+    expect(t.cans).toBeUndefined()
   })
 
   it('more bees fly different paths at the same time', () => {
@@ -687,7 +769,7 @@ describe('hive skills', () => {
   it('quick wings fly faster and quick ripening speeds up seeds; ripe seeds wait to be harvested', () => {
     const s = pathField({ 23: ['red-tulip', true], 24: ['red-tulip', true] })
     const h = hive(s)
-    h.skills = { comb: 4 }
+    h.skills = { comb: 4, 'longer-paths': 1 }
     s.honey = 5000
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(true)
     expect(bee(s).left).toBe(BEE_LEG_SECONDS) // the leg under way finishes as it was
@@ -805,104 +887,6 @@ describe('field', () => {
     expect(canClear(s, 9)).toBe(false)
     expect(unlockPlot(s, 10).ok).toBe(true)
     expect(canClear(s, 9)).toBe(true)
-  })
-})
-
-describe('watering cans', () => {
-  // Rembrandt tulips need 600 growth.
-  const tulip = (s: GameState) => (s.plots[24] = { id: 99, species: 'rembrandt-tulip', growth: 0 })
-
-  it('you carry one can; a stronger one replaces it, and only stronger ones are sold', () => {
-    const s = garden()
-    expect(ownedCan(s)).toBeNull()
-    expect(nextCan(s)?.id).toBe('tin')
-    s.honey = 0
-    expect(buyCan(s, 'tin').ok).toBe(false)
-    s.honey = 1_000_000
-    expect(buyCan(s, 'tin').ok).toBe(true)
-    expect(s.honey).toBe(1_000_000 - WATERING_CANS[0].cost)
-    expect(s.can).toEqual({ id: 'tin', left: 0 })
-    expect(buyCan(s, 'tin').ok).toBe(false) // already in hand
-    expect(nextCan(s)?.id).toBe('copper')
-    s.can!.left = 5
-    expect(buyCan(s, 'silver').ok).toBe(true) // skipping ahead is fine; it comes filled
-    expect(s.can).toEqual({ id: 'silver', left: 0 })
-    expect(buyCan(s, 'copper').ok).toBe(false) // weaker than the silver one
-    expect(nextCan(s)?.id).toBe('gold')
-    s.can = { id: 'cloud', left: 0 }
-    expect(nextCan(s)).toBeNull()
-    // Every upgrade is stronger and dearer than the one before.
-    for (let i = 1; i < WATERING_CANS.length; i++) {
-      expect(WATERING_CANS[i].power).toBeGreaterThan(WATERING_CANS[i - 1].power)
-      expect(WATERING_CANS[i].cost).toBeGreaterThan(WATERING_CANS[i - 1].cost)
-    }
-  })
-
-  it('old saves with several cans keep only the strongest, ready to use', () => {
-    const s = garden() as GameState & { cans?: Record<string, number> }
-    delete (s as { can?: unknown }).can
-    s.cans = { tin: 3, gold: 7, copper: 0 }
-    expect(keepStrongestCan(s)).toBe('Gold can')
-    expect(s.can).toEqual({ id: 'gold', left: 0 })
-    expect(s.cans).toBeUndefined()
-    expect(keepStrongestCan(s)).toBeNull() // only once
-    const t = garden() as GameState & { cans?: Record<string, number> }
-    t.cans = {}
-    expect(keepStrongestCan(t)).toBeNull()
-    expect(t.can).toBeNull()
-  })
-
-  it('speed a flower up until it blooms, then need CAN_REFILL_SECONDS to refill', () => {
-    const s = garden()
-    tulip(s)
-    expect(water(s, 24).ok).toBe(false) // no can yet
-    s.can = { id: 'tin', left: 0 }
-    expect(water(s, 24).ok).toBe(true)
-    expect(s.plots[24]!.boost).toEqual({ power: 2 })
-    expect(s.plots[24]!.watered).toBe(true)
-    expect(s.can!.left).toBe(CAN_REFILL_SECONDS)
-    expect(water(s, 24).ok).toBe(false) // refilling
-    tick(s, CAN_REFILL_SECONDS, Infinity, noLuck)
-    expect(s.can!.left).toBe(0)
-    expect(s.plots[24]!.growth).toBeCloseTo(2 * CAN_REFILL_SECONDS)
-    expect(water(s, 24).ok).toBe(false) // already watered this strongly
-    tick(s, 200, Infinity, noLuck)
-    expect(s.plots[24]!.growth).toBeCloseTo(2 * (CAN_REFILL_SECONDS + 200)) // still boosted
-    expect(timeToBloom(s.plots[24]!)).toBeCloseTo((600 - 2 * (CAN_REFILL_SECONDS + 200)) / 2)
-  })
-
-  it('bring the bloom forward exactly across a long step, and the boost ends with the bloom', () => {
-    const s = garden()
-    s.can = { id: 'gold', left: 0 }
-    tulip(s)
-    expect(water(s, 24).ok).toBe(true)
-    expect(timeToBloom(s.plots[24]!)).toBeCloseTo(6)
-    expect(tick(s, 100, Infinity, noLuck).map((d) => d.species)).toEqual(['rembrandt-tulip'])
-    expect(s.plots[24]!.boost).toBeUndefined()
-    s.can.left = 0
-    expect(water(s, 24).ok).toBe(false) // already grown
-  })
-
-  it('a quick flower gets the whole benefit: a watered daisy blooms in half the time', () => {
-    const s = field({ 24: 'common-daisy' })
-    s.can = { id: 'tin', left: 0 }
-    water(s, 24)
-    expect(plotTimeToBloom(s, 24)).toBeCloseTo(growthNeeded('common-daisy') / 2)
-  })
-
-  it('an upgraded can goes on top of a weaker watering, never the other way', () => {
-    const s = garden()
-    s.can = { id: 'copper', left: 0 }
-    s.plots[24] = { id: 99, species: 'blue-rose', growth: 0 }
-    expect(water(s, 24).ok).toBe(true)
-    expect(s.plots[24]!.boost).toEqual({ power: 5 })
-    s.honey = 1_000_000
-    buyCan(s, 'silver') // a new can comes filled
-    expect(water(s, 24).ok).toBe(true)
-    expect(s.plots[24]!.boost).toEqual({ power: 20 })
-    s.plots[24]!.boost = { power: 100 }
-    s.can!.left = 0
-    expect(water(s, 24).ok).toBe(false) // already watered more strongly
   })
 })
 
@@ -1187,25 +1171,24 @@ describe('skill tree', () => {
   it('needs the parent skill first', () => {
     const s = garden()
     points(s, 10)
-    expect(learnSkill(s, 'quick-refill').ok).toBe(false)
-    expect(learnSkill(s, 'deep-soak').ok).toBe(true)
-    expect(learnSkill(s, 'quick-refill').ok).toBe(true)
+    expect(learnSkill(s, 'sweet-shapes').ok).toBe(false)
+    expect(learnSkill(s, 'busy-bees').ok).toBe(true)
+    expect(learnSkill(s, 'sweet-shapes').ok).toBe(true)
     expect(skillPoints(s)).toBe(8)
   })
 
-  it('skills boost watering, refills, honey and shape honey', () => {
+  it('skills boost honey and shape honey', () => {
     const s = field({ 24: ['dog-rose', true], 25: ['dog-rose', true], 36: ['red-tulip', true] })
     points(s, 16)
-    const tin = WATERING_CANS[0]
-    const nectar0 = plotNectar(s)[12] // a rose couple: in its shape
-    const lone0 = plotNectar(s)[20] // a lone tulip: not
-    for (const id of ['deep-soak', 'deep-soak', 'quick-refill', 'busy-bees', 'sweet-shapes'] as const) {
+    const nectar0 = plotNectar(s)[24] // a rose couple: in its shape
+    const lone0 = plotNectar(s)[36] // a lone tulip: not
+    expect(nectar0).toBeGreaterThan(0)
+    expect(lone0).toBeGreaterThan(0)
+    for (const id of ['busy-bees', 'sweet-shapes'] as const) {
       expect(learnSkill(s, id).ok).toBe(true)
     }
-    expect(canPower(s, tin)).toBeCloseTo(tin.power * 1.5)
-    expect(canRefill(s)).toBeCloseTo(CAN_REFILL_SECONDS * 0.85)
-    expect(plotNectar(s)[20]).toBeCloseTo(lone0 * 1.2) // busy bees
-    expect(plotNectar(s)[12]).toBeCloseTo(nectar0 * 1.2 * 1.2) // and sweet shapes
+    expect(plotNectar(s)[36]).toBeCloseTo(lone0 * 1.2) // busy bees
+    expect(plotNectar(s)[24]).toBeCloseTo(nectar0 * 1.2 * 1.2) // and sweet shapes
   })
 })
 

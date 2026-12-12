@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tendingSeconds } from './hives'
   // Details and actions for the selected patch of the field.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
@@ -8,7 +9,7 @@
     THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
-    bagFull, canClear, canPower, ownedCan, harvestPod, hiveOn, speciesName, hivePaths, canRefill, flowerName, growthProgress, plotNectar, plotTimeToBloom,
+    bagFull, canClear, beeRoute, harvestPod, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
     honeyMultipliers, storageFull, underThorns, needsHost, digUp, cantRegrow, regrowPlot,
   } from './game'
   import { act, game } from './store.svelte'
@@ -24,7 +25,6 @@
     onplant,
     onbuyplots,
     onstore,
-    onwater,
     moving,
     onmove,
     hiveSkillsOpen,
@@ -38,7 +38,6 @@
     onbuyplots: () => void
     /** Move this grown flower into storage. */
     onstore: () => void
-    onwater: () => void
     /** True while this flower is waiting for a patch to move to. */
     moving: boolean
     onmove: () => void
@@ -51,7 +50,6 @@
   const progress = $derived(flower ? growthProgress(flower) : 0)
   const needed = $derived(flower ? growthNeeded(flower.species) : 0)
   const fam = $derived(flower ? family(familyOf(flower.species)) : null)
-  const can = $derived(ownedCan(game))
   const multiplier = $derived(index !== null ? honeyMultipliers(game)[index] : 1)
   const hive = $derived(index !== null ? hiveOn(game, index) : undefined)
   /** The hives whose bees visit this patch, with how far out it lies. */
@@ -59,6 +57,12 @@
     index === null
       ? []
       : game.hives.flatMap((h) => hivePaths(h).flatMap((p) => (p.includes(index) ? [{ n: game.hives.indexOf(h) + 1, at: p.indexOf(index) + 1 }] : []))),
+  )
+  /** Seconds of growth a visit gives this patch: the best Tending bees of a hive whose bee flies over it. */
+  const tending = $derived(
+    index === null
+      ? 0
+      : Math.max(0, ...game.hives.filter((h) => h.bees.some((b) => beeRoute(h, b).includes(index))).map((h) => tendingSeconds(h.skills))),
   )
   /** The growing flower (by id) whose Dig up button asks for a second click. */
   let digging = $state<number | null>(null)
@@ -75,8 +79,8 @@
     <h2>Field</h2>
     <p class="hint">Click a patch of the field to look at it.</p>
     <p class="hint">
-      Every flower grows <b>1 growth/s</b>. Water growing flowers with cans from the shop to make
-      them grow faster for a while.
+      Every flower grows <b>1 growth/s</b>. With the hive's Tending bees skill, every bee visit
+      to a growing flower adds more.
     </p>
   {:else if !game.unlocked[index]}
     <h2>Overgrown patch</h2>
@@ -133,27 +137,12 @@
       {#if underThorns(game, index!)}
         <p class="sub warn">Thorns: a rose beside it slows it down by {THORN_SLOWDOWN * 100}%.</p>
       {/if}
-      {#if flower.boost}
-        <p class="sub"><PixelSprite grid={ICONS.can} scale={2} />Watered: growing <b class="bonus">×{formatNumber(flower.boost.power)}</b> until it blooms</p>
-      {/if}
-      {#if can}
-        {@const wait = game.can?.left ?? 0}
-        {@const weaker = !!flower.boost && flower.boost.power >= canPower(game, can)}
-        <div class="actions">
-          <button
-            class:primary={wait <= 0 && !weaker}
-            disabled={wait > 0 || weaker}
-            title={weaker
-              ? 'Already watered at least this strongly: only a stronger can from the shop helps'
-              : `Grows ${formatNumber(canPower(game, can))}× as fast until it blooms, then the can refills for ${formatDuration(canRefill(game))}`}
-            onclick={() => onwater()}
-          >
-            <PixelSprite grid={ICONS.can} scale={2} />Water with the {can.name}
-            <small>{wait > 0 ? `refills in ${formatDuration(wait)}` : `×${formatNumber(canPower(game, can))}`}</small>
-          </button>
-        </div>
+      {#if tending > 0}
+        <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended: every bee visit adds <b class="bonus">{formatDuration(tending)}</b> of growth</p>
+      {:else if flower.tended}
+        <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended by bees while it grew</p>
       {:else}
-        <p class="hint">Buy a watering can in the shop to speed growing flowers up.</p>
+        <p class="hint">Learn Tending bees in the hive's skills, and bees speed up growing flowers on their paths.</p>
       {/if}
       <div class="actions">
         {@render moveButton()}
@@ -268,10 +257,6 @@
     display: block;
     height: 100%;
     background: var(--leaf);
-  }
-  .actions small {
-    margin-left: var(--p);
-    font-variant-numeric: tabular-nums;
   }
   .sub {
     margin: 0;

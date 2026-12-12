@@ -7,11 +7,9 @@ const DAY = 24 * HOUR
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
- * gains BASE_GROWTH_RATE points per second. Watering makes it grow faster until it blooms.
+ * gains BASE_GROWTH_RATE points per second; visits from Tending bees add more (hives.ts).
  */
 export const BASE_GROWTH_RATE = 1
-/** How long every can takes to refill after use (before skills). */
-export const CAN_REFILL_SECONDS = 10
 
 /** Growth points a species needs by tier (one point is one second at the base rate), before its family's factor. */
 const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 10, 2: 60, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
@@ -56,8 +54,8 @@ export const DAISY_SEED_PRICE = 0
  */
 /** Seconds a bee takes to fly from one patch of its path to the next. */
 export const BEE_LEG_SECONDS = 2
-/** Patches a path reaches from the hive. */
-export const BEE_PATH_LENGTH = 2
+/** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
+export const BEE_PATH_LENGTH = 1
 /** Seconds a pollinated flower takes to turn into a ripe seed head. */
 export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
@@ -94,32 +92,13 @@ export function growthNeeded(id: SpeciesId): number {
   return TIER_GROWTH_NEEDED[species(id).tier] * factors(id).growth
 }
 
-export type CanId = 'tin' | 'copper' | 'brass' | 'silver' | 'gold' | 'crystal' | 'cloud'
-
-export interface WateringCan {
-  id: CanId
-  name: string
-  /** Honey to buy it; it replaces the can you had. */
-  cost: number
-  /** A watered flower grows this many times faster until it blooms. */
-  power: number
-}
-
 /**
- * The watering can upgrades, cheapest first. The player owns one can at a time: buying a stronger
- * one replaces it. A watering lasts until the flower blooms, and the can then refills in
- * CAN_REFILL_SECONDS; only their power differs. Prices are honey. The tin can costs more than
- * the first finds' bonuses: once the hive is bought, its bees make the rest.
+ * The watering cans, taken out of the game on 2026-12-12 (the Tin can first, then all of them: bees
+ * tend growing flowers instead), with the honey each cost, paid back to old saves that held one.
  */
-export const WATERING_CANS: WateringCan[] = [
-  { id: 'tin', name: 'Tin can', cost: 60, power: 2 },
-  { id: 'copper', name: 'Copper can', cost: 600, power: 5 },
-  { id: 'brass', name: 'Brass can', cost: 4_500, power: 10 },
-  { id: 'silver', name: 'Silver can', cost: 18_000, power: 20 },
-  { id: 'gold', name: 'Gold can', cost: 150_000, power: 100 },
-  { id: 'crystal', name: 'Crystal can', cost: 1_200_000, power: 300 },
-  { id: 'cloud', name: 'Cloud can', cost: 9_000_000, power: 1_000 },
-]
+export const REMOVED_CANS: Record<string, number> = {
+  tin: 60, copper: 600, brass: 4_500, silver: 18_000, gold: 150_000, crystal: 1_200_000, cloud: 9_000_000,
+}
 
 /** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
 export function formatDuration(seconds: number): string {
