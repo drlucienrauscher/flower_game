@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The bird feeder's skill tree, opened over the field from the feeder's Skills button. Paid with honey.
+  // The bird feeder's skill tree, opened over the field from the feeder's Skills button. Paid with seed points.
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatNumber } from './economy'
@@ -19,10 +19,10 @@
 <div class="menu panel" role="dialog" aria-label="Bird feeder skills">
   <div class="top">
     <h2><PixelSprite grid={ICONS.feeder} scale={2} />Bird feeder <small>skills</small></h2>
-    <span class="honey"><PixelSprite grid={ICONS.honey} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b></span>
+    <span class="honey"><PixelSprite grid={ICONS.seed} scale={2} /><b>{formatNumber(Math.floor(feeder.points))}</b> seed points</span>
     <button class="small" onclick={onclose} aria-label="Close feeder skills">Close</button>
   </div>
-  <p class="hint">Paid with honey from your jar.</p>
+  <p class="hint">Paid with seed points: every seed a bird eats at the feeder adds its worth.</p>
   <div class="branch">
     {#each FEEDER_SKILLS as s (s.id)}
       {@const rank = feederRank(feeder.skills, s.id)}
@@ -31,20 +31,20 @@
       <button
         class="skill"
         class:learned={rank > 0}
-        disabled={cost === null || !ready || game.honey < cost}
+        disabled={cost === null || !ready || feeder.points < cost}
         title={cost === null
           ? 'Fully learned'
           : !ready
             ? `Learn ${feederSkill(s.requires!.id).name} first`
-            : game.honey < cost
-              ? `Costs ${formatNumber(cost)} honey`
-              : `Learn for ${formatNumber(cost)} honey`}
+            : feeder.points < cost
+              ? `Costs ${formatNumber(cost)} seed points`
+              : `Learn for ${formatNumber(cost)} seed points`}
         onclick={() => act((st) => learnFeederSkill(st, s.id))}
       >
         <span class="name">{s.name}{#if s.maxRank > 1}<small>{rank}/{s.maxRank}</small>{:else if rank}<small>✓</small>{/if}</span>
         <span class="effect">{s.effect}</span>
         {#if cost !== null}
-          <span class="cost"><PixelSprite grid={ICONS.honey} scale={2} />{formatNumber(cost)}</span>
+          <span class="cost"><PixelSprite grid={ICONS.seed} scale={2} />{formatNumber(cost)}</span>
         {/if}
       </button>
     {/each}

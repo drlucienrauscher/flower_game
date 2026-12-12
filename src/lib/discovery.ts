@@ -1,6 +1,6 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
-// Built from the game data (sports, hybrids, birds, the shop), so it never drifts from the rules.
-import { FEEDER_SIZE, nextFamily, starters } from './birds'
+// Built from the game data (sports, hybrids, birds), so it never drifts from the rules.
+import { nextFamily, starters } from './birds'
 import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
 
 /** "A", "A or B", "A, B or C". */
@@ -52,8 +52,8 @@ export function howFound(id: SpeciesId): string[] {
   }
   const before = FAMILIES.find((f) => nextFamily(f.id) === familyOf(id))
   if (before && starters(familyOf(id)).includes(id)) {
-    lines.push(`Sometimes left by the bird when the feeder holds ${FEEDER_SIZE} ${before.one.toLowerCase()} seeds: the rarer the seeds, the likelier.`)
+    lines.push(`Left by the bird when it eats a ${before.one.toLowerCase()} seed that isn't Common.`)
   }
-  if (id === 'common-daisy') lines.push('Every garden starts with one seed. More are free here in the codex.')
+  if (id === 'common-daisy') lines.push('Left by the bird whenever you call it with the feeder empty.')
   return lines
 }

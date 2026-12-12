@@ -3,7 +3,6 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BIRD_SPRITE, ICONS } from './icons'
-  import { FEEDER_SIZE } from './birds'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
   import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, straightWays, canClear, cantRegrow, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
@@ -166,12 +165,12 @@
       <button
         class="feeder"
         class:selected={feederSelected}
-        title="Bird feeder ({game.feeder.seeds.length}/{FEEDER_SIZE} seeds): click to fill it"
+        title={`Bird feeder (${game.feeder.seeds.length ? '1 seed' : 'empty'}${game.feeder.wait > 0 ? ', the bird is resting' : ', the bird can be called'}): click to fill it or call the bird`}
         aria-label="Bird feeder"
         onclick={onfeeder}
       >
         <PixelSprite grid={ICONS.feeder} scale={4} />
-        <span class="fill">{game.feeder.seeds.length}/{FEEDER_SIZE}</span>
+        <span class="fill">{game.feeder.wait > 0 ? formatDuration(game.feeder.wait) : 'Call'}</span>
         {#if visitor}
           <span class="visitor" title="A bird at the feeder"><PixelSprite grid={BIRD_SPRITE} scale={4} /></span>
         {/if}
@@ -393,13 +392,18 @@
     position: absolute;
     z-index: 5;
     left: -40px;
-    top: 238px;
+    top: calc(50% - 22px);
     padding: 0;
     background: none;
     box-shadow: none;
     border: none;
     line-height: 0;
     cursor: pointer;
+  }
+  /* The shared pressed-button style moves a button down by setting top, which here would make the
+     feeder jump away from the pointer, so the click never landed. Keep it where it hangs. */
+  .feeder:active:not(:disabled) {
+    top: calc(50% - 22px);
   }
   .feeder.selected {
     filter: drop-shadow(0 0 4px #ffe066) drop-shadow(0 0 2px #ffe066);

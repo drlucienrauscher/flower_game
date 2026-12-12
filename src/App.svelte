@@ -9,13 +9,11 @@
   import FeederPanel from './lib/FeederPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
-  import SkillTree from './lib/SkillTree.svelte'
-  import ShopMenu from './lib/ShopMenu.svelte'
   import { ICONS } from './lib/icons'
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, SEED_BAG_SIZE, STORAGE_SIZE, formatNumber } from './lib/economy'
   import {
-    bagFull, skillPoints, moveFlower, flowerName, isMature, plant, discardSeed,
+    bagFull, moveFlower, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
     canClear, cantRegrow, hiveOn, regrowPlot, unlockPlot,
     honeyPerMinute,
@@ -59,8 +57,6 @@
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
   const planting = $derived(selectedSeed !== null || storedFlower !== null)
   let codexOpen = $state(false)
-  let skillsOpen = $state(false)
-  let shopOpen = $state(false)
 
   function plantAt(plotIndex: number) {
     if (storedFlower) {
@@ -162,8 +158,6 @@
 
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
-{#if skillsOpen}<SkillTree onclose={() => (skillsOpen = false)} />{/if}
-{#if shopOpen}<ShopMenu onclose={() => (shopOpen = false)} />{/if}
 
 <header>
   <div class="title panel">
@@ -181,14 +175,6 @@
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
-    </button>
-    <button class="stat panel codex-button" class:has-points={skillPoints(game) > 0} title="Open the gardener's skill tree" onclick={() => (skillsOpen = true)}>
-      <PixelSprite grid={ICONS.sparkle} scale={4} label="Gardener" />
-      <div><span>Gardener</span><strong>{skillPoints(game)} pts</strong></div>
-    </button>
-    <button class="stat panel codex-button" title="Open the shop" onclick={() => (shopOpen = true)}>
-      <PixelSprite grid={ICONS.feeder} scale={4} label="Shop" />
-      <div><span>Shop</span><strong>{game.feeder ? 'Feeder owned' : 'Bird feeder'}</strong></div>
     </button>
   </div>
 </header>
@@ -214,7 +200,9 @@
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : game.codex.length === 0
+              : game.codex.length === 0 && game.seeds.length === 0 && !game.plots.some(Boolean)
+                ? 'Click the bird feeder on the left fence and call the bird: it brings you a daisy seed.'
+                : game.codex.length === 0
                 ? 'Plant your daisy beside the hive: its bee flies out the way the hive faces. The hive stands in the middle for good, so plan your garden around it.'
                 : 'Select a hive to see its bees\' paths and its skills. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen.'}
         </span>
@@ -280,7 +268,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{SEED_BAG_SIZE})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Harvest flowers that have gone to seed, or buy seeds of flowers you have found in the codex.</p>
+        <p class="hint">No seeds. Call the bird at the feeder (a daisy seed when the feeder is empty), or harvest flowers that have gone to seed.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or throw away a seed to make room for new ones.</p>
       {/if}
@@ -487,9 +475,6 @@
   }
   .log li.bad {
     color: var(--bad);
-  }
-  .codex-button.has-points strong {
-    color: var(--accent);
   }
   .codex-button {
     font: inherit;

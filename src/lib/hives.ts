@@ -1,6 +1,6 @@
 // The hive's skill tree, bought with honey from the jar: a richer comb, more paths, more bees and
-// seed tricks. The garden has one hive, fixed on the centre patch, so these are how it grows. (The gardener's skill tree, bought with codex points, is in
-// skills.ts.) The rules that use these live in game.ts.
+// seed tricks. The garden has one hive, fixed on the centre patch, so these are how it grows. The
+// rules that use these live in game.ts.
 
 import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, POD_RIPEN_SECONDS } from './economy'
 

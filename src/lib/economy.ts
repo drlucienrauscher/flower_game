@@ -37,13 +37,6 @@ export const BASE_FLOWER_VALUE = 5
 export const TIER_HONEY_GROWTH = 3
 /** Honey rate of a tier-1 flower, before its family's factor (see NECTAR_SECONDS). */
 const BASE_HONEY_RATE = 0.2
-/** A seed of a species already in the codex costs this many times the flower's worth (flowerValue), in honey. */
-export const CODEX_SEED_MULT = 5
-/**
- * Except the Common Daisy: its seeds are free, the garden's endless supply. A daisy seed must never
- * cost honey: a garden with an empty jar and no flower in bloom could never make the honey to buy one.
- */
-export const DAISY_SEED_PRICE = 0
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
@@ -60,8 +53,6 @@ export const BEE_PATH_LENGTH = 1
 export const POD_RIPEN_SECONDS = 10
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
-/** Honey for the bird feeder (bought once). */
-export const FEEDER_PRICE = 100
 
 /** Most seeds the bag can hold. Plant or throw away seeds to make room. */
 export const SEED_BAG_SIZE = 5
@@ -76,7 +67,8 @@ const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
 /**
- * A flower's worth: what its codex seed costs (times CODEX_SEED_MULT). Flowers are not sold, and
+ * A flower's worth, by tier and family: a seed of it is worth this much to the bird (feeder.ts), which
+ * decides what the bird can bring and adds to the feeder's seed points. Flowers are not sold, and
  * discoveries pay nothing: honey comes only from bees.
  */
 export function flowerValue(id: SpeciesId): number {
@@ -123,10 +115,4 @@ export function formatNumber(n: number): string {
     i++
   }
   return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + units[i]
-}
-
-/** Honey for a seed of a species already in the codex, so a line of flowers pulled up is never lost. */
-export function codexSeedPrice(id: SpeciesId): number {
-  if (id === 'common-daisy') return DAISY_SEED_PRICE
-  return Math.round(flowerValue(id) * CODEX_SEED_MULT)
 }

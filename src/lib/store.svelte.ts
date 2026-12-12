@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { birdMessage, discoveryMessage, findLostDaisy, toFixedHive, toWiderField, toGrowingPaths, placeHiveForOldSave, newGame, newHive, giveFeederSkills, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { discoveryMessage, toFixedHive, toWiderField, toGrowingPaths, toSeedFeeder, toCalledBird, placeHiveForOldSave, newGame, newHive, giveFeederSkills, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -21,6 +21,9 @@ let fixedFrom: number | null = null
 let widened = false
 /** Set when a save from before bees tended flowers was brought up to date: the honey its can paid back, or 0. */
 let pathsFrom: number | null = null
+/** Set when a version 23 save got the seed-fed feeder: the honey paid back for Far travellers. */
+let feederFrom: number | null = null
+let calledFrom: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -64,7 +67,12 @@ function tidyLoaded(loaded: GameState): GameState {
   if (version === 20) fixedFrom = toFixedHive(state)
   // Up to version 22 paths reached two patches: the hive keeps that as a free rank of Longer paths.
   if (version < 23) pathsFrom = toGrowingPaths(state)
-  state.version = 23
+  // Up to version 23 the feeder was bought, codex seeds cost honey, the bird's next family was a
+  // chance and the gardener had a skill tree.
+  if (version < 24) feederFrom = toSeedFeeder(state)
+  // Version 24 filled the feeder with 3 seeds and birds came by themselves.
+  if (version < 25) calledFrom = toCalledBird(state)
+  state.version = 25
   refundedHoney = refundRemovedHiveSkills(state)
   giveFeederSkills(state)
   return state
@@ -100,20 +108,9 @@ function announce(found: Discovery[]) {
   }
 }
 
-/** Visits already announced, so each bird is told once. */
-let birdsTold = -1
-
-/** Advance the game and announce what happened: discoveries and a bird at the feeder. */
+/** Advance the game and announce what happened: discoveries. */
 function step(dt: number, maxProducing = Infinity) {
   announce(tick(game, dt, maxProducing))
-  const found = findLostDaisy(game)
-  if (found) notify(found)
-  const n = game.feeder?.lastVisit?.n ?? 0
-  if (birdsTold < 0) birdsTold = n
-  if (n > birdsTold) {
-    birdsTold = n
-    notify(birdMessage(game))
-  }
 }
 
 export function dismissDiscovery() {
@@ -184,7 +181,17 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 23) return saved as GameState
+    if (saved.version === 25) return saved as GameState
+    // Version 24 had a 3-seed feeder and birds that came by themselves; tidyLoaded() brings it up to date.
+    if (saved.version === 24) {
+      backupSave(raw, 'version 24, before the bird was called')
+      return saved as unknown as GameState
+    }
+    // Version 23 sold codex seeds for honey; tidyLoaded() brings it up to date.
+    if (saved.version === 23) {
+      backupSave(raw, 'version 23, before the bird brought every seed')
+      return saved as unknown as GameState
+    }
     // Version 22 had two-patch paths and watering cans; tidyLoaded() brings it up to date.
     if (saved.version === 22) {
       backupSave(raw, 'version 22, before bees tended flowers and the cans went')
@@ -214,12 +221,12 @@ function loadOrNew(): GameState {
     if (saved.version === 17) {
       backupSave(raw, 'version 17, before the feeder was bought')
       const old = saved as unknown as Omit<GameState, 'version' | 'feeder'> & { feeder: { seeds: GameState['seeds'] } }
-      return { ...old, version: 19 as unknown as GameState['version'], clears: 0, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null }
+      return { ...old, version: 19 as unknown as GameState['version'], clears: 0, seeds: [...old.seeds, ...old.feeder.seeds], feeder: null } as unknown as GameState
     }
     // Version 16 had no bird feeder.
     if (saved.version === 16) {
       backupSave(raw, 'version 16, before the bird feeder')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder'>), version: 19 as unknown as GameState['version'], clears: 0, feeder: null }
+      return { ...(saved as unknown as Omit<GameState, 'version' | 'feeder'>), version: 19 as unknown as GameState['version'], clears: 0, feeder: null } as unknown as GameState
     }
     if (saved.version >= 10 && saved.version <= 15) {
       backupSave(raw, `version ${saved.version}, before hives of your own`)
@@ -279,12 +286,19 @@ export function startLoop(): () => void {
     notify(`Watering cans are gone: a new hive skill, Tending bees, lets every bee visit speed up a growing flower, and a daisy or Moth Orchid tended by bees may bloom as something new.${pathsFrom ? ` Your jar got back the ${formatNumber(pathsFrom)} honey your can cost.` : ''} Bee paths now start one patch long and grow with Longer paths; your hive got its first rank free, so its paths stay as they were.`, false)
     pathsFrom = null
   }
+  if (feederFrom !== null) {
+    notify(`Every garden now has its bird feeder from the start, and the shop and the gardener's skill tree are gone. Seeds come from the bird, or from crossing two of a flower. Each seed it eats gives the feeder seed points for its skills.${feederFrom ? ` Far travellers is gone too, and your jar got back the ${formatNumber(feederFrom)} honey it cost.` : ''}`, false)
+    feederFrom = null
+  }
+  if (calledFrom !== null) {
+    notify(`The feeder now holds one seed, and the bird comes when you call it: it eats the seed and leaves a seed of a flower you have found one tier rarer of the same family (or any worth up to that seed), or a Common Daisy seed if the feeder is empty. A seed that isn't Common brings a new family. Then the bird rests a little.${calledFrom ? ` ${calledFrom} seed${calledFrom === 1 ? '' : 's'} went from the feeder back to your bag.` : ''}`, false)
+    calledFrom = null
+  }
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but bees only fly for up to MAX_OFFLINE_SECONDS.
   const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
   if (away > 5) {
     const honeyBefore = game.honey
-    birdsTold = game.feeder?.lastVisit?.n ?? 0
     step(away, MAX_OFFLINE_SECONDS)
     const made = formatNumber(Math.max(0, game.honey - honeyBefore))
     notify(`While you were away your bees brought home ${made} honey.`)

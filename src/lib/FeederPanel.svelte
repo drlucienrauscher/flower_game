@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Details for the bird feeder: its seeds, the bag to fill it from, and the latest visitor.
+  // Details for the bird feeder: its seed, what the bird will bring for it, the Call bird button, the
+  // bag to fill it from, and the latest visitor.
   import PixelSprite from './PixelSprite.svelte'
   import { BIRD_SPRITE, ICONS } from './icons'
-  import { FEEDER_SIZE, familyToBring } from './birds'
-  import { nextFlowerChance } from './feeder'
+  import { farFamily, seedsPerVisit } from './feeder'
   import { family, familyOf } from './species'
-  import { formatDuration } from './economy'
-  import { bagFull, feederFull, fillFeeder, speciesName, takeFromFeeder, type Feeder } from './game'
+  import { flowerValue, formatDuration, formatNumber, SEED_BAG_SIZE } from './economy'
+  import { aSeed, callBird, feederFull, feederPreview, fillFeeder, setFeederWish, speciesName, takeFromFeeder, type Feeder } from './game'
   import { act, game } from './store.svelte'
 
   let {
@@ -22,32 +22,40 @@
 
   const full = $derived(feederFull(game))
   const visit = $derived(feeder.lastVisit)
-  /** The family the seeds in the feeder may bring, and the chance the bird brings it. */
-  const target = $derived(familyToBring(feeder.seeds.map((x) => x.species)))
-  const chance = $derived(nextFlowerChance(feeder.seeds.map((x) => x.species), feeder.skills))
+  /** What the seeds in the feeder would bring, and what they are worth. */
+  const preview = $derived(feederPreview(game))
+  const eaten = $derived(feeder.seeds.map((x) => x.species))
+  const far = $derived(farFamily(eaten))
+  /** True when the seed it would bring is the next family's, not yet found: kept a mystery. */
+  const mystery = $derived(!!eaten.length && !game.codex.includes(preview.brings))
+  const count = $derived(seedsPerVisit(feeder.skills))
+  const noRoom = $derived(game.seeds.length + count > SEED_BAG_SIZE)
+  /** A Common seed, which won't bring the next family. */
+  const farHint = $derived(!!eaten.length && !far)
+  const resting = $derived(feeder.wait > 0)
 </script>
 
 <div class="head">
   <div class="portrait"><PixelSprite grid={ICONS.feeder} scale={4} /></div>
   <div>
     <h2>Bird feeder</h2>
-    <div class="growth">{feeder.seeds.length}/{FEEDER_SIZE} seeds</div>
+    <div class="growth">{formatNumber(Math.floor(feeder.points))} seed points</div>
   </div>
 </div>
 
 <p class="hint">
-  Fill it with {FEEDER_SIZE} seeds and a bird comes, eats them and leaves a seed in your bag. Feed it
-  {FEEDER_SIZE} seeds of one family and it may bring the next kind of flower: the rarer the seeds, the
-  likelier. Otherwise it leaves a seed of what it ate.
+  Put a seed in and call the bird: it eats the seed and leaves a seed of a flower in your codex one
+  tier rarer of the same family, or any worth up to that seed (rarer flowers and rarer families are
+  worth more). A seed that isn't Common brings a new family. With the feeder empty it brings a Common
+  Daisy seed. Every seed eaten adds seed points for the feeder's skills.
 </p>
 
 <div class="slots">
-  {#each Array.from({ length: FEEDER_SIZE }) as _, k (k)}
-    {@const seed = feeder.seeds[k]}
+  {#each [feeder.seeds[0]] as seed}
     <div class="slot" class:filled={!!seed}>
       {#if seed}
         <PixelSprite grid={ICONS.seed} scale={2} />
-        <span><b>{family(familyOf(seed.species)).one}</b><small>{seed.label}</small></span>
+        <span><b>{family(familyOf(seed.species)).one}</b><small>{seed.label} · worth {formatNumber(flowerValue(seed.species))}</small></span>
         <button class="small" onclick={() => act((s) => takeFromFeeder(s, seed.id))} title="Take it back into the bag" aria-label="Take back">×</button>
       {:else}
         <span class="empty">empty</span>
@@ -56,18 +64,37 @@
   {/each}
 </div>
 
-{#if full}
-  <p class="sub"><PixelSprite grid={ICONS.feeder} scale={2} />A bird comes in {formatDuration(feeder.wait)}.</p>
-  {#if target}
-    <p class="sub">Chance it brings something new: <b>{Math.round(chance * 100)}%</b></p>
-  {:else}
-    <p class="sub">Mixed seeds, or the last family: it will leave a seed of what it ate.</p>
+<p class="sub">
+  <span>
+    {#if eaten.length}Worth <b>{formatNumber(preview.worth)}</b>: the bird{:else}Empty: the bird{/if} will bring
+    {#if mystery}<b>a seed from far away</b>{:else}<b>{count > 1 ? `${count} ${speciesName(preview.brings)} seeds` : aSeed(speciesName(preview.brings))}</b>{/if}.
+  </span>
+</p>
+<div class="call">
+  <button class="primary" disabled={resting || noRoom} onclick={() => act((s) => callBird(s))} title="The bird comes at once and leaves its seed in your bag">
+    <PixelSprite grid={BIRD_SPRITE} scale={2} />Call bird
+  </button>
+  {#if resting}<span class="sub">The bird is resting: {formatDuration(feeder.wait)}</span>{/if}
+</div>
+{#if noRoom}
+  <p class="sub warn">Your seed bag is too full: make room for {count > 1 ? `its ${count} seeds` : 'its seed'} first.</p>
+{/if}
+{#if eaten.length}
+  {#if farHint}
+    <p class="sub">A Common seed won't bring a new family: feed the bird a rarer one.</p>
+  {/if}
+  {#if feeder.wish && !preview.choices.includes(feeder.wish)}
+    <p class="sub warn">You asked for {aSeed(speciesName(feeder.wish))}: that takes a seed worth {formatNumber(flowerValue(feeder.wish))}.</p>
   {/if}
 {/if}
-{#if full && bagFull(game)}
-  <p class="sub warn">Your seed bag is full: the bird waits until there is room for its seed.</p>
+{#if feeder.wish}
+  <p class="sub">
+    <span>Asked for: <b>{speciesName(feeder.wish)}</b></span>
+    <button class="small" onclick={() => act((s) => setFeederWish(s, null))} title="Let the bird bring the best seed it can">Any</button>
+  </p>
+{:else}
+  <p class="sub hint">Ask the bird for a particular flower from its page in the codex.</p>
 {/if}
-
 {#if !full}
   <h3>Add from your bag</h3>
   {#if game.seeds.length}
@@ -79,23 +106,29 @@
       {/each}
     </div>
   {:else}
-    <p class="hint">Your bag is empty. Harvest seed heads for seeds.</p>
+    <p class="hint">Your bag is empty. Call the bird for a daisy seed, or harvest seed heads.</p>
   {/if}
 {/if}
 
 {#if visit}
   <p class="sub">
-    <PixelSprite grid={BIRD_SPRITE} scale={2} />The last bird left {#if visit.next}a seed from far away{:else}a {speciesName(visit.species)} seed{/if}.
+    <PixelSprite grid={BIRD_SPRITE} scale={2} />The last bird left {#if visit.next}a seed from far away{:else if (visit.count ?? 1) > 1}{visit.count} {speciesName(visit.species)} seeds{:else}{aSeed(speciesName(visit.species))}{/if}.
   </p>
 {/if}
 
 <div class="actions">
-  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with honey: rarer seeds and quicker birds">
+  <button class="small" class:primary={skillsOpen} onclick={onskills} title="The feeder's skills, paid with seed points: quicker birds and more seeds">
     <PixelSprite grid={ICONS.sparkle} scale={2} />Skills
   </button>
 </div>
 
 <style>
+  .call {
+    display: flex;
+    align-items: center;
+    gap: calc(3 * var(--p));
+    flex-wrap: wrap;
+  }
   .head {
     display: flex;
     align-items: center;

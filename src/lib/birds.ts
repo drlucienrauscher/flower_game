@@ -1,13 +1,15 @@
-// The bird that visits the feeder. Fill the feeder with seeds and a bird comes, eats them and leaves
-// a seed of its own. Three seeds of one family may bring the starting seed of the next family (the
-// order of FAMILIES); the rarer the seeds, the likelier (feeder.ts). Otherwise it leaves a starting
-// seed of a family it ate. The flowers carry the flavour, so there is just the one bird.
+// The bird that visits the feeder. Call it and it comes at once: it eats the seed in the feeder and
+// leaves seeds of its own, what it leaves depending on what the seed is worth (feeder.ts); with the
+// feeder empty it brings a Common Daisy seed, so daisies never run out. A seed of one family that
+// isn't Common brings the starting seed of the next family (the order of FAMILIES). After each visit
+// the bird rests a while before it can be called again. The flowers carry the flavour, so there is
+// just the one bird.
 import { FAMILIES, SPECIES, familyOf, type FamilyId, type SpeciesId } from './species'
 
-/** Seeds the feeder holds; a bird comes once it is full. */
-export const FEEDER_SIZE = 3
-/** Seconds from a full feeder to a bird's visit. */
-export const BIRD_ARRIVAL_SECONDS = 3 * 60
+/** Seeds the feeder holds: the seed the next bird eats. */
+export const FEEDER_SIZE = 1
+/** Seconds the bird rests after a visit before it can be called again. */
+export const BIRD_REST_SECONDS = 20
 
 /** A family's starting seeds: its Common species. */
 export const starters = (f: FamilyId): SpeciesId[] => SPECIES.filter((s) => s.family === f && s.tier === 1).map((s) => s.id)
@@ -22,7 +24,7 @@ export function nextFamily(f: FamilyId): FamilyId | null {
  * the same family and that family is not the last. Null otherwise.
  */
 export function familyToBring(seeds: SpeciesId[]): FamilyId | null {
-  if (seeds.length < FEEDER_SIZE) return null
+  if (seeds.length === 0 || seeds.length < FEEDER_SIZE) return null
   const f = familyOf(seeds[0])
   return seeds.every((s) => familyOf(s) === f) ? nextFamily(f) : null
 }

@@ -85,7 +85,7 @@ export interface Sport {
   when: Condition
   /**
    * Only a flower grown from a seed bred from these two species (in either order) can sport this
-   * way; a pure seed (from a bird, the shop or the codex) never does.
+   * way; a pure seed (from a bird) never does.
    */
   bred?: [SpeciesId, SpeciesId]
 }

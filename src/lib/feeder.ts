@@ -1,11 +1,16 @@
-// How likely the bird is to bring the next flower family, and the bird feeder's own skill tree,
-// bought with honey. Every seed in a full feeder adds to the chance by its rarity, so feeding it
-// rarer daisies makes a tulip likelier. The rules that use these live in game.ts.
+// What the bird brings, and the bird feeder's own skill tree, paid with seed points. Put a seed in the
+// feeder and call the bird: it brings a seed one tier rarer of the same family, or any seed worth at
+// most what it ate (a seed's worth is its flower's worth, so it counts both the tier within a family
+// and how rare the family is). It only brings flowers already in the codex, except that a seed that
+// isn't Common brings the next family's starting seed; with the feeder empty it brings a Common Daisy
+// seed. Every seed eaten adds its worth to the
+// feeder's seed points, which buy its skills. The rules that use these live in game.ts.
 
-import { BIRD_ARRIVAL_SECONDS, familyToBring } from './birds'
-import { species, type SpeciesId, type Tier } from './species'
+import { BIRD_REST_SECONDS, familyToBring, starters } from './birds'
+import { flowerValue } from './economy'
+import { SPECIES, species, type FamilyId, type SpeciesId } from './species'
 
-export type FeederSkillId = 'sweet-mix' | 'far-travellers'
+export type FeederSkillId = 'sweet-mix' | 'bigger-table'
 
 export interface FeederSkill {
   id: FeederSkillId
@@ -13,7 +18,7 @@ export interface FeederSkill {
   /** What one rank does, for the tree. */
   effect: string
   maxRank: number
-  /** Honey for each rank: cost[0] buys rank 1, and so on. */
+  /** Seed points for each rank: cost[0] buys rank 1, and so on. */
   cost: number[]
   /** Skill (and rank) of the feeder that must be learned first. */
   requires?: { id: FeederSkillId; rank: number }
@@ -21,29 +26,24 @@ export interface FeederSkill {
 
 export type FeederSkillRanks = Partial<Record<FeederSkillId, number>>
 
-/**
- * What each seed in the feeder adds to the chance that the bird brings the next flower, by its
- * species' tier (Common to Legendary). Three Common seeds give 15%, three Rare ones 45%, three
- * Super Rare ones 75%. A single Epic or Legendary seed makes it certain: reaching a family's epic
- * flower opens the next family, and its legendary is left as a hard extra.
- */
-export const FEED_CHANCE: Record<Tier, number> = { 1: 0.05, 2: 0.15, 3: 0.25, 4: 1, 5: 1 }
-
 export const FEEDER_SKILLS: FeederSkill[] = [
   {
     id: 'sweet-mix', name: 'Sweet mix',
-    effect: 'Birds come 20% sooner', maxRank: 3, cost: [200, 1_000, 5_000],
+    effect: 'The bird can be called again 20% sooner', maxRank: 3, cost: [30, 150, 600],
   },
   {
-    id: 'far-travellers', name: 'Far travellers',
-    effect: 'Birds are 25% more likely to bring the next flower', maxRank: 3, cost: [300, 1_500, 7_500],
+    id: 'bigger-table', name: 'Bigger table',
+    effect: 'The bird leaves one more seed of the same kind', maxRank: 2, cost: [60, 400],
   },
 ]
+
+/** Feeder skills that were removed, with the honey each rank cost, to pay old saves back. */
+export const REMOVED_FEEDER_SKILLS: Record<string, number[]> = { 'far-travellers': [300, 1_500, 7_500] }
 
 export const feederSkill = (id: FeederSkillId): FeederSkill => FEEDER_SKILLS.find((s) => s.id === id)!
 export const feederRank = (ranks: FeederSkillRanks, id: FeederSkillId): number => ranks[id] ?? 0
 
-/** Honey for the next rank of a skill, or null if it is maxed. */
+/** Seed points for the next rank of a skill, or null if it is maxed. */
 export function nextFeederRankCost(ranks: FeederSkillRanks, id: FeederSkillId): number | null {
   const s = feederSkill(id)
   const r = feederRank(ranks, id)
@@ -55,15 +55,49 @@ export function feederPrerequisiteMet(ranks: FeederSkillRanks, id: FeederSkillId
   return !req || feederRank(ranks, req.id) >= req.rank
 }
 
-/** Seconds from a full feeder to a bird's visit, with skills. */
-export const birdArrivalSeconds = (r: FeederSkillRanks) => BIRD_ARRIVAL_SECONDS * (1 - 0.2 * feederRank(r, 'sweet-mix'))
+/** Seconds the bird rests after a visit, with skills. */
+export const birdRestSeconds = (r: FeederSkillRanks) => BIRD_REST_SECONDS * (1 - 0.2 * feederRank(r, 'sweet-mix'))
+
+/** Seeds the bird leaves per visit, with skills: all of the same kind. */
+export const seedsPerVisit = (r: FeederSkillRanks) => 1 + feederRank(r, 'bigger-table')
+
+/** What a batch of seeds is worth to the bird: the sum of their flowers' worth. */
+export const batchWorth = (seeds: SpeciesId[]) => seeds.reduce((sum, id) => sum + flowerValue(id), 0)
 
 /**
- * Chance that the bird brings the next flower family when it eats these seeds, with skills. Zero
- * unless the seeds are all of one family that has a next family (familyToBring).
+ * The family a seed brings from far away: the next one, when the seed isn't Common (tier 1).
  */
-export function nextFlowerChance(seeds: SpeciesId[], r: FeederSkillRanks): number {
-  if (!familyToBring(seeds)) return 0
-  const fed = seeds.reduce((sum, id) => sum + FEED_CHANCE[species(id).tier], 0)
-  return Math.min(1, fed * (1 + 0.25 * feederRank(r, 'far-travellers')))
+export function farFamily(seeds: SpeciesId[]): FamilyId | null {
+  const next = familyToBring(seeds)
+  return next && seeds.every((id) => species(id).tier >= 2) ? next : null
+}
+
+/** Flowers one tier rarer than a seed, of the same family: what feeding it steps up to. */
+export const stepUp = (id: SpeciesId): SpeciesId[] =>
+  SPECIES.filter((s) => s.family === species(id).family && s.tier === species(id).tier + 1).map((s) => s.id)
+
+/**
+ * Every seed a batch can bring, dearest first: flowers in the codex one tier rarer than a seed eaten
+ * (same family) or worth at most the batch, and the next family's starting seeds if the batch brings it.
+ */
+export function birdChoices(codex: SpeciesId[], seeds: SpeciesId[]): SpeciesId[] {
+  const worth = batchWorth(seeds)
+  const far = farFamily(seeds)
+  const up = seeds.flatMap(stepUp)
+  const out = SPECIES.filter((s) => (codex.includes(s.id) && (flowerValue(s.id) <= worth || up.includes(s.id))) || (far && starters(far).includes(s.id)))
+  return out.map((s) => s.id).sort((a, b) => flowerValue(b) - flowerValue(a))
+}
+
+/**
+ * The seed the bird brings for this batch. The one asked for if the batch can bring it; else a
+ * starting seed of the next family not in the codex yet; else the dearest seed it can bring. With
+ * the feeder empty, a Common Daisy seed.
+ */
+export function birdBrings(codex: SpeciesId[], seeds: SpeciesId[], wish?: SpeciesId | null): SpeciesId {
+  if (seeds.length === 0) return 'common-daisy'
+  const choices = birdChoices(codex, seeds)
+  if (wish && choices.includes(wish)) return wish
+  const far = farFamily(seeds)
+  const fresh = far ? starters(far).find((id) => !codex.includes(id)) : undefined
+  return fresh ?? choices[0] ?? seeds[0]
 }

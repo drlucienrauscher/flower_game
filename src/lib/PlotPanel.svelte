@@ -199,7 +199,7 @@
         {/if}
         {@render moveButton()}
         {#if digging === flower.id}
-          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold; its codex seed can be bought again">Pull it up for good</button>
+          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold; the bird can bring its seed again">Pull it up for good</button>
           <button class="small" onclick={() => (digging = null)}>Keep it</button>
         {:else}
           <button class="small" onclick={() => (digging = flower.id)} title="Remove this flower to free the patch">Pull up</button>
