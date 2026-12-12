@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -34,6 +34,8 @@ let treeFrom: number | null = null
 let storageTo: { planted: number; seeds: number } | null = null
 /** Set when a version 28 save lost its foraging: the honeycombs that came back out of the tree. */
 let seedsFrom: number | null = null
+/** Set when a version 29 save lost its path skills: the honeycombs that came back out of the tree. */
+let pathsBack: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -64,10 +66,11 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 29) return loaded
-  if ((loaded.version as number) === 28) return toSeedSave(loaded)
-  if ((loaded.version as number) === 27) return toSeedSave(toPollenSave(loaded))
-  if ((loaded.version as number) === 26) return toSeedSave(toPollenSave(toStorageless(loaded)))
+  if (loaded.version === 30) return loaded
+  if ((loaded.version as number) === 29) return toPathSave(loaded)
+  if ((loaded.version as number) === 28) return toPathSave(toSeedSave(loaded))
+  if ((loaded.version as number) === 27) return toPathSave(toSeedSave(toPollenSave(loaded)))
+  if ((loaded.version as number) === 26) return toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -93,7 +96,13 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toSeedSave(toPollenSave(toStorageless(state as unknown as GameState)))
+  return toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))
+}
+
+/** Version 29 bees flew the hive's paths: now each picks its own, and the path skills give their honeycombs back. */
+function toPathSave(state: GameState): GameState {
+  pathsBack = toBeePaths(state)
+  return state
 }
 
 /** Version 27 hives started with a bee foraging daisies: they keep both as free skills. */
@@ -225,7 +234,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 29) return saved as GameState
+    if (saved.version === 30) return saved as GameState
+    // Version 29 bees flew the hive's paths; tidyLoaded() lets each bee pick its own.
+    if ((saved.version as number) === 29) {
+      backupSave(raw, 'version 29, before bees picked their own paths')
+      return saved as unknown as GameState
+    }
     // Version 28 hives foraged wild seeds; tidyLoaded() takes foraging away.
     if ((saved.version as number) === 28) {
       backupSave(raw, 'version 28, before seeds drifted in')
@@ -357,6 +371,10 @@ export function startLoop(): () => void {
   if (seedsFrom !== null) {
     notify(`Your bees no longer forage. Seeds now drift in from the meadow: click one to catch it. Seeds of a new flower family start to drift in once you have found the Epic flower of the family before it, and more of them the more flowers you find.${seedsFrom ? ` ${seedsFrom} honeycomb${seedsFrom === 1 ? '' : 's'} came back out of the foraging skills, to put into the tree again.` : ''}`, false)
     seedsFrom = null
+  }
+  if (pathsBack !== null) {
+    notify(`Each bee now picks its own path: select the hive, open Bees and pick a bee to point it any way, or (with Loops) send it round a loop.${pathsBack ? ` ${pathsBack} honeycomb${pathsBack === 1 ? '' : 's'} came back out of Back path, Side paths and Bent paths, to put into the tree again.` : ''}`, false)
+    pathsBack = null
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

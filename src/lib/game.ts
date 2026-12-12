@@ -13,7 +13,7 @@ import {
 import { shapeMultipliers } from './shapes'
 import {
   bagSizeOf, beeCount, beeSpecies, cantLearn, combMult, hiveName, hiveRank, hiveSkill, seedSeconds,
-  legSeconds, nextBeeSpecies, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
+  LOOP_MOST, legSeconds, nextBeeSpecies, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
   type BeeSpeciesId, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -79,10 +79,24 @@ export interface Puff {
 /** Which way a hive faces: its first path runs that way from it. */
 export type Facing = 'right' | 'down' | 'left' | 'up'
 
+/**
+ * A bee's path: a straight line out of the hive and back the same way, or a loop out of the hive,
+ * round a square and back in from the side. Both point any way the player likes; a loop also goes
+ * round either way (turn 1 clockwise, -1 anticlockwise), which decides whose pollen reaches whom.
+ * Size is the line's length or the loop's side in patches; missing, it is the longest the hive
+ * has, and grows as the hive learns more.
+ */
+export interface BeePath {
+  shape: 'line' | 'loop'
+  way: Facing
+  size?: number
+  turn?: 1 | -1
+}
+
 /** A bee of a hive. */
 export interface Bee {
-  /** Which of its hive's paths (see hivePaths) it is flying. */
-  path: number
+  /** The path it flies, chosen by the player (setBeePath). */
+  path: BeePath
   /** Which stop of that path's route (see beeRoute) it is flying to. */
   stop: number
   /** Seconds until it gets there. */
@@ -103,6 +117,7 @@ export interface Bee {
 export interface Hive {
   /** Field patch it stands on (nothing can be planted there). */
   at: number
+  /** The way its first bee flies at first (later bees go round the other ways). */
   facing: Facing
   /** Ranks learned in its skill tree, one skill point each. */
   skills: HiveSkillRanks
@@ -116,7 +131,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 29
+  version: 30
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -164,7 +179,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 29,
+    version: 30,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -425,7 +440,7 @@ export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): O
   if (freePoints(hive) < 1) return fail(`Make a honeycomb first (${formatNumber(pointCost(hive.points))} pollen).`)
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
-  if (s.branch === 'paths' || id === 'more-bees' || id === 'worker-bee') resetBees(hive)
+  if (s.branch === 'lines' || s.branch === 'loops' || id === 'more-bees' || id === 'worker-bee') resetBees(hive)
   return done(`${hiveName(hive)}: learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
 }
 
@@ -529,72 +544,64 @@ const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], le
 const TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
 const BACK: Record<Facing, Facing> = { right: 'left', down: 'up', left: 'right', up: 'down' }
 
+/** The longest a path of each shape can be for a hive: lines with Longer paths, loops with Loops. */
+export function pathMax(hive: Hive, shape: BeePath['shape']): number {
+  return shape === 'line' ? pathLength(hive) : Math.min(LOOP_MOST, hiveRank(hive.skills, 'loops'))
+}
+
+/** A path's size as flown: its own, or the longest the hive has. */
+export const pathSize = (hive: Hive, p: BeePath) => Math.max(1, Math.min(p.size ?? Infinity, pathMax(hive, p.shape)))
+
+/** Which way a loop turns after leaving the hive. */
+const loopTurn = (p: BeePath): Facing => (p.turn === -1 ? BACK[TURN[p.way]] : TURN[p.way])
+
+/** A path's name, as the player sees it: "right, 2 long" or "loop up, then right, round 1". */
+export function pathName(hive: Hive, p: BeePath): string {
+  const n = pathSize(hive, p)
+  return p.shape === 'line' ? `${p.way}, ${n} long` : `loop ${p.way}, then ${loopTurn(p)}, ${n + 1}×${n + 1}`
+}
+
 /**
- * One of a hive's paths: straight out one way, or bent (Bent paths): one patch out, then a quarter
- * turn clockwise (bend 1) or anticlockwise (bend -1) and on for pathLength patches, into a corner of
- * the field that straight paths never reach.
+ * The patches a bee visits on a path from its hive, in order: a line out to its end (shorter where
+ * the fence stops it); a loop out, across, back and along into the hive, round a square whose
+ * corner is the hive (patches past the fence are skipped).
  */
-export interface PathSpec {
-  way: Facing
-  bend: 0 | 1 | -1
-}
-
-/** The straight ways a hive's paths run: its facing first, then the back, then the two sides. */
-export function straightWays(hive: Hive): Facing[] {
-  const ways: Facing[] = [hive.facing]
-  if (hiveRank(hive.skills, 'back-path')) ways.push(BACK[hive.facing])
-  if (hiveRank(hive.skills, 'side-paths')) ways.push(TURN[hive.facing], BACK[TURN[hive.facing]])
-  return ways
-}
-
-/** Every path a hive's bees can fly: the straight ones, then each one bent clockwise, then anticlockwise. */
-export function pathSpecs(hive: Hive): PathSpec[] {
-  const ways = straightWays(hive)
-  const bends = hiveRank(hive.skills, 'bent-paths')
-  return [
-    ...ways.map((way): PathSpec => ({ way, bend: 0 })),
-    ...(bends >= 1 ? ways.map((way): PathSpec => ({ way, bend: 1 })) : []),
-    ...(bends >= 2 ? ways.map((way): PathSpec => ({ way, bend: -1 })) : []),
-  ]
-}
-
-/** A path's name, as the player sees it: "right" or "right, bending down". */
-export function pathName(p: PathSpec): string {
-  return p.bend === 0 ? p.way : `${p.way}, bending ${p.bend === 1 ? TURN[p.way] : BACK[TURN[p.way]]}`
-}
-
-/** The names of every path of a hive, in pathSpecs order. */
-export function pathDirections(hive: Hive): string[] {
-  return pathSpecs(hive).map(pathName)
-}
-
-/** The patches of one path from a hive, nearest first (shorter where the field ends). */
-function pathFrom(hive: Hive, spec: PathSpec): number[] {
+export function pathCells(hive: Hive, p: BeePath): number[] {
+  const n = pathSize(hive, p)
   let [r, c] = [Math.floor(hive.at / FIELD_SIDE), hive.at % FIELD_SIDE]
-  const turned = spec.bend === 1 ? TURN[spec.way] : BACK[TURN[spec.way]]
-  const steps: Facing[] = spec.bend === 0
-    ? Array(pathLength(hive)).fill(spec.way)
-    : [spec.way, ...Array(pathLength(hive)).fill(turned)]
-  const path: number[] = []
-  for (const step of steps) {
-    const [dr, dc] = STEP[step]
-    ;[r, c] = [r + dr, c + dc]
-    if (r < 0 || c < 0 || r >= FIELD_SIDE || c >= FIELD_SIDE) break
-    path.push(r * FIELD_SIDE + c)
+  const inside = () => r >= 0 && c >= 0 && r < FIELD_SIDE && c < FIELD_SIDE
+  const cells: number[] = []
+  if (p.shape === 'line') {
+    for (let k = 0; k < n; k++) {
+      const [dr, dc] = STEP[p.way]
+      ;[r, c] = [r + dr, c + dc]
+      if (!inside()) break
+      cells.push(r * FIELD_SIDE + c)
+    }
+    return cells
   }
-  return path
+  let way = p.way
+  for (let side = 0; side < 4; side++) {
+    for (let k = 0; k < n; k++) {
+      const [dr, dc] = STEP[way]
+      ;[r, c] = [r + dr, c + dc]
+      if (inside()) cells.push(r * FIELD_SIDE + c)
+    }
+    way = p.turn === -1 ? BACK[TURN[way]] : TURN[way]
+  }
+  cells.pop() // the last step is back into the hive
+  return cells
 }
 
-/** Every path of a hive, in pathSpecs order. */
+/** The patches of each of a hive's bees' paths, in bee order. */
 export function hivePaths(hive: Hive): number[][] {
-  return pathSpecs(hive).map((spec) => pathFrom(hive, spec))
+  return hive.bees.map((bee) => pathCells(hive, bee.path))
 }
 
-/** Where a bee flies, stop by stop: out along its path, back the same way, and home. */
+/** Where a bee flies, stop by stop: a line out and back the same way, a loop once round; then home. */
 export function beeRoute(hive: Hive, bee: Bee): number[] {
-  const paths = hivePaths(hive)
-  const path = paths[bee.path % paths.length]
-  return [...path, ...path.slice(0, -1).reverse(), hive.at]
+  const path = pathCells(hive, bee.path)
+  return bee.path.shape === 'loop' ? [...path, hive.at] : [...path, ...path.slice(0, -1).reverse(), hive.at]
 }
 
 /**
@@ -637,32 +644,47 @@ export function beeTarget(hive: Hive, bee: Bee): number {
 
 /**
  * Send every bee home empty-handed to start afresh (after the hive changes). Each bee keeps the
- * path it was given; a new bee takes the next path in order.
+ * path it was given (a loop the hive no longer has becomes a line the same way); a new bee flies
+ * straight out, the first the hive's way and the next ones round the other ways in turn.
  */
 export function resetBees(hive: Hive) {
-  const ways = pathDirections(hive).length
   const old = hive.bees ?? []
-  hive.bees = Array.from({ length: beeCount(hive) }, (_, k) => ({
-    path: (old[k]?.path ?? k) % ways, stop: 0, left: legSeconds(hive), carry: null, nectar: 0,
-    ...(old[k]?.asleep ? { asleep: true } : {}),
-  }))
+  const nth = (k: number): Facing => (k === 0 ? hive.facing : TURN[nth(k - 1)])
+  hive.bees = Array.from({ length: beeCount(hive) }, (_, k) => {
+    const was = typeof old[k]?.path === 'object' ? old[k].path : undefined // old saves numbered their paths
+    const path: BeePath = !was ? { shape: 'line', way: nth(k) } : was.shape === 'loop' && !pathMax(hive, 'loop') ? { shape: 'line', way: was.way } : was
+    return { path, stop: 0, left: legSeconds(hive), carry: null, nectar: 0, ...(old[k]?.asleep ? { asleep: true } : {}) }
+  })
 }
 
-/** Send bee k of the hive on `at` along one of the hive's paths (pathDirections order). It flies home to start it. */
-export function setBeePath(state: GameState, at: number, k: number, path: number): Outcome {
+const samePath = (hive: Hive, a: BeePath, b: BeePath) =>
+  a.shape === b.shape && a.way === b.way && pathSize(hive, a) === pathSize(hive, b) && (a.shape === 'line' || (a.turn ?? 1) === (b.turn ?? 1))
+
+/**
+ * Send bee k of the hive on `at` along a path: any way, as a line or (with Loops) a loop, any size
+ * up to the longest the hive has. The longest is kept as "the longest", so it grows with the hive.
+ * The bee flies home to start it.
+ */
+export function setBeePath(state: GameState, at: number, k: number, want: BeePath): Outcome {
   const hive = hiveOn(state, at)
   if (!hive) return fail('There is no hive there.')
   const bee = hive.bees[k]
   if (!bee) return fail('That hive has no such bee.')
-  const ways = pathDirections(hive)
-  if (path < 0 || path >= ways.length) return fail('The hive has not unlocked that path.')
-  if (bee.path === path) return fail(`Bee ${k + 1} already flies the ${ways[path]} path.`)
+  const most = pathMax(hive, want.shape)
+  if (!most) return fail('Learn Loops in the hive\'s skills first.')
+  if (want.size !== undefined && (want.size < 1 || want.size > most)) return fail(`That path is longer than your bees can fly yet.`)
+  const path: BeePath = {
+    shape: want.shape, way: want.way,
+    ...(want.size !== undefined && want.size < most ? { size: want.size } : {}),
+    ...(want.shape === 'loop' ? { turn: want.turn === -1 ? -1 : 1 } : {}),
+  }
+  if (samePath(hive, bee.path, path)) return fail(`Bee ${k + 1} already flies that path.`)
   bee.path = path
   bee.stop = 0
   bee.left = legSeconds(hive)
   bee.nectar = 0
   dropPollen(bee)
-  return done(`Bee ${k + 1} now flies the ${ways[path]} path.`)
+  return done(`Bee ${k + 1} now flies ${path.shape === 'loop' ? 'a ' : ''}${pathName(hive, path)}.`)
 }
 
 /** Which patches hold a flower in a bed: in bloom and part of its family's complete shape. */

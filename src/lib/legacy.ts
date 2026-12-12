@@ -2,8 +2,8 @@
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
 import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
-import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, pointsSpent, type HiveSkillRanks } from './hives'
-import { CENTRE, HIVE_FACING, growthProgress, hivePaths, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, pathLength, pointsSpent, type HiveSkillRanks } from './hives'
+import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
 /** The bird feeder old saves had on the fence. */
 export interface OldFeeder {
@@ -296,7 +296,7 @@ export function toNoStorage(state: GameState & { storage?: Flower[] }): { plante
   const stored = state.storage ?? []
   delete state.storage
   ;(state as { version: number }).version = 27
-  const onPath = new Set(state.hives.flatMap((h) => hivePaths(h).flat()))
+  const onPath = new Set(state.hives.flatMap((h) => oldHivePaths(h).flat()))
   const hive = state.hives[0]?.at ?? CENTRE
   const far = (i: number) => Math.abs((i % FIELD_SIDE) - (hive % FIELD_SIDE)) + Math.abs(Math.floor(i / FIELD_SIDE) - Math.floor(hive / FIELD_SIDE))
   const free = state.plots.map((_, i) => i).filter((i) => !state.plots[i] && !isTaken(state, i) && !onPath.has(i)).sort((a, b) => far(b) - far(a))
@@ -355,6 +355,72 @@ export function toDriftingSeeds(state: GameState): number {
     delete (hive as Hive & { forage?: unknown }).forage
   }
   state.nextSeed ??= SEED_SECONDS
-  state.version = 29
+  ;(state as { version: number }).version = 29
+  return back
+}
+
+const OLD_STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
+const OLD_TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
+const OLD_BACK: Record<Facing, Facing> = { right: 'left', down: 'up', left: 'right', up: 'down' }
+/** The skills that gave a version 29 hive more paths: free directions took their place. */
+const PATH_SKILLS = ['back-path', 'side-paths', 'bent-paths']
+
+/**
+ * The paths a hive had up to version 29, numbered as its bees chose them: straight out its facing,
+ * then (with Back path) the back, (with Side paths) the two sides; then (with Bent paths) each of
+ * those bending clockwise after one patch, then anticlockwise.
+ */
+function oldPathSpecs(hive: Hive): { way: Facing; bend: 0 | 1 | -1 }[] {
+  const skills = hive.skills as Record<string, number>
+  const ways: Facing[] = [hive.facing]
+  if (skills['back-path']) ways.push(OLD_BACK[hive.facing])
+  if (skills['side-paths']) ways.push(OLD_TURN[hive.facing], OLD_BACK[OLD_TURN[hive.facing]])
+  const bends = skills['bent-paths'] ?? 0
+  return [
+    ...ways.map((way) => ({ way, bend: 0 as const })),
+    ...(bends >= 1 ? ways.map((way) => ({ way, bend: 1 as const })) : []),
+    ...(bends >= 2 ? ways.map((way) => ({ way, bend: -1 as const })) : []),
+  ]
+}
+
+/** The patches of every path a hive had up to version 29. */
+function oldHivePaths(hive: Hive): number[][] {
+  return oldPathSpecs(hive).map((spec) => {
+    let [r, c] = [Math.floor(hive.at / FIELD_SIDE), hive.at % FIELD_SIDE]
+    const turned = spec.bend === 1 ? OLD_TURN[spec.way] : OLD_BACK[OLD_TURN[spec.way]]
+    const n = pathLength(hive)
+    const steps: Facing[] = spec.bend === 0 ? Array(n).fill(spec.way) : [spec.way, ...Array(n).fill(turned)]
+    const path: number[] = []
+    for (const step of steps) {
+      const [dr, dc] = OLD_STEP[step]
+      ;[r, c] = [r + dr, c + dc]
+      if (r < 0 || c < 0 || r >= FIELD_SIDE || c >= FIELD_SIDE) break
+      path.push(r * FIELD_SIDE + c)
+    }
+    return path
+  })
+}
+
+/**
+ * Version 29 hives had paths out of their facing, and skills for more ways (Back path, Side paths,
+ * Bent paths). Now every bee picks its own way: each keeps flying straight the way it flew (a bent
+ * path becomes the straight line it started along), and the honeycombs in those skills come back
+ * to use again. Returns how many came back.
+ */
+export function toBeePaths(state: GameState): number {
+  let back = 0
+  for (const hive of state.hives) {
+    const specs = oldPathSpecs(hive)
+    for (const bee of hive.bees) {
+      const n = bee.path as unknown
+      if (typeof n === 'number') bee.path = { shape: 'line', way: specs[n % specs.length].way }
+    }
+    const skills = hive.skills as Record<string, number>
+    for (const id of PATH_SKILLS) {
+      back += skills[id] ?? 0
+      delete skills[id]
+    }
+  }
+  ;(state as { version: number }).version = 30
   return back
 }

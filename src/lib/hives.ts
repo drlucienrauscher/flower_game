@@ -7,11 +7,11 @@
 import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, LEVEL_STEP, POD_RIPEN_SECONDS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
 
 export type HiveSkillId =
-  | 'longer-paths' | 'back-path' | 'side-paths' | 'bent-paths'
+  | 'longer-paths' | 'loops'
   | 'worker-bee' | 'tending' | 'more-bees' | 'quick-wings' | 'comb'
   | 'quick-ripening' | 'bigger-bag' | 'seed-winds'
 
-export type HiveBranchId = 'paths' | 'bees' | 'seeds'
+export type HiveBranchId = 'lines' | 'loops' | 'bees' | 'seeds'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -58,30 +58,25 @@ export const POINT_STEP = 1.3
 
 /** Each rank of Seed winds takes this share of SEED_SECONDS off. */
 export const SEED_WINDS = 0.2
+/** Ranks of Loops: the widest loop goes round a 4x4 square, from the centre out to the fence. */
+export const LOOP_MOST = 3
 
 export const HIVE_BRANCHES: { id: HiveBranchId; name: string }[] = [
-  { id: 'paths', name: 'Paths' },
+  { id: 'lines', name: 'Lines' },
+  { id: 'loops', name: 'Loops' },
   { id: 'bees', name: 'Bees' },
   { id: 'seeds', name: 'Seeds' },
 ]
 
 export const HIVE_SKILLS: HiveSkill[] = [
   {
-    id: 'longer-paths', branch: 'paths', row: 0, name: 'Longer paths', maxRank: 2,
-    effect: 'Every path reaches one patch further from the hive', requires: { id: 'worker-bee', rank: 1 },
+    id: 'longer-paths', branch: 'lines', row: 0, name: 'Longer paths', maxRank: 2,
+    effect: 'A bee flying a straight line can go one patch further out from the hive (and back)', requires: { id: 'worker-bee', rank: 1 },
   },
   {
-    id: 'back-path', branch: 'paths', row: 1, name: 'Back path', maxRank: 1,
-    effect: 'A second path out of the back of the hive',
-  },
-  {
-    id: 'side-paths', branch: 'paths', row: 2, name: 'Side paths', maxRank: 1,
-    effect: 'Paths out of both sides of the hive too', requires: { id: 'back-path', rank: 1 },
-  },
-  {
-    id: 'bent-paths', branch: 'paths', row: 3, name: 'Bent paths', maxRank: 2,
-    effect: 'Every path can also bend after one patch, into a corner: clockwise, then anticlockwise too',
-    requires: { id: 'side-paths', rank: 1 },
+    id: 'loops', branch: 'loops', row: 1, name: 'Loops', maxRank: LOOP_MOST,
+    effect: 'A bee can fly a loop: out of the hive, round a square and back in, either way round. Rank 1 goes round 3 patches, rank 2 round 7, rank 3 round 11, out to the fence',
+    requires: { id: 'worker-bee', rank: 1 },
   },
   {
     id: 'worker-bee', branch: 'bees', row: 0, name: 'Worker bee', maxRank: 1,
@@ -130,7 +125,7 @@ export const BEE_SPECIES: {
 }[] = [
   { id: 'honeybee', name: 'Honeybee', about: 'Where every garden starts.', needs: 0, speed: 1, tending: 1, honey: 1, bees: 0, reach: 0 },
   { id: 'bumblebee', name: 'Bumblebee', about: 'Big and fuzzy: tends growing flowers twice as hard.', needs: 2_000, speed: 1, tending: 2, honey: 1.25, bees: 0, reach: 0 },
-  { id: 'mason-bee', name: 'Mason bee', about: 'Flies one patch further down every path.', needs: 30_000, speed: 1.1, tending: 2, honey: 1.5, bees: 0, reach: 1 },
+  { id: 'mason-bee', name: 'Mason bee', about: 'Flies one patch further down every straight line.', needs: 30_000, speed: 1.1, tending: 2, honey: 1.5, bees: 0, reach: 1 },
   { id: 'carpenter-bee', name: 'Carpenter bee', about: 'A strong builder: one more bee and twice the pollen.', needs: 300_000, speed: 1.25, tending: 3, honey: 2, bees: 1, reach: 1 },
   { id: 'orchid-bee', name: 'Orchid bee', about: 'Shining and swift, at home among orchids.', needs: 3_000_000, speed: 1.5, tending: 4, honey: 3, bees: 1, reach: 1 },
 ]
@@ -174,8 +169,8 @@ export const hiveName = (h: HiveStats) => HIVE_NAMES[hiveRank(h.skills, 'comb')]
 export const beeCount = (h: HiveStats) =>
   hiveRank(h.skills, 'worker-bee') && hiveRank(h.skills, 'worker-bee') + hiveRank(h.skills, 'more-bees') + beeSpecies(h).bees
 /**
- * Patches a straight path reaches: one at first, up to three (the edge, from the centre) with
- * Longer paths and the Mason bee's reach. A bent one goes one further.
+ * Patches a straight line reaches: one at first, up to three (the edge, from the centre) with
+ * Longer paths and the Mason bee's reach.
  */
 export const pathLength = (h: HiveStats) => BEE_PATH_LENGTH + hiveRank(h.skills, 'longer-paths') + beeSpecies(h).reach
 /** Seconds of growth a visit from a hive's bees gives a growing flower. */

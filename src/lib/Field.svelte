@@ -6,7 +6,7 @@
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, hiveOn, hivePaths, inBloom, isTaken, pollenReady, puffSpot, straightWays, growthProgress, harvestPod,
+    beeRoute, beeTarget, catchPuff, hiveOn, pathCells, inBloom, isTaken, pollenReady, puffSpot, growthProgress, harvestPod,
     plotTimeToBloom, honeyMultipliers, type Puff,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -39,8 +39,7 @@
   const path = $derived.by(() => {
     const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
     if (!pickedHive || !bee) return []
-    const paths = hivePaths(pickedHive)
-    return paths[bee.path % paths.length]
+    return pathCells(pickedHive, bee.path)
   })
   const multipliers = $derived(honeyMultipliers(game))
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
@@ -117,7 +116,7 @@
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
             {#if selected === i && hiveView.tab === 'bees' && hive.bees.length > 0}
-              {#each straightWays(hive) as way (way)}
+              {#each [...new Set(hive.bees.map((b) => b.path.way))] as way (way)}
                 <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
               {/each}
             {/if}

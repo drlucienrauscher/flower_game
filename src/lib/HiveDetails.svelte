@@ -7,8 +7,8 @@
   import { beeSpecies, combMult, hiveName, nextBeeSpecies } from './hives'
   import { family, type FamilyId } from './species'
   import {
-    beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, hivePaths, pathDirections,
-    plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type Hive,
+    beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
+    plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type BeePath, type Facing, type Hive,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
 
@@ -26,8 +26,18 @@
   /** Which tab of the hive panel shows: the hive itself, or its bees (shared with the field's arrows). */
   const view = hiveView
 
-  const paths = $derived(hivePaths(hive))
-  const ways = $derived(pathDirections(hive))
+  const WAYS: { way: Facing; arrow: string }[] = [
+    { way: 'up', arrow: '↑' }, { way: 'right', arrow: '→' }, { way: 'down', arrow: '↓' }, { way: 'left', arrow: '←' },
+  ]
+  const loopsMax = $derived(pathMax(hive, 'loop'))
+  /** Send a bee along its path changed by `change`. */
+  const steer = (k: number, change: Partial<BeePath>) => {
+    const was = hive.bees[k].path
+    const next = { ...was, ...change }
+    // A new shape starts at its longest; a size picked as the longest stays "the longest".
+    if (change.shape && change.shape !== was.shape) delete next.size
+    act((s) => setBeePath(s, hive.at, k, next))
+  }
   const nectar = $derived(plotNectar(game))
   const rate = $derived(hiveHoneyPerMinute(game, hive, nectar))
   const kind = $derived(beeSpecies(hive))
@@ -55,7 +65,7 @@
   function doing(bee: Bee): string {
     if (bee.asleep) return 'Asleep in the hive'
     const to = beeTarget(hive, bee)
-    const where = to === hive.at ? 'home' : `patch ${paths[bee.path % paths.length].indexOf(to) + 1} of its path`
+    const where = to === hive.at ? 'home' : `patch ${pathCells(hive, bee.path).indexOf(to) + 1} of its path`
     const load = bee.carry ? `carrying ${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'carrying no pollen'
     return `Flying to ${where}, ${load}`
   }
@@ -120,7 +130,7 @@
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
           <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}
-          <span class="carry">{bee.asleep ? 'asleep' : `${ways[bee.path % ways.length]} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
+          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
         </button>
       </li>
     {/each}
@@ -128,23 +138,38 @@
   {#if picked !== null && hive.bees[picked]}
     {@const bee = hive.bees[picked]}
     {@const k = picked}
+    {@const size = pathSize(hive, bee.path)}
+    {@const most = pathMax(hive, bee.path.shape)}
     <div class="block bee-detail">
       <span class="label">Bee {k + 1}</span>
       <p class="sub">{doing(bee)}.</p>
-      {#if ways.length > 1}
-        <select
-          class="way"
-          aria-label="Path of bee {k + 1}"
-          value={bee.path % ways.length}
-          onchange={(e) => { const p = Number(e.currentTarget.value); if (bee.path % ways.length !== p) act((s) => setBeePath(s, hive.at, k, p)) }}
-        >
-          {#each ways as way, p (p)}
-            <option value={p} disabled={!paths[p].length}>{way} path{paths[p].length ? '' : ' (edge)'}</option>
+      <div class="steer">
+        {#if loopsMax}
+          <div class="row" role="group" aria-label="Shape of bee {k + 1}'s path">
+            <button class="small" class:primary={bee.path.shape === 'line'} onclick={() => bee.path.shape !== 'line' && steer(k, { shape: 'line' })}>Line</button>
+            <button class="small" class:primary={bee.path.shape === 'loop'} onclick={() => bee.path.shape !== 'loop' && steer(k, { shape: 'loop', turn: 1 })}>Loop</button>
+          </div>
+        {/if}
+        <div class="row" role="group" aria-label="Which way bee {k + 1} flies out">
+          {#each WAYS as w (w.way)}
+            <button class="small arrow" class:primary={bee.path.way === w.way} title="Fly out {w.way}" onclick={() => bee.path.way !== w.way && steer(k, { way: w.way })}>{w.arrow}</button>
           {/each}
-        </select>
-      {:else}
-        <p class="sub hint">Flies the {ways[0]} path. Learn more paths in the hive's skills.</p>
-      {/if}
+          {#if bee.path.shape === 'loop'}
+            <button class="small" title="Go round the other way: the pollen goes round with the bee" onclick={() => steer(k, { turn: bee.path.turn === -1 ? 1 : -1 })}>
+              {bee.path.turn === -1 ? '↺ anticlockwise' : '↻ clockwise'}
+            </button>
+          {/if}
+        </div>
+        {#if most > 1}
+          <div class="row" role="group" aria-label="How far bee {k + 1} flies">
+            {#each Array.from({ length: most }, (_, n) => n + 1) as n (n)}
+              <button class="small" class:primary={size === n} onclick={() => size !== n && steer(k, { size: n })}>
+                {bee.path.shape === 'line' ? n : `${n + 1}×${n + 1}`}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
       <button class="small" onclick={() => act((s) => setBeeAsleep(s, hive.at, k, !bee.asleep))}>
         {bee.asleep ? 'Wake it' : 'Put it to sleep'}
       </button>
@@ -169,6 +194,20 @@
   .growth {
     font-size: 0.85rem;
     color: var(--muted);
+  }
+  .steer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--p);
+    margin: var(--p) 0;
+  }
+  .steer .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--p);
+  }
+  .arrow {
+    min-width: 2.2em;
   }
   .tabs {
     display: flex;
@@ -237,16 +276,5 @@
     padding: calc(2 * var(--p));
     background: var(--paper-light);
     box-shadow: 0 0 0 var(--p) var(--paper-shade);
-  }
-  .way {
-    font: inherit;
-    font-size: 0.8rem;
-    text-transform: capitalize;
-    color: var(--ink);
-    background: var(--paper-light);
-    border: none;
-    box-shadow: 0 0 0 var(--p) var(--ink);
-    padding: var(--p) calc(2 * var(--p));
-    cursor: pointer;
   }
 </style>
