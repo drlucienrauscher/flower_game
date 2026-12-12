@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import Flower from './lib/Flower.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import Field from './lib/Field.svelte'
   import Meadow from './lib/Meadow.svelte'
@@ -112,8 +111,8 @@
 
 <header>
   <div class="title panel">
-    <div class="logo"><Flower species="red-rose" scale={2} /></div>
-    <h1>Bloomcraft</h1>
+    <div class="logo"><PixelSprite grid={ICONS.bee} scale={4} /></div>
+    <h1>Humblebee</h1>
   </div>
   <div class="stats">
     <div class="stat panel">
@@ -254,8 +253,7 @@
     padding: calc(2 * var(--p)) calc(5 * var(--p)) calc(2 * var(--p)) calc(3 * var(--p));
   }
   .logo {
-    height: 40px;
-    overflow: hidden;
+    line-height: 0;
   }
   h1 {
     font-size: 2rem;

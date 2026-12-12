@@ -314,7 +314,7 @@ export function startLoop(): () => void {
   page.stopLoop?.()
   if (replacedOldSave) {
     replacedOldSave = false
-    notify('Bloomcraft now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
+    notify('The game now grows flower families instead of colors, so a new garden was started. Your old save was backed up.', false)
   }
   if (refundedHoney) {
     notify(`The Gatherer hive skill is gone: seeds no longer drop into the bag by themselves. Your jar got back the ${formatNumber(refundedHoney)} honey it cost.`)

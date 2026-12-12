@@ -1,4 +1,4 @@
-// A bot that plays Bloomcraft with the real game rules, as fast as a diligent player could, and logs
+// A bot that plays Humblebee with the real game rules, as fast as a diligent player could, and logs
 // when each milestone happens and what it was waiting on. It knows the answer to every puzzle, so its
 // times are a lower bound: real players also spend time working the riddles out.
 //
