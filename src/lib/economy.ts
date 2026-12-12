@@ -1,9 +1,22 @@
 // Balancing numbers live here so tuning the game never touches game logic.
-import { familyOf, species, type FamilyId, type SpeciesId, type Tier } from './species'
+import { FAMILIES, familyOf, species, type FamilyId, type SpeciesId, type Tier } from './species'
 
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+
+/*
+ * The ladder: every flower has a level, its tier plus its family's place (the Common Daisy is 1, the
+ * Ghost Orchid 9). Each level up takes LEVEL_STEP times as long to grow and makes LEVEL_STEP times
+ * the honey, and each rank of Tending bees (hives.ts) makes bee visits give LEVEL_STEP times the
+ * growth for LEVEL_STEP times the honey. So with Tending one rank below a flower's level, every flower
+ * takes about the same time to grow, and the honey of your newest flowers buys the next rank: better
+ * flowers, more honey, better skills, faster growth.
+ */
+export const LEVEL_STEP = 3
+
+/** A flower's level: its tier plus its family's place in FAMILIES (daisies 0 ... orchids 4). */
+export const flowerLevel = (id: SpeciesId) => species(id).tier + FAMILIES.findIndex((f) => f.id === familyOf(id))
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
@@ -11,18 +24,18 @@ const DAY = 24 * HOUR
  */
 export const BASE_GROWTH_RATE = 1
 
-/** Growth points a species needs by tier (one point is one second at the base rate), before its family's factor. */
-const TIER_GROWTH_NEEDED: Record<Tier, number> = { 1: 10, 2: 60, 3: 10 * MINUTE, 4: 2 * HOUR, 5: DAY }
+/** Growth points a level-1 flower needs (one point is one second at the base rate). */
+export const GROWTH_BASE = 20
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
-/** How each family bends the tier numbers: daisies are quick and cheap; roses, lilies and orchids ever slower and dearer. */
-const FAMILY_FACTORS: Record<FamilyId, { growth: number; value: number; honey: number }> = {
-  daisy: { growth: 0.5, value: 0.6, honey: 1 },
-  tulip: { growth: 1, value: 1.5, honey: 0.8 },
-  rose: { growth: 2, value: 2, honey: 1.3 },
-  lily: { growth: 3, value: 3, honey: 1.6 },
-  orchid: { growth: 4, value: 4.5, honey: 2 },
+/** How each family bends a flower's worth: daisies are cheap; roses, lilies and orchids ever dearer. */
+const FAMILY_FACTORS: Record<FamilyId, { value: number }> = {
+  daisy: { value: 0.6 },
+  tulip: { value: 1.5 },
+  rose: { value: 2 },
+  lily: { value: 3 },
+  orchid: { value: 4.5 },
 }
 
 /** Other flowers beside a grown rose grow this much slower (thorns). */
@@ -33,9 +46,7 @@ export const FIELD_SIDE = 7
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE
 
 export const BASE_FLOWER_VALUE = 5
-/** Honey output multiplies by this per tier. */
-export const TIER_HONEY_GROWTH = 3
-/** Honey rate of a tier-1 flower, before its family's factor (see NECTAR_SECONDS). */
+/** Honey rate of a level-1 flower (see NECTAR_SECONDS); LEVEL_STEP times more per level. */
 const BASE_HONEY_RATE = 0.2
 
 /*
@@ -63,25 +74,25 @@ export const STARTING_HONEY = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
 export const MAX_OFFLINE_SECONDS = 8 * 60 * 60
 
-const tierScale = (id: SpeciesId) => TIER_HONEY_GROWTH ** (species(id).tier - 1)
+const levelScale = (id: SpeciesId) => LEVEL_STEP ** (flowerLevel(id) - 1)
 const factors = (id: SpeciesId) => FAMILY_FACTORS[familyOf(id)]
 
 /**
- * A flower's worth, by tier and family: a seed of it is worth this much to the bird (feeder.ts), which
- * decides what the bird can bring and adds to the feeder's seed points. Flowers are not sold, and
+ * A flower's worth, by tier and family: how rare and prized it is. Flowers are not sold, and
  * discoveries pay nothing: honey comes only from bees.
  */
 export function flowerValue(id: SpeciesId): number {
   return BASE_FLOWER_VALUE * TIER_VALUE[species(id).tier] * factors(id).value
 }
 
-/** A flower's honey rate: x3 per tier, times the family's factor. A bee visit collects NECTAR_SECONDS of it. */
+/** A flower's honey rate: LEVEL_STEP times more per level. A bee visit collects NECTAR_SECONDS of it. */
 export function honeyPerSecond(id: SpeciesId): number {
-  return BASE_HONEY_RATE * tierScale(id) * factors(id).honey
+  return BASE_HONEY_RATE * levelScale(id)
 }
 
+/** Growth points a flower needs to bloom: LEVEL_STEP times more per level. */
 export function growthNeeded(id: SpeciesId): number {
-  return TIER_GROWTH_NEEDED[species(id).tier] * factors(id).growth
+  return GROWTH_BASE * levelScale(id)
 }
 
 /**

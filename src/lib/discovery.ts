@@ -1,7 +1,7 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
-// Built from the game data (sports, hybrids, birds), so it never drifts from the rules.
-import { nextFamily, starters } from './birds'
-import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
+// Built from the game data (sports, hybrids, foraging), so it never drifts from the rules.
+import { HIVE_SKILLS } from './hives'
+import { HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
 
 /** "A", "A or B", "A, B or C". */
 function either(names: string[]): string {
@@ -50,10 +50,12 @@ export function howFound(id: SpeciesId): string[] {
     const pair = h.a === h.b ? `two ${species(h.a).name}s` : `${species(h.a).name} with ${species(h.b).name}`
     lines.push(`Cross ${pair}, with rich pollen from a bed.`)
   }
-  const before = FAMILIES.find((f) => nextFamily(f.id) === familyOf(id))
-  if (before && starters(familyOf(id)).includes(id)) {
-    lines.push(`Left by the bird when it eats a ${before.one.toLowerCase()} seed that isn't Common.`)
+  // Wild seeds: every family's Common species, foraged by the bees onto the empty patches of their paths.
+  if (species(id).tier === 1) {
+    const node = HIVE_SKILLS.find((s) => s.family === familyOf(id))
+    lines.push(node
+      ? `Brought home wild by your bees once the hive has learned ${node.name} and forages ${family(familyOf(id)).name.toLowerCase()}.`
+      : 'Brought home wild by your bees from the start: they sow it on an empty patch of their path.')
   }
-  if (id === 'common-daisy') lines.push('Left by the bird whenever you call it with the feeder empty.')
   return lines
 }

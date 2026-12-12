@@ -5,8 +5,6 @@
   import Field from './lib/Field.svelte'
   import PlotPanel from './lib/PlotPanel.svelte'
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
-  import FeederSkillsMenu from './lib/FeederSkillsMenu.svelte'
-  import FeederPanel from './lib/FeederPanel.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import { ICONS } from './lib/icons'
@@ -15,7 +13,7 @@
   import {
     bagFull, bagSize, moveFlower, flowerName, isMature, plant, discardSeed,
     discardStored, storageFull, storeFlower, unstoreFlower,
-    canClear, cantRegrow, hiveOn, regrowPlot, unlockPlot,
+    hiveOn,
     honeyPerMinute,
     CENTRE,
   } from './lib/game'
@@ -25,8 +23,8 @@
 
   // Honey a minute from the garden as it stands, so layout changes show at once.
   const rate = $derived(honeyPerMinute(game))
-  /** The fenced field's full width; on a narrower screen the whole field is zoomed down to fit. */
-  const FIELD_WIDTH = FIELD_SIDE * 106 + 6 + 48
+  /** The field's full width with its border; on a narrower screen the whole field is zoomed down to fit. */
+  const FIELD_WIDTH = FIELD_SIDE * 106 + 6 + 32
   let gardenWidth = $state(FIELD_WIDTH)
   const fieldZoom = $derived(Math.min(1, gardenWidth / FIELD_WIDTH))
   let selectedSeed = $state<number | null>(null)
@@ -36,22 +34,9 @@
   /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
-  /** The feeder on the fence is selected: its panel shows instead of a patch's. */
-  let feederSelected = $state(false)
-  let feederSkillsOpen = $state(false)
-  const skillsFeeder = $derived(feederSelected && feederSkillsOpen ? game.feeder : null)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
-  /**
-   * Clearing mode: patches that can be cleared are outlined, and clicking one clears it; clicking an
-   * empty cleared patch lets it grow over and gives it back, so the field can be rearranged for free.
-   */
-  let buyingPlots = $state(false)
-
-  const clearable = $derived(game.unlocked.some((_, i) => canClear(game, i)))
-  /** Patches earned by discoveries and not yet cleared. */
-  const clears = $derived(clearable ? game.clears : 0)
   const storedFlower = $derived(game.storage.find((f) => f.id === selectedStored) ?? null)
   /** What the next click on empty soil plants: the picked seed, or the picked stored flower. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? (storedFlower ? flowerName(storedFlower) : null))
@@ -73,18 +58,6 @@
    */
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
-    feederSelected = false
-    feederSkillsOpen = false
-    if (plotIndex !== pickedBee.hive) {
-      pickedBee.hive = null
-      pickedBee.k = null
-    }
-    if (buyingPlots) {
-      selectedPlot = plotIndex
-      if (canClear(game, plotIndex)) act((s) => unlockPlot(s, plotIndex))
-      else if (!cantRegrow(game, plotIndex)) act((s) => regrowPlot(s, plotIndex))
-      return
-    }
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
@@ -93,7 +66,7 @@
       return
     }
     selectedPlot = plotIndex
-    if (planting && game.unlocked[plotIndex] && !game.plots[plotIndex]) plantAt(plotIndex)
+    if (planting && !game.plots[plotIndex]) plantAt(plotIndex)
   }
 
   /** A bee was clicked on the field: select its hive and pick that bee, so its path can be chosen. */
@@ -109,14 +82,6 @@
     movingFrom = movingFrom === plotIndex ? null : plotIndex
     selectedSeed = null
     selectedStored = null
-    buyingPlots = false
-  }
-
-  function startBuyingPlots() {
-    buyingPlots = true
-    movingFrom = null
-    selectedSeed = null
-    selectedStored = null
   }
 
   /** Pick a seed or a stored flower to plant (clicking the picked one again un-picks it). */
@@ -126,7 +91,6 @@
     selectedSeed = seedId
     selectedStored = storedId
     movingFrom = null
-    buyingPlots = false
   }
 
   function storeAt(plotIndex: number) {
@@ -150,8 +114,9 @@
     selectedSeed = null
     selectedStored = null
     movingFrom = null
-    buyingPlots = false
     selectedPlot = CENTRE
+    pickedBee.hive = null
+    pickedBee.k = null
     resetGame()
   }
 </script>
@@ -187,32 +152,16 @@
           Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
         </span>
         <button onclick={() => (movingFrom = null)}>Cancel</button>
-      {:else if buyingPlots}
-        <PixelSprite grid={ICONS.seed} scale={3} />
-        <span class="grow">
-          Click an outlined patch to clear it, or an empty patch of soil to let it grow over and clear it somewhere else; both are free.
-          You can clear <b>{clears}</b> more; every new flower you discover earns another. Only patches next to your land can be cleared.
-        </span>
-        <button class="primary" onclick={() => (buyingPlots = false)}>Done</button>
       {:else}
         <span class="hint grow">
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
             : storedFlower
               ? `Click an empty patch of soil to plant ${flowerName(storedFlower)} from storage.`
-              : game.codex.length === 0 && game.seeds.length === 0 && !game.plots.some(Boolean)
-                ? 'Click the bird feeder on the left fence and call the bird: it brings you a daisy seed.'
-                : game.codex.length === 0
-                ? 'Plant your daisy beside the hive: its bee flies out the way the hive faces. The hive stands in the middle for good, so plan your garden around it.'
-                : 'Select a hive to see its bees\' paths and its skills. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen.'}
+              : game.codex.length === 0
+                ? 'Your bee flies out of the hive and brings home a wild daisy seed: it sows it on the empty patch of its path. Watch it grow.'
+                : 'Select the hive for its skills and its bees. Bees gather nectar from flowers in bloom and carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Their nectar only turns to honey if they come home with pollen, and honey buys skill points.'}
         </span>
-        <button
-          class:primary={clears > 0}
-          title={clears ? 'Clear an overgrown patch to grow your field, or move your patches around' : 'Let empty patches grow over and clear them elsewhere; discover a new flower to earn another.'}
-          onclick={startBuyingPlots}
-        >
-          {clears ? `Clear a patch (${clears})` : 'Rearrange field'}
-        </button>
       {/if}
     </div>
 
@@ -221,47 +170,25 @@
         <div style="zoom: {fieldZoom}">
           <Field
             selected={selectedPlot}
-            {buyingPlots}
             plantMode={planting}
             {movingFrom}
             onselect={clickPlot}
             onbee={pickBee}
-            {feederSelected}
-            onfeeder={() => {
-              feederSelected = true
-              feederSkillsOpen = false
-              selectedPlot = null
-              hiveSkillsAt = null
-              movingFrom = null
-              buyingPlots = false
-            }}
           />
         </div>
         {#if skillsHive}<HiveSkillsMenu hive={skillsHive} onclose={() => (hiveSkillsAt = null)} />{/if}
-        {#if skillsFeeder}<FeederSkillsMenu feeder={skillsFeeder} onclose={() => (feederSkillsOpen = false)} />{/if}
       </div>
     </div>
   </section>
 
   <aside>
-    <!-- The selected feeder, hive or patch: at the top of the column, beside the field. -->
-    {#if feederSelected && game.feeder}
-      <FeederPanel
-        feeder={game.feeder}
-        skillsOpen={feederSkillsOpen}
-        onskills={() => (feederSkillsOpen = !feederSkillsOpen)}
-        onclose={() => {
-          feederSelected = false
-          feederSkillsOpen = false
-        }}
-      />
-    {:else if selectedPlot !== null}
+    <!-- The selected hive or patch: at the top of the column, beside the field. -->
+    {#if selectedPlot !== null}
       {@const i = selectedPlot}
       <PlotPanel
         index={i}
         {seedLabel}
         onplant={() => plantAt(i)}
-        onbuyplots={startBuyingPlots}
         onstore={() => storeAt(i)}
         moving={movingFrom === i}
         onmove={() => toggleMove(i)}
@@ -275,7 +202,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{bagSize(game)})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Call the bird at the feeder (a daisy seed when the feeder is empty), or harvest flowers that have gone to seed.</p>
+        <p class="hint">No seeds. Harvest flowers that have gone to seed; your bees sow wild seeds straight onto their paths.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or throw away a seed to make room for new ones.</p>
       {/if}

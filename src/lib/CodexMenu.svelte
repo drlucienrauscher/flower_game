@@ -6,10 +6,8 @@
   import ShapeIcon from './ShapeIcon.svelte'
   import { ICONS } from './icons'
   import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { flowerValue, formatNumber } from './economy'
   import { howFound } from './discovery'
-  import { aSeed, setFeederWish } from './game'
-  import { act, game } from './store.svelte'
+  import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
 
@@ -85,20 +83,8 @@
           <em class="poem riddle">{s.clue}</em>
           {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
         </div>
-        {#if s.id === 'common-daisy'}
-          <span class="how">Birds drop Common Daisy seeds now and then, while your bag has fewer than three.</span>
-        {:else}
-          <span class="how">Worth {formatNumber(flowerValue(s.id))} to the bird: feed it a seed one tier below, or one worth that much, for {aSeed(s.name)}; or cross two of them.</span>
-          {#if game.feeder}
-            <button
-              class="small"
-              class:primary={game.feeder.wish === s.id}
-              title={game.feeder.wish === s.id ? 'The bird brings this whenever it can. Click to let it bring the best seed it can again.' : 'Have the bird bring this seed whenever the seeds it eats are worth enough'}
-              onclick={() => act((g) => setFeederWish(g, g.feeder?.wish === s.id ? null : s.id))}
-            >
-              <PixelSprite grid={ICONS.feeder} scale={2} />{game.feeder.wish === s.id ? 'Asked the bird for it' : 'Ask the bird for it'}
-            </button>
-          {/if}
+        {#if s.tier > 1}
+          <span class="how">More seeds: cross two of them, or let a bee pollinate one with pollen of its family.</span>
         {/if}
       {:else if pickedSpecies}
         <div class="info">
@@ -107,7 +93,7 @@
         </div>
       {:else}
         <p class="hint">
-          Grow flowers to fill your codex. Click a slot to read about it or ask the bird for its seed,
+          Grow flowers to fill your codex. Click a slot to read about it,
           or for a riddle if you haven't found it yet.
         </p>
       {/if}

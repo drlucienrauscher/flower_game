@@ -1,6 +1,10 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, toFixedHive, toWiderField, toGrowingPaths, toSeedFeeder, toCalledBird, placeHiveForOldSave, newGame, newHive, giveFeederSkills, refundRemovedHiveSkills, tick, toHoneyJar, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import {
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree,
+  toHoneyJar, toSeedFeeder, toWiderField, type OldState,
+} from './legacy'
 
 const SAVE_KEY = 'flower-game-save-v1'
 /** Saves the game did not load as-is (migrated, unreadable, or reset), newest first. */
@@ -24,6 +28,8 @@ let pathsFrom: number | null = null
 /** Set when a version 23 save got the seed-fed feeder: the honey paid back for Far travellers. */
 let feederFrom: number | null = null
 let calledFrom: number | null = null
+/** Set when a version 25 save came to the hive-centred garden: seeds the feeder gave back. */
+let treeFrom: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -51,13 +57,14 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
+  if (loaded.version === 26) return loaded
   // Version 19 had coins and honey in each hive: both go into the jar.
-  let state = loaded
-  if ((loaded.version as number) === 19) {
-    state = toHoneyJar(loaded)
+  let state = loaded as unknown as OldState
+  if (state.version === 19) {
+    state = toHoneyJar(state)
     jarFrom = state.honey
   }
-  const version = state.version as number
+  const version = state.version
   // Up to version 21 the field was 5x5; it is 7x7 now, with the old field in the middle.
   if (version < 22) {
     toWiderField(state)
@@ -72,10 +79,11 @@ function tidyLoaded(loaded: GameState): GameState {
   if (version < 24) feederFrom = toSeedFeeder(state)
   // Version 24 filled the feeder with 3 seeds and birds came by themselves.
   if (version < 25) calledFrom = toCalledBird(state)
-  state.version = 25
   refundedHoney = refundRemovedHiveSkills(state)
   giveFeederSkills(state)
-  return state
+  // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
+  treeFrom = toHiveTree(state)
+  return state as unknown as GameState
 }
 
 /** The bee the player clicked on the field: its hive's patch and its number in that hive. UI only, not saved. */
@@ -142,7 +150,7 @@ function backupSave(raw: string, reason: string) {
 }
 
 /** A save from versions 10 to 15: one hive, maybe not on the field, and pollen up to version 14. */
-type OldSave = Omit<GameState, 'version' | 'clears' | 'hives' | 'feeder'> & {
+type OldSave = Omit<OldState, 'version' | 'clears' | 'hives' | 'feeder'> & {
   version: number
   pollen?: number
   honey?: number
@@ -181,7 +189,12 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 25) return saved as GameState
+    if (saved.version === 26) return saved as GameState
+    // Version 25 had the bird feeder and patches to clear; tidyLoaded() brings it up to date.
+    if (saved.version === 25) {
+      backupSave(raw, 'version 25, before everything went through the hive')
+      return saved as unknown as GameState
+    }
     // Version 24 had a 3-seed feeder and birds that came by themselves; tidyLoaded() brings it up to date.
     if (saved.version === 24) {
       backupSave(raw, 'version 24, before the bird was called')
@@ -215,7 +228,7 @@ function loadOrNew(): GameState {
     // Version 18 bought patches with coins. The cleared ones stay; from now on discoveries earn them.
     if (saved.version === 18) {
       backupSave(raw, 'version 18, before discoveries cleared the field')
-      return { ...(saved as unknown as Omit<GameState, 'version' | 'clears'>), version: 19 as unknown as GameState['version'], clears: 0 }
+      return { ...(saved as object), version: 19, clears: 0 } as unknown as GameState
     }
     // Version 17 had a free feeder on the fence; now it is bought and placed. Its seeds go back to the bag.
     if (saved.version === 17) {
@@ -289,6 +302,10 @@ export function startLoop(): () => void {
   if (feederFrom !== null) {
     notify(`Every garden now has its bird feeder from the start, and the shop and the gardener's skill tree are gone. Seeds come from the bird, or from crossing two of a flower. Each seed it eats gives the feeder seed points for its skills.${feederFrom ? ` Far travellers is gone too, and your jar got back the ${formatNumber(feederFrom)} honey it cost.` : ''}`, false)
     feederFrom = null
+  }
+  if (treeFrom !== null) {
+    notify(`Everything now goes through the hive. Every patch of the field is open, and the bird feeder is gone: your bees bring wild seeds home and sow them on the empty patches of their paths. Honey buys skill points for the hive's skill tree; your hive kept every skill it had.${treeFrom ? ` The seed in the feeder went back to your bag.` : ''} Open the hive's Bees tab to see each bee's path or put a bee to sleep.`, false)
+    treeFrom = null
   }
   if (calledFrom !== null) {
     notify(`The feeder now holds one seed, and the bird comes when you call it: it eats the seed and leaves a seed of a flower you have found one tier rarer of the same family (or any worth up to that seed), or a Common Daisy seed if the feeder is empty. A seed that isn't Common brings a new family. Then the bird rests a little.${calledFrom ? ` ${calledFrom} seed${calledFrom === 1 ? '' : 's'} went from the feeder back to your bag.` : ''}`, false)

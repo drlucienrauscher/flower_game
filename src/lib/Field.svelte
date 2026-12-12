@@ -1,75 +1,57 @@
 <script lang="ts">
-  // The fenced 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
+  // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import { BIRD_SPRITE, ICONS } from './icons'
+  import { ICONS } from './icons'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { hiveName, legSeconds } from './hives'
-  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, straightWays, canClear, cantRegrow, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
+  import { beeRoute, beeTarget, hiveOn, hivePaths, isTaken, straightWays, growthProgress, harvestPod, plotTimeToBloom, honeyMultipliers } from './game'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
     selected,
-    buyingPlots,
     plantMode,
     movingFrom,
     onselect,
     onbee,
-    feederSelected,
-    onfeeder,
   }: {
     selected: number | null
-    /** Clearing mode: patches that can be cleared are outlined. */
-    buyingPlots: boolean
     plantMode: boolean
-    /** Patch whose flower is being moved, if any: other cleared patches become targets. */
+    /** Patch whose flower is being moved, if any: other patches become targets. */
     movingFrom: number | null
     onselect: (index: number) => void
     /** A bee was clicked: the patch of its hive and its number there. */
     onbee: (hive: number, k: number) => void
-    feederSelected: boolean
-    /** The feeder on the fence was clicked. */
-    onfeeder: () => void
   } = $props()
 
-  /** In a mode (planting, buying, moving), bees let clicks through to the patches below. */
-  const busy = $derived(buyingPlots || plantMode || movingFrom !== null)
+  /** In a mode (planting, moving), bees let clicks through to the patches below. */
+  const busy = $derived(plantMode || movingFrom !== null)
 
   /** A hive is being moved: it needs an empty patch. */
   const movingStand = $derived(movingFrom !== null && isTaken(game, movingFrom))
   const isTarget = (i: number) =>
-    movingFrom !== null && i !== movingFrom && game.unlocked[i] && !isTaken(game, i) && (!movingStand || !game.plots[i])
-  /** While a hive is selected, the paths its bees are flying are outlined (unflown ones are not). */
-  const selectedHive = $derived(selected !== null ? hiveOn(game, selected) : undefined)
+    movingFrom !== null && i !== movingFrom && !isTaken(game, i) && (!movingStand || !game.plots[i])
+  /** The path of the bee picked in the hive's Bees tab (or on the field) is outlined. */
+  const pickedHive = $derived(pickedBee.hive !== null ? hiveOn(game, pickedBee.hive) : undefined)
   const path = $derived.by(() => {
-    if (!selectedHive) return []
-    const paths = hivePaths(selectedHive)
-    return [...new Set(selectedHive.bees.map((b) => b.path % paths.length))].flatMap((p) => paths[p])
+    const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
+    if (!pickedHive || !bee) return []
+    const paths = hivePaths(pickedHive)
+    return paths[bee.path % paths.length]
   })
   const multipliers = $derived(honeyMultipliers(game))
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
   const bees = $derived(
     game.hives.flatMap((hive) =>
-      hive.bees.map((bee, k) => {
+      hive.bees.flatMap((bee, k) => {
+        if (bee.asleep) return []
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return { key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive.skills), k }
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
-  /** The bird at the feeder for a few seconds after each visit. */
-  let visitor = $state(false)
-  let seenVisit = game.feeder?.lastVisit?.n ?? 0
-  $effect(() => {
-    const v = game.feeder?.lastVisit
-    if (!v || v.n === seenVisit) return
-    seenVisit = v.n
-    visitor = true
-    const t = setTimeout(() => (visitor = false), 4000)
-    return () => clearTimeout(t)
-  })
-
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
   const GAP = 6
@@ -87,29 +69,26 @@
   }
 </script>
 
-<div class="fence">
+<div class="border">
   <div class="field" style="--side: {FIELD_SIDE}">
     {#each game.plots as flower, i (i)}
-      {@const unlocked = game.unlocked[i]}
       {@const progress = flower ? growthProgress(flower) : 0}
       {@const hive = hiveOn(game, i)}
       <div
-        class="tile"
-        class:soil={unlocked}
-        class:grass={!unlocked}
+        class="tile soil"
         class:selected={selected === i}
         class:on-path={path.includes(i)}
         class:hive-selected={!!hive && selected === i}
-        class:plantable={(plantMode && unlocked && !flower && !isTaken(game, i)) || isTarget(i) || (buyingPlots && game.clears > 0 && canClear(game, i))}
+        class:plantable={(plantMode && !flower && !isTaken(game, i)) || isTarget(i)}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
-        aria-label={hive ? 'A hive' : unlocked ? (flower ? 'Plot with a flower' : 'Empty plot') : canClear(game, i) ? 'Overgrown patch' : 'Wild patch, too far out to clear'}
+        aria-label={hive ? 'A hive' : flower ? 'Plot with a flower' : 'Empty plot'}
         onclick={() => onselect(i)}
         onkeydown={(e) => onkey(e, i)}
       >
         {#if hive}
-          <div class="plant hive-tile" title="{hiveName(hive.skills)}: select it to see its bees' paths and its skills">
+          <div class="plant hive-tile" title="{hiveName(hive)}: select it for its skills and its bees">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={5} />
             {#if selected === i}
@@ -149,11 +128,7 @@
               {#if !ripe}<span>{formatDuration(flower.pod.left)}</span>{/if}
             </button>
           {/if}
-        {:else if buyingPlots && game.clears > 0 && canClear(game, i)}
-          <div class="sign">Clear</div>
-        {:else if buyingPlots && !cantRegrow(game, i)}
-          <div class="sign regrow">Let grow</div>
-        {:else if plantMode && unlocked && !isTaken(game, i)}
+        {:else if plantMode && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
         {#if isTarget(i)}
@@ -161,21 +136,6 @@
         {/if}
       </div>
     {/each}
-    {#if game.feeder}
-      <button
-        class="feeder"
-        class:selected={feederSelected}
-        title={`Bird feeder (${game.feeder.seeds.length ? '1 seed' : 'empty'}${game.feeder.wait > 0 ? ', the bird is resting' : ', the bird can be called'}): click to fill it or call the bird`}
-        aria-label="Bird feeder"
-        onclick={onfeeder}
-      >
-        <PixelSprite grid={ICONS.feeder} scale={4} />
-        <span class="fill">{game.feeder.wait > 0 ? formatDuration(game.feeder.wait) : 'Call'}</span>
-        {#if visitor}
-          <span class="visitor" title="A bird at the feeder"><PixelSprite grid={BIRD_SPRITE} scale={4} /></span>
-        {/if}
-      </button>
-    {/if}
     {#each bees as b (b.key)}
       <button
         class="bee"
@@ -185,8 +145,8 @@
         class:picked={pickedBee.hive === b.hive && pickedBee.k === b.k}
         class:clickable={!busy}
         style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s"
-        title="Bee {b.k + 1}: click to choose its path"
-        aria-label="Bee {b.k + 1} of a hive: choose its path"
+        title="Bee {b.k + 1}: click to see its path"
+        aria-label="Bee {b.k + 1} of a hive: see its path"
         tabindex={busy ? -1 : 0}
         onclick={() => onbee(b.hive, b.k)}
       >
@@ -197,28 +157,12 @@
 </div>
 
 <style>
-  /* Fence: rails tiled along each side, drawn at 4 screen px per sprite pixel. */
-  .fence {
-    position: relative;
-    padding: 40px 24px 40px 24px;
+  .border {
+    padding: 12px;
     width: fit-content;
     max-width: 100%;
-  }
-  .fence::before,
-  .fence::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 40px;
-    background: var(--tile-fence-h) repeat-x;
-    background-size: 32px 40px;
-  }
-  .fence::before {
-    top: 0;
-  }
-  .fence::after {
-    bottom: 0;
+    background: #3f7a2c;
+    box-shadow: 0 0 0 4px var(--ink);
   }
   .field {
     position: relative;
@@ -228,22 +172,6 @@
     gap: 6px;
     padding: 6px;
     background: #4f9038;
-  }
-  .field::before,
-  .field::after {
-    content: '';
-    position: absolute;
-    top: -8px;
-    bottom: -8px;
-    width: 24px;
-    background: var(--tile-fence-v) repeat-y;
-    background-size: 24px 32px;
-  }
-  .field::before {
-    left: -24px;
-  }
-  .field::after {
-    right: -24px;
   }
 
   .tile {
@@ -260,12 +188,6 @@
     box-shadow:
       inset 0 3px 0 0 #a87448,
       inset 0 -3px 0 0 #5a3418;
-  }
-  .tile.grass {
-    background: #5e9e40 var(--tile-grass) repeat;
-    background-size: 64px;
-    filter: saturate(0.85) brightness(0.92);
-    align-items: center;
   }
   .tile:hover,
   .tile:focus-visible {
@@ -385,53 +307,6 @@
     to {
       transform: translateY(-4px);
       filter: drop-shadow(0 0 4px #ffe066);
-    }
-  }
-  /* The feeder hangs on the left fence, level with the middle row. */
-  .feeder {
-    position: absolute;
-    z-index: 5;
-    left: -40px;
-    top: calc(50% - 22px);
-    padding: 0;
-    background: none;
-    box-shadow: none;
-    border: none;
-    line-height: 0;
-    cursor: pointer;
-  }
-  /* The shared pressed-button style moves a button down by setting top, which here would make the
-     feeder jump away from the pointer, so the click never landed. Keep it where it hangs. */
-  .feeder:active:not(:disabled) {
-    top: calc(50% - 22px);
-  }
-  .feeder.selected {
-    filter: drop-shadow(0 0 4px #ffe066) drop-shadow(0 0 2px #ffe066);
-  }
-  .feeder .fill {
-    position: absolute;
-    left: 50%;
-    bottom: -10px;
-    transform: translateX(-50%);
-    font-size: 0.6rem;
-    line-height: 1;
-    padding: 2px 3px;
-    color: #fff;
-    background: #2b1d14d0;
-    box-shadow: 0 0 0 2px var(--ink);
-  }
-  .visitor {
-    position: absolute;
-    left: -6px;
-    top: -26px;
-    animation: hop 0.5s ease-in-out infinite alternate;
-  }
-  @keyframes hop {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(-4px);
     }
   }
   .bee {
@@ -555,23 +430,6 @@
     to {
       transform: translate(-6px, 4px) rotate(8deg);
     }
-  }
-  .sign {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    font-size: 0.75rem;
-    padding: 4px 8px;
-    color: var(--paper-light);
-    background: var(--wood);
-    box-shadow:
-      0 0 0 3px var(--ink),
-      inset 3px 3px 0 0 var(--wood-light),
-      inset -3px -3px 0 0 var(--wood-shade);
-  }
-  .sign.regrow {
-    opacity: 0.75;
   }
   .plant-hint {
     display: flex;

@@ -9,8 +9,8 @@
     THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
-    bagFull, canClear, beeRoute, harvestPod, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, storageFull, underThorns, needsHost, digUp, cantRegrow, regrowPlot,
+    bagFull, beeRoute, harvestPod, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
+    honeyMultipliers, storageFull, underThorns, needsHost, digUp,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -23,7 +23,6 @@
     index,
     seedLabel,
     onplant,
-    onbuyplots,
     onstore,
     moving,
     onmove,
@@ -34,8 +33,6 @@
     /** Label of the seed selected in the bag, if any. */
     seedLabel: string | null
     onplant: () => void
-    /** Enter buy-plots mode. */
-    onbuyplots: () => void
     /** Move this grown flower into storage. */
     onstore: () => void
     /** True while this flower is waiting for a patch to move to. */
@@ -62,7 +59,7 @@
   const tending = $derived(
     index === null
       ? 0
-      : Math.max(0, ...game.hives.filter((h) => h.bees.some((b) => beeRoute(h, b).includes(index))).map((h) => tendingSeconds(h.skills))),
+      : Math.max(0, ...game.hives.filter((h) => h.bees.some((b) => !b.asleep && beeRoute(h, b).includes(index))).map((h) => tendingSeconds(h))),
   )
   /** The growing flower (by id) whose Dig up button asks for a second click. */
   let digging = $state<number | null>(null)
@@ -82,20 +79,6 @@
       Every flower grows <b>1 growth/s</b>. With the hive's Tending bees skill, every bee visit
       to a growing flower adds more.
     </p>
-  {:else if !game.unlocked[index]}
-    <h2>Overgrown patch</h2>
-    {#if canClear(game, index)}
-      {#if game.clears > 0}
-        <p class="hint">Clear the weeds to plant here. You can clear {game.clears} more patch{game.clears === 1 ? '' : 'es'}.</p>
-        <div class="actions">
-          <button class="small" onclick={onbuyplots}>Clear a patch</button>
-        </div>
-      {:else}
-        <p class="hint">Every new flower you discover lets you clear one more patch.</p>
-      {/if}
-    {:else}
-      <p class="hint">Too far out to clear yet. Clear a patch directly above, below, left or right of it first (diagonals don't count).</p>
-    {/if}
   {:else if hive}
     <HiveDetails {hive} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
@@ -105,11 +88,8 @@
     {:else}
       <p class="hint">Pick a seed from your bag, then click this patch to plant it.</p>
     {/if}
-    {#if !cantRegrow(game, index)}
-      <p class="hint">Need this space elsewhere? Let it grow over and clear another patch instead, for free.</p>
-      <div class="actions">
-        <button class="small" onclick={() => act((s) => regrowPlot(s, index))}>Let it grow over</button>
-      </div>
+    {#if hive === undefined && game.hives.some((h) => h.forage.family && hivePaths(h).some((p) => p.includes(index!)))}
+      <p class="hint">On a bee's path: left empty, it may get a wild seed when a bee comes home.</p>
     {/if}
   {:else}
     <div class="head">
@@ -199,7 +179,7 @@
         {/if}
         {@render moveButton()}
         {#if digging === flower.id}
-          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold; the bird can bring its seed again">Pull it up for good</button>
+          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold">Pull it up for good</button>
           <button class="small" onclick={() => (digging = null)}>Keep it</button>
         {:else}
           <button class="small" onclick={() => (digging = flower.id)} title="Remove this flower to free the patch">Pull up</button>

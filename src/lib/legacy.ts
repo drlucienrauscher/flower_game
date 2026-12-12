@@ -1,0 +1,289 @@
+// Bringing old saves up to date. Each step takes a save from one version to the next and keeps
+// everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
+// version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
+import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, STORAGE_SIZE } from './economy'
+import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, forageSeconds, pointsSpent, type HiveSkillId, type HiveSkillRanks } from './hives'
+import { FAMILIES, familyOf } from './species'
+import { CENTRE, HIVE_FACING, growthProgress, newHive, resetBees, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+
+/** The bird feeder old saves had on the fence. */
+export interface OldFeeder {
+  seeds: Seed[]
+  wait: number
+  points: number
+  wish?: string
+  lastVisit?: { n: number; species: string; count?: number; next?: boolean }
+  skills: Record<string, number | undefined>
+}
+
+/** A hive of an old save: skills bought with honey, no points, species or foraging. */
+export interface OldHive {
+  at: number
+  facing: Facing
+  skills: Record<string, number | undefined>
+  bees: Bee[]
+}
+
+/** A save from before version 26. */
+export type OldState = Omit<GameState, 'version' | 'hives'> & {
+  version: number
+  /** Which patches had been cleared for planting. */
+  unlocked: boolean[]
+  /** Patches discoveries had earned and not yet cleared. */
+  clears: number
+  feeder: OldFeeder
+  hives: OldHive[]
+}
+
+/** Where an old save's single hive went when hives became placeable. */
+const STARTING_HIVE = 11
+
+/** What each hive skill cost in honey, rank by rank, before skill points (version 25 and older). */
+const OLD_HIVE_COSTS: Record<string, number[]> = {
+  comb: [150, 600, 2_000, 6_000], 'longer-paths': [50, 3_000], 'back-path': [150], 'side-paths': [600],
+  'bent-paths': [2_000, 6_000], 'more-bees': [150, 600, 2_000], 'quick-wings': [200, 750, 2_500],
+  tending: [100, 600, 3_000, 18_000, 150_000], 'quick-ripening': [150, 600],
+}
+
+/**
+ * Bring a save from before bees tended flowers (version 22 and older) up to date. Its paths reached
+ * two patches, so its hive gets the first rank of Longer paths for free, keeping every path as it
+ * was. Watering cans are gone: the strongest can it held is paid back, watered flowers lose their
+ * boost but count as tended (so a watered daisy can still bloom as a Gerbera), and the gardener's
+ * watering skills go (their points come back by themselves). Returns the honey paid back.
+ */
+export function toGrowingPaths(state: OldState): number {
+  for (const h of state.hives) {
+    if ((h.skills['longer-paths'] ?? 0) < 1) h.skills['longer-paths'] = 1
+  }
+  const old = state as { can?: { id: string } | null; cans?: Record<string, number> }
+  const held = [...Object.keys(old.cans ?? {}), ...(old.can ? [old.can.id] : [])]
+  const refund = Math.max(0, ...held.map((id) => REMOVED_CANS[id] ?? 0))
+  delete old.can
+  delete old.cans
+  state.honey += refund
+  for (const f of [...state.plots, ...state.storage]) {
+    if (!f) continue
+    const w = f as Flower & { boost?: unknown; watered?: boolean }
+    if (w.watered && growthProgress(f) < 1) f.tended = true
+    delete w.boost
+    delete w.watered
+  }
+  const skills = (state as { skills?: Record<string, number> }).skills
+  if (skills) {
+    delete skills['deep-soak']
+    delete skills['quick-refill']
+  }
+  return refund
+}
+
+/** Where a patch of the old 5x5 field lies on the 7x7 one: the same place, one ring further in. */
+export const widerIndex = (i: number) => (Math.floor(i / 5) + 1) * FIELD_SIDE + (i % 5) + 1
+
+/**
+ * Bring a save from the 5x5 field (version 21 and older) to the 7x7 one: everything keeps its place,
+ * with a new ring of overgrown patches around it. The hive's bees start their paths afresh.
+ */
+export function toWiderField(state: OldState) {
+  if (state.plots.length !== 25) return
+  const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
+  const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
+  state.plots.forEach((f, i) => { plots[widerIndex(i)] = f })
+  state.unlocked.forEach((u, i) => { unlocked[widerIndex(i)] = u })
+  state.plots = plots
+  state.unlocked = unlocked
+  for (const h of state.hives) {
+    h.at = widerIndex(h.at)
+    resetBees(h as unknown as Hive)
+  }
+}
+
+/**
+ * Bring a version 20 save to the single fixed hive (version 21). Run after toWiderField(). The hive with the most skills stays
+ * and moves to the centre; whatever stood on the centre moves to the patch it left (or, for a garden
+ * with no hive yet, to the first empty cleared patch, else storage, else the first empty patch,
+ * cleared for it). Every other hive is taken away and its price and skills are paid back into the jar.
+ * Returns the honey paid back.
+ */
+export function toFixedHive(state: OldState): number {
+  // Long reach (one rank, 2,000 honey) became Bent paths, which costs the same for its first rank.
+  for (const h of state.hives) {
+    const skills = h.skills
+    if (skills['long-reach']) { h.skills['bent-paths'] = 1; delete skills['long-reach'] }
+  }
+  const ranks = (h: OldHive) => Object.values(h.skills).reduce<number>((n, r) => n + (r ?? 0), 0)
+  const hives = [...state.hives].sort((a, b) => ranks(b) - ranks(a))
+  const keep = hives[0] ?? (newHive(CENTRE, HIVE_FACING) as unknown as OldHive)
+  let refund = 0
+  // What the extra hives cost when they could be bought: 2,500, 25,000 and 250,000.
+  const prices = [2_500, 25_000, 250_000]
+  for (const [k, h] of hives.slice(1).entries()) {
+    refund += prices[k] ?? 0
+    for (const [id, costs] of Object.entries(OLD_HIVE_COSTS)) for (let r = 0; r < (h.skills[id] ?? 0); r++) refund += costs[r] ?? 0
+  }
+  const from = hives[0] ? keep.at : -1
+  state.hives = [keep]
+  const there = state.plots[CENTRE]
+  state.plots[CENTRE] = null
+  state.unlocked[CENTRE] = true
+  keep.at = CENTRE
+  if (there && from !== CENTRE) {
+    let to = from >= 0 ? from : state.plots.findIndex((f, i) => f === null && state.unlocked[i] && i !== CENTRE)
+    if (to < 0 && state.storage.length < STORAGE_SIZE) state.storage.push(there)
+    else {
+      if (to < 0) to = state.plots.findIndex((f, i) => f === null && i !== CENTRE)
+      state.unlocked[to] = true
+      state.plots[to] = there
+    }
+  }
+  resetBees(keep as unknown as Hive)
+  state.honey += refund
+  return refund
+}
+
+/**
+ * Where an old save's hive goes: the starting spot if it is free, else the first empty cleared
+ * patch, else the first empty patch (cleared for it). Facing right unless that path leaves the field.
+ */
+export function placeHiveForOldSave(plots: (Flower | null)[], unlocked: boolean[]): { at: number; facing: Facing } {
+  const at = plots[STARTING_HIVE] === null
+    ? STARTING_HIVE
+    : (plots.findIndex((f, i) => f === null && unlocked[i]) + 1 || plots.findIndex((f) => f === null) + 1) - 1
+  unlocked[at] = true
+  // Old saves still had the 5x5 field here (toWiderField() widens them afterwards).
+  return { at, facing: at % 5 >= 3 ? 'left' : 'right' }
+}
+
+
+/**
+ * Bring a version 19 save to the honey jar: its coins and every hive's own honey go into the jar,
+ * and the Haggler skill (better sale prices) becomes Sweet shapes at the same rank.
+ */
+export function toHoneyJar(old: object): OldState {
+  const { coins, ...rest } = old as { coins?: number; hives: { honey?: number }[]; skills: Record<string, number | undefined> }
+  let honey = coins ?? 0
+  for (const h of rest.hives) {
+    honey += h.honey ?? 0
+    delete h.honey
+  }
+  if (rest.skills.haggler) rest.skills['sweet-shapes'] = rest.skills.haggler
+  delete rest.skills.haggler
+  return { ...(rest as unknown as OldState), version: 20, honey }
+}
+
+/**
+ * Tidy a loaded save after a hive skill was taken out of the game: the jar gets back the honey
+ * paid for such skills, and seed heads lose the flags those skills set. Returns the honey refunded.
+ */
+export function refundRemovedHiveSkills(state: OldState): number {
+  let refunded = 0
+  for (const hive of state.hives) {
+    const skills = hive.skills
+    for (const [id, cost] of Object.entries(REMOVED_HIVE_SKILLS)) {
+      if (!skills[id]) continue
+      state.honey += cost
+      refunded += cost
+      delete skills[id]
+    }
+  }
+  for (const f of state.plots) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
+  return refunded
+}
+
+
+
+
+/**
+ * Tidies the feeder of older saves: ones from before feeder skills have no skill list, ones from
+ * before it hung on the fence a patch, and ones from before the single bird a list of birds seen.
+ */
+export function giveFeederSkills(state: OldState) {
+  delete (state as OldState & { birdsSeen?: unknown }).birdsSeen
+  if (!state.feeder) return
+  state.feeder.skills ??= {}
+  state.feeder.points ??= 0
+  delete (state.feeder as OldFeeder & { at?: number }).at
+  if (state.feeder.lastVisit) delete (state.feeder.lastVisit as { bird?: string }).bird
+}
+
+/**
+ * Bring a version 24 save to the called bird (version 25): the feeder holds one seed, so any others
+ * in it go back to the bag (while it has room; the rest are lost), the timed daisy drops are gone, and
+ * the bird can be called at once. Returns how many seeds went back to the bag.
+ */
+export function toCalledBird(state: OldState): number {
+  const f = state.feeder
+  delete (f as OldFeeder & { daisyWait?: number }).daisyWait
+  f.wait = 0
+  const extra = f.seeds.splice(1)
+  const back = extra.slice(0, Math.max(0, SEED_BAG_SIZE + (f.skills['bigger-bag'] ?? 0) - state.seeds.length))
+  state.seeds.push(...back)
+  return back.length
+}
+
+/**
+ * Bring a version 23 save to the garden that starts with its feeder (version 24). The shop and the
+ * gardener's skill tree are gone: a garden that never bought the feeder gets one, the codex no
+ * longer sells seeds (birds drop Common Daisy seeds instead), the feeder starts with no seed points,
+ * Far travellers (bought with honey) is paid back, and the gardener's skills (bought with codex
+ * points, so nothing is owed) are dropped. Returns the honey paid back.
+ */
+export function toSeedFeeder(state: OldState): number {
+  const old = state as OldState & { skills?: unknown }
+  delete old.skills
+  if (!old.feeder) {
+    old.feeder = { seeds: [], wait: 0, points: 0, skills: {} }
+    return 0
+  }
+  const f = old.feeder
+  f.points ??= 0
+  let refund = 0
+  const skills = f.skills
+  for (const [id, costs] of Object.entries({ 'far-travellers': [300, 1_500, 7_500] })) {
+    refund += costs.slice(0, skills[id] ?? 0).reduce((a, b) => a + b, 0)
+    delete skills[id]
+  }
+  state.honey += refund
+  return refund
+}
+
+
+/**
+ * Bring a version 25 save to the hive-centred garden (version 26). Every patch is open, so the
+ * clearing budget goes; the bird feeder goes too, and a seed left in it goes back to the bag. The
+ * hive keeps every rank it had (one skill point each, bought for nothing), gets the feeder's Bigger
+ * bag ranks, and the Foraging node of every family already found, so its bees can forage what the
+ * bird used to bring. Its bees are honeybees and forage daisies. Returns the seeds put back in the bag.
+ */
+export function toHiveTree(old: OldState): number {
+  const back = old.feeder?.seeds.length ?? 0
+  if (back) old.seeds.push(...old.feeder.seeds)
+  const bag = old.feeder?.skills?.['bigger-bag'] ?? 0
+  const state = old as unknown as GameState & Partial<Pick<OldState, 'unlocked' | 'clears' | 'feeder'>>
+  delete state.unlocked
+  delete state.clears
+  delete state.feeder
+  state.hives = old.hives.map((h) => {
+    const skills: HiveSkillRanks = {}
+    for (const s of HIVE_SKILLS) {
+      const r = Math.min(s.maxRank, h.skills[s.id] ?? 0)
+      if (r) skills[s.id] = r
+    }
+    if (bag) skills['bigger-bag'] = Math.min(3, bag)
+    // A family found needs every Foraging node before it too.
+    const found = FAMILIES.map((f) => f.id).filter((f) => old.codex.some((x) => familyOf(x) === f))
+    const last = Math.max(0, ...found.map((f) => FAMILIES.findIndex((x) => x.id === f)))
+    for (const s of HIVE_SKILLS) {
+      if (s.family && FAMILIES.findIndex((x) => x.id === s.family) <= last) skills[s.id as HiveSkillId] = 1
+    }
+    const hive = newHive(h.at, h.facing)
+    hive.skills = skills
+    hive.points = pointsSpent(skills)
+    hive.bees = h.bees
+    hive.forage.left = forageSeconds(hive)
+    resetBees(hive)
+    return hive
+  })
+  state.version = 26
+  return back
+}

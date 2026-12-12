@@ -1,23 +1,19 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  bloomAs, breed as breedSpecies, family, familyOf, species, type Rng, type SpeciesId,
+  SPECIES, bloomAs, breed as breedSpecies, family, familyOf, species, type FamilyId, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
   BASE_GROWTH_RATE, FIELD_CELLS, FIELD_SIDE,
-  NECTAR_SECONDS, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN, REMOVED_CANS,
-  flowerValue, formatDuration, formatNumber, growthNeeded, honeyPerSecond,
+  NECTAR_SECONDS, STARTING_HONEY, STORAGE_SIZE, THORN_SLOWDOWN,
+  formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
-import { FEEDER_SIZE } from './birds'
 import {
-  REMOVED_FEEDER_SKILLS, bagSizeWith, batchWorth, birdRestSeconds, birdBrings, birdChoices, farFamily, feederPrerequisiteMet, feederRank,
-  feederSkill, nextFeederRankCost, seedsPerVisit, type FeederSkillId, type FeederSkillRanks,
-} from './feeder'
-import {
-  HIVE_SKILLS, REMOVED_HIVE_SKILLS, beeCount, combMult, hiveName, hivePrerequisiteMet, hiveRank, hiveSkill, legSeconds, nextHiveRankCost,
-  pathLength, ripenSeconds, tendingSeconds, type HiveSkillId, type HiveSkillRanks,
+  bagSizeOf, beeCount, beeSpecies, cantLearn, combMult, forageFamilies, forageSeconds, hiveName, hiveRank, hiveSkill,
+  legSeconds, nextBeeSpecies, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
+  type BeeSpeciesId, type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
 export interface Seed {
@@ -72,25 +68,8 @@ export interface Bee {
   rich?: boolean
   /** Nectar gathered on this trip; it becomes honey only if the bee gets home carrying pollen. */
   nectar?: number
-}
-
-/** The bird feeder: every garden has one, hanging on the fence. Birds' seeds go into the bag. */
-export interface Feeder {
-  /** Seeds in it, from the bag (at most FEEDER_SIZE). */
-  seeds: Seed[]
-  /** Seconds until the bird can be called again (0: now). */
-  wait: number
-  /**
-   * The latest visit (n counts visits, so the UI can tell a new one; count is how many seeds it left;
-   * next when the bird brought the next family's starting seed from far away).
-   */
-  lastVisit?: { n: number; species: SpeciesId; count?: number; next?: boolean }
-  /** Seed points: the worth of every seed birds have eaten here, less what skills cost. */
-  points: number
-  /** The seed the player asked for: the bird brings it whenever the seed it eats can (feeder.ts). */
-  wish?: SpeciesId
-  /** The feeder's own skill ranks, bought with seed points (feeder.ts). */
-  skills: FeederSkillRanks
+  /** Put to sleep by the player: it stays home and does nothing until woken. */
+  asleep?: boolean
 }
 
 /** A hive on the field, with its own skill tree and bees. Its honey goes into the shared jar. */
@@ -98,32 +77,37 @@ export interface Hive {
   /** Field patch it stands on (nothing can be planted there). */
   at: number
   facing: Facing
+  /** Ranks learned in its skill tree, one skill point each. */
   skills: HiveSkillRanks
+  /** Skill points bought with honey so far (spent or not): the next costs pointCost(points). */
+  points: number
+  /** The species of its bees (BEE_SPECIES); it evolves as the hive makes honey. */
+  species: BeeSpeciesId
+  /** Honey its bees have brought home in all: what evolving needs. */
+  made: number
+  /**
+   * Foraging: the family whose wild seeds its bees bring home (null: none), sown on the first empty
+   * patch of the path of the next bee home once `left` seconds have passed; n counts seeds sown.
+   */
+  forage: { family: FamilyId | null; left: number; n: number }
   bees: Bee[]
 }
 
 export interface GameState {
-  version: 25
+  version: 26
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
-  /** Overgrown patches the player may still clear: one comes with every new species. */
-  clears: number
   seeds: Seed[]
   /** The field, row by row (FIELD_SIDE x FIELD_SIDE). */
   plots: (Flower | null)[]
   /** Grown flowers kept off the field (at most STORAGE_SIZE). They neither grow nor make honey. */
   storage: Flower[]
-  /** Which field cells have been cleared for planting. */
-  unlocked: boolean[]
   /** Species that have bloomed at least once. */
   codex: SpeciesId[]
   nextId: number
   totalBred: number
   /** The hives on the field, in the order they were bought. */
   hives: Hive[]
-  /** The bird feeder, on the fence from the start. */
-  feeder: Feeder
-  /** Birds that have visited the feeder at least once. */
   savedAt: number
 }
 
@@ -152,44 +136,26 @@ const done = (message: string): Outcome => ({ ok: true, message })
 export const CENTRE = 24
 /** Which way the hive's first path runs; the back and side paths open the other ways. */
 export const HIVE_FACING: Facing = 'right'
-/**
- * A new garden is the hive's patch and the one its bee flies to first, and one daisy seed. The
- * daisy's first bloom earns the next patch (every new species does).
- */
-export const STARTING_CELLS = [CENTRE, CENTRE + 1]
-/**
- * Patches a new garden may clear before its first discovery: none. The daisy's first bloom is a
- * discovery and earns the second patch, for a second daisy beside it (which blooms as an Oxeye).
- */
-export const STARTING_CLEARS = 0
-/** Where an old save's single hive went when hives became placeable. */
-export const STARTING_HIVE = 11
-export function newFeeder(): Feeder {
-  return { seeds: [], wait: 0, points: 0, skills: {} }
-}
-
 export function newGame(): GameState {
   return {
-    version: 25,
+    version: 26,
     honey: STARTING_HONEY,
-    clears: STARTING_CLEARS,
-    // Every garden starts with an empty bag, the hive and the feeder: call the bird for a daisy seed.
+    // Every garden starts with an empty bag and the hive: its bee forages the first daisy seed.
     seeds: [],
     plots: Array.from({ length: FIELD_CELLS }, () => null),
     storage: [],
-    unlocked: Array.from({ length: FIELD_CELLS }, (_, i) => STARTING_CELLS.includes(i)),
     codex: [],
     nextId: 1,
     totalBred: 0,
     hives: [newHive(CENTRE, HIVE_FACING)],
-    feeder: newFeeder(),
     savedAt: Date.now(),
   }
 }
 
-/** A hive with no skills and its first bee at home. */
+/** A hive of honeybees with no skills, foraging daisies, and its first bee at home. */
 export function newHive(at: number, facing: Facing): Hive {
-  const hive: Hive = { at, facing, skills: {}, bees: [] }
+  const hive: Hive = { at, facing, skills: {}, points: 0, species: 'honeybee', made: 0, forage: { family: 'daisy', left: 0, n: 0 }, bees: [] }
+  hive.forage.left = forageSeconds(hive)
   resetBees(hive)
   return hive
 }
@@ -199,8 +165,8 @@ export const hiveOn = (state: GameState, index: number): Hive | undefined => sta
 export const isHive = (state: GameState, index: number) => state.hives.some((h) => h.at === index)
 /** A hive stands on this patch, so nothing can be planted there. */
 export const isTaken = (state: GameState, index: number) => isHive(state, index)
-/** The first empty cleared patch with nothing standing on it, or -1. */
-export const firstFreePatch = (state: GameState) => state.plots.findIndex((f, i) => f === null && state.unlocked[i] && !isTaken(state, i))
+/** The first empty patch with nothing standing on it, or -1. */
+export const firstFreePatch = (state: GameState) => state.plots.findIndex((f, i) => f === null && !isTaken(state, i))
 
 export const speciesName = (id: SpeciesId) => species(id).name
 
@@ -345,43 +311,115 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     if (found) discoveries.push(found)
   }
   for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
-  flyBees(state, Math.min(dt, maxProducing), rng)
-  if (state.feeder) state.feeder.wait = Math.max(0, state.feeder.wait - dt)
+  const flying = Math.min(dt, maxProducing)
+  for (const h of state.hives) if (h.bees.some((b) => !b.asleep)) h.forage.left = Math.max(0, h.forage.left - flying)
+  flyBees(state, flying, rng)
   return discoveries
 }
 
-/** A flower just bloomed: add its species to the codex, and earn a patch to clear, if it is new. */
+/** A flower just bloomed: add its species to the codex if it is new. */
 function recordBloom(state: GameState, id: SpeciesId): Discovery | null {
   if (state.codex.includes(id)) return null
   state.codex.push(id)
-  state.clears++
   return { species: id }
 }
 
-/** Learn the next rank of one of a hive's skills, paid with honey from the jar. */
+export function discoveryMessage(d: Discovery): string {
+  return `New discovery: ${speciesName(d.species)}!`
+}
+
+/** Skill points of a hive not yet spent in its tree. */
+export const freePoints = (hive: Hive) => hive.points - pointsSpent(hive.skills)
+
+/** Buy one skill point for a hive with honey from the jar; each costs POINT_STEP times the last. */
+export function buyHivePoint(state: GameState, at: number): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const cost = pointCost(hive.points)
+  if (state.honey < cost) return fail(`The next skill point costs ${formatNumber(cost)} honey.`)
+  state.honey -= cost
+  hive.points++
+  return done(`Bought a skill point for ${formatNumber(cost)} honey. The next costs ${formatNumber(pointCost(hive.points))}.`)
+}
+
+/** Spend a free skill point on the next rank of one of a hive's skills. */
 export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): Outcome {
   const hive = hiveOn(state, at)
   if (!hive) return fail('There is no hive there.')
   const s = hiveSkill(id)
-  const cost = nextHiveRankCost(hive.skills, id)
-  if (cost === null) return fail(`${s.name} is already at its highest rank.`)
-  if (!hivePrerequisiteMet(hive.skills, id)) return fail(`Learn ${hiveSkill(s.requires!.id).name} first.`)
-  if (state.honey < cost) return fail(`${s.name} costs ${formatNumber(cost)} honey.`)
-  state.honey -= cost
+  const why = cantLearn(hive.skills, id)
+  if (why) return fail(why)
+  if (freePoints(hive) < 1) return fail(`Buy a skill point with honey first (${formatNumber(pointCost(hive.points))} honey).`)
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
   if (s.branch === 'paths' || id === 'more-bees') resetBees(hive)
-  return done(`${hiveName(hive.skills)}: learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
+  if (id === 'quick-foraging') hive.forage.left = Math.min(hive.forage.left, forageSeconds(hive))
+  return done(`${hiveName(hive)}: learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
 }
 
-export function discoveryMessage(d: Discovery): string {
-  return `New discovery: ${speciesName(d.species)}! You can clear a new patch.`
+/**
+ * Take back every point spent in a hive's tree, for free, to spend again: the tree is a plan the
+ * player can redo, not a trap. Its bees start afresh; it stops foraging a family it no longer can.
+ */
+export function resetHiveSkills(state: GameState, at: number): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const spent = pointsSpent(hive.skills)
+  if (!spent) return fail('No points are spent in the tree yet.')
+  hive.skills = {}
+  resetBees(hive)
+  if (hive.forage.family && !forageFamilies(hive.skills).includes(hive.forage.family)) hive.forage.family = 'daisy'
+  hive.forage.left = Math.min(hive.forage.left, forageSeconds(hive))
+  return done(`Took back ${spent} skill point${spent === 1 ? '' : 's'} to spend again.`)
+}
+
+/** Evolve a hive's bees into the next species, once they have brought home enough honey. */
+export function evolveHive(state: GameState, at: number): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const next = nextBeeSpecies(hive)
+  if (!next) return fail(`${beeSpecies(hive).name}s are the last bees there are.`)
+  if (hive.made < next.needs) return fail(`Your bees evolve into ${next.name}s once they have brought home ${formatNumber(next.needs)} honey (${formatNumber(Math.floor(hive.made))} so far).`)
+  hive.species = next.id
+  resetBees(hive)
+  return done(`Your hive's bees are ${next.name}s now. ${next.about}`)
+}
+
+/** Choose the family whose wild seeds a hive's bees forage, or none (null). */
+export function setForage(state: GameState, at: number, fam: FamilyId | null): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  if (fam === null) {
+    hive.forage.family = null
+    return done('Your bees stop bringing wild seeds.')
+  }
+  if (!forageFamilies(hive.skills).includes(fam)) return fail(`Learn the Foraging skill for ${family(fam).name.toLowerCase()} first.`)
+  hive.forage.family = fam
+  return done(`Your bees bring wild ${family(fam).one.toLowerCase()} seeds to the empty patches on their paths.`)
+}
+
+/** Wild seeds of a family: its Common species, in the order SPECIES lists them. */
+export const wildSeeds = (fam: FamilyId): SpeciesId[] => SPECIES.filter((x) => x.family === fam && x.tier === 1).map((x) => x.id)
+
+/** Put bee k of a hive to sleep (it flies home and stays), or wake it. */
+export function setBeeAsleep(state: GameState, at: number, k: number, asleep: boolean): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const bee = hive.bees[k]
+  if (!bee) return fail('That hive has no such bee.')
+  if (!!bee.asleep === asleep) return fail(`Bee ${k + 1} is already ${asleep ? 'asleep' : 'awake'}.`)
+  bee.stop = 0
+  bee.nectar = 0
+  bee.left = legSeconds(hive)
+  dropPollen(bee)
+  if (asleep) bee.asleep = true
+  else delete bee.asleep
+  return done(asleep ? `Bee ${k + 1} is asleep in the hive.` : `Bee ${k + 1} is awake and flies its path again.`)
 }
 
 export function plant(state: GameState, seedId: number, plotIndex: number): Outcome {
   const seedIdx = state.seeds.findIndex((s) => s.id === seedId)
   if (seedIdx < 0) return fail('That seed is gone.')
-  if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
   if (isHive(state, plotIndex)) return fail('A hive stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
@@ -397,7 +435,6 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
   const flower = state.plots[from]
   if (!flower) return fail('There is no flower to move there.')
   if (from === to) return fail('Pick a different patch.')
-  if (!state.unlocked[to]) return fail('Clear that patch of the field first.')
   if (isTaken(state, to)) return fail('The hive stands there.')
   const other = state.plots[to]
   state.plots[to] = flower
@@ -408,7 +445,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
 
 /**
  * Pull up a flower, grown or not (a seed head on it goes too). It is gone for good: flowers are not
- * sold, so nothing is paid back; the bird can bring its seed again.
+ * sold, so nothing is paid back.
  */
 export function digUp(state: GameState, plotIndex: number): Outcome {
   const flower = state.plots[plotIndex]
@@ -423,94 +460,13 @@ export function bagFull(state: GameState): boolean {
   return state.seeds.length >= bagSize(state)
 }
 
-/** Spaces in the seed bag: SEED_BAG_SIZE, more with the feeder's Bigger bag. */
-export const bagSize = (state: GameState) => bagSizeWith(state.feeder?.skills ?? {})
+/** Spaces in the seed bag: SEED_BAG_SIZE, more with the hive's Bigger bag. */
+export const bagSize = (state: GameState) => (state.hives[0] ? bagSizeOf(state.hives[0]) : bagSizeOf({ skills: {} }))
 
 const BAG_FULL = 'Your seed bag is full. Plant or throw away a seed first.'
 
-export const feederFull = (state: GameState) => (state.feeder?.seeds.length ?? 0) >= FEEDER_SIZE
-
-/** Put a seed from the bag into the feeder, for the next bird called. */
-export function fillFeeder(state: GameState, seedId: number): Outcome {
-  const feeder = state.feeder
-  if (!feeder) return fail('There is no bird feeder.')
-  const i = state.seeds.findIndex((x) => x.id === seedId)
-  if (i < 0) return fail('That seed is not in your bag.')
-  if (feederFull(state)) return fail('The feeder holds one seed. Take it back first, or call the bird.')
-  const [seed] = state.seeds.splice(i, 1)
-  feeder.seeds.push(seed)
-  return done(`Put ${seed.label} in the feeder.`)
-}
-
-/** Take a seed back out of the feeder into the bag. */
-export function takeFromFeeder(state: GameState, seedId: number): Outcome {
-  const feeder = state.feeder
-  const i = feeder ? feeder.seeds.findIndex((x) => x.id === seedId) : -1
-  if (!feeder || i < 0) return fail('That seed is not in the feeder.')
-  if (bagFull(state)) return fail(BAG_FULL)
-  state.seeds.push(...feeder.seeds.splice(i, 1))
-  return done('Took the seed back.')
-}
-
-/**
- * Call the bird. It comes at once if it has rested (Feeder.wait), eats the seed in the feeder, adds
- * its worth to the feeder's seed points and leaves seedsPerVisit() seeds in the bag
- * (birdBrings: the seed asked for if the seed eaten can bring it, a new family's starting seed, or
- * the dearest it can; a Common Daisy seed when the feeder is empty). Then it rests birdRestSeconds().
- */
-export function callBird(state: GameState): Outcome {
-  const f = state.feeder
-  if (!f) return fail('There is no bird feeder.')
-  if (f.wait > 0) return fail(`The bird is resting. Call it again in ${formatDuration(f.wait)}.`)
-  const count = seedsPerVisit(f.skills)
-  if (state.seeds.length + count > bagSize(state)) return fail(count > 1 ? `Your seed bag needs room for ${count} seeds first.` : BAG_FULL)
-  const eaten = f.seeds.map((x) => x.species)
-  const leaves = birdBrings(state.codex, eaten, f.wish)
-  const next = !!farFamily(eaten) && !state.codex.includes(leaves) && familyOf(leaves) !== familyOf(eaten[0])
-  f.points += batchWorth(eaten)
-  f.seeds = []
-  f.wait = birdRestSeconds(f.skills)
-  const label = eaten.length ? 'Seed from a bird' : 'Common Daisy seed'
-  for (let k = 0; k < count; k++) state.seeds.push({ id: state.nextId++, species: leaves, label })
-  f.lastVisit = { n: (f.lastVisit?.n ?? 0) + 1, species: leaves, ...(count > 1 ? { count } : {}), ...(next ? { next: true } : {}) }
-  return done(birdMessage(state))
-}
-
 /** "a" or "an" before a name: an Oxeye Daisy seed, a Gerbera seed. */
 export const aSeed = (name: string) => `${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name} seed`
-
-/** Ask the bird for a seed of a flower in the codex, or (null) for the best it can bring. */
-export function setFeederWish(state: GameState, id: SpeciesId | null): Outcome {
-  const f = state.feeder
-  if (!f) return fail('There is no bird feeder.')
-  if (id === null) {
-    delete f.wish
-    return done('The bird will bring the best seed it can.')
-  }
-  if (!state.codex.includes(id)) return fail('The bird only brings flowers you have found.')
-  f.wish = id
-  return done(`The bird will bring ${aSeed(speciesName(id))} whenever the seeds it eats are worth enough.`)
-}
-
-/** What the seeds in the feeder would bring now, and every seed they could. */
-export function feederPreview(state: GameState): { brings: SpeciesId; choices: SpeciesId[]; worth: number } {
-  const eaten = state.feeder?.seeds.map((x) => x.species) ?? []
-  return {
-    brings: birdBrings(state.codex, eaten, state.feeder?.wish),
-    choices: eaten.length ? birdChoices(state.codex, eaten) : [],
-    worth: batchWorth(eaten),
-  }
-}
-
-/** What the latest bird did, for the log. */
-export function birdMessage(state: GameState): string {
-  const v = state.feeder?.lastVisit
-  if (!v) return ''
-  // The next flower stays a mystery until it blooms; a starting seed of what it ate can be named.
-  const n = v.count ?? 1
-  const seed = v.next ? (n > 1 ? `${n} seeds from far away` : 'a seed from far away') : n > 1 ? `${n} ${speciesName(v.species)} seeds` : aSeed(speciesName(v.species))
-  return `A bird came to the feeder and left ${seed} in your bag.`
-}
 
 const STEP: Record<Facing, [number, number]> = { right: [0, 1], down: [1, 0], left: [0, -1], up: [-1, 0] }
 const TURN: Record<Facing, Facing> = { right: 'down', down: 'left', left: 'up', up: 'right' }
@@ -560,8 +516,8 @@ function pathFrom(hive: Hive, spec: PathSpec): number[] {
   let [r, c] = [Math.floor(hive.at / FIELD_SIDE), hive.at % FIELD_SIDE]
   const turned = spec.bend === 1 ? TURN[spec.way] : BACK[TURN[spec.way]]
   const steps: Facing[] = spec.bend === 0
-    ? Array(pathLength(hive.skills)).fill(spec.way)
-    : [spec.way, ...Array(pathLength(hive.skills)).fill(turned)]
+    ? Array(pathLength(hive)).fill(spec.way)
+    : [spec.way, ...Array(pathLength(hive)).fill(turned)]
   const path: number[] = []
   for (const step of steps) {
     const [dr, dc] = STEP[step]
@@ -591,9 +547,10 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
  * seed (a cross) makes less, and seed heads and sprouts count only once they bloom.
  */
 export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar = plotNectar(state)): number {
+  if (bee.asleep) return 0
   const route = beeRoute(hive, bee)
   const trip = route.reduce((sum, at) => (at === hive.at ? sum : sum + nectar[at]), 0)
-  return (trip * combMult(hive.skills) * 60) / (route.length * legSeconds(hive.skills))
+  return (trip * combMult(hive) * 60) / (route.length * legSeconds(hive))
 }
 
 /** Honey a hive's bees make a minute as the garden stands (see beeHoneyPerMinute()). */
@@ -617,11 +574,12 @@ export function beeTarget(hive: Hive, bee: Bee): number {
  * Send every bee home empty-handed to start afresh (after the hive changes). Each bee keeps the
  * path it was given; a new bee takes the next path in order.
  */
-function resetBees(hive: Hive) {
+export function resetBees(hive: Hive) {
   const ways = pathDirections(hive).length
   const old = hive.bees ?? []
-  hive.bees = Array.from({ length: beeCount(hive.skills) }, (_, k) => ({
-    path: (old[k]?.path ?? k) % ways, stop: 0, left: legSeconds(hive.skills), carry: null, nectar: 0,
+  hive.bees = Array.from({ length: beeCount(hive) }, (_, k) => ({
+    path: (old[k]?.path ?? k) % ways, stop: 0, left: legSeconds(hive), carry: null, nectar: 0,
+    ...(old[k]?.asleep ? { asleep: true } : {}),
   }))
 }
 
@@ -636,7 +594,7 @@ export function setBeePath(state: GameState, at: number, k: number, path: number
   if (bee.path === path) return fail(`Bee ${k + 1} already flies the ${ways[path]} path.`)
   bee.path = path
   bee.stop = 0
-  bee.left = legSeconds(hive.skills)
+  bee.left = legSeconds(hive)
   bee.nectar = 0
   dropPollen(bee)
   return done(`Bee ${k + 1} now flies the ${ways[path]} path.`)
@@ -668,9 +626,14 @@ function dropPollen(bee: Bee) {
  */
 function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: number, rng: Rng) {
   if (at === hive.at) {
-    if (bee.carry && bee.nectar) state.honey += bee.nectar * combMult(hive.skills)
+    if (bee.carry && bee.nectar) {
+      const honey = bee.nectar * combMult(hive)
+      state.honey += honey
+      hive.made += honey
+    }
     bee.nectar = 0
     dropPollen(bee)
+    forage(state, hive, bee)
     return
   }
   const f = state.plots[at]
@@ -683,7 +646,7 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
       species: breedSpecies(f.species, bee.carry, { rich: !!rich }, rng),
       label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
       parents: [f.species, bee.carry],
-      left: Math.max(0, ripenSeconds(hive.skills) - later),
+      left: Math.max(0, ripenSeconds(hive) - later),
     }
     dropPollen(bee)
     return
@@ -703,10 +666,28 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
  */
 function tend(state: GameState, hive: Hive, at: number) {
   const f = state.plots[at]!
-  const boost = tendingSeconds(hive.skills) * plotGrowthRate(state, at)
+  const boost = tendingSeconds(hive) * plotGrowthRate(state, at)
   if (boost <= 0) return
   f.growth = Math.min(f.growth + boost, growthNeeded(f.species) - 1e-6)
   f.tended = true
+}
+
+/**
+ * A bee comes home: once the hive's forage time is up, it brings a wild seed of the hive's foraging
+ * family and sows it on the first empty patch of its path, nearest the hive first (the family's
+ * Common species in turn: Red, then Yellow Tulip, and so on). With no empty patch on its path the
+ * seed waits for the next bee home. A sown seed grows like any other and may sport when it blooms.
+ */
+function forage(state: GameState, hive: Hive, bee: Bee) {
+  const fam = hive.forage.family
+  if (!fam || hive.forage.left > 0) return
+  const paths = hivePaths(hive)
+  const at = paths[bee.path % paths.length].find((i) => !state.plots[i] && !isTaken(state, i))
+  if (at === undefined) return
+  const seeds = wildSeeds(fam)
+  state.plots[at] = { id: state.nextId++, species: seeds[hive.forage.n % seeds.length], growth: 0 }
+  hive.forage.n++
+  hive.forage.left = forageSeconds(hive)
 }
 
 /** Lily pollen stains: a bee carrying it keeps it past flowers of other families. */
@@ -719,7 +700,7 @@ const staining = (bee: Bee, next: SpeciesId) =>
  * player gave it (setBeePath()).
  */
 function flyBees(state: GameState, dt: number, rng: Rng) {
-  const bees = state.hives.flatMap((hive) => hive.bees.map((bee) => ({ hive, bee })))
+  const bees = state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep).map((bee) => ({ hive, bee })))
   let time = dt
   for (let n = 0; n < 1_000_000 && bees.length; n++) {
     const next = bees.reduce((a, b) => (b.bee.left < a.bee.left ? b : a))
@@ -733,118 +714,9 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
     beeArrives(state, hive, bee, at, time, rng)
     bee.stop = (bee.stop + 1) % route.length
     if (at === hive.at) bee.stop = 0
-    bee.left = legSeconds(hive.skills)
+    bee.left = legSeconds(hive)
   }
   for (const { bee } of bees) bee.left = Math.max(0, bee.left - time)
-}
-
-/**
- * Bring a save from before bees tended flowers (version 22 and older) up to date. Its paths reached
- * two patches, so its hive gets the first rank of Longer paths for free, keeping every path as it
- * was. Watering cans are gone: the strongest can it held is paid back, watered flowers lose their
- * boost but count as tended (so a watered daisy can still bloom as a Gerbera), and the gardener's
- * watering skills go (their points come back by themselves). Returns the honey paid back.
- */
-export function toGrowingPaths(state: GameState): number {
-  for (const h of state.hives) {
-    if (hiveRank(h.skills, 'longer-paths') < 1) h.skills['longer-paths'] = 1
-  }
-  const old = state as { can?: { id: string } | null; cans?: Record<string, number> }
-  const held = [...Object.keys(old.cans ?? {}), ...(old.can ? [old.can.id] : [])]
-  const refund = Math.max(0, ...held.map((id) => REMOVED_CANS[id] ?? 0))
-  delete old.can
-  delete old.cans
-  state.honey += refund
-  for (const f of [...state.plots, ...state.storage]) {
-    if (!f) continue
-    const w = f as Flower & { boost?: unknown; watered?: boolean }
-    if (w.watered && growthProgress(f) < 1) f.tended = true
-    delete w.boost
-    delete w.watered
-  }
-  const skills = (state as { skills?: Record<string, number> }).skills
-  if (skills) {
-    delete skills['deep-soak']
-    delete skills['quick-refill']
-  }
-  return refund
-}
-
-/** Where a patch of the old 5x5 field lies on the 7x7 one: the same place, one ring further in. */
-export const widerIndex = (i: number) => (Math.floor(i / 5) + 1) * FIELD_SIDE + (i % 5) + 1
-
-/**
- * Bring a save from the 5x5 field (version 21 and older) to the 7x7 one: everything keeps its place,
- * with a new ring of overgrown patches around it. The hive's bees start their paths afresh.
- */
-export function toWiderField(state: GameState) {
-  if (state.plots.length !== 25) return
-  const plots: (Flower | null)[] = Array.from({ length: FIELD_CELLS }, () => null)
-  const unlocked = Array.from({ length: FIELD_CELLS }, () => false)
-  state.plots.forEach((f, i) => { plots[widerIndex(i)] = f })
-  state.unlocked.forEach((u, i) => { unlocked[widerIndex(i)] = u })
-  state.plots = plots
-  state.unlocked = unlocked
-  for (const h of state.hives) {
-    h.at = widerIndex(h.at)
-    resetBees(h)
-  }
-}
-
-/**
- * Bring a version 20 save to the single fixed hive (version 21). Run after toWiderField(). The hive with the most skills stays
- * and moves to the centre; whatever stood on the centre moves to the patch it left (or, for a garden
- * with no hive yet, to the first empty cleared patch, else storage, else the first empty patch,
- * cleared for it). Every other hive is taken away and its price and skills are paid back into the jar.
- * Returns the honey paid back.
- */
-export function toFixedHive(state: GameState): number {
-  // Long reach (one rank, 2,000 honey) became Bent paths, which costs the same for its first rank.
-  for (const h of state.hives) {
-    const skills = h.skills as Record<string, number | undefined>
-    if (skills['long-reach']) { h.skills['bent-paths'] = 1; delete skills['long-reach'] }
-  }
-  const ranks = (h: Hive) => Object.values(h.skills).reduce((n, r) => n + (r ?? 0), 0)
-  const hives = [...state.hives].sort((a, b) => ranks(b) - ranks(a))
-  const keep = hives[0] ?? newHive(CENTRE, HIVE_FACING)
-  let refund = 0
-  // What the extra hives cost when they could be bought: 2,500, 25,000 and 250,000.
-  const prices = [2_500, 25_000, 250_000]
-  for (const [k, h] of hives.slice(1).entries()) {
-    refund += prices[k] ?? 0
-    for (const s of HIVE_SKILLS) for (let r = 0; r < hiveRank(h.skills, s.id); r++) refund += s.cost[r] ?? 0
-  }
-  const from = hives[0] ? keep.at : -1
-  state.hives = [keep]
-  const there = state.plots[CENTRE]
-  state.plots[CENTRE] = null
-  state.unlocked[CENTRE] = true
-  keep.at = CENTRE
-  if (there && from !== CENTRE) {
-    let to = from >= 0 ? from : state.plots.findIndex((f, i) => f === null && state.unlocked[i] && i !== CENTRE)
-    if (to < 0 && state.storage.length < STORAGE_SIZE) state.storage.push(there)
-    else {
-      if (to < 0) to = state.plots.findIndex((f, i) => f === null && i !== CENTRE)
-      state.unlocked[to] = true
-      state.plots[to] = there
-    }
-  }
-  resetBees(keep)
-  state.honey += refund
-  return refund
-}
-
-/**
- * Where an old save's hive goes: the starting spot if it is free, else the first empty cleared
- * patch, else the first empty patch (cleared for it). Facing right unless that path leaves the field.
- */
-export function placeHiveForOldSave(plots: (Flower | null)[], unlocked: boolean[]): { at: number; facing: Facing } {
-  const at = plots[STARTING_HIVE] === null
-    ? STARTING_HIVE
-    : (plots.findIndex((f, i) => f === null && unlocked[i]) + 1 || plots.findIndex((f) => f === null) + 1) - 1
-  unlocked[at] = true
-  // Old saves still had the 5x5 field here (toWiderField() widens them afterwards).
-  return { at, facing: at % 5 >= 3 ? 'left' : 'right' }
 }
 
 /**
@@ -886,7 +758,6 @@ export function storeFlower(state: GameState, plotIndex: number): Outcome {
 export function unstoreFlower(state: GameState, flowerId: number, plotIndex: number): Outcome {
   const idx = state.storage.findIndex((f) => f.id === flowerId)
   if (idx < 0) return fail('That flower is no longer in storage.')
-  if (!state.unlocked[plotIndex]) return fail('Clear that patch of the field first.')
   if (isHive(state, plotIndex)) return fail('A hive stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [flower] = state.storage.splice(idx, 1)
@@ -902,49 +773,6 @@ export function discardStored(state: GameState, flowerId: number): Outcome {
   return done(`Threw away ${flowerName(flower)} from storage.`)
 }
 
-/** Cleared patches, the hive's included. */
-export function unlockedCount(state: GameState): number {
-  return state.unlocked.filter(Boolean).length
-}
-
-/** An overgrown patch can be cleared once a cleared patch sits directly beside it (not diagonally). */
-export function canClear(state: GameState, index: number): boolean {
-  return !state.unlocked[index] && orthogonalNeighbors(index).some((n) => state.unlocked[n])
-}
-
-export function unlockPlot(state: GameState, index: number): Outcome {
-  if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
-  if (state.unlocked[index]) return fail('That patch is already cleared.')
-  if (!canClear(state, index)) return fail('You can only clear a patch right next to one you already have.')
-  if (state.clears < 1) return fail('Discover a new flower to earn another patch.')
-  state.clears--
-  state.unlocked[index] = true
-  return done('Cleared a new patch of the field.')
-}
-
-/** Why an empty cleared patch can't be let grow over, or null when it can. */
-export function cantRegrow(state: GameState, index: number): string | null {
-  if (!state.unlocked[index]) return 'That patch is already overgrown.'
-  if (isTaken(state, index)) return 'The hive stands there for good.'
-  if (state.plots[index]) return 'Only an empty patch can grow over.'
-  // The hive's patch is always cleared; at least one more must stay to grow anything.
-  if (unlockedCount(state) - state.hives.length <= 1) return 'You need to keep at least one patch beside the hive.'
-  return null
-}
-
-/**
- * Let an empty cleared patch grow over, for free, and get it back to clear somewhere else: the
- * patches discoveries earn are a budget the player can rearrange, not fixed spots.
- */
-export function regrowPlot(state: GameState, index: number): Outcome {
-  if (index < 0 || index >= FIELD_CELLS) return fail('That is outside the field.')
-  const why = cantRegrow(state, index)
-  if (why) return fail(why)
-  state.unlocked[index] = false
-  state.clears++
-  return done('Let a patch grow over. You can clear it again somewhere else.')
-}
-
 /** Throw a seed away, for nothing. */
 export function discardSeed(state: GameState, seedId: number): Outcome {
   const idx = state.seeds.findIndex((s) => s.id === seedId)
@@ -953,109 +781,3 @@ export function discardSeed(state: GameState, seedId: number): Outcome {
   return done('Threw away a seed.')
 }
 
-/**
- * Bring a version 19 save to the honey jar: its coins and every hive's own honey go into the jar,
- * and the Haggler skill (better sale prices) becomes Sweet shapes at the same rank.
- */
-export function toHoneyJar(old: object): GameState {
-  const { coins, ...rest } = old as { coins?: number; hives: { honey?: number }[]; skills: Record<string, number | undefined> }
-  let honey = coins ?? 0
-  for (const h of rest.hives) {
-    honey += h.honey ?? 0
-    delete h.honey
-  }
-  if (rest.skills.haggler) rest.skills['sweet-shapes'] = rest.skills.haggler
-  delete rest.skills.haggler
-  return { ...(rest as unknown as GameState), version: 20 as unknown as GameState['version'], honey }
-}
-
-/**
- * Tidy a loaded save after a hive skill was taken out of the game: the jar gets back the honey
- * paid for such skills, and seed heads lose the flags those skills set. Returns the honey refunded.
- */
-export function refundRemovedHiveSkills(state: GameState): number {
-  let refunded = 0
-  for (const hive of state.hives) {
-    const skills = hive.skills as Record<string, number | undefined>
-    for (const [id, cost] of Object.entries(REMOVED_HIVE_SKILLS)) {
-      if (!skills[id]) continue
-      state.honey += cost
-      refunded += cost
-      delete skills[id]
-    }
-  }
-  for (const f of state.plots) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
-  return refunded
-}
-
-
-
-/** Learn the next rank of one of the feeder's skills, paid with the feeder's seed points. */
-export function learnFeederSkill(state: GameState, id: FeederSkillId): Outcome {
-  const feeder = state.feeder
-  if (!feeder) return fail('There is no bird feeder.')
-  const s = feederSkill(id)
-  const cost = nextFeederRankCost(feeder.skills, id)
-  if (cost === null) return fail(`${s.name} is already at its highest rank.`)
-  if (!feederPrerequisiteMet(feeder.skills, id)) return fail(`Learn ${feederSkill(s.requires!.id).name} first.`)
-  if (feeder.points < cost) return fail(`${s.name} costs ${formatNumber(cost)} seed points: feed the bird more seeds.`)
-  feeder.points -= cost
-  feeder.skills[id] = feederRank(feeder.skills, id) + 1
-  // A sweeter mix shortens the rest already under way, never lengthens it.
-  if (id === 'sweet-mix') feeder.wait = Math.min(feeder.wait, birdRestSeconds(feeder.skills))
-  return done(`Bird feeder: learned ${s.name}${s.maxRank > 1 ? ` (rank ${feeder.skills[id]})` : ''}.`)
-}
-
-/**
- * Tidies the feeder of older saves: ones from before feeder skills have no skill list, ones from
- * before it hung on the fence a patch, and ones from before the single bird a list of birds seen.
- */
-export function giveFeederSkills(state: GameState) {
-  delete (state as GameState & { birdsSeen?: unknown }).birdsSeen
-  if (!state.feeder) return
-  state.feeder.skills ??= {}
-  state.feeder.points ??= 0
-  delete (state.feeder as Feeder & { at?: number }).at
-  if (state.feeder.lastVisit) delete (state.feeder.lastVisit as { bird?: string }).bird
-}
-
-/**
- * Bring a version 24 save to the called bird (version 25): the feeder holds one seed, so any others
- * in it go back to the bag (while it has room; the rest are lost), the timed daisy drops are gone, and
- * the bird can be called at once. Returns how many seeds went back to the bag.
- */
-export function toCalledBird(state: GameState): number {
-  const f = state.feeder
-  delete (f as Feeder & { daisyWait?: number }).daisyWait
-  f.wait = 0
-  const extra = f.seeds.splice(FEEDER_SIZE)
-  const back = extra.slice(0, Math.max(0, bagSize(state) - state.seeds.length))
-  state.seeds.push(...back)
-  return back.length
-}
-
-/**
- * Bring a version 23 save to the garden that starts with its feeder (version 24). The shop and the
- * gardener's skill tree are gone: a garden that never bought the feeder gets one, the codex no
- * longer sells seeds (birds drop Common Daisy seeds instead), the feeder starts with no seed points,
- * Far travellers (bought with honey) is paid back, and the gardener's skills (bought with codex
- * points, so nothing is owed) are dropped. Returns the honey paid back.
- */
-export function toSeedFeeder(state: GameState): number {
-  const old = state as Omit<GameState, 'feeder'> & { feeder: Feeder | null; skills?: unknown }
-  delete old.skills
-  if (!old.feeder) {
-    old.feeder = newFeeder()
-    return 0
-  }
-  const f = old.feeder
-  f.points ??= 0
-  let refund = 0
-  const skills = f.skills as Record<string, number | undefined>
-  for (const [id, costs] of Object.entries(REMOVED_FEEDER_SKILLS)) {
-    refund += costs.slice(0, skills[id] ?? 0).reduce((a, b) => a + b, 0)
-    delete skills[id]
-  }
-  state.honey += refund
-  return refund
-}
