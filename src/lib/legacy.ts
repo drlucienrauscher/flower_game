@@ -1,7 +1,7 @@
 // Bringing old saves up to date. Each step takes a save from one version to the next and keeps
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
-import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
+import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, flowerLevel, growthNeeded } from './economy'
 import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, pathLength, pointsSpent, type HiveSkillRanks } from './hives'
 import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
@@ -273,7 +273,7 @@ export function toHiveTree(old: OldState): number {
       const r = Math.min(s.maxRank, h.skills[s.id] ?? 0)
       if (r) skills[s.id] = r
     }
-    if (bag) skills['bigger-bag'] = Math.min(3, bag)
+    if (bag) (skills as Record<string, number>)['bigger-bag'] = Math.min(3, bag)
     const hive = newHive(h.at, h.facing)
     hive.skills = skills
     hive.points = pointsSpent(skills)
@@ -423,4 +423,55 @@ export function toBeePaths(state: GameState): number {
   }
   ;(state as { version: number }).version = 30
   return back
+}
+
+/**
+ * Version 30 had a tree of rows and branches, and a gentler ladder (3 times per flower level, 20
+ * seconds for a daisy). Now the tree is a comb of six spokes, and the ladder 10 times per level: every
+ * hive keeps its Worker bee and gets every other honeycomb back to place again, and each flower keeps
+ * how far along it was (a grown flower stays grown). Returns the honeycombs that came back.
+ */
+export function toSpokedTree(state: GameState): number {
+  let back = 0
+  for (const hive of state.hives) {
+    const ranks = hive.skills as Record<string, number>
+    const kept = ranks['worker-bee'] ? 1 : 0
+    back += Object.values(ranks).reduce((n, r) => n + (r ?? 0), 0) - kept
+    hive.skills = kept ? { 'worker-bee': 1 } : {}
+    resetBees(hive)
+  }
+  for (const f of state.plots) {
+    if (!f) continue
+    const was = 20 * 3 ** (flowerLevel(f.species) - 1)
+    f.growth = Math.min(1, f.growth / was) * growthNeeded(f.species)
+  }
+  ;(state as { version: number }).version = 31
+  return back
+}
+
+/**
+ * Version 31 bought its bees' species with pollen; now each species is a cell of the tree, out on
+ * the Wings spoke past More bees and Quick wings. A hive that had evolved gets those cells for free
+ * (with the honeycombs they take), so its bees stay what they were. Returns the hives changed.
+ */
+export function toSpeciesCells(state: GameState): number {
+  const ORDER = ['bumblebee', 'mason-bee', 'carpenter-bee', 'orchid-bee'] as const
+  let changed = 0
+  for (const hive of state.hives) {
+    const old = hive as Hive & { species?: string }
+    const k = ORDER.indexOf(old.species as (typeof ORDER)[number])
+    delete old.species
+    if (k < 0) continue
+    const before = pointsSpent(hive.skills)
+    const skills = hive.skills
+    skills['worker-bee'] ||= 1
+    skills['more-bees'] ||= 1
+    skills['quick-wings'] ||= 1
+    for (const id of ORDER.slice(0, k + 1)) skills[id] = 1
+    hive.points += pointsSpent(skills) - before
+    resetBees(hive)
+    changed++
+  }
+  ;(state as { version: number }).version = 32
+  return changed
 }

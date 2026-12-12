@@ -13,7 +13,7 @@ const DAY = 24 * HOUR
  * takes about the same time to grow, and the honey of your newest flowers buys the next rank: better
  * flowers, more honey, better skills, faster growth.
  */
-export const LEVEL_STEP = 3
+export const LEVEL_STEP = 10
 
 /** A flower's level: its tier plus its family's place in FAMILIES (daisies 0 ... orchids 4). */
 export const flowerLevel = (id: SpeciesId) => species(id).tier + FAMILIES.findIndex((f) => f.id === familyOf(id))
@@ -25,7 +25,7 @@ export const flowerLevel = (id: SpeciesId) => species(id).tier + FAMILIES.findIn
 export const BASE_GROWTH_RATE = 1
 
 /** Growth points a level-1 flower needs (one point is one second at the base rate). */
-export const GROWTH_BASE = 20
+export const GROWTH_BASE = 6
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 

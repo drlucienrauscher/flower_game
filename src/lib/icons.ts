@@ -1,4 +1,5 @@
 // Hand-drawn pixel icons and background tiles.
+import type { BeeSpeciesId } from './hives'
 import { sprite, toDataUri, type PixelGrid } from './pixel'
 
 const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
@@ -135,6 +136,54 @@ export const ICONS: Record<string, PixelGrid> = {
     '..ooooooooo.',
     '...o..o..o..',
   ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc' }),
+  /** A bumblebee: rounder and fuzzier, with a white-orange tail. */
+  bumblebee: sprite([
+    '....lll.lll.',
+    '...lwwwlwwwl',
+    '..oooooooooo',
+    '.orrybbyykko',
+    'orrrybbyykwo',
+    'orrrybbyykko',
+    '.orrybbyykko',
+    '..ooooooooo.',
+    '...o..o..o..',
+  ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc', r: '#f08a3c' }),
+  /** A mason bee: small, dark and steel-blue. */
+  masonBee: sprite([
+    '....lll.lll.',
+    '...lwwwlwwwl',
+    '....lwwlwwl.',
+    '..ooooooooo.',
+    '.ommMmmmmkko',
+    'oommmMmmmkwo',
+    '.ommmmmmmkko',
+    '..ooooooooo.',
+    '...o..o..o..',
+  ], { o: '#141c2b', m: '#3a5a8a', M: '#8ab0e0', k: '#1c2438', w: '#eef8ff', l: '#8fb8cc' }),
+  /** A carpenter bee: big and shiny black, with dusky wings. */
+  carpenterBee: sprite([
+    '...llll.llll',
+    '..lddddldddl',
+    '...lddddddl.',
+    '.oooooooooo.',
+    'okkkkKkkkkko',
+    'okkkkkKkkkwo',
+    'okkkkkkkkkko',
+    '.oooooooooo.',
+    '..o..o..o...',
+  ], { o: '#0c0a10', k: '#2a2238', K: '#8a7ab0', w: '#eef8ff', l: '#5a5a7a', d: '#9a9ab8' }),
+  /** An orchid bee: shining metallic green. */
+  orchidBee: sprite([
+    '....lll.lll.',
+    '...lwwwlwwwl',
+    '....lwwlwwl.',
+    '..ooooooooo.',
+    '.oggGgggykko',
+    'ooggggGgykwo',
+    '.oggggggykko',
+    '..ooooooooo.',
+    '...o..o..o..',
+  ], { o: '#0e2a18', g: '#2aa86a', G: '#a8f0c0', y: '#e8c040', k: '#123a22', w: '#eef8ff', l: '#8fb8cc' }),
   // A straw skep on a wooden stand, 20x17: drawn at the same pixel size as bees and flowers.
   hive: sprite([
     '........oooo........',
@@ -249,4 +298,13 @@ export function installTiles(root: HTMLElement) {
   root.style.setProperty('--tile-paper', `url("${toDataUri(PAPER)}")`)
   root.style.setProperty('--tile-fence-h', `url("${toDataUri(FENCE_H)}")`)
   root.style.setProperty('--tile-fence-v', `url("${toDataUri(FENCE_V)}")`)
+}
+
+/** Each bee species' sprite, as drawn on the field and in the hive's Bees tab. */
+export const BEE_SPRITES: Record<BeeSpeciesId, PixelGrid> = {
+  honeybee: ICONS.bee,
+  bumblebee: ICONS.bumblebee,
+  'mason-bee': ICONS.masonBee,
+  'carpenter-bee': ICONS.carpenterBee,
+  'orchid-bee': ICONS.orchidBee,
 }

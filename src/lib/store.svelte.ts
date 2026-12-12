@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -36,6 +36,8 @@ let storageTo: { planted: number; seeds: number } | null = null
 let seedsFrom: number | null = null
 /** Set when a version 29 save lost its path skills: the honeycombs that came back out of the tree. */
 let pathsBack: number | null = null
+/** Set when a version 30 save got the spoked tree: the honeycombs that came back out of it. */
+let combsBack: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -66,11 +68,13 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 30) return loaded
-  if ((loaded.version as number) === 29) return toPathSave(loaded)
-  if ((loaded.version as number) === 28) return toPathSave(toSeedSave(loaded))
-  if ((loaded.version as number) === 27) return toPathSave(toSeedSave(toPollenSave(loaded)))
-  if ((loaded.version as number) === 26) return toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))
+  if (loaded.version === 32) return loaded
+  if ((loaded.version as number) === 31) return toSpeciesSave(loaded)
+  if ((loaded.version as number) === 30) return toSpeciesSave(toCombSave(loaded))
+  if ((loaded.version as number) === 29) return toSpeciesSave(toCombSave(toPathSave(loaded)))
+  if ((loaded.version as number) === 28) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded))))
+  if ((loaded.version as number) === 27) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded)))))
+  if ((loaded.version as number) === 26) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -96,7 +100,19 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))
+  return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))))
+}
+
+/** Version 31 bought bee species with pollen: now they are cells of the tree, given to hives that had them. */
+function toSpeciesSave(state: GameState): GameState {
+  toSpeciesCells(state)
+  return state
+}
+
+/** Version 30 had a tree of rows: now it is a comb of six spokes, and every honeycomb but the Worker bee's comes back. */
+function toCombSave(state: GameState): GameState {
+  combsBack = toSpokedTree(state)
+  return state
 }
 
 /** Version 29 bees flew the hive's paths: now each picks its own, and the path skills give their honeycombs back. */
@@ -130,7 +146,7 @@ export const pickedBee = page.pickedBee
 export const hiveView = (page.hiveView ??= newHiveView())
 
 function newHiveView() {
-  const view = $state<{ tab: 'hive' | 'bees' }>({ tab: 'hive' })
+  const view = $state<{ tab: 'hive' | 'bees' }>({ tab: 'bees' })
   return view
 }
 
@@ -225,7 +241,7 @@ function migrate(old: OldSave): GameState {
   // The old upgrades held 40, 400, 1,500 and 5,000: the comb rank that holds at least as much.
   // (Kept inside the function: the save loads before module-level constants below `game` exist.)
   const comb = [0, 2, 3, 4][hive ?? 0] ?? 0
-  if (comb) first.skills.comb = comb
+  if (comb) (first.skills as Record<string, number>).comb = comb
   return { ...rest, version: 19, clears: 0, hives: [first], feeder: null } as unknown as GameState
 }
 
@@ -234,7 +250,13 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 30) return saved as GameState
+    if (saved.version === 32) return saved as GameState
+    if ((saved.version as number) === 31) return saved as unknown as GameState // species become cells: nothing lost
+    // Version 30 had a tree of rows; tidyLoaded() gives the honeycombs back for the new comb.
+    if ((saved.version as number) === 30) {
+      backupSave(raw, 'version 30, before the six-spoked comb')
+      return saved as unknown as GameState
+    }
     // Version 29 bees flew the hive's paths; tidyLoaded() lets each bee pick its own.
     if ((saved.version as number) === 29) {
       backupSave(raw, 'version 29, before bees picked their own paths')
@@ -375,6 +397,10 @@ export function startLoop(): () => void {
   if (pathsBack !== null) {
     notify(`Each bee now picks its own path: select the hive, open Bees and pick a bee to point it any way, or (with Loops) send it round a loop.${pathsBack ? ` ${pathsBack} honeycomb${pathsBack === 1 ? '' : 's'} came back out of Back path, Side paths and Bent paths, to put into the tree again.` : ''}`, false)
     pathsBack = null
+  }
+  if (combsBack !== null) {
+    notify(`The hive's tree is now a honeycomb: six spokes out from the hive, each cell needing only the one before it.${combsBack ? ` ${combsBack} honeycomb${combsBack === 1 ? '' : 's'} came back to place again.` : ''} Bees now carry one flower's pollen a trip until you learn Baskets, and evolve into new species out on the Wings spoke. Flowers grow 10 times slower per level, and Tending bees 10 times faster per rank.`, false)
+    combsBack = null
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

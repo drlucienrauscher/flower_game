@@ -2,11 +2,11 @@
   // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import { ICONS } from './icons'
+  import { BEE_SPRITES, ICONS } from './icons'
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
-  import { hiveName, legSeconds } from './hives'
+  import { beeSpecies, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, hiveOn, pathCells, inBloom, isTaken, pollenReady, puffSpot, growthProgress, harvestPod,
+    beeRoute, beeTarget, catchPuff, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress, harvestPod,
     plotTimeToBloom, honeyMultipliers, type Puff,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -50,7 +50,7 @@
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
@@ -112,7 +112,7 @@
         onkeydown={(e) => onkey(e, i)}
       >
         {#if hive}
-          <div class="plant hive-tile" title="{hiveName(hive)}: select it for its skills and its bees">
+          <div class="plant hive-tile" title="The hive: select it for its honeycomb tree and its bees">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
             {#if selected === i && hiveView.tab === 'bees' && hive.bees.length > 0}
@@ -126,7 +126,7 @@
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
-          {#if inBloom(flower) && pollenReady(flower)}
+          {#if inBloom(flower) && pollenReady(flower, 0, gardenFill(game))}
             <div class="pollen" title="Full of pollen: a bee can take it home now, or the wind soon takes it"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
           {/if}
           {#if progress < 1}
@@ -177,7 +177,7 @@
         tabindex={busy ? -1 : 0}
         onclick={() => onbee(b.hive, b.k)}
       >
-        <span><PixelSprite grid={ICONS.bee} scale={3} /></span>
+        <span><PixelSprite grid={BEE_SPRITES[b.species]} scale={3} /></span>
       </button>
     {/each}
     {#each game.puffs as p (p.id)}
@@ -185,13 +185,15 @@
         class="puff"
         class:golden={p.golden}
         class:seed={!!p.seed}
+        class:far={!puffInField(p)}
+        tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
         title={p.seed ? 'A seed on the wind: click to catch it' : p.golden ? 'Golden pollen: click to catch it' : 'Pollen on the wind: click to take it to the hive'}
         aria-label={p.seed ? 'Catch the seed' : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        <PixelSprite grid={p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} />
+        <PixelSprite grid={p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} reveal={Math.ceil(puffShown(p) * 16) / 16} />
       </button>
     {/each}
     {#each pops as pop (pop.id)}
@@ -364,6 +366,10 @@
     box-shadow: none;
     cursor: pointer;
     line-height: 0;
+  }
+  /* Out in the meadow, fading in or out: it can't be caught there. */
+  .puff.far {
+    pointer-events: none;
   }
   .puff:hover {
     filter: brightness(1.15) drop-shadow(0 0 3px #fff6b0);

@@ -1,13 +1,14 @@
 <script lang="ts">
-  // The selected hive: its bees' species and honey, foraging, and two tabs: Skills opens the tree
-  // over the field, Bees lists every bee here. Picking a bee shows its path on the field.
+  // The selected hive: its bees' species (and evolving them, for pollen), and every bee. Honeycomb
+  // opens the hive's tree over the field. Picking a bee shows its path on the field.
   import PixelSprite from './PixelSprite.svelte'
-  import { ICONS } from './icons'
+  import { BEE_SPRITES, ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
-  import { beeSpecies, combMult, hiveName, nextBeeSpecies } from './hives'
+  import { beeSpecies, nextBeeSpecies } from './hives'
+  import { HONEYCOMB } from './skillIcons'
   import { family, type FamilyId } from './species'
   import {
-    beeHoneyPerMinute, beeTarget, evolveHive, freePoints, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
+    beeHoneyPerMinute, beeTarget, freePoints, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
     plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type BeePath, type Facing, type Hive,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -75,61 +76,38 @@
 <div class="head">
   <div class="portrait"><PixelSprite grid={ICONS.hive} scale={3} /></div>
   <div>
-    <h2>{hiveName(hive)}</h2>
-    <div class="growth">{kind.name}s · in the middle for good</div>
+    <h2>The hive</h2>
+    <div class="growth">{hasBee ? `${hive.bees.length} ${kind.name.toLowerCase()}${hive.bees.length === 1 ? '' : 's'} · ${perMin(rate)} pollen a minute` : 'No bees yet'}</div>
   </div>
 </div>
 
 <div class="tabs" role="tablist">
-  <button class="small" role="tab" aria-selected={view.tab === 'hive'} class:primary={view.tab === 'hive'} onclick={() => (view.tab = 'hive')}>
-    <PixelSprite grid={ICONS.hive} scale={1} />Hive
+  <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's honeycomb: put honeycombs into it to learn skills">
+    <PixelSprite grid={HONEYCOMB} scale={2} />Honeycomb{#if free > 0}<span class="badge">{free}</span>{/if}
   </button>
-  <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's skill tree, opened over the field">
-    <PixelSprite grid={ICONS.sparkle} scale={2} />Skills{#if free > 0}<span class="badge">{free}</span>{/if}
+  <button class="small" role="tab" aria-selected={!skillsOpen} class:primary={!skillsOpen} onclick={() => skillsOpen && onskills()}>
+    <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bees <small>{awake}/{hive.bees.length}</small>
   </button>
-  {#if hasBee}
-  <button class="small" role="tab" aria-selected={view.tab === 'bees'} class:primary={view.tab === 'bees'} onclick={() => (view.tab = 'bees')}>
-    <PixelSprite grid={ICONS.bee} scale={2} />Bees <small>{awake}/{hive.bees.length}</small>
-  </button>
+</div>
+
+<div class="block species">
+  <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
+  {#if next}
+    <p class="sub hint">They evolve into {next.name}s further out on the Honeycomb's Wings.</p>
+  {:else}
+    <p class="sub hint">The last bees there are.</p>
   {/if}
 </div>
 
-{#if view.tab === 'hive' || !hasBee}
-  <div class="honey">
-    <PixelSprite grid={ICONS.puff} scale={3} />
-    <span><b>{perMin(rate)}</b> pollen a minute into the hive{#if combMult(hive) > 1} (×{formatNumber(combMult(hive))} from its baskets and bees){/if}</span>
-  </div>
-  <p class="sub hint">
-    {!hasBee
-      ? 'The hive has no bee yet. Pollen drifts in from the meadow: click a puff to take it to the hive. The hive makes pollen into honeycombs for its skill tree: put the first into a Worker bee.'
-      : rate > 0
-        ? 'From the flowers in bloom on its bees\' paths, as the garden stands. A bee that pollinates on its way home brings nothing that trip. Flowers off their paths let their pollen go on the wind: click it to catch it.'
-        : 'No flower in bloom on its awake bees\' paths, so it brings no pollen home. Plant flowers where its bees fly; meanwhile, catch the pollen on the wind.'}
-  </p>
-
-  {#if hasBee}
-  <div class="block">
-    <span class="label">Bees</span>
-    <p class="sub"><b>{kind.name}</b>: {kind.about}</p>
-    {#if next}
-      {@const share = Math.min(1, hive.made / next.needs)}
-      <div class="bar" title="Pollen your bees have brought home in all"><span style="width: {share * 100}%"></span></div>
-      <p class="sub hint">{formatNumber(Math.floor(hive.made))} of {formatNumber(next.needs)} pollen brought home to evolve into {next.name}s. {next.about}</p>
-      <button class="small" class:primary={share >= 1} disabled={share < 1} onclick={() => act((s) => evolveHive(s, hive.at))}>Evolve into {next.name}s</button>
-    {:else}
-      <p class="sub hint">The last bees there are.</p>
-    {/if}
-  </div>
-
-  {/if}
-
+{#if !hasBee}
+  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, make a honeycomb from it, and put it into the middle of the Honeycomb: a Worker bee.</p>
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">
     {#each hive.bees as bee, k (k)}
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
-          <PixelSprite grid={ICONS.bee} scale={2} />Bee {k + 1}
+          <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bee {k + 1}
           <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
         </button>
       </li>
@@ -209,6 +187,15 @@
   .arrow {
     min-width: 2.2em;
   }
+  .kind {
+    display: flex;
+    align-items: center;
+    gap: calc(2 * var(--p));
+    font-size: 0.85rem;
+  }
+  .kind small {
+    color: var(--muted);
+  }
   .tabs {
     display: flex;
     flex-wrap: wrap;
@@ -220,13 +207,6 @@
     font-size: 0.7rem;
     color: #fff;
     background: var(--bad);
-  }
-  .honey {
-    display: flex;
-    align-items: center;
-    gap: calc(2 * var(--p));
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
   }
   .block {
     display: flex;
@@ -242,15 +222,6 @@
   .sub {
     margin: 0;
     font-size: 0.85rem;
-  }
-  .bar {
-    height: 8px;
-    background: var(--paper-shade);
-  }
-  .bar span {
-    display: block;
-    height: 100%;
-    background: #f6c430;
   }
   .bees {
     list-style: none;

@@ -5,16 +5,16 @@ import {
   type Surroundings,
 } from './species'
 import {
-  BASE_GROWTH_RATE, CATCH_REACH, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
+  BASE_GROWTH_RATE, CATCH_REACH, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   FILL_SECONDS, FIRST_SEED_SECONDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, READY_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  bagSizeOf, beeCount, beeSpecies, cantLearn, combMult, hiveName, hiveRank, hiveSkill, seedSeconds,
-  LOOP_MOST, legSeconds, nextBeeSpecies, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
-  type BeeSpeciesId, type HiveSkillId, type HiveSkillRanks,
+  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, rankCost, richMult, sweetMult,
+  LOOP_MOST, legSeconds, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
+  type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
 export interface Seed {
@@ -38,6 +38,8 @@ export interface Flower {
    * can take it for READY_SECONDS, and then the wind takes it as a puff and it fills again.
    */
   idle?: number
+  /** A bee came by while it filled (Sweet visits): its next pollen taken is worth sweetMult times. */
+  sweet?: boolean
   /** Growing back after giving a seed: it blooms as the same species again, without sporting. */
   regrowing?: boolean
   /** The two species its seed was bred from; missing for a pure seed (some sports need them). */
@@ -109,6 +111,8 @@ export interface Bee {
   rich?: boolean
   /** Nectar gathered on this trip; it becomes honey only if the bee gets home carrying pollen. */
   nectar?: number
+  /** Flowers whose pollen it has taken this trip: it takes no more once its basket is full. */
+  loads?: number
   /** Put to sleep by the player: it stays home and does nothing until woken. */
   asleep?: boolean
 }
@@ -123,15 +127,13 @@ export interface Hive {
   skills: HiveSkillRanks
   /** Skill points bought with honey so far (spent or not): the next costs pointCost(points). */
   points: number
-  /** The species of its bees (BEE_SPECIES); it evolves as the hive makes honey. */
-  species: BeeSpeciesId
-  /** Honey its bees have brought home in all: what evolving needs. */
+  /** Pollen its bees have brought home in all. (Its bees' species is a cell of its tree: beeSpecies.) */
   made: number
   bees: Bee[]
 }
 
 export interface GameState {
-  version: 30
+  version: 32
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -179,7 +181,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 30,
+    version: 32,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -197,7 +199,7 @@ export function newGame(): GameState {
 
 /** A hive of honeybees with no skills, so no bee yet. */
 export function newHive(at: number, facing: Facing): Hive {
-  const hive: Hive = { at, facing, skills: {}, points: 0, species: 'honeybee', made: 0, bees: [] }
+  const hive: Hive = { at, facing, skills: {}, points: 0, made: 0, bees: [] }
   resetBees(hive)
   return hive
 }
@@ -410,7 +412,7 @@ function driftingSeed(state: GameState, rng: Rng): SpeciesId {
 const seedWait = (state: GameState) =>
   state.codex.length === 0 && state.plots.every((f) => !f)
     ? FIRST_SEED_SECONDS
-    : state.hives[0] ? seedSeconds(state.hives[0]) : SEED_SECONDS
+    : SEED_SECONDS
 
 export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
@@ -437,11 +439,12 @@ export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): O
   const s = hiveSkill(id)
   const why = cantLearn(hive.skills, id)
   if (why) return fail(why)
-  if (freePoints(hive) < 1) return fail(`Make a honeycomb first (${formatNumber(pointCost(hive.points))} pollen).`)
+  const needs = rankCost(s)
+  if (freePoints(hive) < needs) return fail(needs > 1 ? `This takes ${needs} honeycombs: make more first.` : `Make a honeycomb first (${formatNumber(pointCost(hive.points))} pollen).`)
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
-  if (s.branch === 'lines' || s.branch === 'loops' || id === 'more-bees' || id === 'worker-bee') resetBees(hive)
-  return done(`${hiveName(hive)}: learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
+  if (s.spoke === 'lines' || s.spoke === 'loops' || beeCount(hive) !== hive.bees.length) resetBees(hive)
+  return done(`The hive learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
 }
 
 /**
@@ -458,17 +461,6 @@ export function resetHiveSkills(state: GameState, at: number): Outcome {
   return done(`Took back ${spent} honeycomb${spent === 1 ? '' : 's'} to use again.`)
 }
 
-/** Evolve a hive's bees into the next species, once they have brought home enough honey. */
-export function evolveHive(state: GameState, at: number): Outcome {
-  const hive = hiveOn(state, at)
-  if (!hive) return fail('There is no hive there.')
-  const next = nextBeeSpecies(hive)
-  if (!next) return fail(`${beeSpecies(hive).name}s are the last bees there are.`)
-  if (hive.made < next.needs) return fail(`Your bees evolve into ${next.name}s once they have brought home ${formatNumber(next.needs)} pollen (${formatNumber(Math.floor(hive.made))} so far).`)
-  hive.species = next.id
-  resetBees(hive)
-  return done(`Your hive's bees are ${next.name}s now. ${next.about}`)
-}
 
 /** Wild seeds of a family: its Common species, in the order SPECIES lists them. */
 export const wildSeeds = (fam: FamilyId): SpeciesId[] => SPECIES.filter((x) => x.family === fam && x.tier === 1).map((x) => x.id)
@@ -532,8 +524,8 @@ export function bagFull(state: GameState): boolean {
   return state.seeds.length >= bagSize(state)
 }
 
-/** Spaces in the seed bag: SEED_BAG_SIZE, more with the hive's Bigger bag. */
-export const bagSize = (state: GameState) => (state.hives[0] ? bagSizeOf(state.hives[0]) : bagSizeOf({ skills: {} }))
+/** Spaces in the seed bag. */
+export const bagSize = (_state: GameState) => SEED_BAG_SIZE
 
 const BAG_FULL = 'Your seed bag is full. Plant or throw away a seed first.'
 
@@ -606,7 +598,7 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
 
 /**
  * Pollen a bee brings home a minute with the garden as it stands: the pollen of every flower in
- * bloom on its route, times its hive's comb. A flower's pollen fills for FILL_SECONDS before a bee
+ * bloom on its route (see pollenWorth), as much as its basket holds. A flower's pollen fills for FILL_SECONDS before a bee
  * can take it, so a bee that comes back sooner waits for the next visit after it has filled. It is
  * an estimate for laying out the garden: it counts every trip as coming home with pollen (a bee
  * whose last flower goes to seed makes less), each bee as alone on its flowers, and seed heads and
@@ -616,13 +608,18 @@ export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar
   if (bee.asleep) return 0
   const route = beeRoute(hive, bee)
   const trip = route.length * legSeconds(hive)
+  const fill = fillSeconds(hive)
   let perMinute = 0
+  let perTrip = 0
   for (const at of new Set(route)) {
     if (at === hive.at || !nectar[at]) continue
     const every = trip / route.filter((x) => x === at).length
-    perMinute += (nectar[at] * 60) / (every * Math.ceil(FILL_SECONDS / every - 1e-9))
+    const takes = trip / (every * Math.ceil(fill / every - 1e-9)) // times a trip it is emptied
+    perTrip += takes
+    perMinute += (pollenWorth(state, at, nectar) * takes * 60) / trip
   }
-  return perMinute * combMult(hive)
+  // A basket holds only so many flowers' pollen a trip.
+  return perMinute * Math.min(1, basketSize(hive) / Math.max(perTrip, 1e-9))
 }
 
 /** Honey a hive's bees make a minute as the garden stands (see beeHoneyPerMinute()). */
@@ -719,6 +716,7 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
       hive.made += honey
     }
     bee.nectar = 0
+    bee.loads = 0
     dropPollen(bee)
     catchNear(state, at)
     return
@@ -729,8 +727,12 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   if (!inBloom(f)) return
   // Its pollen can only be taken once it has filled (see pollenReady). Taken `elapsed` seconds into
   // the step: letPollenGo() adds the whole step afterwards.
-  if (pollenReady(f, elapsed)) {
-    bee.nectar = (bee.nectar ?? 0) + plotNectar(state)[at]
+  if (!pollenReady(f, elapsed, fillSeconds(hive))) {
+    if (sweetMult(hive) > 1) f.sweet = true
+  } else if ((bee.loads ?? 0) < basketSize(hive)) {
+    bee.nectar = (bee.nectar ?? 0) + pollenWorth(state, at) / combMult(hive)
+    bee.loads = (bee.loads ?? 0) + 1
+    delete f.sweet
     f.idle = -elapsed
   }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
@@ -752,6 +754,17 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
 }
 
 /**
+ * What a flower's pollen is worth when taken now, in the jar: its nectar, times the bees' species,
+ * sweet pollen's worth (Sweet visits) and rich pollen's (Rich nectar, in a bed).
+ */
+export function pollenWorth(state: GameState, at: number, nectar = plotNectar(state)): number {
+  const hive = state.hives[0]
+  if (!hive) return nectar[at]
+  const f = state.plots[at]
+  return nectar[at] * combMult(hive) * (f?.sweet ? sweetMult(hive) : 1) * (inBed(state)[at] ? richMult(hive) : 1)
+}
+
+/**
  * A bee of a hive with Tending bees visits a growing flower: it grows by some seconds' worth, at
  * the patch's own rate (so an orchid with no host gets nothing, and thorns slow it too), and counts
  * as tended (a tended daisy may bloom as a Gerbera, a tended Moth Orchid as a Vanilla Orchid). It
@@ -765,16 +778,49 @@ function tend(state: GameState, hive: Hive, at: number) {
   f.tended = true
 }
 
+/** Seconds a flower's pollen takes to fill in this garden (Quick fill shortens it). */
+export const gardenFill = (state: GameState) => (state.hives[0] ? fillSeconds(state.hives[0]) : FILL_SECONDS)
+
 /** Seconds of one pollen cycle of a flower nobody visits: filling, ready, then blown away. */
-export const POLLEN_CYCLE = FILL_SECONDS + READY_SECONDS
+export const pollenCycle = (fill = FILL_SECONDS) => fill + READY_SECONDS
+export const POLLEN_CYCLE = pollenCycle()
 
 /**
  * True when a flower in bloom has pollen a bee can take, `elapsed` seconds into the current step:
  * its idle time (as of the step's start) falls in the ready part of its cycle.
  */
-export function pollenReady(f: Flower, elapsed = 0): boolean {
-  return ((f.idle ?? 0) + elapsed) % POLLEN_CYCLE >= FILL_SECONDS
+export function pollenReady(f: Flower, elapsed = 0, fill = FILL_SECONDS): boolean {
+  return ((f.idle ?? 0) + elapsed) % pollenCycle(fill) >= fill
 }
+
+/** Seconds a flower's puff takes to fade in as it leaves the flower, and any puff to fade out. */
+const PUFF_FADE = 0.8
+/** Patches outside the fence over which a puff from the meadow fades in (and out as it leaves). */
+const MEADOW_FADE = 1
+
+/**
+ * How far inside the fence a spot is, in patches: 0 on the fence (half a patch out from the edge
+ * patches' centres), negative out in the meadow.
+ */
+function insideField([x, y]: [number, number]): number {
+  const edge = FIELD_SIDE - 0.5
+  return Math.min(x + 0.5, edge - x, y + 0.5, edge - y)
+}
+
+/**
+ * How much of a puff shows, 0 to 1: puffs blow in from a patch outside the field and fade in as they
+ * reach the fence (and out as they leave), a flower's fades in as it leaves the flower, and every
+ * puff fades out just before it is gone.
+ */
+export function puffShown(p: Puff): number {
+  const edge = 1 + insideField(puffSpot(p)) / MEADOW_FADE
+  const start = p.at !== undefined ? p.age / PUFF_FADE : 1
+  const end = (PUFF_SECONDS - p.age) / PUFF_FADE
+  return Math.max(0, Math.min(1, edge, start, end))
+}
+
+/** A puff can be caught only once it is inside the fence. */
+export const puffInField = (p: Puff) => insideField(puffSpot(p)) >= 0
 
 /** Where a puff is now, in patches (column, row). */
 export function puffSpot(p: Puff): [number, number] {
@@ -799,6 +845,7 @@ function takePuff(state: GameState, p: Puff): number {
 export function catchPuff(state: GameState, id: number): Outcome {
   const p = state.puffs.find((x) => x.id === id)
   if (!p) return fail('That has blown away.')
+  if (!puffInField(p)) return fail('It is still out in the meadow: catch it once it drifts over the field.')
   if (p.seed) {
     if (bagFull(state)) return fail(BAG_FULL)
     const label = driftingSeedLabel(state, p.seed)
@@ -825,9 +872,11 @@ function catchNear(state: GameState, at: number) {
 function blowIn(rng: Rng, age: number): Pick<Puff, 'from' | 'to' | 'age'> {
   const side = FIELD_SIDE
   const along = () => rng() * (side - 1)
+  // From a patch out in the meadow (where it fades in) to a patch out on the far side.
+  const [near, far] = [-1.5, side + 0.5]
   const edges: [number, number][][] = [
-    [[-1, along()], [side, along()]], [[side, along()], [-1, along()]],
-    [[along(), -1], [along(), side]], [[along(), side], [along(), -1]],
+    [[near, along()], [far, along()]], [[far, along()], [near, along()]],
+    [[along(), near], [along(), far]], [[along(), far], [along(), near]],
   ]
   const [from, to] = edges[Math.floor(rng() * 4) % 4]
   return { from, to, age }
@@ -872,7 +921,7 @@ function drift(state: GameState, dt: number, rng: Rng) {
  */
 function letPollenGo(state: GameState, dt: number, rng: Rng) {
   const side = FIELD_SIDE
-  const every = POLLEN_CYCLE
+  const every = pollenCycle(gardenFill(state))
   let nectar: number[] | null = null
   state.plots.forEach((f, i) => {
     if (!inBloom(f)) {
@@ -888,8 +937,9 @@ function letPollenGo(state: GameState, dt: number, rng: Rng) {
     const a = rng() * 2 * Math.PI
     state.puffs.push({
       id: state.nextId++, at: i, age: f.idle, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)],
-      honey: nectar[i] * (state.hives[0] ? combMult(state.hives[0]) : 1),
+      honey: pollenWorth(state, i, nectar),
     })
+    delete f.sweet
   })
 }
 

@@ -1,170 +1,204 @@
-// The hive: everything in the garden grows through it. Honey from the jar buys skill points, each
-// dearer than the last, and points go into the hive's skill tree (paths, bees, foraging, seeds).
+// The hive: everything in the garden grows through it. Pollen makes honeycombs, each dearer than the
+// last, and honeycombs go into the hive's tree: the hive in the middle and six spokes around it.
 // Its bees take the pollen of the flowers on their paths home, and once the hive has made
 // enough honey it can evolve into a new bee species with better base stats. The rules that use all
 // this live in game.ts.
 
-import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, LEVEL_STEP, POD_RIPEN_SECONDS, SEED_BAG_SIZE, SEED_SECONDS } from './economy'
+import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, POD_RIPEN_SECONDS } from './economy'
 
 export type HiveSkillId =
+  | 'worker-bee'
   | 'longer-paths' | 'loops'
-  | 'worker-bee' | 'tending' | 'more-bees' | 'quick-wings' | 'comb'
-  | 'quick-ripening' | 'bigger-bag' | 'seed-winds'
+  | 'more-bees' | 'quick-wings' | 'bumblebee' | 'mason-bee' | 'carpenter-bee' | 'orchid-bee'
+  | 'baskets'
+  | 'tending' | 'quick-fill' | 'quick-ripening'
+  | 'sweet-visits' | 'rich-nectar'
 
-export type HiveBranchId = 'lines' | 'loops' | 'bees' | 'seeds'
+/** The spokes of the tree, out from the hive in the middle: one per side of the hex. */
+export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms'
 
 export interface HiveSkill {
   id: HiveSkillId
-  branch: HiveBranchId
-  /** The tree's row: it opens once ROW_POINTS points per row above it are spent in the tree. */
-  row: number
+  /** Its spoke; missing for the hive's own cell in the middle (Worker bee). */
+  spoke?: HiveSpokeId
+  /**
+   * How far out along its spoke (1 = next to the hive). It needs the cell before it on the spoke
+   * (the hive's, for ring 1), and every rank takes `ring` honeycombs.
+   */
+  ring: number
   name: string
   /** What one rank does, for the tree. */
   effect: string
   maxRank: number
-  /** Skill (and rank) that must be learned first. */
-  requires?: { id: HiveSkillId; rank: number }
 }
 
 export type HiveSkillRanks = Partial<Record<HiveSkillId, number>>
 
 export type BeeSpeciesId = 'honeybee' | 'bumblebee' | 'mason-bee' | 'carpenter-bee' | 'orchid-bee'
 
-/** What a hive's rules need: its skill ranks and the species of its bees. */
+/** What a hive's rules need: its skill ranks (its bees' species is a cell of the tree too). */
 export interface HiveStats {
   skills: HiveSkillRanks
-  species?: BeeSpeciesId
 }
 
 /**
  * Seconds of growth one bee visit gives a growing flower, by rank of Tending bees (index 0 = rank 1):
  * LEVEL_STEP times more each rank, as each flower level needs LEVEL_STEP times the growth
- * (economy.ts). A flower visited every 6 seconds or so grows in about a minute when the hive's rank
- * is one below the flower's level; a rank short, three times as long.
+ * (economy.ts). A flower a bee visits every 4 seconds or so grows in about 8 seconds when the hive's
+ * rank is one below the flower's level; a rank short, about LEVEL_STEP times as long.
  */
-export const TENDING_SECONDS = Array.from({ length: 8 }, (_, r) => 6 * LEVEL_STEP ** r)
-/** Extra honey from a hive's bees per rank of Bigger comb. */
-export const COMB_BONUS = 0.25
-/** A hive's name follows its comb. */
-export const HIVE_NAMES = ['Straw skep', 'Wooden hive', 'Bee house', 'Apiary', 'Grand apiary']
+export const TENDING_SECONDS = Array.from({ length: 8 }, (_, r) => 25 * LEVEL_STEP ** r)
+/** Flowers' pollen a bee can hold on one trip, by rank of Baskets: once full, it takes no more. */
+export const BASKETS = [1, 2, 3, 5, 8]
+/** Each rank of Quick fill makes a flower's pollen fill in this share of the time. */
+export const QUICK_FILL = 0.6
+/** Honeycombs: the first are cheap, so the first minutes of clicking pollen buy the first bee. */
+export const FIRST_POINTS = [10, 15]
+/** Pollen for the third honeycomb; every honeycomb made makes the next POINT_STEP times dearer. */
+export const POINT_BASE = 40
+export const POINT_STEP = 1.6
 
-/** Points spent in the tree that open each next row. */
-export const ROW_POINTS = 3
-/** Honey for the third skill point; every point bought makes the next POINT_STEP times dearer. */
-export const POINT_BASE = 25
-/** The first points are cheap, so the first minute of clicking pollen buys the first bee. */
-export const FIRST_POINTS = [10, 13]
-export const POINT_STEP = 1.3
-
-/** Each rank of Seed winds takes this share of SEED_SECONDS off. */
-export const SEED_WINDS = 0.2
 /** Ranks of Loops: the widest loop goes round a 4x4 square, from the centre out to the fence. */
 export const LOOP_MOST = 3
 
-export const HIVE_BRANCHES: { id: HiveBranchId; name: string }[] = [
-  { id: 'lines', name: 'Lines' },
-  { id: 'loops', name: 'Loops' },
-  { id: 'bees', name: 'Bees' },
-  { id: 'seeds', name: 'Seeds' },
+/** The spokes, clockwise from the top right, with the hex direction each runs (axial q, r). */
+export const HIVE_SPOKES: { id: HiveSpokeId; name: string; dir: [number, number] }[] = [
+  { id: 'lines', name: 'Lines', dir: [1, -1] },
+  { id: 'loops', name: 'Loops', dir: [1, 0] },
+  { id: 'wings', name: 'Wings', dir: [0, 1] },
+  { id: 'baskets', name: 'Baskets', dir: [-1, 1] },
+  { id: 'pollen', name: 'Pollen', dir: [-1, 0] },
+  { id: 'blooms', name: 'Blooms', dir: [0, -1] },
 ]
+
+/** A species' name and about, looked up when the tree is built (BEE_SPECIES is defined below). */
+const speciesNamed = (id: BeeSpeciesId) => BEE_SPECIES_NAMES[id]
+const speciesAbout = (id: BeeSpeciesId) => BEE_SPECIES_ABOUT[id]
+const BEE_SPECIES_NAMES: Record<BeeSpeciesId, string> = {
+  honeybee: 'Honeybee', bumblebee: 'Bumblebee', 'mason-bee': 'Mason bee', 'carpenter-bee': 'Carpenter bee', 'orchid-bee': 'Orchid bee',
+}
+const BEE_SPECIES_ABOUT: Record<BeeSpeciesId, string> = {
+  honeybee: 'Where every garden starts.',
+  bumblebee: 'Big and fuzzy: tends growing flowers twice as hard, and brings home 25% more pollen.',
+  'mason-bee': 'Flies one patch further down every straight line, a little faster, with 50% more pollen.',
+  'carpenter-bee': 'A strong builder: one more bee, and twice the pollen.',
+  'orchid-bee': 'Shining and swift, at home among orchids: three times the pollen.',
+}
 
 export const HIVE_SKILLS: HiveSkill[] = [
   {
-    id: 'longer-paths', branch: 'lines', row: 0, name: 'Longer paths', maxRank: 2,
-    effect: 'A bee flying a straight line can go one patch further out from the hive (and back)', requires: { id: 'worker-bee', rank: 1 },
+    id: 'worker-bee', ring: 0, name: 'Worker bee', maxRank: 1,
+    effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, carries one flower's pollen to the next, and catches the puffs drifting past. Every spoke grows from here",
   },
   {
-    id: 'loops', branch: 'loops', row: 1, name: 'Loops', maxRank: LOOP_MOST,
+    id: 'longer-paths', spoke: 'lines', ring: 1, name: 'Longer paths', maxRank: 2,
+    effect: 'A bee flying a straight line can go one patch further out from the hive (and back)',
+  },
+  {
+    id: 'loops', spoke: 'loops', ring: 1, name: 'Loops', maxRank: LOOP_MOST,
     effect: 'A bee can fly a loop: out of the hive, round a square and back in, either way round. Rank 1 goes round 3 patches, rank 2 round 7, rank 3 round 11, out to the fence',
-    requires: { id: 'worker-bee', rank: 1 },
   },
   {
-    id: 'worker-bee', branch: 'bees', row: 0, name: 'Worker bee', maxRank: 1,
-    effect: "The hive's first bee: it flies its path and back, takes the pollen of the flowers on it home, and catches the puffs of pollen drifting past",
+    id: 'more-bees', spoke: 'wings', ring: 1, name: 'More bees', maxRank: 3,
+    effect: '+1 bee, which you can send down its own path',
   },
   {
-    id: 'tending', branch: 'seeds', row: 0, name: 'Tending bees', maxRank: TENDING_SECONDS.length,
+    id: 'quick-wings', spoke: 'wings', ring: 2, name: 'Quick wings', maxRank: 3,
+    effect: 'Bees fly 25% faster',
+  },
+  // The bees' species, out along the Wings spoke past Quick wings: each evolves the hive's bees.
+  ...(['bumblebee', 'mason-bee', 'carpenter-bee', 'orchid-bee'] as const).map((id, k): HiveSkill => ({
+    id, spoke: 'wings', ring: 3 + k, name: `${speciesNamed(id)}s`, maxRank: 1,
+    effect: `Your bees evolve into ${speciesNamed(id)}s. ${speciesAbout(id)}`,
+  })),
+  {
+    id: 'baskets', spoke: 'baskets', ring: 1, name: 'Baskets', maxRank: BASKETS.length - 1,
+    effect: `A bee holds the pollen of more flowers on one trip: ${BASKETS.slice(1).join(', then ')} (it starts with ${BASKETS[0]}). A full bee flies on and still carries pollen to the next flower, but takes no more home`,
+  },
+  {
+    id: 'tending', spoke: 'blooms', ring: 1, name: 'Tending bees', maxRank: TENDING_SECONDS.length,
     effect: `Each bee visit to a growing flower gives it ${LEVEL_STEP} times the growth of the rank before (${TENDING_SECONDS[0]} seconds at rank 1): keep it a rank below your best flowers`,
-    requires: { id: 'worker-bee', rank: 1 },
   },
   {
-    id: 'more-bees', branch: 'bees', row: 1, name: 'More bees', maxRank: 3,
-    effect: '+1 bee, which you can send down its own path', requires: { id: 'worker-bee', rank: 1 },
+    id: 'quick-fill', spoke: 'blooms', ring: 2, name: 'Quick fill', maxRank: 2,
+    effect: `Flowers fill with pollen in ${QUICK_FILL * 100}% of the time, so bees can take it sooner`,
   },
   {
-    id: 'quick-wings', branch: 'bees', row: 2, name: 'Quick wings', maxRank: 3,
-    effect: 'Bees fly 20% faster',
-  },
-  {
-    id: 'comb', branch: 'bees', row: 3, name: 'Pollen baskets', maxRank: 4,
-    effect: `+${COMB_BONUS * 100}% pollen from the hive's bees`,
-  },
-  {
-    id: 'quick-ripening', branch: 'seeds', row: 1, name: 'Quick ripening', maxRank: 2,
+    id: 'quick-ripening', spoke: 'blooms', ring: 3, name: 'Quick ripening', maxRank: 2,
     effect: 'Flowers the bees pollinate ripen 25% faster',
   },
   {
-    id: 'bigger-bag', branch: 'seeds', row: 2, name: 'Bigger bag', maxRank: 3,
-    effect: 'One more space in your seed bag',
+    id: 'sweet-visits', spoke: 'pollen', ring: 1, name: 'Sweet visits', maxRank: 2,
+    effect: "A bee that comes by while a flower is still filling makes its pollen sweet: the next pollen taken from it is worth double (triple at rank 2)",
   },
   {
-    id: 'seed-winds', branch: 'seeds', row: 3, name: 'Seed winds', maxRank: 3,
-    effect: `Seeds drift in from the meadow ${SEED_WINDS * 100}% more often`,
+    id: 'rich-nectar', spoke: 'pollen', ring: 2, name: 'Rich nectar', maxRank: 2,
+    effect: 'Pollen taken from a flower in a bed (rich pollen) is worth double (triple at rank 2)',
   },
 ]
 
 /**
- * The bee species a hive can evolve into, in order. A hive evolves to the next once its bees have
- * brought home `needs` honey in all (Hive.made); its skills stay. Each multiplies or adds to the
- * hive's skills: speed (flying), tending (Tending bees' growth), honey (honey brought home), bees
- * (extra bees) and reach (patches every path reaches further).
+ * The bee species a hive's bees can evolve into, in order, each a cell of the tree on the Wings
+ * spoke. Each multiplies or adds to the hive's skills: speed (flying), tending (Tending bees'
+ * growth), honey (pollen brought home), bees (extra bees) and reach (patches every straight line
+ * reaches further).
  */
 export const BEE_SPECIES: {
-  id: BeeSpeciesId; name: string; about: string; needs: number
+  id: BeeSpeciesId; name: string; about: string
   speed: number; tending: number; honey: number; bees: number; reach: number
 }[] = [
-  { id: 'honeybee', name: 'Honeybee', about: 'Where every garden starts.', needs: 0, speed: 1, tending: 1, honey: 1, bees: 0, reach: 0 },
-  { id: 'bumblebee', name: 'Bumblebee', about: 'Big and fuzzy: tends growing flowers twice as hard.', needs: 2_000, speed: 1, tending: 2, honey: 1.25, bees: 0, reach: 0 },
-  { id: 'mason-bee', name: 'Mason bee', about: 'Flies one patch further down every straight line.', needs: 30_000, speed: 1.1, tending: 2, honey: 1.5, bees: 0, reach: 1 },
-  { id: 'carpenter-bee', name: 'Carpenter bee', about: 'A strong builder: one more bee and twice the pollen.', needs: 300_000, speed: 1.25, tending: 3, honey: 2, bees: 1, reach: 1 },
-  { id: 'orchid-bee', name: 'Orchid bee', about: 'Shining and swift, at home among orchids.', needs: 3_000_000, speed: 1.5, tending: 4, honey: 3, bees: 1, reach: 1 },
+  { id: 'honeybee', name: BEE_SPECIES_NAMES['honeybee'], about: BEE_SPECIES_ABOUT['honeybee'], speed: 1, tending: 1, honey: 1, bees: 0, reach: 0 },
+  { id: 'bumblebee', name: BEE_SPECIES_NAMES['bumblebee'], about: BEE_SPECIES_ABOUT['bumblebee'], speed: 1, tending: 2, honey: 1.25, bees: 0, reach: 0 },
+  { id: 'mason-bee', name: BEE_SPECIES_NAMES['mason-bee'], about: BEE_SPECIES_ABOUT['mason-bee'], speed: 1.1, tending: 2, honey: 1.5, bees: 0, reach: 1 },
+  { id: 'carpenter-bee', name: BEE_SPECIES_NAMES['carpenter-bee'], about: BEE_SPECIES_ABOUT['carpenter-bee'], speed: 1.25, tending: 3, honey: 2, bees: 1, reach: 1 },
+  { id: 'orchid-bee', name: BEE_SPECIES_NAMES['orchid-bee'], about: BEE_SPECIES_ABOUT['orchid-bee'], speed: 1.5, tending: 4, honey: 3, bees: 1, reach: 1 },
 ]
 
-export const beeSpecies = (h: HiveStats) => BEE_SPECIES.find((s) => s.id === h.species) ?? BEE_SPECIES[0]
+/** A hive's bees' species: the furthest species cell learned on the Wings spoke, else Honeybees. */
+export const beeSpecies = (h: HiveStats) =>
+  [...BEE_SPECIES].reverse().find((s) => s.id !== 'honeybee' && (h.skills as Record<string, number>)[s.id]) ?? BEE_SPECIES[0]
 /** The species a hive can evolve into next, or null at the last. */
 export const nextBeeSpecies = (h: HiveStats) => BEE_SPECIES[BEE_SPECIES.indexOf(beeSpecies(h)) + 1] ?? null
 
 export const hiveSkill = (id: HiveSkillId): HiveSkill => HIVE_SKILLS.find((s) => s.id === id)!
 export const hiveRank = (ranks: HiveSkillRanks, id: HiveSkillId): number => ranks[id] ?? 0
 
-/** Points spent in the tree: one per rank learned. */
-export const pointsSpent = (ranks: HiveSkillRanks) => HIVE_SKILLS.reduce((n, s) => n + hiveRank(ranks, s.id), 0)
-/** Honey for the next skill point, when `bought` points have been bought before. */
+/** Honeycombs one rank of a skill takes: its ring, and one for the hive's own cell. */
+export const rankCost = (s: HiveSkill) => Math.max(1, s.ring)
+/** Honeycombs put into the tree. */
+export const pointsSpent = (ranks: HiveSkillRanks) => HIVE_SKILLS.reduce((n, s) => n + hiveRank(ranks, s.id) * rankCost(s), 0)
+/** Pollen for the next honeycomb, when `bought` have been made before. */
 export const pointCost = (bought: number) =>
   FIRST_POINTS[bought] ?? Math.round(POINT_BASE * POINT_STEP ** (bought - FIRST_POINTS.length))
-/** Points spent needed before a row of the tree opens. */
-export const rowNeeds = (row: number) => row * ROW_POINTS
-export const rowOpen = (ranks: HiveSkillRanks, row: number) => pointsSpent(ranks) >= rowNeeds(row)
 
-export function hivePrerequisiteMet(ranks: HiveSkillRanks, id: HiveSkillId): boolean {
-  const req = hiveSkill(id).requires
-  return !req || hiveRank(ranks, req.id) >= req.rank
+/** The cell a skill grows from: the one before it on its spoke, or the hive's own (Worker bee). */
+export function skillBefore(id: HiveSkillId): HiveSkill | null {
+  const s = hiveSkill(id)
+  if (!s.spoke) return null
+  return HIVE_SKILLS.find((x) => x.spoke === s.spoke && x.ring === s.ring - 1) ?? hiveSkill('worker-bee')
 }
 
-/** Why the next rank of a skill can't be learned with a free point, or null when it can. */
+/** Why the next rank of a skill can't be learned, honeycombs aside, or null when it can. */
 export function cantLearn(ranks: HiveSkillRanks, id: HiveSkillId): string | null {
   const s = hiveSkill(id)
   if (hiveRank(ranks, id) >= s.maxRank) return `${s.name} is already at its highest rank.`
-  if (!rowOpen(ranks, s.row)) return `Put ${rowNeeds(s.row)} honeycombs into the tree to open this row.`
-  if (!hivePrerequisiteMet(ranks, id)) return `Learn ${hiveSkill(s.requires!.id).name} first.`
+  const before = skillBefore(id)
+  if (before && !hiveRank(ranks, before.id)) return `Learn ${before.name} first.`
   return null
 }
 
 // Effects. All take the hive (its ranks and species), so the rules stay plain functions.
 
-/** Multiplier on the honey a hive's bees bring home. */
-export const combMult = (h: HiveStats) => (1 + COMB_BONUS * hiveRank(h.skills, 'comb')) * beeSpecies(h).honey
-export const hiveName = (h: HiveStats) => HIVE_NAMES[hiveRank(h.skills, 'comb')]
+/** Multiplier on the pollen a hive's bees bring home: their species'. */
+export const combMult = (h: HiveStats) => beeSpecies(h).honey
+/** Flowers' pollen one bee can hold on a trip. */
+export const basketSize = (h: HiveStats) => BASKETS[hiveRank(h.skills, 'baskets')]
+/** Seconds a flower's pollen takes to fill. */
+export const fillSeconds = (h: HiveStats) => FILL_SECONDS * QUICK_FILL ** hiveRank(h.skills, 'quick-fill')
+/** What sweet pollen (see Sweet visits) is worth, times plain: 1 without the skill. */
+export const sweetMult = (h: HiveStats) => 1 + hiveRank(h.skills, 'sweet-visits')
+/** What rich pollen (from a bed) is worth, times plain. */
+export const richMult = (h: HiveStats) => 1 + hiveRank(h.skills, 'rich-nectar')
 /** Bees of a hive: none until Worker bee, then one more per rank of More bees and from the species. */
 export const beeCount = (h: HiveStats) =>
   hiveRank(h.skills, 'worker-bee') && hiveRank(h.skills, 'worker-bee') + hiveRank(h.skills, 'more-bees') + beeSpecies(h).bees
@@ -176,13 +210,9 @@ export const pathLength = (h: HiveStats) => BEE_PATH_LENGTH + hiveRank(h.skills,
 /** Seconds of growth a visit from a hive's bees gives a growing flower. */
 export const tendingSeconds = (h: HiveStats) => (TENDING_SECONDS[hiveRank(h.skills, 'tending') - 1] ?? 0) * beeSpecies(h).tending
 /** Seconds a bee of a hive takes from one patch to the next. */
-export const legSeconds = (h: HiveStats) => BEE_LEG_SECONDS / (1 + 0.2 * hiveRank(h.skills, 'quick-wings')) / beeSpecies(h).speed
+export const legSeconds = (h: HiveStats) => BEE_LEG_SECONDS / (1 + 0.25 * hiveRank(h.skills, 'quick-wings')) / beeSpecies(h).speed
 /** Seconds a flower a hive's bees pollinate takes to ripen. */
 export const ripenSeconds = (h: HiveStats) => POD_RIPEN_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
-/** Seconds between the seeds that drift in once a flower has bloomed. */
-export const seedSeconds = (h: HiveStats) => SEED_SECONDS * (1 - SEED_WINDS * hiveRank(h.skills, 'seed-winds'))
-/** Spaces in the seed bag. */
-export const bagSizeOf = (h: HiveStats) => SEED_BAG_SIZE + hiveRank(h.skills, 'bigger-bag')
 
 /**
  * Hive skills that were taken out of the game, with the honey they cost, refunded to old saves
