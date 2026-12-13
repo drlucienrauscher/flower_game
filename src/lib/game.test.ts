@@ -995,6 +995,19 @@ describe('hive skills', () => {
     expect(pollenWorth(t, 23)).toBeCloseTo(2 * plotNectar(t)[23] * combMult(hive(t)))
   })
 
+  it('a bed shape is found the first time its flowers stand in it, and stays found', () => {
+    const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true], 29: ['dog-rose', true], 30: ['dog-rose', true] })
+    t.beds = []
+    const lone = field({ 23: ['dog-rose', true] })
+    tick(lone, 1, Infinity, noLuck)
+    expect(lone.beds ?? []).toEqual([]) // one rose is no bed
+    tick(t, 1, Infinity, noLuck)
+    expect(t.beds).toEqual(['rose'])
+    t.plots[23] = null
+    tick(t, 1, Infinity, noLuck)
+    expect(t.beds).toEqual(['rose'])
+  })
+
   it('each bee flies a line any way it is pointed, any length the hive has; the longest grows with Longer paths', () => {
     const s = field({ 25: ['dog-rose', true], 23: ['red-rose', true] })
     s.hives = [newHive(24, 'right')]

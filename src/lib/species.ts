@@ -28,7 +28,7 @@ export const FAMILIES: Family[] = [
     name: 'Daisies',
     one: 'Daisy',
     theme: 'Beginnings',
-    mechanic: 'Cheap and quick. Where they grow decides what they become: crowded, alone or tended by bees.',
+    mechanic: 'Cheap and quick. Where they grow decides what they become: what stands around them, and where on the field.',
   },
   {
     id: 'tulip',

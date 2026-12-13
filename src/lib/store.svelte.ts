@@ -1,6 +1,7 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { family } from './species'
 import {
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
@@ -238,7 +239,9 @@ function announce(found: Discovery[]) {
 
 /** Advance the game and announce what happened: discoveries. */
 function step(dt: number, maxProducing = Infinity) {
+  const beds = game.beds?.length ?? 0
   announce(tick(game, dt, maxProducing))
+  for (const f of game.beds?.slice(beds) ?? []) notify(`You found the ${family(f).one.toLowerCase()} bed shape: its flowers shine there. See it in the codex.`)
 }
 
 export function dismissDiscovery() {

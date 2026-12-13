@@ -157,7 +157,11 @@
           <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
         {/if}
       <p class="lore">{species(flower.species).lore}</p>
-      <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
+      {#if (game.beds ?? []).includes(fam.id)}
+        <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
+      {:else}
+        <div class="shape-row"><span class="hint">{fam.name}: {fam.theme}. Their bed shape is still unknown: set them out until they stand in it.</span></div>
+      {/if}
       <div class="actions">
         {@render moveButton()}
         {#if digging === flower.id}

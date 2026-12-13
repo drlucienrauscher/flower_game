@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The codex as a menu: one tab per family, one slot per species. Anything not yet found shows a
-  // clue.
+  // The codex as a menu: one tab per family, one slot per species. Anything not yet found shows only
+  // its rarity and its riddle; a family's name and rule stay hidden until one of its flowers is
+  // found, and its bed shape until its flowers have stood in it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import ShapeIcon from './ShapeIcon.svelte'
@@ -21,6 +22,9 @@
   const found = $derived(new Set(game.codex))
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
   const fam = $derived(family(tab))
+  /** A family is known once one of its flowers is; its bed shape once a bed of it has stood. */
+  const knownFamily = (f: FamilyId) => countFor(f) > 0
+  const bedFound = $derived((game.beds ?? []).includes(tab))
   const pickedSpecies = $derived(SPECIES.find((s) => s.id === picked) ?? null)
 
   function onkey(e: KeyboardEvent) {
@@ -48,16 +52,26 @@
           aria-selected={tab === f.id}
           onclick={() => { tab = f.id; picked = null }}
         >
-          {f.name} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
+          {knownFamily(f.id) ? f.name : '???'} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
         </button>
       {/each}
     </div>
 
     <div class="family-head">
-      <ShapeIcon family={fam.id} cell={10} />
+      {#if bedFound}
+        <ShapeIcon family={fam.id} cell={10} />
+      {:else}
+        <span class="no-shape" title="Its bed shape: not found yet">?</span>
+      {/if}
       <div>
-        <strong>{fam.name}: {fam.theme}</strong>
-        <span class="hint">{fam.mechanic}</span>
+        {#if knownFamily(fam.id)}
+          <strong>{fam.name}: {fam.theme}</strong>
+          <span class="hint">{fam.mechanic}</span>
+          {#if !bedFound}<span class="hint">Its bed shape is still unknown: set its flowers out until they stand in the shape they like.</span>{/if}
+        {:else}
+          <strong>An undiscovered family</strong>
+          <span class="hint">Find one of its flowers to learn its ways.</span>
+        {/if}
       </div>
     </div>
 
@@ -159,6 +173,17 @@
     display: flex;
     flex-direction: column;
     gap: var(--p);
+  }
+  /* A bed shape not found yet: an empty frame where its shape will go. */
+  .no-shape {
+    display: grid;
+    place-items: center;
+    width: 50px;
+    height: 50px;
+    flex: none;
+    font-size: 1.6rem;
+    color: #8a7450;
+    background: var(--paper-shade);
   }
   .slots {
     display: grid;

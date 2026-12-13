@@ -163,6 +163,8 @@ export interface GameState {
   plots: (Flower | null)[]
   /** Species that have bloomed at least once. */
   codex: SpeciesId[]
+  /** Families whose bed shape the player has found, by growing their flowers in it once. */
+  beds?: FamilyId[]
   nextId: number
   totalBred: number
   /** The hives on the field, in the order they were bought. */
@@ -395,6 +397,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     if (found) discoveries.push(found)
   }
   spreadBreaks(state, dt, discoveries)
+  findBeds(state)
   for (const f of state.plots) {
     if (f?.resting === undefined) continue
     f.resting -= dt
@@ -769,6 +772,16 @@ export function setBeePath(state: GameState, at: number, k: number, want: BeePat
   bee.nectar = 0
   dropPollen(bee)
   return done(`Bee ${k + 1} now flies ${path.shape === 'loop' ? 'a ' : ''}${pathName(hive, path)}.`)
+}
+
+/** Note the families whose bed stands complete on the field: their bed shape is found for good. */
+export function findBeds(state: GameState) {
+  inBed(state).forEach((bed, i) => {
+    const f = state.plots[i]
+    if (!bed || !f) return
+    const fam = familyOf(f.species)
+    if (!(state.beds ??= []).includes(fam)) state.beds.push(fam)
+  })
 }
 
 /** Which patches hold a flower in a bed: in bloom and part of its family's complete shape. */
