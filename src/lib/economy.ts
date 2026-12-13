@@ -77,13 +77,11 @@ export const PUFF_SECONDS = 12
 export const WILD_PUFF_SECONDS = 4
 /** Honey a puff of wild pollen makes, caught by you or a bee. */
 export const WILD_PUFF_HONEY = 1
-/** A flower in bloom fills with pollen for this long; only then can a bee take it. */
-export const FILL_SECONDS = 5
 /**
- * Once full, a flower's pollen waits this long for a bee before the wind takes it as a puff (worth
- * what the bee would have brought home). So a bee that comes as it fills up collects twice as often.
+ * A flower in bloom fills with pollen for this long; then it glows, full, and its pollen waits for a
+ * bee to take it (it never blows away by itself: Knock loose shakes some free).
  */
-export const READY_SECONDS = 10
+export const FILL_SECONDS = 5
 /**
  * Seeds drift in one at a time too: once a seed is gone (caught or blown away), the next comes this
  * many seconds later, until the first flower is planted.

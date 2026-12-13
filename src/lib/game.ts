@@ -7,12 +7,12 @@ import {
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   FILL_SECONDS, FIRST_SEED_SECONDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
-  PUFF_SECONDS, READY_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
+  PUFF_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, richMult, skillPrice, sweetMult,
+  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, skillPrice, sweetMult,
   GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
@@ -34,8 +34,8 @@ export interface Flower {
   /** A bee with Tending bees visited it while it grew (some sports need it). */
   tended?: boolean
   /**
-   * Seconds since a bee last took its pollen, while in bloom: it fills for FILL_SECONDS, then a bee
-   * can take it for READY_SECONDS, and then the wind takes it as a puff and it fills again.
+   * Seconds since a bee last took its pollen, while in bloom (counted up to the fill time): it fills
+   * for FILL_SECONDS, then it is full and waits for a bee, however long that takes.
    */
   idle?: number
   /** A bee came by while it filled (Sweet visits): its next pollen taken is worth sweetMult times. */
@@ -387,7 +387,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   drift(state, dt, rng)
   const flying = Math.min(dt, maxProducing)
   flyBees(state, flying, rng)
-  letPollenGo(state, dt, rng)
+  fillFlowers(state, dt, grownAt)
   thinPuffs(state)
   moveAir(state, dt)
   return discoveries
@@ -731,14 +731,26 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   if (f && !isMature(f)) tend(state, hive, at)
   if (!inBloom(f)) return
   // Its pollen can only be taken once it has filled (see pollenReady). Taken `elapsed` seconds into
-  // the step: letPollenGo() adds the whole step afterwards.
+  // the step: fillFlowers() adds the whole step afterwards.
   if (!pollenReady(f, elapsed, fillSeconds(hive))) {
     if (sweetMult(hive) > 1) f.sweet = true
   } else if ((bee.loads ?? 0) < basketSize(hive)) {
-    bee.nectar = (bee.nectar ?? 0) + pollenWorth(state, at) / combMult(hive)
+    const worth = pollenWorth(state, at)
+    bee.nectar = (bee.nectar ?? 0) + worth / combMult(hive)
     bee.loads = (bee.loads ?? 0) + 1
     delete f.sweet
     f.idle = -elapsed
+    // Knock loose: some of it shaken free as a puff, on top.
+    const knock = knockShare(hive)
+    if (knock > 0) {
+      const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
+      const a = rng() * 2 * Math.PI
+      const life = puffLife(hive)
+      state.puffs.push({
+        id: state.nextId++, at, age: later, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)],
+        honey: worth * knock, ...(life !== PUFF_SECONDS ? { life } : {}),
+      })
+    }
   }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
     if (f.resting === undefined && !bagFull(state)) {
@@ -792,16 +804,12 @@ function tend(state: GameState, hive: Hive, at: number) {
 /** Seconds a flower's pollen takes to fill in this garden (Quick fill shortens it). */
 export const gardenFill = (state: GameState) => (state.hives[0] ? fillSeconds(state.hives[0]) : FILL_SECONDS)
 
-/** Seconds of one pollen cycle of a flower nobody visits: filling, ready, then blown away. */
-export const pollenCycle = (fill = FILL_SECONDS) => fill + READY_SECONDS
-export const POLLEN_CYCLE = pollenCycle()
-
 /**
  * True when a flower in bloom has pollen a bee can take, `elapsed` seconds into the current step:
- * its idle time (as of the step's start) falls in the ready part of its cycle.
+ * it has filled since it bloomed or a bee last took it.
  */
 export function pollenReady(f: Flower, elapsed = 0, fill = FILL_SECONDS): boolean {
-  return ((f.idle ?? 0) + elapsed) % pollenCycle(fill) >= fill
+  return (f.idle ?? 0) + elapsed >= fill
 }
 
 /** Seconds a flower's puff takes to fade in as it leaves the flower, and any puff to fade out. */
@@ -1055,32 +1063,19 @@ function drift(state: GameState, dt: number, rng: Rng) {
 }
 
 /**
- * After the bees have flown dt seconds: a flower in bloom whose pollen no bee took while it was
- * ready lets it go as a puff, worth what a bee would have brought home (its nectar times the
- * comb), and starts filling again.
+ * After the bees have flown dt seconds: flowers in bloom fill with pollen again (up to full, where
+ * they wait for a bee). Nothing blows away by itself.
  */
-function letPollenGo(state: GameState, dt: number, rng: Rng) {
-  const side = FIELD_SIDE
-  const every = pollenCycle(gardenFill(state))
-  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_SECONDS
-  let nectar: number[] | null = null
+function fillFlowers(state: GameState, dt: number, grownAt: number[]) {
+  const fill = gardenFill(state)
   state.plots.forEach((f, i) => {
     if (!inBloom(f)) {
       delete state.plots[i]?.idle
       return
     }
-    f.idle = (f.idle ?? 0) + dt
-    if (f.idle < every) return
-    f.idle %= every
-    if (f.idle >= life) return
-    nectar ??= plotNectar(state)
-    const [c, r] = [i % side, Math.floor(i / side)]
-    const a = rng() * 2 * Math.PI
-    state.puffs.push({
-      id: state.nextId++, at: i, age: f.idle, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)],
-      honey: pollenWorth(state, i, nectar), ...(life !== PUFF_SECONDS ? { life } : {}),
-    })
-    delete f.sweet
+    // A flower that bloomed partway through the step has only filled since then.
+    const since = Number.isFinite(grownAt[i]) ? grownAt[i] : 0
+    f.idle = Math.min(fill, (f.idle ?? 0) + dt - since)
   })
 }
 

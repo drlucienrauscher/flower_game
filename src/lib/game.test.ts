@@ -18,14 +18,14 @@ import {
 } from './legacy'
 import {
   BEE_LEG_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
-  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, READY_SECONDS, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
+  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
-  BASKETS, BEE_SPECIES, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, hiveSkill, combMult,
+  BASKETS, BEE_SPECIES, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, hiveSkill, combMult,
   skillPrice, skillBefore, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -1175,22 +1175,39 @@ describe('pollen', () => {
     expect(s.honey).toBe(GOLDEN_HONEY)
   })
 
-  it('a flower fills, then is ready; a bee takes it only when ready, else the wind does, as a puff worth a bee trip', () => {
+  it('a flower fills, then waits full for a bee: its pollen never blows away by itself', () => {
     const s = pathField({ 23: ['red-tulip', true], 10: ['red-tulip', true] })
     s.plots[10]!.idle = 0
-    s.plots[23]!.idle = 0
     expect(pollenReady(s.plots[10]!)).toBe(false) // just emptied: filling
-    tick(s, FILL_SECONDS + READY_SECONDS - 1, Infinity, noLuck)
-    expect(s.puffs).toHaveLength(0)
-    expect(pollenReady(s.plots[10]!)).toBe(true) // full, and waiting
+    tick(s, FILL_SECONDS - 1, Infinity, noLuck)
+    expect(pollenReady(s.plots[10]!)).toBe(false)
     tick(s, 2, Infinity, noLuck)
-    const off = s.puffs.filter((p) => p.at === 10)
-    expect(off).toHaveLength(1)
-    expect(off[0].honey).toBeCloseTo(plotNectar(s)[10] * combMult(hive(s)))
-    expect(s.plots[10]!.idle).toBeCloseTo(1) // filling again
-    expect(s.puffs.some((p) => p.at === 23)).toBe(false) // the bee takes 23's pollen once it is ready
+    expect(pollenReady(s.plots[10]!)).toBe(true) // full, and waiting
     tick(s, 600, Infinity, noLuck)
-    expect(s.puffs.some((p) => p.at === 23)).toBe(false)
+    expect(pollenReady(s.plots[10]!)).toBe(true) // still waiting
+    expect(s.puffs.filter((p) => p.at !== undefined)).toHaveLength(0) // nothing blew away
+    // A flower that has just bloomed fills first.
+    const t = field({ 30: 'common-daisy' })
+    tick(t, plotTimeToBloom(t, 30) + FILL_SECONDS / 2, 0, noLuck)
+    expect(inBloom(t.plots[30])).toBe(true)
+    expect(pollenReady(t.plots[30]!)).toBe(false)
+  })
+
+  it('Knock loose: as a bee takes a flower\'s pollen it shakes a share loose as a puff, on top', () => {
+    const s = pathField({ 23: ['red-tulip', true] })
+    s.nextPuff = Infinity
+    s.nextSeed = Infinity
+    leg(s)
+    expect(s.puffs).toHaveLength(0) // not without the skill
+    const worth = pollenWorth(s, 23)
+    s.plots[23]!.idle = FILL_SECONDS
+    expect(learnHiveSkill(s, 22, 'sweet-visits').ok).toBe(false) // Knock loose comes first on the Pollen spoke
+    expect(teach(s, 22, 'knock-loose').ok).toBe(true)
+    leg(s) // home
+    leg(s) // back at 23, full again
+    const off = s.puffs.filter((p) => p.at === 23)
+    expect(off).toHaveLength(1)
+    expect(off[0].honey).toBeCloseTo(worth * KNOCK[1])
   })
 
   it('a bee only takes pollen that has filled: visiting every 4 seconds, it empties a flower every 8', () => {

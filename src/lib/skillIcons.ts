@@ -90,6 +90,17 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..k.g.k..',
     '....g....',
   ], { y: '#f6d040', Y: '#ffffff', g: '#4caa3c', k: INK }),
+  'knock-loose': sprite([
+    '.k.....k.',
+    '..k...k..',
+    '.........',
+    '...y.y...',
+    '..yyyyy..',
+    '.yywyyyy.',
+    '..yyyyy..',
+    '.k.y.y.k.',
+    'k.......k',
+  ], { k: '#8a5a10', y: '#ffe680', w: '#fffbe0' }),
   'sweet-visits': sprite([
     '..p...p..',
     '.ppp.ppp.',

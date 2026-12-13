@@ -140,7 +140,7 @@
             <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On a path of hive {v.n}, patch {v.at} from the hive.</p>
           {/each}
         {:else}
-          <p class="sub warn">No bee visits it, so its pollen blows away on the wind. Put it on a hive's path, or catch the puffs.</p>
+          <p class="sub warn">No bee visits it, so its pollen just waits. Put it on a bee's path.</p>
         {/if}
         {#if flower.resting}
           <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
