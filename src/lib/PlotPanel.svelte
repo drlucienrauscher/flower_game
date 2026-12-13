@@ -10,7 +10,7 @@
   } from './economy'
   import {
     bagFull, beeRoute, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, underThorns, needsHost, digUp,
+    honeyMultipliers, underThorns, needsHost, digUp, pollenIn,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth } from './format'
@@ -142,6 +142,10 @@
         {:else}
           <p class="sub warn">No bee visits it, so its pollen just waits. Put it on a bee's path.</p>
         {/if}
+        {@const wait = pollenIn(game, flower)}
+        <p class="sub">
+          <PixelSprite grid={ICONS.pollen} scale={2} />{wait > 0 ? `Fills with pollen again in ${formatDuration(wait)}.` : 'Full of pollen: waiting for a bee.'}
+        </p>
         {#if flower.resting}
           <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
         {/if}

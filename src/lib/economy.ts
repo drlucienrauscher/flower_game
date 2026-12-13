@@ -51,13 +51,13 @@ const BASE_HONEY_RATE = 0.2
 
 /*
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
- * A bee gathers nectar from every flower in bloom it visits; it turns to honey in its own hive only
- * if the bee comes home carrying pollen. It carries the pollen of the last flower it touched;
+ * A bee takes the pollen of every flower full of it that it visits, home to its hive. It also
+ * carries on the pollen of the last flower it took pollen from;
  * a flower of the same family that it brings pollen to is pollinated and lets a seed drift off. At the hive
  * the bee drops its pollen. Each hive's skill tree (hives.ts) adds paths, bees and more.
  */
 /** Seconds a bee takes to fly from one patch of its path to the next. */
-export const BEE_LEG_SECONDS = 2
+export const BEE_LEG_SECONDS = 3
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
 /**
@@ -82,6 +82,8 @@ export const WILD_PUFF_HONEY = 1
  * bee to take it (it never blows away by itself: Knock loose shakes some free).
  */
 export const FILL_SECONDS = 5
+/** Each flower level above the first takes this many times longer to fill with pollen. */
+export const FILL_STEP = 2
 /**
  * Seeds drift in one at a time too: once a seed is gone (caught or blown away), the next comes this
  * many seconds later, while you have fewer than FIRST_SEEDS seeds and flowers together.

@@ -9,7 +9,7 @@ import {
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
-  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, inBed,
+  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, inBed,
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
@@ -18,14 +18,14 @@ import {
 } from './legacy'
 import {
   BEE_LEG_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
-  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
+  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
-  BASKETS, BEE_SPECIES, GATHERER_SPEED, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
+  BASKETS, BEE_SPECIES, BUZZ, GATHERER_SPEED, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillBefore, skillNeeds, cantLearn, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -69,7 +69,7 @@ function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameSta
   for (const [i, v] of Object.entries(cells)) {
     const [id, grown] = Array.isArray(v) ? v : [v, false]
     // A grown flower starts full of pollen, so a bee's first visit takes it.
-    s.plots[+i] = { id: s.nextId++, species: id, growth: grown ? growthNeeded(id) : 0, ...(grown ? { idle: FILL_SECONDS } : {}) }
+    s.plots[+i] = { id: s.nextId++, species: id, growth: grown ? growthNeeded(id) : 0, ...(grown ? { idle: flowerFill(undefined, id) } : {}) }
   }
   return s
 }
@@ -497,10 +497,9 @@ describe('game', () => {
     expect(bee(s).carry).toBeNull() // the bee leaves its pollen there
     expect(s.honey).toBe(0) // nectar only turns to honey at home
     leg(s, luck)
-    expect(bee(s).carry).toBe('red-tulip') // picks the red up again on the way back
+    expect(bee(s).carry).toBeNull() // the red is still filling on the way back: no pollen to pick up
     leg(s, luck)
-    expect(bee(s).carry).toBeNull() // dropped at the hive
-    expect(s.honey).toBeCloseTo(nectar[23] + nectar[24]) // home with pollen: the whole trip's (23 had not refilled the second time)
+    expect(s.honey).toBeCloseTo(nectar[23] + nectar[24]) // home: the whole trip's pollen (23 had not refilled the second time)
     expect(seedOff(s, 23)).toBeUndefined()
     // Next rounds: the yellow rests, and the red never pollinates itself.
     tick(s, 8 * BEE_LEG_SECONDS, Infinity, luck)
@@ -544,6 +543,7 @@ describe('game', () => {
     leg(s)
     expect(seedOff(s, 24)).toBeUndefined()
     expect(bee(s).carry).toBe('red-tulip')
+    s.plots[23]!.idle = flowerFill(hive(s), 'red-rose') // full again
     leg(s)
     expect(seedOff(s, 23)).toBeUndefined() // tulip pollen does nothing for a rose
     expect(bee(s).carry).toBe('red-rose')
@@ -596,7 +596,7 @@ describe('game', () => {
     expect(flowerSeeds(s)).toHaveLength(1)
     expect(seedOff(s, 24)).toMatchObject({ species: 'red-tulip', label: 'Red Tulip × Red Tulip' })
     // While it rests, the bee still crosses it but no seed comes.
-    tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck)
+    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck)
     expect(flowerSeeds(s)).toHaveLength(1)
     // Rested, it seeds again; with the bag full it doesn't, and doesn't rest either.
     tick(s, SEED_REST_SECONDS, Infinity, noLuck)
@@ -916,7 +916,7 @@ describe('hive skills', () => {
     const d = field({ 25: 'common-daisy', 26: ['common-daisy', true] })
     d.hives = [newHive(24, 'right')]
     d.hives[0].skills = { tending: 3 }
-    d.plots[25]!.growth = growthNeeded('common-daisy') - 3 // 2 seconds of growing, then the visit
+    d.plots[25]!.growth = growthNeeded('common-daisy') - (BEE_LEG_SECONDS + 1) // a leg of growing, then the visit
     tick(d, BEE_LEG_SECONDS, Infinity, noLuck)
     expect(isMature(d.plots[25])).toBe(false)
     tick(d, 0.01, Infinity, noLuck)
@@ -1266,14 +1266,29 @@ describe('pollen', () => {
     expect(off[0].honey).toBeCloseTo(worth * KNOCK[1])
   })
 
-  it('a bee only takes pollen that has filled: visiting every 4 seconds, it empties a flower every 8', () => {
+  it('a bee only takes pollen that has filled: it empties a flower on the first visit after it is full', () => {
     const s = pathField({ 23: ['red-tulip', true] })
     s.hives[0].skills = { 'worker-bee': 1 } // one patch: 23 and home, a visit every 2 legs
     resetBees(s.hives[0])
-    tick(s, 80 + 0.01, Infinity, noLuck)
-    // Visits at 2, 6, 10, ...: filled at 6 (5s), then 14, 22, ... : one in two visits.
-    expect(s.honey / plotNectar(s)[23]).toBeCloseTo(10, 0)
-    expect(beeHoneyPerMinute(s, s.hives[0], bee(s))).toBeCloseTo((plotNectar(s)[23] * 60) / 8)
+    const every = 2 * BEE_LEG_SECONDS
+    const emptied = every * Math.ceil(flowerFill(hive(s), 'red-tulip') / every) // seconds between takes
+    expect(emptied).toBeGreaterThan(every) // it fills slower than the bee comes back
+    tick(s, 20 * emptied, Infinity, noLuck)
+    expect(s.honey / plotNectar(s)[23]).toBeCloseTo(20, -0.5)
+    expect(beeHoneyPerMinute(s, s.hives[0], bee(s))).toBeCloseTo((plotNectar(s)[23] * 60) / emptied)
+  })
+
+  it('a flower fills more slowly the higher its level; Buzzing visits cut the wait; the panel shows it', () => {
+    expect(flowerFill(undefined, 'common-daisy')).toBe(FILL_SECONDS)
+    expect(flowerFill(undefined, 'red-tulip')).toBe(FILL_SECONDS * FILL_STEP)
+    const s = pathField({ 23: ['common-daisy', true] })
+    s.plots[23]!.idle = 1
+    expect(pollenIn(s, s.plots[23]!)).toBe(FILL_SECONDS - 1)
+    hive(s).skills.buzzing = 2
+    hive(s).bees[0].left = 0.001
+    tick(s, 0.001, Infinity, noLuck) // the bee reaches 23 while it fills
+    expect(pollenIn(s, s.plots[23]!)).toBeCloseTo((FILL_SECONDS - 1) * (1 - BUZZ[2]), 1)
+    expect(bee(s).carry).toBeNull() // nothing to pick up while filling
   })
 
   it('paused, the garden stands still: nothing grows, fills, drifts or flies, and pollen can\'t be caught', () => {

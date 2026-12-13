@@ -11,7 +11,7 @@ export type HiveSkillId =
   | 'more-bees' | 'quick-wings' | 'bumblebee' | 'mason-bee' | 'carpenter-bee' | 'orchid-bee'
   | 'baskets'
   | 'seeding' | 'tending' | 'quick-fill' | 'quick-ripening' | 'master-tending'
-  | 'knock-loose' | 'sweet-visits' | 'rich-nectar'
+  | 'knock-loose' | 'buzzing' | 'sweet-visits' | 'rich-nectar'
   | 'linger' | 'hive-pull'
   | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'strong-legs'
 
@@ -61,6 +61,8 @@ export const TENDING_RANKS = 6
 export const KNOCK = [0, 0.25, 0.5, 1]
 /** Each rank of Quick fill makes a flower's pollen fill in this share of the time. */
 export const QUICK_FILL = 0.6
+/** Share of a filling flower's wait a bee's visit cuts, by rank of Buzzing. */
+export const BUZZ = [0, 0.25, 0.5, 0.75]
 /** Pollen for the Worker bee: the first minutes of clicking pollen buy it. */
 export const WORKER_BEE_PRICE = 10
 /** Pollen for Seeding, first on the Blooms spoke: a price of its own, like the Worker bee's. */
@@ -176,11 +178,15 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: `As a bee takes a flower's pollen it knocks some loose, on top: a puff worth ${KNOCK.slice(1).map((k) => `${k * 100}%`).join(', then ')} of it, drifting off for you, your gatherers or the hive's pull to catch`,
   },
   {
-    id: 'sweet-visits', spoke: 'pollen', ring: 2, name: 'Sweet visits', maxRank: 2,
+    id: 'buzzing', spoke: 'pollen', ring: 2, name: 'Buzzing', maxRank: BUZZ.length - 1,
+    effect: `A bee passing a flower that is still filling buzzes it: it cuts ${BUZZ.slice(1).map((b) => `${b * 100}%`).join(', then ')} off the time left until its pollen is full again`,
+  },
+  {
+    id: 'sweet-visits', spoke: 'pollen', ring: 3, name: 'Sweet visits', maxRank: 2,
     effect: "A bee that comes by while a flower is still filling makes its pollen sweet: the next pollen taken from it is worth double (triple at rank 2)",
   },
   {
-    id: 'rich-nectar', spoke: 'pollen', ring: 3, name: 'Rich nectar', maxRank: 2,
+    id: 'rich-nectar', spoke: 'pollen', ring: 4, name: 'Rich nectar', maxRank: 2,
     effect: 'Pollen taken from a flower in a bed (rich pollen) is worth double (triple at rank 2)',
   },
   {
@@ -282,6 +288,8 @@ export const fillSeconds = (h: HiveStats) => FILL_SECONDS * QUICK_FILL ** hiveRa
 /** Share of a flower's pollen a bee knocks loose as it takes it (0 without Knock loose). */
 export const knockShare = (h: HiveStats) => KNOCK[hiveRank(h.skills, 'knock-loose')]
 /** What sweet pollen (see Sweet visits) is worth, times plain: 1 without the skill. */
+/** Share of a filling flower's wait a bee's visit cuts (0 without Buzzing). */
+export const buzzShare = (h: HiveStats) => BUZZ[hiveRank(h.skills, 'buzzing')]
 export const sweetMult = (h: HiveStats) => 1 + hiveRank(h.skills, 'sweet-visits')
 /** What rich pollen (from a bed) is worth, times plain. */
 export const richMult = (h: HiveStats) => 1 + hiveRank(h.skills, 'rich-nectar')

@@ -183,7 +183,7 @@
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
-          {#if inBloom(flower) && pollenReady(flower, 0, gardenFill(game))}
+          {#if inBloom(flower) && pollenReady(flower, 0, gardenFill(game, flower.species))}
             <div class="pollen" title="Full of pollen: it waits for a bee to take it home"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
           {/if}
           {#if progress < 1}

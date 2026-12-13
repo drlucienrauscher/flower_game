@@ -6,13 +6,13 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
-  FILL_SECONDS, FIRST_SEED_SECONDS, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
+  FILL_SECONDS, FILL_STEP, FIRST_SEED_SECONDS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, skillPrice, sweetMult,
+  basketSize, beeCount, beeSpecies, cantLearn, combMult, buzzShare, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, skillPrice, sweetMult,
   gathererSpeed, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
@@ -114,7 +114,7 @@ export interface Bee {
   carryFrom?: number
   /** The pollen came from a flower in a bed (its family's shape): only rich pollen can make a hybrid. */
   rich?: boolean
-  /** Nectar gathered on this trip; it becomes honey only if the bee gets home carrying pollen. */
+  /** Pollen taken on this trip, brought home to the jar. */
   nectar?: number
   /** Flowers whose pollen it has taken this trip: it takes no more once its basket is full. */
   loads?: number
@@ -610,21 +610,20 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
 
 /**
  * Pollen a bee brings home a minute with the garden as it stands: the pollen of every flower in
- * bloom on its route (see pollenWorth), as much as its basket holds. A flower's pollen fills for FILL_SECONDS before a bee
+ * bloom on its route (see pollenWorth), as much as its basket holds. A flower's pollen fills (flowerFill) before a bee
  * can take it, so a bee that comes back sooner waits for the next visit after it has filled. It is
- * an estimate for laying out the garden: it counts every trip as coming home with pollen (a bee
- * whose last flower it pollinates makes less), each bee as alone on its flowers, and sprouts only
- * once they bloom.
+ * an estimate for laying out the garden: it counts each bee as alone on its flowers (no Buzzing),
+ * and sprouts only once they bloom.
  */
 export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar = plotNectar(state)): number {
   if (bee.asleep) return 0
   const route = beeRoute(hive, bee)
   const trip = route.length * legSeconds(hive)
-  const fill = fillSeconds(hive)
   let perMinute = 0
   let perTrip = 0
   for (const at of new Set(route)) {
     if (at === hive.at || !nectar[at]) continue
+    const fill = flowerFill(hive, state.plots[at]!.species)
     const every = trip / route.filter((x) => x === at).length
     const takes = trip / (every * Math.ceil(fill / every - 1e-9)) // times a trip it is emptied
     perTrip += takes
@@ -710,19 +709,20 @@ function dropPollen(bee: Bee) {
 
 /**
  * A bee arrives at a patch.
- * - At its hive: if it brings pollen home, the nectar of the trip becomes honey in the jar (more
- *   with a richer comb); without pollen the nectar is lost. Either way it drops its load.
- * - At a flower in bloom it gathers nectar. With Seeding, a flower that gets pollen of its own
+ * - At its hive: the pollen of the trip goes into the jar (more with a richer comb), and it drops
+ *   the pollen it carries.
+ * - At a flower in bloom full of pollen it takes it (as much as its basket holds). With Seeding, a flower that gets pollen of its own
  *   family (not its own) is pollinated: it stays in bloom and lets a seed go, drifting off like pollen for you to
  *   catch (only rich pollen can make a hybrid; plain pollen gives a seed of one of the parents). It
  *   then rests a while (seedRest) before it can seed again, and no seed comes while the bag is
  *   full. Either way the bee leaves the pollen there.
- *   Otherwise the bee takes the flower's pollen: rich from a bed, plain from anywhere else.
+ *   Otherwise it carries the flower's pollen on, if the flower had any: rich from a bed, plain
+ *   from anywhere else. A flower still filling has none to give.
  * Empty patches and sprouts change nothing.
  */
 function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: number, rng: Rng, elapsed = 0) {
   if (at === hive.at) {
-    if (bee.carry && bee.nectar) {
+    if (bee.nectar) {
       const honey = bee.nectar * combMult(hive)
       state.honey += honey
       hive.made += honey
@@ -737,8 +737,13 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   if (!inBloom(f)) return
   // Its pollen can only be taken once it has filled (see pollenReady). Taken `elapsed` seconds into
   // the step: fillFlowers() adds the whole step afterwards.
-  if (!pollenReady(f, elapsed, fillSeconds(hive))) {
+  const fill = flowerFill(hive, f.species)
+  const ready = pollenReady(f, elapsed, fill)
+  if (!ready) {
     if (sweetMult(hive) > 1) f.sweet = true
+    // Buzzing: the visit cuts a share off the wait.
+    const buzz = buzzShare(hive)
+    if (buzz > 0) f.idle = (f.idle ?? 0) + (fill - (f.idle ?? 0) - elapsed) * buzz
   } else if ((bee.loads ?? 0) < basketSize(hive)) {
     const worth = pollenWorth(state, at)
     bee.nectar = (bee.nectar ?? 0) + worth / combMult(hive)
@@ -774,7 +779,8 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     dropPollen(bee)
     return
   }
-  if (staining(bee, f.species)) return
+  // It only picks up pollen a flower has: none while it is filling.
+  if (!ready || staining(bee, f.species)) return
   bee.carry = f.species
   bee.carryFrom = at
   if (inBed(state)[at]) bee.rich = true
@@ -806,8 +812,18 @@ function tend(state: GameState, hive: Hive, at: number) {
   f.tended = true
 }
 
-/** Seconds a flower's pollen takes to fill in this garden (Quick fill shortens it). */
-export const gardenFill = (state: GameState) => (state.hives[0] ? fillSeconds(state.hives[0]) : FILL_SECONDS)
+/**
+ * Seconds a flower's pollen takes to fill: FILL_SECONDS at level 1, FILL_STEP times longer each
+ * level up; the hive's Quick fill shortens it.
+ */
+export const flowerFill = (hive: Hive | undefined, id: SpeciesId) =>
+  (hive ? fillSeconds(hive) : FILL_SECONDS) * FILL_STEP ** (flowerLevel(id) - 1)
+
+/** Seconds a flower's pollen takes to fill in this garden. */
+export const gardenFill = (state: GameState, id: SpeciesId) => flowerFill(state.hives[0], id)
+
+/** Seconds until a flower in bloom is full of pollen again (0 when it is full). */
+export const pollenIn = (state: GameState, f: Flower) => Math.max(0, gardenFill(state, f.species) - (f.idle ?? 0))
 
 /**
  * True when a flower in bloom has pollen a bee can take, `elapsed` seconds into the current step:
@@ -1075,12 +1091,12 @@ function drift(state: GameState, dt: number, rng: Rng) {
  * they wait for a bee). Nothing blows away by itself.
  */
 function fillFlowers(state: GameState, dt: number, grownAt: number[]) {
-  const fill = gardenFill(state)
   state.plots.forEach((f, i) => {
     if (!inBloom(f)) {
       delete state.plots[i]?.idle
       return
     }
+    const fill = gardenFill(state, f.species)
     // A flower that bloomed partway through the step has only filled since then.
     const since = Number.isFinite(grownAt[i]) ? grownAt[i] : 0
     f.idle = Math.min(fill, (f.idle ?? 0) + dt - since)

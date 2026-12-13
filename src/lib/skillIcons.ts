@@ -101,6 +101,7 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '.k.y.y.k.',
     'k.......k',
   ], { k: '#8a5a10', y: '#ffe680', w: '#fffbe0' }),
+  buzzing: ICONS.bee,
   'sweet-visits': sprite([
     '..p...p..',
     '.ppp.ppp.',
