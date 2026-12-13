@@ -1,5 +1,6 @@
 <script lang="ts">
   // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
+  import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
@@ -64,21 +65,24 @@
   }
 
   /**
-   * Gatherer bees, drawn where they are (snapped to the art grid), facing the way they fly: to the
-   * puff they are after, or home.
+   * Gatherer bees out of the hive, drawn where they are (snapped to the art grid), facing the way
+   * they fly: to the puff they are after, or home. One idling at home, with nothing to fetch or
+   * carry, is inside the hive and not drawn: it fades out going in, and in coming out.
    */
   const gatherers = $derived(
     game.hives.flatMap((hive) =>
-      (hive.gatherers ?? []).map((g, k) => {
+      (hive.gatherers ?? []).flatMap((g, k) => {
+        const [hx, hy] = [hive.at % FIELD_SIDE, Math.floor(hive.at / FIELD_SIDE)]
+        if (g.target === undefined && g.load.length === 0 && Math.hypot(g.x - hx, g.y - hy) < 0.05) return []
         const aim = g.target !== undefined ? game.puffs.find((p) => p.id === g.target) : undefined
         const toX = aim ? puffSpot(aim)[0] : hive.at % FIELD_SIDE
         const snap = (v: number) => Math.round(v / 3) * 3
-        return {
+        return [{
           key: `${hive.at}-g${k}`,
           full: g.load.length > 0,
           left: toX < g.x - 0.01,
           style: `left: ${snap(GAP + g.x * (TILE + GAP) + TILE / 2 - 15)}px; top: ${snap(GAP + g.y * (TILE + GAP) + TILE / 2 - 18)}px`,
-        }
+        }]
       }),
     ),
   )
@@ -90,8 +94,14 @@
     return `left: ${snap(GAP + x * (TILE + GAP) + TILE / 2 - 10)}px; top: ${snap(GAP + y * (TILE + GAP) + TILE / 2 - 9)}px`
   }
 
-  /** "+honey" labels rising from where a puff was caught, for a moment. */
-  let pops = $state<{ id: number; style: string; text: string }[]>([])
+  /** "+honey" labels rising from where a puff was caught, or above the hive, for a moment. */
+  let pops = $state<{ id: string; style: string; text: string }[]>([])
+  let popId = 0
+  function popUp(style: string, text: string) {
+    const pop = { id: `p${popId++}`, style, text }
+    pops.push(pop)
+    setTimeout(() => (pops = pops.filter((x) => x.id !== pop.id)), 900)
+  }
   function catchIt(p: Puff) {
     const style = puffStyle(p)
     const before = game.honey
@@ -100,10 +110,37 @@
       if (p.seed) act(() => out) // say why (a full bag)
       return
     }
-    const pop = { id: p.id, style, text: p.seed ? '+1 seed' : `+${formatNumber(game.honey - before)}` }
-    pops.push(pop)
-    setTimeout(() => (pops = pops.filter((x) => x.id !== pop.id)), 900)
+    if (game.hives[0]) seenMade.set(game.hives[0].at, game.hives[0].made) // popped here, not at the hive
+    popUp(style, p.seed ? '+1 seed' : `+${formatNumber(game.honey - before)}`)
   }
+
+  // Pollen the bees bring home (path bees, gatherers, the hive's pull) pops up above the hive:
+  // what each hive has made since it last popped, gathered over a moment so a stream of small
+  // catches makes one number.
+  const POP_EVERY = 400
+  const seenMade = new Map<number, number>()
+  let popTimer: ReturnType<typeof setTimeout> | null = null
+  function popHives() {
+    popTimer = null
+    for (const h of game.hives) {
+      const seen = seenMade.get(h.at) ?? h.made
+      seenMade.set(h.at, h.made)
+      const gain = h.made - seen
+      if (gain < 0.5) continue
+      const [c, r] = [h.at % FIELD_SIDE, Math.floor(h.at / FIELD_SIDE)]
+      const snap = (v: number) => Math.round(v / 3) * 3
+      popUp(`left: ${snap(GAP + c * (TILE + GAP) + TILE / 2 - 12)}px; top: ${snap(GAP + r * (TILE + GAP) - 6)}px`, `+${formatNumber(gain)}`)
+    }
+  }
+  $effect(() => {
+    for (const h of game.hives) {
+      if (!seenMade.has(h.at)) seenMade.set(h.at, h.made) // nothing to show for what came before
+      else if (h.made - seenMade.get(h.at)! >= 0.5 && !popTimer) popTimer = setTimeout(popHives, POP_EVERY)
+    }
+  })
+  $effect(() => () => {
+    if (popTimer) clearTimeout(popTimer)
+  })
 
   function onkey(e: KeyboardEvent, i: number) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -184,7 +221,7 @@
       </button>
     {/each}
     {#each gatherers as g (g.key)}
-      <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee">
+      <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee" transition:fade={{ duration: 250 }}>
         <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
       </div>
     {/each}
