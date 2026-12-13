@@ -10,6 +10,8 @@
   import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
+  import { NECTAR_SECONDS, formatDuration, formatNumber, honeyPerSecond } from './economy'
+  import { gardenFill } from './game'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -79,6 +81,11 @@
         {@const s = pickedSpecies}
         <div class="info">
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
+          <!-- Its stats: what a bee's visit takes (Yield), and how soon it is full again (Refill, with this hive's Quick fill). -->
+          <dl class="stats">
+            <div title="Pollen a bee takes from it in one visit, before any bed bonus"><dt>Yield</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(honeyPerSecond(s.id) * NECTAR_SECONDS)}</dd></div>
+            <div title="How long it takes to fill with pollen again after a bee takes it"><dt>Refill</dt><dd><PixelSprite grid={ICONS.pollen} scale={2} />{formatDuration(gardenFill(game, s.id))}</dd></div>
+          </dl>
           <em>{s.lore}</em>
           <em class="poem riddle">{s.clue}</em>
           {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
@@ -217,6 +224,29 @@
     padding-left: calc(2 * var(--p));
     border-left: var(--p) solid var(--paper-shade);
     color: var(--muted);
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(2 * var(--p)) calc(4 * var(--p));
+    margin: 0;
+    padding: calc(2 * var(--p));
+    background: var(--paper-shade);
+  }
+  .stats div {
+    display: flex;
+    flex-direction: column;
+  }
+  .stats dt {
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .stats dd {
+    display: flex;
+    align-items: center;
+    gap: var(--p);
+    margin: 0;
+    font-weight: bold;
   }
   .info .how {
     color: var(--text);

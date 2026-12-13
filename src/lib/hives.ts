@@ -211,7 +211,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'strong-legs', spoke: 'gatherers', ring: 4, name: 'Strong legs', maxRank: GATHERER_LIFT.length - 1,
-    effect: `Gatherers lift heavier pollen: weight ${GATHERER_LIFT.slice(1).join(', then ')} (they start at ${GATHERER_LIFT[0]}). Pollen weighs more the more it is worth: about its flower's level`,
+    effect: `Gatherers lift heavier pollen: weight ${GATHERER_LIFT.slice(1).join(', then ')} (they start at ${GATHERER_LIFT[0]}). Pollen weighs more the more it is worth: rarer flowers' is heavier`,
   },
 ]
 
