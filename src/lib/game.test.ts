@@ -378,6 +378,27 @@ describe('game', () => {
     expect(s.plots).toHaveLength(49)
   })
 
+  it('the meadow\'s seeds come quickly until you have two seeds and flowers together, then rarely', () => {
+    const s = newGame()
+    s.nextPuff = Infinity
+    s.nextSeed = 0
+    tick(s, 0.1, Infinity, noLuck)
+    const first = s.puffs.find((p) => p.seed)!
+    first.age = PUFF_SECONDS / 2
+    expect(catchPuff(s, first.id).ok).toBe(true)
+    expect(plant(s, s.seeds[0].id, 25).ok).toBe(true) // one flower, no seeds: still quick
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.nextSeed).toBeCloseTo(FIRST_SEED_SECONDS - 0.1)
+    s.nextSeed = 0
+    tick(s, 0.1, Infinity, noLuck)
+    const second = s.puffs.find((p) => p.seed)!
+    second.age = PUFF_SECONDS / 2
+    expect(catchPuff(s, second.id).ok).toBe(true) // a flower and a seed: two
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS - 0.1)
+    expect(SEED_SECONDS).toBeGreaterThanOrEqual(100 * FIRST_SEED_SECONDS)
+  })
+
   it('seeds drift in from the meadow: caught, an unknown seed grows into a Common Daisy and gets its name', () => {
     const s = newGame()
     s.nextPuff = Infinity
@@ -388,7 +409,7 @@ describe('game', () => {
     drifting[0].age = PUFF_SECONDS / 2 // over the field
     expect(catchPuff(s, drifting[0].id).ok).toBe(true)
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Unknown seed' })])
-    // One at a time: the next comes FIRST_SEED_SECONDS after the last is gone, until a flower is planted.
+    // One at a time: the next comes FIRST_SEED_SECONDS after the last is gone, while you have fewer than two.
     tick(s, FIRST_SEED_SECONDS - 0.5, Infinity, noLuck)
     expect(s.puffs.some((p) => p.seed)).toBe(false)
     tick(s, 1, Infinity, noLuck)
@@ -404,7 +425,7 @@ describe('game', () => {
     expect(s.seeds[0].label).toBe('Common Daisy seed') // the one still in the bag, named now
     s.nextSeed = 0.5
     tick(s, 1, Infinity, noLuck)
-    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS) // slower once a flower is planted, counted once this one is gone
+    expect(s.nextSeed).toBeCloseTo(SEED_SECONDS) // rare once there are two (a seed and a flower), counted once this one is gone
     const third = s.puffs.find((p) => p.seed)!
     fillBag(s)
     third.age = PUFF_SECONDS / 2

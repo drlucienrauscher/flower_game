@@ -84,11 +84,16 @@ export const WILD_PUFF_HONEY = 1
 export const FILL_SECONDS = 5
 /**
  * Seeds drift in one at a time too: once a seed is gone (caught or blown away), the next comes this
- * many seconds later, until the first flower is planted.
+ * many seconds later, while you have fewer than FIRST_SEEDS seeds and flowers together.
  */
 export const FIRST_SEED_SECONDS = 5
-/** Seconds after a seed is gone before the next, once a flower is planted (Seed winds makes it shorter). */
-export const SEED_SECONDS = 90
+/** Seeds and flowers (in the bag and on the field together) that the meadow's seeds come quickly for. */
+export const FIRST_SEEDS = 2
+/**
+ * Seconds after a seed is gone before the next, once you have FIRST_SEEDS seeds and flowers: rare,
+ * since from then on new seeds come from your own flowers, pollinated by your bees.
+ */
+export const SEED_SECONDS = 600
 /**
  * Once a family's Epic flower is found, this share of drifting seeds is of the next family; each
  * flower discovered after that adds NEW_FAMILY_STEP, up to NEW_FAMILY_MOST.

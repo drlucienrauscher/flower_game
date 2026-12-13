@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
-  FILL_SECONDS, FIRST_SEED_SECONDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
+  FILL_SECONDS, FIRST_SEED_SECONDS, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
@@ -439,11 +439,16 @@ function driftingSeed(state: GameState, rng: Rng): SpeciesId {
   return seeds[Math.floor(rng() * seeds.length) % seeds.length]
 }
 
-/** Seconds from one seed being gone to the next drifting in: quickly until a flower is planted, then slower. */
-const seedWait = (state: GameState) =>
-  state.codex.length === 0 && state.plots.every((f) => !f)
-    ? FIRST_SEED_SECONDS
-    : SEED_SECONDS
+/** Seeds and flowers you have, counting a meadow seed drifting over the field now. */
+const seedsHad = (state: GameState) =>
+  state.seeds.length + state.plots.filter((f) => f).length + state.puffs.filter((p) => p.seed && p.at === undefined).length
+
+/**
+ * Seconds from one seed being gone to the next drifting in: quickly until you have two seeds and
+ * flowers together (enough for a bee to pollinate one with the other's pollen), then rarely. Read
+ * as each seed blows in, counting it.
+ */
+const seedWait = (state: GameState) => (seedsHad(state) < FIRST_SEEDS ? FIRST_SEED_SECONDS : SEED_SECONDS)
 
 export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
@@ -1027,9 +1032,10 @@ function blowIn(rng: Rng, age: number): Pick<Puff, 'from' | 'to' | 'age'> {
  * at gap. Called before the puffs age by dt; whole cycles of offline time are skipped.
  */
 function stream(
-  state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mine: (p: Puff) => boolean, gap: number, life: number,
+  state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mine: (p: Puff) => boolean, wait: number | (() => number), life: number,
   make: (age: number) => Puff,
 ) {
+  const gap = typeof wait === 'number' ? wait : wait()
   const on = state.puffs.find(mine)
   const run = on ? Math.max(0, on.age + dt - puffEnd(on)) : dt
   state[timer] -= run
@@ -1037,7 +1043,7 @@ function stream(
   const age = -state[timer] % (life + gap)
   if (age < life) {
     state.puffs.push(make(age - dt)) // aged by dt with the others below
-    state[timer] = gap
+    state[timer] = typeof wait === 'number' ? wait : wait()
   } else state[timer] = gap - (age - life)
 }
 
@@ -1054,7 +1060,9 @@ function drift(state: GameState, dt: number, rng: Rng) {
   // No seeds blow in while the bag is full (one already drifting stays): the wait starts again
   // once there is room.
   if (!bagFull(state)) {
-    stream(state, dt, 'nextSeed', (p) => !!p.seed && p.at === undefined, seedWait(state), PUFF_SECONDS, (age) => ({
+    // A seed missed while you had fewer than two: the next comes quickly again.
+    if (seedsHad(state) < FIRST_SEEDS && Number.isFinite(state.nextSeed)) state.nextSeed = Math.min(state.nextSeed, FIRST_SEED_SECONDS)
+    stream(state, dt, 'nextSeed', (p) => !!p.seed && p.at === undefined, () => seedWait(state), PUFF_SECONDS, (age) => ({
       id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
     }))
   }
