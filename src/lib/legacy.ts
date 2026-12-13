@@ -585,3 +585,8 @@ export function toSeedingCell(state: GameState): number {
 export function toTetrisBeds(state: GameState) {
   ;(state as { version: number }).version = 37
 }
+
+/** Version 38 tulips break by spreading: nothing in a save changes, only the rules. */
+export function toSpreadingBreaks(state: GameState) {
+  ;(state as { version: number }).version = 38
+}

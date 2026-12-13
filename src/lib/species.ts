@@ -35,7 +35,7 @@ export const FAMILIES: Family[] = [
     name: 'Tulips',
     one: 'Tulip',
     theme: 'Greed',
-    mechanic: 'Broken tulips: the break spreads. A tulip that blooms beside a broken one breaks too.',
+    mechanic: 'Broken tulips: the break flows. Every 30 seconds it passes from a broken tulip to the grown tulips touching it; other flowers and empty patches stop it. Broken tulips are worth more, but never set seed.',
   },
   {
     id: 'rose',
@@ -141,45 +141,37 @@ export const SPECIES: Species[] = [
     id: 'red-tulip', family: 'tulip', name: 'Red Tulip', tier: 1,
     lore: 'A declaration of love, and the first bulb of every speculator.',
     clue: 'Never sown in this garden\'s soil:\na forgetful thief brings it, not your toil.',
-    sports: [
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
-      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
-    ],
+    // Greed: a tulip that blooms hemmed in by tulips on every side breaks (the first break).
+    sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
   },
   {
     id: 'yellow-tulip', family: 'tulip', name: 'Yellow Tulip', tier: 1,
     lore: 'Sunshine in a cup.',
     clue: 'Sunlight in a cup from far away,\nwhat a blue-winged thief forgot one day.',
-    sports: [
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
-      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
-    ],
+    // Greed: a tulip that blooms hemmed in by tulips on every side breaks (the first break).
+    sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
   },
   {
     id: 'parrot-tulip', family: 'tulip', name: 'Parrot Tulip', tier: 2,
     lore: 'Frilled and flamed like a parrot\'s feathers.',
     clue: 'When sun and flame are richly wed,\nthe feathers ruffle, yellow and red.',
-    sports: [
-      // Checked first: ringed by broken tulips, a Parrot becomes a Viceroy instead of breaking.
-      { to: 'viceroy-tulip', when: { kind: 'crowd', species: ['rembrandt-tulip'], min: 3 } },
-      { to: 'rembrandt-tulip', when: { kind: 'beside', species: ['rembrandt-tulip', 'semper-augustus'] } },
-      { to: 'rembrandt-tulip', when: { kind: 'beside', families: ['rose'] } },
-    ],
+    // Hemmed in, it breaks too; the break reaching it from three sides at once makes a Viceroy (game.ts).
+    sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
   },
   {
     id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 3,
     lore: 'Its flames came from a virus, and the virus spreads.',
-    clue: 'The thorn\'s small green guests crawl next door:\nthe cup they touch is plain no more.',
+    clue: 'Hemmed in by its kin on every side,\nthe greedy cup breaks, and its flames spread wide.',
   },
   {
     id: 'viceroy-tulip', family: 'tulip', name: 'Viceroy', tier: 4,
     lore: 'White, flamed with violet. In 1637 one bulb was traded for oxen, pigs, sheep, wine, beer, butter, cheese, a bed, a suit and a silver cup.',
-    clue: 'Three broken cups around the feathered one:\nit fetches a viceroy\'s price when blooming\'s done.',
+    clue: 'Let the flames reach the feathered one thrice, all in one breath:\nit fetches a viceroy\'s price, and not its death.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
     lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'The viceroy and the broken cup, richly wed:\na house on a canal for one bulb, the old tales said.',
+    clue: 'A broken bed\'s pollen, on the viceroy shed:\na house on a canal for one bulb, the old tales said.',
   },
   // Roses: love and thorns.
   {
@@ -319,6 +311,10 @@ export const HYBRIDS: Hybrid[] = [
 export function findHybrid(x: SpeciesId, y: SpeciesId): Hybrid | undefined {
   return HYBRIDS.find((h) => (h.a === x && h.b === y) || (h.a === y && h.b === x))
 }
+
+/** Broken tulips: flamed by the break, which they pass on. They never set seed. */
+export const BROKEN: SpeciesId[] = ['rembrandt-tulip', 'semper-augustus']
+export const isBroken = (id: SpeciesId) => BROKEN.includes(id)
 
 /** What breeding needs to know about the world beyond the parents. */
 export interface BreedContext {

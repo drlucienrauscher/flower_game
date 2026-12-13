@@ -1,12 +1,12 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  FAMILIES, SPECIES, bloomAs, breed as breedSpecies, family, familyOf, species, type FamilyId, type Rng, type SpeciesId,
+  FAMILIES, SPECIES, bloomAs, breed as breedSpecies, family, familyOf, isBroken, species, type FamilyId, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
-  FILL_SECONDS, FILL_STEP, FIRST_SEED_SECONDS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
+  BREAK_SECONDS, FILL_SECONDS, FILL_STEP, FIRST_SEED_SECONDS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
@@ -46,6 +46,8 @@ export interface Flower {
   parents?: [SpeciesId, SpeciesId]
   /** Seconds before a bee's pollen can make it seed again (seedRest), after it let a seed go. */
   resting?: number
+  /** A grown tulip touching a broken one: seconds until it breaks too (see spreadBreaks). */
+  breaking?: number
 }
 
 /**
@@ -151,7 +153,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 37
+  version: 38
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -205,7 +207,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 37,
+    version: 38,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -379,6 +381,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
+  spreadBreaks(state, dt, discoveries)
   for (const f of state.plots) {
     if (f?.resting === undefined) continue
     f.resting -= dt
@@ -391,6 +394,50 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   thinPuffs(state)
   moveAir(state, dt)
   return discoveries
+}
+
+/** A grown tulip the break can reach: not broken already. */
+const canBreak = (f: Flower | null): f is Flower => isMature(f) && familyOf(f.species) === 'tulip' && !isBroken(f.species)
+
+/** Grown broken tulips right beside a patch. */
+export const brokenBeside = (state: GameState, at: number) =>
+  orthogonalNeighbors(at).filter((n) => {
+    const f = state.plots[n]
+    return isMature(f) && isBroken(f.species)
+  }).length
+
+/**
+ * The break flows, over dt seconds, exactly: a grown tulip touching a broken one breaks
+ * BREAK_SECONDS later (its countdown starts when the first broken one touches it, and stops if none
+ * does any more), into a Rembrandt Tulip, and passes it on the same way. Anything but a grown tulip
+ * stops it. A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy
+ * instead.
+ */
+function spreadBreaks(state: GameState, dt: number, discoveries: Discovery[]) {
+  let left = dt
+  for (;;) {
+    state.plots.forEach((f, i) => {
+      if (!f) return
+      if (!canBreak(f) || !brokenBeside(state, i)) delete f.breaking
+      else f.breaking ??= BREAK_SECONDS
+    })
+    const next = Math.min(...state.plots.map((f) => f?.breaking ?? Infinity))
+    const step = Math.min(next, left)
+    for (const f of state.plots) if (f?.breaking !== undefined) f.breaking -= step
+    left -= step
+    if (next > step || next === Infinity) return
+    // Those due break together: each judged by the broken tulips touching it now.
+    const due = state.plots.flatMap((f, i) => (f?.breaking !== undefined && f.breaking <= 1e-9 ? [i] : []))
+    const into = due.map((i) => (state.plots[i]!.species === 'parrot-tulip' && brokenBeside(state, i) >= 3 ? 'viceroy-tulip' : 'rembrandt-tulip') as SpeciesId)
+    due.forEach((i, k) => {
+      const f = state.plots[i]!
+      f.species = into[k]
+      f.growth = growthNeeded(f.species)
+      delete f.breaking
+      const found = recordBloom(state, f.species)
+      if (found) discoveries.push(found)
+    })
+  }
 }
 
 /** A flower just bloomed: add its species to the codex if it is new. */
@@ -763,7 +810,8 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     }
   }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
-    if (hiveRank(hive.skills, 'seeding') && f.resting === undefined && !bagFull(state)) {
+    // A broken tulip never sets seed (its pollen still can, on another).
+    if (hiveRank(hive.skills, 'seeding') && !isBroken(f.species) && f.resting === undefined && !bagFull(state)) {
       const rich = !!bee.rich
       const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
       const a = rng() * 2 * Math.PI

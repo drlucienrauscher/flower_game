@@ -146,6 +146,9 @@
         <p class="sub">
           <PixelSprite grid={ICONS.pollen} scale={2} />{wait > 0 ? `Fills with pollen again in ${formatDuration(wait)}.` : 'Full of pollen: waiting for a bee.'}
         </p>
+        {#if flower.breaking !== undefined}
+          <p class="sub warn">A broken tulip touches it: it breaks in {formatDuration(flower.breaking)}, unless that tulip is gone first. Broken tulips never set seed.</p>
+        {/if}
         {#if flower.resting}
           <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
         {/if}

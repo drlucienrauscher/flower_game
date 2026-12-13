@@ -65,6 +65,11 @@ export const BEE_PATH_LENGTH = 1
  * (Quick seeding makes it shorter). It stays in bloom all the while.
  */
 export const SEED_REST_SECONDS = 60
+/**
+ * Tulips break like water flowing: a grown tulip touching a broken one breaks this many seconds
+ * later, and passes it on the same way (see game.ts, spreadBreaks).
+ */
+export const BREAK_SECONDS = 30
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 

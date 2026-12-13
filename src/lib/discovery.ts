@@ -1,7 +1,8 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
-import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, species, type Condition, type SpeciesId } from './species'
+import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
+import { BREAK_SECONDS } from './economy'
 
 /** "A", "A or B", "A, B or C". */
 function either(names: string[]): string {
@@ -47,9 +48,18 @@ export function howFound(id: SpeciesId): string[] {
   // Every sport and hybrid always happens once its condition holds.
   for (const { from, text } of sports.values()) lines.push(`Every ${either(from)}${text}.`)
   for (const h of HYBRIDS.filter((x) => x.result === id)) {
+    // A broken tulip never sets seed: it can only be the pollen's side.
+    if (isBroken(h.a) !== isBroken(h.b)) {
+      const [pollen, flower] = isBroken(h.a) ? [h.a, h.b] : [h.b, h.a]
+      lines.push(`Carry rich ${species(pollen).name} pollen, from a bed, to a ${species(flower).name}.`)
+      continue
+    }
     const pair = h.a === h.b ? `two ${species(h.a).name}s` : `${species(h.a).name} with ${species(h.b).name}`
     lines.push(`Cross ${pair}, with rich pollen from a bed.`)
   }
+  // The break flows from tulip to tulip (game.ts, spreadBreaks).
+  if (id === 'rembrandt-tulip') lines.push(`The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later.`)
+  if (id === 'viceroy-tulip') lines.push('A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy instead.')
   // Wild seeds: every family's Common species drifts in from the meadow.
   if (species(id).tier === 1) {
     const k = FAMILIES.findIndex((f) => f.id === familyOf(id))

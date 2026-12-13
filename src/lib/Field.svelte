@@ -4,7 +4,7 @@
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
-  import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
     beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress,
@@ -179,7 +179,13 @@
             {/if}
           </div>
         {:else if flower}
-          <div class="plant">
+          <!-- A tulip the break is reaching: flames creep up it as its break comes. -->
+          <div
+            class="plant"
+            class:breaking={flower.breaking !== undefined}
+            style={flower.breaking !== undefined ? `--flame: ${Math.round((1 - flower.breaking / BREAK_SECONDS) * 100)}%` : undefined}
+            title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
+          >
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
@@ -302,6 +308,24 @@
   .plant {
     position: relative;
     margin-bottom: 12px;
+  }
+  /* Flames rising from the soil as the break comes: violet streaks, up to --flame of the flower. */
+  .plant.breaking::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 0;
+    height: var(--flame);
+    background: repeating-linear-gradient(90deg, #b44be8 0 3px, transparent 3px 6px);
+    opacity: 0.85;
+    pointer-events: none;
+    animation: flicker 0.6s steps(1, end) infinite;
+  }
+  @keyframes flicker {
+    50% {
+      opacity: 0.5;
+    }
   }
   .shadow {
     position: absolute;

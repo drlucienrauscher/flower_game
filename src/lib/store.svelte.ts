@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -48,6 +48,8 @@ let podsBagged: number | null = null
 let seedingGiven: number | null = null
 /** Set when a version 36 save was loaded: beds became tetris shapes. */
 let bedsChanged = false
+/** Set when a version 37 save with tulips was loaded: the break now flows. */
+let breaksChanged = false
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -78,18 +80,19 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 37) return loaded
-  if ((loaded.version as number) === 36) return toBedSave(loaded)
-  if ((loaded.version as number) === 35) return toBedSave(toSeedingSave(loaded))
-  if ((loaded.version as number) === 34) return toBedSave(toSeedingSave(toPuffSave(loaded)))
-  if ((loaded.version as number) === 33) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(loaded))))
-  if ((loaded.version as number) === 32) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(loaded)))))
-  if ((loaded.version as number) === 31) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(loaded))))))
-  if ((loaded.version as number) === 30) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(loaded)))))))
-  if ((loaded.version as number) === 29) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(loaded))))))))
-  if ((loaded.version as number) === 28) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded)))))))))
-  if ((loaded.version as number) === 27) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded))))))))))
-  if ((loaded.version as number) === 26) return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded)))))))))))
+  if (loaded.version === 38) return loaded
+  if ((loaded.version as number) === 37) return toBreakSave(loaded)
+  if ((loaded.version as number) === 36) return toBreakSave(toBedSave(loaded))
+  if ((loaded.version as number) === 35) return toBreakSave(toBedSave(toSeedingSave(loaded)))
+  if ((loaded.version as number) === 34) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(loaded))))
+  if ((loaded.version as number) === 33) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(loaded)))))
+  if ((loaded.version as number) === 32) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(loaded))))))
+  if ((loaded.version as number) === 31) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(loaded)))))))
+  if ((loaded.version as number) === 30) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(loaded))))))))
+  if ((loaded.version as number) === 29) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(loaded)))))))))
+  if ((loaded.version as number) === 28) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded))))))))))
+  if ((loaded.version as number) === 27) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded)))))))))))
+  if ((loaded.version as number) === 26) return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))))))))))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -115,7 +118,14 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState)))))))))))
+  return toBreakSave(toBedSave(toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))))))))))
+}
+
+/** Version 37 tulips broke beside roses or broken tulips as they bloomed: now the break flows. */
+function toBreakSave(state: GameState): GameState {
+  toSpreadingBreaks(state)
+  if (state.codex.some((id) => id.endsWith('-tulip'))) breaksChanged = true
+  return state
 }
 
 /** Version 36 beds were rows, squares and pairs: now each family's bed is a tetris shape. */
@@ -299,7 +309,8 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 37) return saved as GameState
+    if (saved.version === 38) return saved as GameState
+    if ((saved.version as number) === 37) return saved as unknown as GameState // tidyLoaded() tells of the flowing break
     if ((saved.version as number) === 36) return saved as unknown as GameState // tidyLoaded() tells of the new beds
     if ((saved.version as number) === 35) return saved as unknown as GameState // tidyLoaded() adds Seeding where needed
     if ((saved.version as number) === 34) return saved as unknown as GameState // tidyLoaded() turns seed heads into seeds
@@ -475,6 +486,10 @@ export function startLoop(): () => void {
   if (bedsChanged) {
     notify('Flower beds are now tetris shapes of four, never turned: daisies an L, tulips a T, roses an S, lilies a row of four, orchids a J. Each bed makes five times the pollen. See a family\'s shape in the codex.', false)
     bedsChanged = false
+  }
+  if (breaksChanged) {
+    notify('Tulips have a chapter of their own now: the break flows. A grown tulip touching a broken one breaks 30 seconds later, and passes it on; anything but a tulip stops it. Broken tulips never set seed, and roses no longer break them. See the tulips in the codex for the new riddles.', false)
+    breaksChanged = false
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

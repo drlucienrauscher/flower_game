@@ -17,7 +17,7 @@ import {
   type OldState,
 } from './legacy'
 import {
-  BEE_LEG_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
+  BEE_LEG_SECONDS, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
   GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
@@ -158,6 +158,7 @@ describe('species data', () => {
       expect(familyOf(h.result)).toBe(familyOf(h.a))
       reachable.add(h.result)
     }
+    reachable.add('viceroy-tulip') // by the flowing break (spreadBreaks)
     expect([...reachable].sort()).toEqual(SPECIES.map((s) => s.id).sort())
   })
 
@@ -181,18 +182,66 @@ describe('species data', () => {
   })
 })
 
-describe('the Viceroy', () => {
-  const rem = { species: 'rembrandt-tulip' as const, grown: true }
-  it('is Epic, so one of its seeds makes the roses certain', () => {
+describe('the flowing break', () => {
+  const at = (r: number, c: number) => r * FIELD_SIDE + c
+
+  it('passes from a broken tulip to each grown tulip touching it, a step every BREAK_SECONDS, and anything else stops it', () => {
+    const s = field({
+      [at(5, 0)]: ['rembrandt-tulip', true], [at(5, 1)]: ['red-tulip', true], [at(5, 2)]: ['yellow-tulip', true],
+      [at(5, 3)]: ['common-daisy', true], [at(5, 4)]: ['red-tulip', true], // the daisy is a wall
+      [at(6, 1)]: 'red-tulip', // a sprout: it doesn't catch it while it grows
+    })
+    tick(s, BREAK_SECONDS - 1, Infinity, noLuck)
+    expect(s.plots[at(5, 1)]!.species).toBe('red-tulip')
+    expect(s.plots[at(5, 1)]!.breaking).toBeCloseTo(1)
+    expect(s.plots[at(5, 2)]!.breaking).toBeUndefined() // nothing broken touches it yet
+    tick(s, 1, Infinity, noLuck)
+    expect(s.plots[at(5, 1)]!.species).toBe('rembrandt-tulip')
+    expect(s.plots[at(5, 2)]!.breaking).toBeCloseTo(BREAK_SECONDS)
+    tick(s, 10 * BREAK_SECONDS, Infinity, noLuck) // one long step: exact all the same
+    expect(s.plots[at(5, 2)]!.species).toBe('rembrandt-tulip')
+    expect(s.plots[at(5, 4)]!.species).toBe('red-tulip') // behind the daisy
+    expect(s.plots[at(6, 1)]!.breaking).toBeUndefined()
+    expect(isMature(s.plots[at(5, 2)])).toBe(true)
+  })
+
+  it('a Parrot that three broken tulips touch when its break comes becomes a Viceroy; with two it only breaks', () => {
+    const three = field({ 17: ['rembrandt-tulip', true], 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
+    tick(three, BREAK_SECONDS, Infinity, noLuck)
+    expect(three.plots[24]!.species).toBe('viceroy-tulip')
+    const two = field({ 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
+    tick(two, BREAK_SECONDS, Infinity, noLuck)
+    expect(two.plots[24]!.species).toBe('rembrandt-tulip')
+    // The third arriving after the Parrot's break has started counting is too late.
+    const late = field({ 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true], 17: ['red-tulip', true], 10: ['rembrandt-tulip', true] })
+    tick(late, BREAK_SECONDS, Infinity, noLuck)
+    expect(late.plots[24]!.species).toBe('rembrandt-tulip')
+    // A first Viceroy is a discovery; it is Epic, so its seeds open the roses.
+    const fresh = field({ 17: ['rembrandt-tulip', true], 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
+    fresh.codex = fresh.codex.filter((x) => x !== 'viceroy-tulip')
+    expect(tick(fresh, BREAK_SECONDS, Infinity, noLuck)).toEqual([{ species: 'viceroy-tulip' }])
     expect(rarityOf('viceroy-tulip').name).toBe('Epic')
   })
-  it('a Parrot Tulip ringed by three Rembrandts becomes a Viceroy, with two it only breaks', () => {
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem, rem], tended: false })).toBe('viceroy-tulip')
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, { ...rem, grown: false }, rem], tended: false })).toBe('viceroy-tulip')
-    expect(bloomAs('parrot-tulip', { neighbors: [rem, rem], tended: false })).toBe('rembrandt-tulip')
+
+  it('the first break: a tulip that blooms hemmed in by tulips on all four sides', () => {
+    const tulip = { species: 'red-tulip' as const, grown: false }
+    expect(bloomAs('red-tulip', around([tulip, tulip, tulip, tulip]))).toBe('rembrandt-tulip')
+    expect(bloomAs('yellow-tulip', around([tulip, tulip, tulip, tulip]))).toBe('rembrandt-tulip')
+    expect(bloomAs('red-tulip', around([tulip, tulip, tulip]))).toBe('red-tulip')
+    expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: true }]))).toBe('red-tulip') // roses no longer break them
   })
-  it('the codex says how it is found', () => {
-    expect(howFound('viceroy-tulip')).toEqual(['Every Parrot Tulip that blooms with at least 3 Rembrandt Tulips right beside it.'])
+
+  it('a broken tulip never sets seed, but its pollen makes one on another tulip', () => {
+    const s = pathField({ 23: ['red-tulip', true], 24: ['rembrandt-tulip', true] })
+    leg(s)
+    leg(s) // red pollen to the Rembrandt
+    expect(flowerSeeds(s)).toHaveLength(0)
+    const t = pathField({ 23: ['rembrandt-tulip', true], 24: ['viceroy-tulip', true] })
+    leg(t)
+    expect(seedOff(t, 23)).toBeUndefined()
+    bee(t).rich = true // as if the Rembrandt stood in a bed
+    leg(t) // rich Rembrandt pollen onto the Viceroy
+    expect(seedOff(t, 24)?.species).toBe('semper-augustus')
   })
 })
 
@@ -257,13 +306,6 @@ describe('sports', () => {
     expect(bloomAs('dog-rose', around([{ species: 'oxeye-daisy', grown: true }]))).toBe('white-rose')
   })
 
-  it('tulips break beside a grown rose (its aphids carry the virus) or a grown broken tulip, every time', () => {
-    expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: true }]))).toBe('rembrandt-tulip')
-    expect(bloomAs('yellow-tulip', around([{ species: 'red-rose', grown: true }]))).toBe('rembrandt-tulip')
-    expect(bloomAs('parrot-tulip', around([{ species: 'rembrandt-tulip', grown: true }]))).toBe('rembrandt-tulip')
-    expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: false }]))).toBe('red-tulip') // a growing rose has no aphids yet
-    expect(bloomAs('red-tulip', around([]))).toBe('red-tulip') // never by itself
-  })
 
 
   it('a species never seen blooms as itself first, so a flower is met before its varieties', () => {
@@ -1633,8 +1675,10 @@ describe('how a species is found', () => {
     ])
     expect(howFound('dog-rose')).toEqual(['Its seeds start to drift in from the meadow once you have found the Epic flower of the tulip family, and more often the more flowers you find.'])
     expect(howFound('rembrandt-tulip')).toEqual([
-      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown Rembrandt Tulip or Semper Augustus.',
-      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms beside a grown rose.',
+      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms with at least 4 tulips right beside it.',
+      `The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later.`,
     ])
+    expect(howFound('viceroy-tulip')).toEqual(['A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy instead.'])
+    expect(howFound('semper-augustus')).toEqual(['Carry rich Rembrandt Tulip pollen, from a bed, to a Viceroy.'])
   })
 })
