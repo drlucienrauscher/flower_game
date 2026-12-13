@@ -8,7 +8,7 @@
   import { HONEYCOMB } from './skillIcons'
   import { family, type FamilyId } from './species'
   import {
-    beeHoneyPerMinute, beeTarget, freePoints, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
+    beeHoneyPerMinute, beeTarget, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
     plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type BeePath, type Facing, type Hive,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -43,7 +43,6 @@
   const rate = $derived(hiveHoneyPerMinute(game, hive, nectar))
   const kind = $derived(beeSpecies(hive))
   const next = $derived(nextBeeSpecies(hive))
-  const free = $derived(freePoints(hive))
   const awake = $derived(hive.bees.filter((b) => !b.asleep).length)
   /** The panel grows with the hive: the Skills tab from the start, Bees once it has a bee. */
   const hasBee = $derived(hive.bees.length > 0)
@@ -82,8 +81,8 @@
 </div>
 
 <div class="tabs" role="tablist">
-  <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's honeycomb: put honeycombs into it to learn skills">
-    <PixelSprite grid={HONEYCOMB} scale={2} />Honeycomb{#if free > 0}<span class="badge">{free}</span>{/if}
+  <button class="small" role="tab" aria-selected={skillsOpen} class:primary={skillsOpen} onclick={onskills} title="The hive's honeycomb: its skills, bought with pollen">
+    <PixelSprite grid={HONEYCOMB} scale={2} />Honeycomb
   </button>
   <button class="small" role="tab" aria-selected={!skillsOpen} class:primary={!skillsOpen} onclick={() => skillsOpen && onskills()}>
     <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bees <small>{awake}/{hive.bees.length}</small>
@@ -100,7 +99,7 @@
 </div>
 
 {#if !hasBee}
-  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, make a honeycomb from it, and put it into the middle of the Honeycomb: a Worker bee.</p>
+  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, then buy the middle cell of the Honeycomb with it: a Worker bee.</p>
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">
@@ -200,13 +199,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--p);
-  }
-  .badge {
-    margin-left: var(--p);
-    padding: 0 4px;
-    font-size: 0.7rem;
-    color: #fff;
-    background: var(--bad);
   }
   .block {
     display: flex;

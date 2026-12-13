@@ -12,8 +12,8 @@ import {
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, rankCost, richMult, sweetMult,
-  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
+  basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, richMult, skillPrice, sweetMult,
+  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, ripenSeconds, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -145,8 +145,6 @@ export interface Hive {
   facing: Facing
   /** Ranks learned in its skill tree, one skill point each. */
   skills: HiveSkillRanks
-  /** Skill points bought with honey so far (spent or not): the next costs pointCost(points). */
-  points: number
   /** Pollen its bees have brought home in all. (Its bees' species is a cell of its tree: beeSpecies.) */
   made: number
   bees: Bee[]
@@ -155,7 +153,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 32
+  version: 34
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -203,7 +201,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 32,
+    version: 34,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -221,7 +219,7 @@ export function newGame(): GameState {
 
 /** A hive of honeybees with no skills, so no bee yet. */
 export function newHive(at: number, facing: Facing): Hive {
-  const hive: Hive = { at, facing, skills: {}, points: 0, made: 0, bees: [] }
+  const hive: Hive = { at, facing, skills: {}, made: 0, bees: [] }
   resetBees(hive)
   return hive
 }
@@ -442,47 +440,23 @@ export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
 }
 
-/** Skill points of a hive not yet spent in its tree. */
-export const freePoints = (hive: Hive) => hive.points - pointsSpent(hive.skills)
+/** Pollen for the next rank of one of a hive's skills. */
+export const nextPrice = (hive: Hive, id: HiveSkillId) => skillPrice(hiveSkill(id), hiveRank(hive.skills, id))
 
-/** Buy one skill point for a hive with honey from the jar; each costs POINT_STEP times the last. */
-export function buyHivePoint(state: GameState, at: number): Outcome {
-  const hive = hiveOn(state, at)
-  if (!hive) return fail('There is no hive there.')
-  const cost = pointCost(hive.points)
-  if (state.honey < cost) return fail(`The next honeycomb takes ${formatNumber(cost)} pollen.`)
-  state.honey -= cost
-  hive.points++
-  return done(`Made a honeycomb from ${formatNumber(cost)} pollen. The next takes ${formatNumber(pointCost(hive.points))}.`)
-}
-
-/** Spend a free skill point on the next rank of one of a hive's skills. */
+/** Buy the next rank of one of a hive's skills with pollen from the jar. */
 export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): Outcome {
   const hive = hiveOn(state, at)
   if (!hive) return fail('There is no hive there.')
   const s = hiveSkill(id)
   const why = cantLearn(hive.skills, id)
   if (why) return fail(why)
-  const needs = rankCost(s)
-  if (freePoints(hive) < needs) return fail(needs > 1 ? `This takes ${needs} honeycombs: make more first.` : `Make a honeycomb first (${formatNumber(pointCost(hive.points))} pollen).`)
+  const price = nextPrice(hive, id)
+  if (state.honey < price) return fail(`${s.name} takes ${formatNumber(price)} pollen.`)
+  state.honey -= price
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
   if (s.spoke === 'lines' || s.spoke === 'loops' || beeCount(hive) !== hive.bees.length) resetBees(hive)
   return done(`The hive learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
-}
-
-/**
- * Take back every point spent in a hive's tree, for free, to spend again: the tree is a plan the
- * player can redo, not a trap. Its bees start afresh.
- */
-export function resetHiveSkills(state: GameState, at: number): Outcome {
-  const hive = hiveOn(state, at)
-  if (!hive) return fail('There is no hive there.')
-  const spent = pointsSpent(hive.skills)
-  if (!spent) return fail('No honeycombs are in the tree yet.')
-  hive.skills = {}
-  resetBees(hive)
-  return done(`Took back ${spent} honeycomb${spent === 1 ? '' : 's'} to use again.`)
 }
 
 
@@ -1042,9 +1016,13 @@ function drift(state: GameState, dt: number, rng: Rng) {
     id: state.nextId++, ...blowIn(rng, age), honey: WILD_PUFF_HONEY, ...(life !== PUFF_SECONDS ? { life } : {}),
     ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}),
   }))
-  stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), PUFF_SECONDS, (age) => ({
-    id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
-  }))
+  // No seeds blow in while the bag is full (one already drifting stays): the wait starts again
+  // once there is room.
+  if (!bagFull(state)) {
+    stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), PUFF_SECONDS, (age) => ({
+      id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
+    }))
+  }
   for (const p of state.puffs) p.age += dt
   for (let i = state.puffs.length - 1; i >= 0; i--) if (state.puffs[i].age >= puffEnd(state.puffs[i])) state.puffs.splice(i, 1)
 }

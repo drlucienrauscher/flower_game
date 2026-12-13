@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -38,6 +38,10 @@ let seedsFrom: number | null = null
 let pathsBack: number | null = null
 /** Set when a version 30 save got the spoked tree: the honeycombs that came back out of it. */
 let combsBack: number | null = null
+/** Set when a version 32 save lost its honeycombs: the pollen unused ones turned back into. */
+let pricesBack: number | null = null
+/** Set when a version 33 save had ranks past the new tops of Baskets or Tending bees: the pollen they came back as. */
+let evenBack: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -68,13 +72,15 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 32) return loaded
-  if ((loaded.version as number) === 31) return toSpeciesSave(loaded)
-  if ((loaded.version as number) === 30) return toSpeciesSave(toCombSave(loaded))
-  if ((loaded.version as number) === 29) return toSpeciesSave(toCombSave(toPathSave(loaded)))
-  if ((loaded.version as number) === 28) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded))))
-  if ((loaded.version as number) === 27) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded)))))
-  if ((loaded.version as number) === 26) return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))))
+  if (loaded.version === 34) return loaded
+  if ((loaded.version as number) === 33) return toEvenSave(loaded)
+  if ((loaded.version as number) === 32) return toEvenSave(toPriceSave(loaded))
+  if ((loaded.version as number) === 31) return toEvenSave(toPriceSave(toSpeciesSave(loaded)))
+  if ((loaded.version as number) === 30) return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(loaded))))
+  if ((loaded.version as number) === 29) return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(loaded)))))
+  if ((loaded.version as number) === 28) return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded))))))
+  if ((loaded.version as number) === 27) return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded)))))))
+  if ((loaded.version as number) === 26) return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))))))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -100,7 +106,21 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))))
+  return toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))))))
+}
+
+/** Version 33 had cells of 4 and 8 ranks: now every cell's ranks split its hexagon evenly. */
+function toEvenSave(state: GameState): GameState {
+  const back = toEvenRanks(state)
+  if (back) evenBack = back
+  return state
+}
+
+/** Version 32 made pollen into honeycombs for the tree: now skills cost pollen, and unused honeycombs turn back into it. */
+function toPriceSave(state: GameState): GameState {
+  const back = toPollenPrices(state)
+  pricesBack ??= back
+  return state
 }
 
 /** Version 31 bought bee species with pollen: now they are cells of the tree, given to hives that had them. */
@@ -250,7 +270,9 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 32) return saved as GameState
+    if (saved.version === 34) return saved as GameState
+    if ((saved.version as number) === 33) return saved as unknown as GameState // tidyLoaded() trims the long cells
+    if ((saved.version as number) === 32) return saved as unknown as GameState // skills kept; tidyLoaded() refunds unused honeycombs
     if ((saved.version as number) === 31) return saved as unknown as GameState // species become cells: nothing lost
     // Version 30 had a tree of rows; tidyLoaded() gives the honeycombs back for the new comb.
     if ((saved.version as number) === 30) {
@@ -401,6 +423,14 @@ export function startLoop(): () => void {
   if (combsBack !== null) {
     notify(`The hive's tree is now a honeycomb: six spokes out from the hive, each cell needing only the one before it.${combsBack ? ` ${combsBack} honeycomb${combsBack === 1 ? '' : 's'} came back to place again.` : ''} Bees now carry one flower's pollen a trip until you learn Baskets, and evolve into new species out on the Wings spoke. Flowers grow 10 times slower per level, and Tending bees 10 times faster per rank.`, false)
     combsBack = null
+  }
+  if (pricesBack !== null) {
+    notify(`Honeycombs are gone: every skill of the hive is now bought with pollen straight away. Your hive kept every skill it had.${pricesBack ? ` Honeycombs you had made but not put in turned back into ${formatNumber(pricesBack)} pollen.` : ''}`, false)
+    pricesBack = null
+  }
+  if (evenBack !== null) {
+    notify(`Every cell of the honeycomb now has 1, 2, 3 or 6 ranks, lighting up its sides as you learn them. Baskets now has 3 ranks (1, 2, 4, then 8 flowers) and Tending bees 6, with Master tending after them. Ranks past the new tops came back as ${formatNumber(evenBack)} pollen.`, false)
+    evenBack = null
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

@@ -2,8 +2,15 @@
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
 import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, flowerLevel, growthNeeded } from './economy'
-import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, pathLength, pointsSpent, type HiveSkillRanks } from './hives'
+import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, TENDING_RANKS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
 import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+
+/** A hive of versions 26 to 32: skill points (honeycombs) bought with pollen went into its tree. */
+type PointedHive = Hive & { points: number }
+/** Honeycombs in a tree of version 31 or 32: a rank took as many as its cell's ring (one at the middle). */
+const honeycombsIn = (ranks: HiveSkillRanks) => HIVE_SKILLS.reduce((n, s) => n + hiveRank(ranks, s.id) * Math.max(1, s.ring), 0)
+/** Pollen the next honeycomb cost in versions 31 and 32, when `bought` had been made. */
+const honeycombPrice = (bought: number) => [10, 15][bought] ?? Math.round(40 * 1.6 ** (bought - 2))
 
 /** The bird feeder old saves had on the fence. */
 export interface OldFeeder {
@@ -276,7 +283,7 @@ export function toHiveTree(old: OldState): number {
     if (bag) (skills as Record<string, number>)['bigger-bag'] = Math.min(3, bag)
     const hive = newHive(h.at, h.facing)
     hive.skills = skills
-    hive.points = pointsSpent(skills)
+    ;(hive as PointedHive).points = honeycombsIn(skills)
     hive.bees = h.bees
     resetBees(hive)
     return hive
@@ -327,7 +334,7 @@ export function toPollen(state: GameState) {
     for (const id of ['worker-bee', 'wild-sowing']) {
       if (skills[id]) continue
       skills[id] = 1
-      hive.points++
+      ;(hive as PointedHive).points++
     }
   }
   state.puffs ??= []
@@ -462,16 +469,56 @@ export function toSpeciesCells(state: GameState): number {
     const k = ORDER.indexOf(old.species as (typeof ORDER)[number])
     delete old.species
     if (k < 0) continue
-    const before = pointsSpent(hive.skills)
+    const before = honeycombsIn(hive.skills)
     const skills = hive.skills
     skills['worker-bee'] ||= 1
     skills['more-bees'] ||= 1
     skills['quick-wings'] ||= 1
     for (const id of ORDER.slice(0, k + 1)) skills[id] = 1
-    hive.points += pointsSpent(skills) - before
+    ;(hive as PointedHive).points += honeycombsIn(skills) - before
     resetBees(hive)
     changed++
   }
   ;(state as { version: number }).version = 32
   return changed
+}
+
+/**
+ * Version 32 made pollen into honeycombs and put those into the tree. Now each skill is bought with
+ * pollen straight away: hives keep every skill they learned, and honeycombs made but not yet put in
+ * turn back into the pollen they cost. Returns the pollen given back.
+ */
+export function toPollenPrices(state: GameState): number {
+  let back = 0
+  for (const hive of state.hives) {
+    const old = hive as Partial<PointedHive>
+    const made = old.points ?? 0
+    for (let k = Math.min(made, honeycombsIn(hive.skills)); k < made; k++) back += honeycombPrice(k)
+    delete old.points
+  }
+  state.honey += back
+  ;(state as { version: number }).version = 33
+  return back
+}
+
+/**
+ * Version 33 had Baskets of 4 ranks and Tending bees of 8. Now every cell has 1, 2, 3 or 6 ranks,
+ * so its hexagon's sides split evenly: Baskets has 3 (1, 2, 4, then 8 flowers) and Tending bees 6,
+ * with Master tending (2 ranks) after it on the Blooms spoke. Ranks past the new tops come back as
+ * the pollen they cost. Returns the pollen given back.
+ */
+export function toEvenRanks(state: GameState): number {
+  let back = 0
+  for (const hive of state.hives) {
+    const skills = hive.skills
+    for (const id of ['baskets', 'tending'] as const) {
+      const top = id === 'baskets' ? 3 : TENDING_RANKS
+      const had = skills[id] ?? 0
+      for (let k = top; k < had; k++) back += skillPrice(hiveSkill(id), k)
+      if (had > top) skills[id] = top
+    }
+  }
+  state.honey += back
+  ;(state as { version: number }).version = 34
+  return back
 }

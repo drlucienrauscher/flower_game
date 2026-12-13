@@ -143,8 +143,8 @@
             : !bagShown
               ? 'Seeds drift in from the meadow. Click one to catch it, then plant it on any patch. Pollen drifts in too: click a puff to take it to the hive.'
               : !hasBee
-                ? 'A flower in bloom fills with pollen, then glows. Soon the wind takes its pollen as a puff: click it to catch it. Pollen makes honeycombs: select the hive and put your first into a Worker bee.'
-                : 'Select the hive for its skills and its bees. A bee takes a flower\'s pollen home if it comes while the flower glows, so a flower on a bee\'s path gives twice the pollen. Bees carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Pollen makes honeycombs, for the hive\'s skill tree.'}
+                ? 'A flower in bloom fills with pollen, then glows. Soon the wind takes its pollen as a puff: click it to catch it. Pollen buys the hive\'s skills: select the hive and buy a Worker bee.'
+                : 'Select the hive for its skills and its bees. A bee takes a flower\'s pollen home if it comes while the flower glows, so a flower on a bee\'s path gives twice the pollen. Bees carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Pollen buys the skills in the hive\'s honeycomb.'}
         </span>
       {/if}
     </div>

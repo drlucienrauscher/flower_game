@@ -8,7 +8,7 @@ import type { SpeciesId } from './species'
 const INK = '#2b1d14'
 const PATH = { k: INK, y: '#e0a826' }
 
-/** A honeycomb: what the hive makes out of pollen, and what a skill rank takes. */
+/** A honeycomb: the icon of the hive's skill tree. */
 export const HONEYCOMB: PixelGrid = sprite([
   '...ooooo...',
   '..oyyyyyo..',
@@ -111,6 +111,17 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '...ooo...',
   ], { y: '#f6c430', Y: '#fff2a0', o: '#c08010', w: '#ffffff' }),
   'quick-ripening': ICONS.pod,
+  'master-tending': sprite([
+    '..y...y..',
+    '.ywy.ywy.',
+    '..y.g.y..',
+    '...ggg...',
+    '..g.g.g..',
+    '...ggg...',
+    '....g....',
+    '..bbbbb..',
+    '.bbbbbbb.',
+  ], { y: '#f6d040', w: '#ffffff', g: '#2f8a2a', b: '#8a5a32' }),
   linger: sprite([
     'kkkkkkk',
     '.kyyyk.',

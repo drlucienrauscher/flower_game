@@ -1,35 +1,40 @@
+<script lang="ts" module>
+  /**
+   * Where the comb is looked at: the comb point in the middle of the view (null = the hive) and the
+   * zoom. Kept while the menu is closed, so it opens where you left it.
+   */
+  const view = $state<{ at: [number, number] | null; zoom: number }>({ at: null, zoom: 1 })
+</script>
+
 <script lang="ts">
   // The hive's honeycomb, opened over the field: a comb of cells with the hive in the middle (its
-  // Worker bee) and six spokes out from it, one per side. Each cell needs the one before it on its
-  // spoke, and a rank takes as many honeycombs as the cell's ring. The hive makes pollen into
-  // honeycombs, each dearer than the last. Hovering a cell shows what it does.
+  // Worker bee) and spokes out from it. Each cell needs the one before it on its spoke, and each rank
+  // is bought with pollen: dearer further out, and rank by rank. Hovering a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
   import Flower from './Flower.svelte'
   import { ICONS } from './icons'
   import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
   import { formatNumber } from './economy'
   import {
-    HIVE_SKILLS, HIVE_SPOKES, cantLearn, hiveRank, pointCost, pointsSpent, rankCost, skillBefore,
+    HIVE_SKILLS, HIVE_SPOKES, cantLearn, hiveRank, skillBefore,
     type HiveSkill, type HiveSkillId,
   } from './hives'
-  import { buyHivePoint, freePoints, learnHiveSkill, resetHiveSkills, type Hive } from './game'
+  import { learnHiveSkill, nextPrice, type Hive } from './game'
   import { act, game } from './store.svelte'
 
   let { hive, onclose }: { hive: Hive; onclose: () => void } = $props()
 
-  const free = $derived(freePoints(hive))
-  const cost = $derived(pointCost(hive.points))
-  const spent = $derived(pointsSpent(hive.skills))
-  /** Resetting asks for a second click. */
-  let confirmingReset = $state(false)
+  /** Whether the next rank of a cell can be bought now. */
+  const buyable = (s: HiveSkill) => !cantLearn(hive.skills, s.id) && game.honey >= nextPrice(hive, s.id)
   /** The cell under the pointer (or focused): its card shows. */
   let hovered = $state<HiveSkillId | null>(null)
-  let width = $state(600)
+  let viewW = $state(600)
+  let viewH = $state(400)
 
   // Layout: a pointy-topped hex grid round the hive. GRID is a grid cell's radius (centre to corner);
   // a skill cell fills its grid cell, and the cells of a spoke sit SPACING grid cells apart, so the
   // links between them run across the comb (and there is room for more cells later). The comb is
-  // laid out at its natural size and scaled down to fit the menu's width.
+  // laid out at its natural size; the player drags it around and zooms in and out.
   const GRID = 34
   const SPACING = 2
   const CELL_W = Math.round(GRID * Math.sqrt(3))
@@ -63,28 +68,119 @@
   const maxY = Math.max(...spots.map((p) => p[1])) + MARGIN
   const naturalW = Math.round(maxX - minX)
   const naturalH = Math.round(maxY - minY)
-  /** Down to fit, never up: pixel art stays crisp at its own size. */
-  const fit = $derived(Math.min(1, width / naturalW))
   const place = ([x, y]: [number, number]): [number, number] => [x - minX, y - minY]
   const spot = (s: HiveSkill) => place(hexAt(...axial(s)))
   const labels = LABELS.map((l) => ({ ...l, xy: place(l.at) }))
 
-  /** The comb behind: every grid cell within the bounds. */
-  const backdrop = (() => {
-    const out: string[] = []
-    const n = Math.ceil(Math.max(naturalW, naturalH) / GRID)
-    for (let q = -2 * n; q <= 2 * n; q++) {
-      for (let r = -n; r <= n; r++) {
-        const [x, y] = place(hexAt(q, r))
-        if (x < -GRID || x > naturalW + GRID || y < -GRID || y > naturalH + GRID) continue
-        out.push(Array.from({ length: 6 }, (_, k) => {
-          const a = (Math.PI / 3) * k - Math.PI / 2
-          return `${(x + GRID * Math.cos(a)).toFixed(1)},${(y + GRID * Math.sin(a)).toFixed(1)}`
-        }).join(' '))
-      }
+  /** The comb behind: one tile of the hex grid (two rows), repeated, lined up with the hive's cell. */
+  const TILE_W = GRID * SQRT3
+  const TILE_H = 3 * GRID
+  const hexPoints = ([cx, cy]: [number, number]) =>
+    Array.from({ length: 6 }, (_, k) => {
+      const a = (Math.PI / 3) * k - Math.PI / 2
+      return `${(cx + GRID * Math.cos(a)).toFixed(1)},${(cy + GRID * Math.sin(a)).toFixed(1)}`
+    }).join(' ')
+  const TILE_HEXES = ([[0, 0], [TILE_W, 0], [TILE_W / 2, 1.5 * GRID], [0, TILE_H], [TILE_W, TILE_H]] as [number, number][]).map(hexPoints)
+  const origin = place([0, 0])
+
+  // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
+  const MOST_ZOOM = 2
+  /** Out far enough to see the whole comb (a little more), but never smaller than a third. */
+  const leastZoom = $derived(Math.max(0.33, Math.min(1, (0.9 * viewW) / naturalW, (0.9 * viewH) / naturalH)))
+  const centre = $derived(view.at ?? origin)
+  const zoom = $derived(Math.min(MOST_ZOOM, Math.max(leastZoom, view.zoom)))
+  /** Keep the middle of the view over the comb. */
+  const clampAt = ([x, y]: [number, number]): [number, number] => [Math.min(naturalW, Math.max(0, x)), Math.min(naturalH, Math.max(0, y))]
+  const shift = $derived([viewW / 2 - centre[0] * zoom, viewH / 2 - centre[1] * zoom])
+  const boardMove = $derived(`translate(${shift[0]}px, ${shift[1]}px) scale(${zoom})`)
+  /** The paper behind moves and zooms with the comb, so it doesn't stay put under it. */
+  const paperMove = $derived(`background-position: ${shift[0]}px ${shift[1]}px; background-size: calc(8 * var(--p) * ${zoom})`)
+
+  /** Zoom by a factor, keeping the comb point under (mx, my) in the view where it is. */
+  function zoomBy(factor: number, mx = viewW / 2, my = viewH / 2) {
+    const z = Math.min(MOST_ZOOM, Math.max(leastZoom, zoom * factor))
+    const [dx, dy] = [mx - viewW / 2, my - viewH / 2]
+    const under: [number, number] = [centre[0] + dx / zoom, centre[1] + dy / zoom]
+    view.zoom = z
+    view.at = clampAt([under[0] - dx / z, under[1] - dy / z])
+  }
+  function seeAll() {
+    view.zoom = leastZoom
+    view.at = [naturalW / 2, naturalH / 2]
+  }
+  function seeHive() {
+    view.zoom = 1
+    view.at = null
+  }
+
+  let viewport = $state<HTMLDivElement>()
+  /** Pointers down on the view, for dragging (one) and pinching (two). */
+  const pointers = new Map<number, [number, number]>()
+  let dragStart: { x: number; y: number; at: [number, number] } | null = null
+  let pinch: { dist: number; zoom: number } | null = null
+  /** The pointer moved far enough to be a drag: the click that ends it doesn't buy a cell. */
+  let dragged = false
+  let grabbing = $state(false)
+
+  function down(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    pointers.set(e.pointerId, [e.clientX, e.clientY])
+    if (pointers.size === 1) {
+      dragStart = { x: e.clientX, y: e.clientY, at: centre }
+      dragged = false
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), zoom }
+      dragStart = null
     }
-    return out
-  })()
+  }
+  function move(e: PointerEvent) {
+    if (!pointers.has(e.pointerId)) return
+    pointers.set(e.pointerId, [e.clientX, e.clientY])
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      const box = viewport!.getBoundingClientRect()
+      const factor = (pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1])) / pinch.dist / zoom
+      zoomBy(factor, (a[0] + b[0]) / 2 - box.left, (a[1] + b[1]) / 2 - box.top)
+      dragged = true
+      return
+    }
+    if (!dragStart) return
+    const [dx, dy] = [e.clientX - dragStart.x, e.clientY - dragStart.y]
+    if (!dragged && Math.hypot(dx, dy) < 5) return
+    dragged = true
+    grabbing = true
+    hovered = null
+    view.at = clampAt([dragStart.at[0] - dx / zoom, dragStart.at[1] - dy / zoom])
+  }
+  function up(e: PointerEvent) {
+    pointers.delete(e.pointerId)
+    if (pointers.size < 2) pinch = null
+    if (pointers.size === 0) {
+      dragStart = null
+      grabbing = false
+    }
+  }
+  /** A click that ends a drag is the drag's, not the cell's under it. */
+  function swallowDragClick(e: MouseEvent) {
+    if (!dragged) return
+    e.stopPropagation()
+    e.preventDefault()
+    dragged = false
+  }
+  // The wheel zooms (not scrolls) the comb: a listener that can stop the page scrolling.
+  $effect(() => {
+    const el = viewport
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const box = el.getBoundingClientRect()
+      zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX - box.left, e.clientY - box.top)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  })
+
   const links = $derived(
     HIVE_SKILLS.flatMap((s) => {
       const p = skillBefore(s.id)
@@ -99,20 +195,36 @@
   const CORNERS: [number, number][] = [
     [CELL_W / 2, 0], [CELL_W, CELL_H / 4], [CELL_W, (3 * CELL_H) / 4], [CELL_W / 2, CELL_H], [0, (3 * CELL_H) / 4], [0, CELL_H / 4],
   ]
+  /** Pixels left open between two ranks' stretches of the rim, so you can count them. */
+  const NOTCH = 5
   /**
-   * Sides of a cell's hexagon lit by its ranks: a one-rank cell lights all six, a three-rank cell
-   * two per rank, and so on (cells with other rank counts light their share, rounded down).
+   * The rim of a cell, cut into one stretch per rank: a cell of 1 rank is one ring all round, of 2
+   * ranks three sides each, of 3 ranks two sides each, of 6 ranks one side each. A stretch lights up
+   * when its rank is learned. Each is a list of points (in the cell's own pixels).
    */
-  const litSides = (s: HiveSkill, rank: number) => Math.floor((6 * rank) / s.maxRank + 1e-9)
+  function rimStretches(maxRank: number): string[] {
+    const per = 6 / maxRank
+    if (maxRank === 1) return [[...CORNERS, CORNERS[0]].map((p) => p.join(',')).join(' ')]
+    const toward = (a: [number, number], b: [number, number], d: number): [number, number] => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      return [a[0] + ((b[0] - a[0]) / len) * d, a[1] + ((b[1] - a[1]) / len) * d]
+    }
+    return Array.from({ length: maxRank }, (_, k) => {
+      const corners = Array.from({ length: per + 1 }, (_, j) => CORNERS[(k * per + j) % 6])
+      const pts = [toward(corners[0], corners[1], NOTCH), ...corners.slice(1, -1), toward(corners[per], corners[per - 1], NOTCH)]
+      return pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')
+    })
+  }
+  const RIMS: Record<number, string[]> = Object.fromEntries([1, 2, 3, 6].map((n) => [n, rimStretches(n)]))
 
   function status(s: HiveSkill): string {
     const rank = hiveRank(hive.skills, s.id)
     if (rank >= s.maxRank) return 'Fully learned.'
     const why = cantLearn(hive.skills, s.id)
-    if (why) return why
-    const needs = rankCost(s)
-    if (free < needs) return needs > 1 ? `Takes ${needs} honeycombs a rank: make more first.` : `Make a honeycomb first (${formatNumber(cost)} pollen).`
-    return `Click to put ${needs > 1 ? `${needs} honeycombs` : 'a honeycomb'} in: rank ${rank + 1} of ${s.maxRank}.`
+    const price = nextPrice(hive, s.id)
+    if (why) return `${why} Rank ${rank + 1} takes ${formatNumber(price)} pollen.`
+    if (game.honey < price) return `Rank ${rank + 1} takes ${formatNumber(price)} pollen.`
+    return `Click to learn rank ${rank + 1} of ${s.maxRank} for ${formatNumber(price)} pollen.`
   }
 
   function onkey(e: KeyboardEvent) {
@@ -129,28 +241,38 @@
     <button class="small" onclick={onclose} aria-label="Close the honeycomb">Close</button>
   </div>
   <div class="combs">
-    <span class="free" title="Honeycombs ready to put into the comb">
-      {#each Array.from({ length: Math.min(free, 8) }) as _, k (k)}<PixelSprite grid={HONEYCOMB} scale={3} />{/each}
-      {#if free > 8}<b>+{free - 8}</b>{/if}
-      {#if free === 0}<span class="none">No honeycombs ready</span>{/if}
+    <span class="none">Click a cell to learn it with pollen. Drag to look around; scroll or pinch to zoom.</span>
+    <span class="zoom">
+      <button class="small" onclick={() => zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">−</button>
+      <button class="small" onclick={() => zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">+</button>
+      <button class="small" onclick={seeAll} title="See the whole comb">All</button>
+      <button class="small" onclick={seeHive} title="Back to the hive, at full size">Hive</button>
     </span>
-    <button class="primary small" disabled={game.honey < cost} onclick={() => act((s) => buyHivePoint(s, hive.at))} title="Each honeycomb takes more pollen than the last">
-      <PixelSprite grid={HONEYCOMB} scale={2} />Make a honeycomb · <PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(cost)}
-    </button>
-    {#if confirmingReset}
-      <button class="small" onclick={() => { confirmingReset = false; act((s) => resetHiveSkills(s, hive.at)) }}>Yes, take them back</button>
-      <button class="small" onclick={() => (confirmingReset = false)}>Keep</button>
-    {:else}
-      <button class="small" disabled={spent === 0} onclick={() => (confirmingReset = true)} title="Take every honeycomb back out of the comb, for free, to use again">Take all back</button>
-    {/if}
   </div>
 
-  <div class="tree" bind:clientWidth={width} style="height: {naturalH * fit}px">
-   <div class="board" style="width: {naturalW}px; height: {naturalH}px; transform: scale({fit})">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="tree"
+    class:grabbing
+    bind:this={viewport}
+    bind:clientWidth={viewW}
+    bind:clientHeight={viewH}
+    onpointerdown={down}
+    onpointermove={move}
+    onpointerup={up}
+    onpointercancel={up}
+    onpointerleave={up}
+    onclickcapture={swallowDragClick}
+    style={paperMove}
+  >
+   <div class="board" style="width: {naturalW}px; height: {naturalH}px; transform: {boardMove}">
     <svg class="comb" width={naturalW} height={naturalH} aria-hidden="true">
-      {#each backdrop as points, k (k)}
-        <polygon {points} />
-      {/each}
+      <defs>
+        <pattern id="hive-comb-grid" patternUnits="userSpaceOnUse" x={origin[0]} y={origin[1]} width={TILE_W} height={TILE_H}>
+          {#each TILE_HEXES as points, k (k)}<polygon {points} />{/each}
+        </pattern>
+      </defs>
+      <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
       {#each links as l (l.id)}
         <line class:on={l.on} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />
       {/each}
@@ -160,7 +282,6 @@
     {/each}
     {#each HIVE_SKILLS as s (s.id)}
       {@const rank = hiveRank(hive.skills, s.id)}
-      {@const why = cantLearn(hive.skills, s.id)}
       {@const [x, y] = spot(s)}
       {@const icon = SKILL_ICONS[s.id]}
       {@const before = skillBefore(s.id)}
@@ -169,22 +290,21 @@
         class:root={!s.spoke}
         class:learned={rank > 0}
         class:maxed={rank >= s.maxRank}
-        class:ready={!why && free >= rankCost(s)}
+        class:ready={buyable(s)}
         class:locked={!!before && !hiveRank(hive.skills, before.id)}
         style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px"
         aria-label="{s.name}, rank {rank} of {s.maxRank}. {s.effect}. {status(s)}"
-        aria-disabled={!!why || free < rankCost(s)}
+        aria-disabled={!buyable(s)}
         onmouseenter={() => (hovered = s.id)}
         onmouseleave={() => hovered === s.id && (hovered = null)}
         onfocus={() => (hovered = s.id)}
         onblur={() => hovered === s.id && (hovered = null)}
-        onclick={() => { if (!why && free >= rankCost(s)) act((st) => learnHiveSkill(st, hive.at, s.id)) }}
+        onclick={() => { if (buyable(s)) act((st) => learnHiveSkill(st, hive.at, s.id)) }}
       >
         <span class="hex">
           <svg class="sides" width={CELL_W} height={CELL_H} aria-hidden="true">
-            {#each CORNERS as c, k (k)}
-              {@const d = CORNERS[(k + 1) % 6]}
-              <line class:lit={k < litSides(s, rank)} x1={c[0]} y1={c[1]} x2={d[0]} y2={d[1]} />
+            {#each RIMS[s.maxRank] as points, k (k)}
+              <polyline {points} class:lit={k < rank} />
             {/each}
           </svg>
           <span class="icon">
@@ -197,20 +317,17 @@
             {/if}
           </span>
         </span>
-        <span class="pips">
-          {#each Array.from({ length: s.maxRank }) as _, k (k)}<span class:full={k < rank}></span>{/each}
-        </span>
       </button>
     {/each}
     {#if hovered}
       {@const s = HIVE_SKILLS.find((x) => x.id === hovered)!}
       {@const [x, y] = spot(s)}
-      {@const below = y <= naturalH / 2}
+      {@const below = y <= centre[1]}
       <div
         class="card panel"
-        style="left: {Math.min(Math.max(x, 130), naturalW - 130)}px; top: {below ? y + CELL_H / 2 + 14 : y - CELL_H / 2 - 10}px; transform: translate(-50%, {below ? '0' : '-100%'})"
+        style="left: {x}px; top: {below ? y + CELL_H / 2 + 14 / zoom : y - CELL_H / 2 - 10 / zoom}px; transform: translate(-50%, {below ? '0' : '-100%'}) scale({1 / zoom}); transform-origin: 50% {below ? '0' : '100%'}"
       >
-        <b>{s.name}</b> <small>{hiveRank(hive.skills, s.id)}/{s.maxRank}{rankCost(s) > 1 ? ` · ${rankCost(s)} honeycombs a rank` : ''}</small>
+        <b>{s.name}</b> <small>{hiveRank(hive.skills, s.id)}/{s.maxRank}</small>
         <p>{s.effect}.</p>
         <p class="status">{status(s)}</p>
       </div>
@@ -224,7 +341,7 @@
     position: absolute;
     inset: calc(4 * var(--p));
     z-index: 10;
-    overflow-y: auto;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: calc(2 * var(--p));
@@ -260,22 +377,31 @@
     align-items: center;
     gap: var(--p);
   }
-  .free {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--p);
-    min-height: 24px;
-  }
   .none {
     color: var(--muted);
     font-size: 0.75rem;
   }
+  .zoom {
+    margin-left: auto;
+    display: inline-flex;
+    gap: var(--p);
+  }
+  /* The view onto the comb: fills the menu; drag it to look around. */
   .tree {
     position: relative;
-    flex-shrink: 0;
-    margin-top: calc(2 * var(--p));
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    border: var(--p) solid var(--paper-shade);
+    background: var(--paper) var(--tile-paper) repeat;
+    image-rendering: pixelated;
+  }
+  .tree.grabbing,
+  .tree.grabbing :global(*) {
+    cursor: grabbing;
   }
   .board {
     position: absolute;
@@ -287,6 +413,7 @@
   .comb {
     position: absolute;
     inset: 0;
+    overflow: visible;
     pointer-events: none;
   }
   .comb polygon {
@@ -312,7 +439,7 @@
     padding: 0 var(--p);
     z-index: 1;
   }
-  /* A cell of the comb: a hexagon with a darker rim, its icon in the middle and pips for its ranks. */
+  /* A cell of the comb: a hexagon with a rim cut into one stretch per rank, its icon in the middle. */
   .cell,
   .cell:hover,
   .cell:focus,
@@ -346,13 +473,26 @@
     overflow: hidden;
     shape-rendering: crispEdges;
   }
-  .sides line {
-    stroke: transparent;
-    stroke-width: 9;
-    stroke-linecap: square;
+  .sides polyline {
+    fill: none;
+    stroke: #d2b98c;
+    stroke-width: 10;
+    stroke-linejoin: miter;
+    stroke-linecap: butt;
   }
-  .sides line.lit {
+  .sides polyline.lit {
     stroke: #f6c430;
+  }
+  .cell.locked .sides polyline {
+    stroke: #c9b48c;
+  }
+  .cell.ready .sides polyline:not(.lit) {
+    animation: ready-rim 1.2s steps(1, end) infinite;
+  }
+  @keyframes ready-rim {
+    50% {
+      stroke: #fff2a0;
+    }
   }
   .hex {
     position: absolute;
@@ -389,44 +529,19 @@
   .cell.ready {
     cursor: pointer;
   }
-  .cell.ready .hex {
-    background: #e0a826;
-    animation: ready 1.2s steps(1, end) infinite;
-  }
-  @keyframes ready {
-    50% {
-      background: #fff2a0;
-    }
-  }
   .cell.learned .hex {
     background: #8a5a10;
   }
   .cell.learned .hex::before {
-    background: #f6c430;
+    background: #f6e8c4;
   }
+  /* Every rank learned: the whole cell turns to honey. */
   .cell.maxed .hex::before {
-    background: #e0a826;
+    background: #f6c430;
   }
   .cell:hover .hex,
   .cell:focus-visible .hex {
     filter: brightness(1.08);
-  }
-  .pips {
-    position: absolute;
-    left: 50%;
-    bottom: -9px;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 2px;
-  }
-  .pips span {
-    width: 6px;
-    height: 6px;
-    background: var(--paper-shade);
-    box-shadow: 0 0 0 1px #8a5a10;
-  }
-  .pips span.full {
-    background: #f6c430;
   }
   .card {
     position: absolute;
@@ -446,7 +561,7 @@
     color: var(--muted);
   }
   @media (prefers-reduced-motion: reduce) {
-    .cell.ready .hex {
+    .cell.ready .sides polyline {
       animation: none;
     }
   }
