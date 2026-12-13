@@ -3,7 +3,7 @@
 // Its bees take the pollen of the flowers on their paths home; its gatherer bees and its pull
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
-import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, POD_RIPEN_SECONDS, PUFF_SECONDS } from './economy'
+import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, PUFF_SECONDS, SEED_REST_SECONDS } from './economy'
 
 export type HiveSkillId =
   | 'worker-bee'
@@ -154,8 +154,8 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: `Flowers fill with pollen in ${QUICK_FILL * 100}% of the time, so bees can take it sooner`,
   },
   {
-    id: 'quick-ripening', spoke: 'blooms', ring: 3, name: 'Quick ripening', maxRank: 2,
-    effect: 'Flowers the bees pollinate ripen 25% faster',
+    id: 'quick-ripening', spoke: 'blooms', ring: 3, name: 'Quick seeding', maxRank: 2,
+    effect: `A flower that let a seed go can seed again sooner: after ${SEED_REST_SECONDS * 0.75} seconds instead of ${SEED_REST_SECONDS} (${SEED_REST_SECONDS * 0.5} at rank 2)`,
   },
   {
     id: 'master-tending', spoke: 'blooms', ring: 4, name: 'Master tending', maxRank: 2,
@@ -273,8 +273,8 @@ export const gathererCount = (h: HiveStats) => hiveRank(h.skills, 'gatherers')
 export const gathererCarry = (h: HiveStats) => GATHERER_CARRY[hiveRank(h.skills, 'gatherer-baskets')]
 /** The heaviest puff a gatherer can lift. */
 export const gathererLift = (h: HiveStats) => GATHERER_LIFT[hiveRank(h.skills, 'strong-legs')]
-/** Seconds a flower a hive's bees pollinate takes to ripen. */
-export const ripenSeconds = (h: HiveStats) => POD_RIPEN_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
+/** Seconds a flower rests after letting a seed go, before it can seed again. */
+export const seedRest = (h: HiveStats) => SEED_REST_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
 
 /**
  * Hive skills that were taken out of the game, with the honey they cost, refunded to old saves

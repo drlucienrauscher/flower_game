@@ -110,7 +110,7 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..yyooy..',
     '...ooo...',
   ], { y: '#f6c430', Y: '#fff2a0', o: '#c08010', w: '#ffffff' }),
-  'quick-ripening': ICONS.pod,
+  'quick-ripening': ICONS.windSeed,
   'master-tending': sprite([
     '..y...y..',
     '.ywy.ywy.',

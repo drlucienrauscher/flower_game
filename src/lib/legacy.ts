@@ -3,6 +3,7 @@
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
 import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, flowerLevel, growthNeeded } from './economy'
 import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, TENDING_RANKS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
+import type { SpeciesId } from './species'
 import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
 /** A hive of versions 26 to 32: skill points (honeycombs) bought with pollen went into its tree. */
@@ -11,6 +12,9 @@ type PointedHive = Hive & { points: number }
 const honeycombsIn = (ranks: HiveSkillRanks) => HIVE_SKILLS.reduce((n, s) => n + hiveRank(ranks, s.id) * Math.max(1, s.ring), 0)
 /** Pollen the next honeycomb cost in versions 31 and 32, when `bought` had been made. */
 const honeycombPrice = (bought: number) => [10, 15][bought] ?? Math.round(40 * 1.6 ** (bought - 2))
+
+/** A flower of a save before version 35: a pollinated one went to seed, a seed head that ripened. */
+type OldFlower = Flower & { pod?: { species: SpeciesId; label: string; left: number; parents?: [SpeciesId, SpeciesId] } }
 
 /** The bird feeder old saves had on the fence. */
 export interface OldFeeder {
@@ -197,7 +201,7 @@ export function refundRemovedHiveSkills(state: OldState): number {
       delete skills[id]
     }
   }
-  for (const f of state.plots) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
+  for (const f of state.plots as (OldFlower | null)[]) if (f?.pod) delete (f.pod as { gather?: boolean }).gather
   return refunded
 }
 
@@ -521,4 +525,38 @@ export function toEvenRanks(state: GameState): number {
   state.honey += back
   ;(state as { version: number }).version = 34
   return back
+}
+
+/**
+ * Before version 35 a pollinated flower went to seed: out of bloom until its seed head ripened and
+ * was harvested, then it grew back. Now a pollinated flower stays in bloom and lets its seed drift
+ * off. Each seed head becomes its seed, in the bag if there is room (else drifting off its flower),
+ * and its flower is in bloom again; a flower growing back after its seed is grown. Returns how many
+ * seed heads went into the bag.
+ */
+export function toSeedPuffs(state: GameState): number {
+  let bagged = 0
+  state.plots.forEach((plot, at) => {
+    const f = plot as OldFlower | null
+    if (!f) return
+    if (f.pod) {
+      const pod = f.pod
+      const seed = { species: pod.species, label: pod.label, ...(pod.parents ? { parents: pod.parents } : {}) }
+      if (state.seeds.length < SEED_BAG_SIZE) {
+        state.seeds.push({ id: state.nextId++, ...seed })
+        state.totalBred++
+        bagged++
+      } else {
+        const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
+        state.puffs.push({ id: state.nextId++, at, age: 0, from: [c, r], to: [c + 1.5, r - 1], honey: 0, seed: seed.species, label: seed.label, ...(seed.parents ? { parents: seed.parents } : {}) })
+      }
+      delete f.pod
+    }
+    if (f.regrowing) {
+      f.growth = growthNeeded(f.species)
+      delete f.regrowing
+    }
+  })
+  ;(state as { version: number }).version = 35
+  return bagged
 }

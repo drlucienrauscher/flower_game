@@ -53,15 +53,18 @@ const BASE_HONEY_RATE = 0.2
  * Bees: each hive stands on a field patch and its bees fly straight paths from it, out and back.
  * A bee gathers nectar from every flower in bloom it visits; it turns to honey in its own hive only
  * if the bee comes home carrying pollen. It carries the pollen of the last flower it touched;
- * a flower of the same family that it brings pollen to is pollinated and goes to seed. At the hive
+ * a flower of the same family that it brings pollen to is pollinated and lets a seed drift off. At the hive
  * the bee drops its pollen. Each hive's skill tree (hives.ts) adds paths, bees and more.
  */
 /** Seconds a bee takes to fly from one patch of its path to the next. */
 export const BEE_LEG_SECONDS = 2
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
-/** Seconds a pollinated flower takes to turn into a ripe seed head. */
-export const POD_RIPEN_SECONDS = 10
+/**
+ * Seconds a flower rests after letting a seed go before a bee's pollen can make it seed again
+ * (Quick seeding makes it shorter). It stays in bloom all the while.
+ */
+export const SEED_REST_SECONDS = 60
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 

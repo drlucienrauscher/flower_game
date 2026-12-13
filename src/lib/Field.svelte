@@ -6,7 +6,7 @@
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress, harvestPod,
+    beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, type Puff,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -142,7 +142,7 @@
             {/if}
           </div>
         {:else if flower}
-          <div class="plant" class:seeding={!!flower.pod}>
+          <div class="plant">
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
@@ -157,23 +157,6 @@
           {/if}
           {#if multipliers[i] > 1}
             <div class="chip bonus">×{multipliers[i]}</div>
-          {/if}
-          {#if flower.pod}
-            {@const ripe = flower.pod.left <= 0}
-            <button
-              class="pod"
-              class:ripe
-              title={ripe ? `Ripe seed head (${flower.pod.label}): click to harvest` : `Going to seed: ${formatDuration(flower.pod.left)}`}
-              aria-label={ripe ? 'Harvest the seed head' : 'Going to seed'}
-              onclick={(e) => {
-                e.stopPropagation()
-                if (ripe) act((s) => harvestPod(s, i))
-              }}
-              onkeydown={(e) => e.stopPropagation()}
-            >
-              <PixelSprite grid={ICONS.pod} scale={3} />
-              {#if !ripe}<span>{formatDuration(flower.pod.left)}</span>{/if}
-            </button>
           {/if}
         {:else if plantMode && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
@@ -213,7 +196,7 @@
         class:far={!puffInField(p)}
         tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
-        title={p.seed ? 'A seed on the wind: click to catch it' : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
+        title={p.seed ? `${p.label ? `A seed (${p.label})` : 'A seed on the wind'}: click to catch it` : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
         aria-label={p.seed ? 'Catch the seed' : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
@@ -346,39 +329,6 @@
     display: block;
     height: 100%;
     background: #8ad860;
-  }
-  .pod {
-    position: absolute;
-    right: 4px;
-    bottom: 22px;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    background: none;
-    border: none;
-    box-shadow: none;
-    font-size: 0.55rem;
-    color: #fff;
-    text-shadow: 0 1px 0 var(--ink);
-    cursor: default;
-    filter: saturate(0.5);
-  }
-  .pod.ripe {
-    cursor: pointer;
-    filter: none;
-    animation: ripe 0.8s ease-in-out infinite alternate;
-  }
-  @keyframes ripe {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(-4px);
-      filter: drop-shadow(0 0 4px #ffe066);
-    }
   }
   /* Pollen drifting on the wind: drawn over everything, and big enough to click. */
   .puff {
@@ -566,9 +516,6 @@
     to {
       transform: translate(var(--dx), var(--dy)) rotate(var(--turn));
     }
-  }
-  .plant.seeding {
-    filter: saturate(0.25) brightness(0.8);
   }
   .bee span {
     display: block;

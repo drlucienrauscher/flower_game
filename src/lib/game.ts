@@ -13,7 +13,7 @@ import {
 import { shapeMultipliers } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, richMult, skillPrice, sweetMult,
-  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, ripenSeconds, tendingSeconds,
+  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -22,7 +22,7 @@ export interface Seed {
   /** What the seed grows into, unless it sports when it blooms. Hidden from the player until then. */
   species: SpeciesId
   label: string
-  /** The two species it was bred from (the seed head's flower, then the pollen's); missing for a pure seed. */
+  /** The two species it was bred from (the pollinated flower, then the pollen's); missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
 
@@ -40,21 +40,12 @@ export interface Flower {
   idle?: number
   /** A bee came by while it filled (Sweet visits): its next pollen taken is worth sweetMult times. */
   sweet?: boolean
-  /** Growing back after giving a seed: it blooms as the same species again, without sporting. */
+  /** Growing back after giving a seed (old saves only): it blooms as the same species again, without sporting. */
   regrowing?: boolean
   /** The two species its seed was bred from; missing for a pure seed (some sports need them). */
   parents?: [SpeciesId, SpeciesId]
-  /**
-   * Set once a bee has pollinated it: the flower has gone to seed. It makes no honey and gives
-   * the bee no pollen; once ripe (left = 0) it is harvested into this seed, and the flower grows back.
-   */
-  pod?: {
-    species: SpeciesId
-    label: string
-    left: number
-    /** This flower's species, then the pollen's. */
-    parents?: [SpeciesId, SpeciesId]
-  }
+  /** Seconds before a bee's pollen can make it seed again (seedRest), after it let a seed go. */
+  resting?: number
 }
 
 /**
@@ -81,8 +72,15 @@ export interface Puff {
   golden?: boolean
   /** The patch of the flower it came off; missing for wild pollen. */
   at?: number
-  /** Not pollen but a seed blown in from the meadow (a family's Common flower): caught, it goes into the bag. */
+  /**
+   * Not pollen but a seed: blown in from the meadow (a family's Common flower), or let go by a flower
+   * a bee pollinated (then `at` is its patch). Caught, it goes into the bag.
+   */
   seed?: SpeciesId
+  /** A pollinated flower's seed: what the bag calls it (this flower × the pollen's). */
+  label?: string
+  /** A pollinated flower's seed: the flower's species, then the pollen's. */
+  parents?: [SpeciesId, SpeciesId]
 }
 
 /** Which way a hive faces: its first path runs that way from it. */
@@ -153,7 +151,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 34
+  version: 35
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -207,7 +205,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 34,
+    version: 35,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -252,9 +250,9 @@ export function isMature(f: Flower | null): f is Flower {
   return f !== null && growthProgress(f) >= 1
 }
 
-/** A grown flower that hasn't gone to seed: it makes honey and counts for shapes. */
+/** A grown flower: it makes pollen and counts for shapes (pollinated or not). */
 export function inBloom(f: Flower | null): f is Flower {
-  return isMature(f) && !f.pod
+  return isMature(f)
 }
 
 /** Indices of the up to 4 cells directly above, below, left and right of a field cell. */
@@ -381,7 +379,11 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     const found = recordBloom(state, flower.species)
     if (found) discoveries.push(found)
   }
-  for (const f of state.plots) if (f?.pod) f.pod.left = Math.max(0, f.pod.left - dt)
+  for (const f of state.plots) {
+    if (f?.resting === undefined) continue
+    f.resting -= dt
+    if (f.resting <= 0) delete f.resting
+  }
   drift(state, dt, rng)
   const flying = Math.min(dt, maxProducing)
   flyBees(state, flying, rng)
@@ -513,7 +515,7 @@ export function moveFlower(state: GameState, from: number, to: number): Outcome 
 }
 
 /**
- * Pull up a flower, grown or not (a seed head on it goes too). It is gone for good: flowers are not
+ * Pull up a flower, grown or not. It is gone for good: flowers are not
  * sold, so nothing is paid back.
  */
 export function digUp(state: GameState, plotIndex: number): Outcome {
@@ -606,8 +608,8 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
  * bloom on its route (see pollenWorth), as much as its basket holds. A flower's pollen fills for FILL_SECONDS before a bee
  * can take it, so a bee that comes back sooner waits for the next visit after it has filled. It is
  * an estimate for laying out the garden: it counts every trip as coming home with pollen (a bee
- * whose last flower goes to seed makes less), each bee as alone on its flowers, and seed heads and
- * sprouts only once they bloom.
+ * whose last flower it pollinates makes less), each bee as alone on its flowers, and sprouts only
+ * once they bloom.
  */
 export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar = plotNectar(state)): number {
   if (bee.asleep) return 0
@@ -706,12 +708,12 @@ function dropPollen(bee: Bee) {
  * - At its hive: if it brings pollen home, the nectar of the trip becomes honey in the jar (more
  *   with a richer comb); without pollen the nectar is lost. Either way it drops its load.
  * - At a flower in bloom it gathers nectar. A flower that gets pollen of its own family (not its
- *   own) is pollinated and goes to seed; only rich pollen can make a hybrid, plain pollen gives a
- *   seed of one of the parents. That holds for a flower in a bed (its family's shape) too: going to
- *   seed takes it out of bloom, so its bed is broken until the seed is harvested and it regrows.
+ *   own) is pollinated: it stays in bloom and lets a seed go, drifting off like pollen for you to
+ *   catch (only rich pollen can make a hybrid; plain pollen gives a seed of one of the parents). It
+ *   then rests a while (seedRest) before it can seed again, and no seed comes while the bag is
+ *   full. Either way the bee leaves the pollen there.
  *   Otherwise the bee takes the flower's pollen: rich from a bed, plain from anywhere else.
- * Empty patches, sprouts and seed heads change nothing. `later` is how much of the step is left,
- * for ripening.
+ * Empty patches and sprouts change nothing.
  */
 function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: number, rng: Rng, elapsed = 0) {
   if (at === hive.at) {
@@ -739,12 +741,18 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     f.idle = -elapsed
   }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
-    const rich = !!bee.rich
-    f.pod = {
-      species: breedSpecies(f.species, bee.carry, { rich: !!rich }, rng),
-      label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
-      parents: [f.species, bee.carry],
-      left: Math.max(0, ripenSeconds(hive) - later),
+    if (f.resting === undefined && !bagFull(state)) {
+      const rich = !!bee.rich
+      const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
+      const a = rng() * 2 * Math.PI
+      state.puffs.push({
+        id: state.nextId++, at, age: later, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)], honey: 0,
+        seed: breedSpecies(f.species, bee.carry, { rich }, rng),
+        label: `${flowerName(f)} × ${rich ? 'rich ' : ''}${speciesName(bee.carry)}`,
+        parents: [f.species, bee.carry],
+      })
+      // Let go `later` seconds before the step ends (resting and puffs have already moved on for it).
+      f.resting = Math.max(0, seedRest(hive) - later) || undefined
     }
     dropPollen(bee)
     return
@@ -875,8 +883,9 @@ export function catchPuff(state: GameState, id: number): Outcome {
   if (!puffInField(p)) return fail('It is still out in the meadow: catch it once it drifts over the field.')
   if (p.seed) {
     if (bagFull(state)) return fail(BAG_FULL)
-    const label = driftingSeedLabel(state, p.seed)
-    state.seeds.push({ id: state.nextId++, species: p.seed, label })
+    const label = p.label ?? driftingSeedLabel(state, p.seed)
+    state.seeds.push({ id: state.nextId++, species: p.seed, label, ...(p.parents ? { parents: p.parents } : {}) })
+    if (p.parents) state.totalBred++
     state.puffs.splice(state.puffs.indexOf(p), 1)
     return done(`Caught ${aSeed(label.replace(/ seed$/, ''))} on the wind.`)
   }
@@ -1037,7 +1046,7 @@ function drift(state: GameState, dt: number, rng: Rng) {
   // No seeds blow in while the bag is full (one already drifting stays): the wait starts again
   // once there is room.
   if (!bagFull(state)) {
-    stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), PUFF_SECONDS, (age) => ({
+    stream(state, dt, 'nextSeed', (p) => !!p.seed && p.at === undefined, seedWait(state), PUFF_SECONDS, (age) => ({
       id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
     }))
   }
@@ -1102,25 +1111,6 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
     bee.left = legSeconds(hive)
   }
   for (const { bee } of bees) bee.left = Math.max(0, bee.left - time)
-}
-
-/**
- * Harvest a ripe seed head: its seed goes into the bag, and the flower starts growing back from
- * the ground as the same species (watering speeds it up). So a cross adds a flower: the mother
- * blooms again, and the seed grows into another.
- */
-export function harvestPod(state: GameState, index: number): Outcome {
-  const f = state.plots[index]
-  if (!f?.pod) return fail('Nothing has gone to seed here.')
-  if (f.pod.left > 0) return fail(`The seed head is still ripening (${formatDuration(f.pod.left)}).`)
-  if (bagFull(state)) return fail(BAG_FULL)
-  const pod = f.pod
-  state.seeds.push({ id: state.nextId++, species: pod.species, label: pod.label, ...(pod.parents ? { parents: pod.parents } : {}) })
-  state.totalBred++
-  delete f.pod
-  f.growth = 0
-  f.regrowing = true
-  return done(`Harvested a seed: ${pod.label}. The ${speciesName(f.species)} grows back.`)
 }
 
 /** Throw a seed away, for nothing. */

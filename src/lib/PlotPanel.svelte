@@ -9,7 +9,7 @@
     THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
-    bagFull, beeRoute, harvestPod, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
+    bagFull, beeRoute, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
     honeyMultipliers, underThorns, needsHost, digUp,
   } from './game'
   import { act, game } from './store.svelte'
@@ -128,27 +128,12 @@
         {/if}
       </div>
     {:else}
-      {#if flower.pod}
-        {@const pod = flower.pod}
-        <p class="sub">
-          <PixelSprite grid={ICONS.pod} scale={2} />Gone to seed: {pod.label}{#if pod.left > 0}, ripe in {formatDuration(pod.left)}{/if}
-        </p>
-        <p class="sub hint">It gives no pollen now. Harvesting gives one seed, and the flower grows back.</p>
-        {#if pod.left <= 0}
-          <div class="actions">
-            <button class="small primary" disabled={bagFull(game)} onclick={() => act((s) => harvestPod(s, index!))}
-              title={bagFull(game) ? 'Your seed bag is full. Plant or throw away a seed first.' : 'Put the seed in your bag'}>
-              Harvest seed
-            </button>
-          </div>
-        {/if}
-      {:else}
         <p class="sub">
           <PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(plotNectar(game)[index!])} pollen per bee visit
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
         {#if multiplier > 1}
-          <p class="sub">In its bed its pollen is rich. If a bee pollinates it, it goes to seed and its bed is broken until it regrows.</p>
+          <p class="sub">In its bed its pollen is rich: carried to a flower of its family, rich pollen can make a hybrid seed.</p>
         {/if}
         {#if visits.length}
           {#each visits as v, k (k)}
@@ -157,7 +142,9 @@
         {:else}
           <p class="sub warn">No bee visits it, so its pollen blows away on the wind. Put it on a hive's path, or catch the puffs.</p>
         {/if}
-      {/if}
+        {#if flower.resting}
+          <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
+        {/if}
       <p class="lore">{species(flower.species).lore}</p>
       <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       <div class="actions">

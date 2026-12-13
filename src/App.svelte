@@ -171,7 +171,7 @@
               ? 'Seeds drift in from the meadow. Click one to catch it, then plant it on any patch. Pollen drifts in too: click a puff to take it to the hive.'
               : !hasBee
                 ? 'A flower in bloom fills with pollen, then glows. Soon the wind takes its pollen as a puff: click it to catch it. Pollen buys the hive\'s skills: select the hive and buy a Worker bee.'
-                : 'Select the hive for its skills and its bees. A bee takes a flower\'s pollen home if it comes while the flower glows, so a flower on a bee\'s path gives twice the pollen. Bees carry the last flower\'s pollen to the next: a flower they pollinate goes to seed. Pollen buys the skills in the hive\'s honeycomb.'}
+                : 'Select the hive for its skills and its bees. A bee takes a flower\'s pollen home if it comes while the flower glows, so a flower on a bee\'s path gives twice the pollen. Bees carry the last flower\'s pollen to the next: a flower of the same family they pollinate lets a seed drift off. Catch it! Pollen buys the skills in the hive\'s honeycomb.'}
         </span>
       {/if}
     </div>
@@ -213,7 +213,7 @@
     <section class="panel">
       <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{bagSize(game)})</small></h2>
       {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Harvest flowers that have gone to seed; your bees sow wild seeds straight onto their paths.</p>
+        <p class="hint">No seeds. Catch the seeds drifting in from the meadow, or off flowers your bees pollinate.</p>
       {:else if bagFull(game)}
         <p class="hint short">Your seed bag is full. Plant or throw away a seed to make room for new ones.</p>
       {/if}
