@@ -216,14 +216,15 @@
   }
   const RIMS: Record<number, string[]> = Object.fromEntries([1, 2, 3, 6].map((n) => [n, rimStretches(n)]))
 
+  /** The card's last line: why it can't be learned yet, or how to. (The price heads the card.) */
   function status(s: HiveSkill): string {
     const rank = hiveRank(hive.skills, s.id)
     if (rank >= s.maxRank) return 'Fully learned.'
     const why = cantLearn(hive.skills, s.id)
     const price = nextPrice(hive, s.id)
     if (why) return `${why} Rank ${rank + 1} takes ${formatNumber(price)} pollen.`
-    if (game.honey < price) return `Rank ${rank + 1} takes ${formatNumber(price)} pollen.`
-    return `Click to learn rank ${rank + 1} of ${s.maxRank} for ${formatNumber(price)} pollen.`
+    if (game.honey < price) return `Rank ${rank + 1} takes ${formatNumber(price)} pollen: ${formatNumber(price - game.honey)} more to catch.`
+    return `Click to learn rank ${rank + 1} of ${s.maxRank}.`
   }
 
   function onkey(e: KeyboardEvent) {
@@ -333,7 +334,15 @@
         class="card panel"
         style="left: {x}px; top: {below ? y + CELL_H / 2 + 14 / zoom : y - CELL_H / 2 - 10 / zoom}px; transform: translate(-50%, {below ? '0' : '-100%'}) scale({1 / zoom}); transform-origin: 50% {below ? '0' : '100%'}"
       >
-        <b>{s.name}</b> <small>{rank}/{s.maxRank}</small>
+        <div class="head">
+          <span><b>{s.name}</b> <small>{rank}/{s.maxRank}</small></span>
+          {#if rank < s.maxRank}
+            {@const price = nextPrice(hive, s.id)}
+            <span class="price" class:short={game.honey < price} title="Pollen for rank {rank + 1}">
+              <PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(price)}
+            </span>
+          {/if}
+        </div>
         <p>{s.effect}.</p>
         <p class="status">{status(s)}</p>
       </div>
@@ -558,6 +567,24 @@
     pointer-events: none;
   }
   .card small {
+    color: var(--muted);
+  }
+  /* Name and rank on the left, the next rank's price big on the right. */
+  .card .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(2 * var(--p));
+  }
+  .card .price {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--p);
+    font-size: 1rem;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .card .price.short {
     color: var(--muted);
   }
   .card p {
