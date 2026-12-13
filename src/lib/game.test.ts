@@ -25,7 +25,7 @@ import {
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
-  BASKETS, BEE_SPECIES, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
+  BASKETS, BEE_SPECIES, GATHERER_SPEED, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillBefore, skillNeeds, cantLearn, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -1316,13 +1316,27 @@ describe('pollen', () => {
     for (let t = 0; t < seconds; t += 0.1) tick(s, 0.1, Infinity, noLuck)
   }
 
+  it('a first gatherer flies slowly; Gatherer wings speed it up', () => {
+    const s = still({ gatherers: 1 })
+    s.puffs = [{ id: 500, from: [1, 0], to: [1, 0], age: 0, honey: 1, life: 600 }] // three patches up from the hive (1, 3)
+    run(s, 2)
+    const g = hive(s).gatherers![0]
+    expect(3 - g.y).toBeCloseTo(2 * GATHERER_SPEED[0], 0)
+    expect(GATHERER_SPEED[0]).toBeLessThan(1)
+    expect(hiveSkill('gatherer-wings')).toMatchObject({ spoke: 'gatherers', ring: 2 })
+    const t = still({ gatherers: 1, 'gatherer-wings': 3 })
+    t.puffs = [{ id: 500, from: [1, 0], to: [1, 0], age: 0, honey: 1, life: 600 }]
+    run(t, 2)
+    expect(t.puffs).toHaveLength(0) // caught already
+  })
+
   it('pollen weighs about its flower\'s level', () => {
     const w = (honey: number) => puffWeight({ id: 1, from: [0, 0], to: [0, 0], age: 0, honey })
     expect([w(1), w(2), w(19), w(20), w(200), w(2000)]).toEqual([1, 1, 1, 2, 3, 4])
   })
 
   it('gatherer bees fly out for pollen they can lift and bring it home once their basket is full', () => {
-    const s = still({ gatherers: 1 })
+    const s = still({ gatherers: 1, 'gatherer-wings': 3 })
     s.puffs = [
       { id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }, // light, two patches up
       { id: 501, from: [5, 3], to: [5, 3], age: 0, honey: 50, life: 60 }, // weight 2: too heavy

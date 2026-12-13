@@ -156,6 +156,7 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..k......',
   ], { k: '#8a5a10', y: '#f6c430' }),
   gatherers: ICONS.gatherer,
+  'gatherer-wings': ICONS.gatherer, // set to Quick wings' below
   'gatherer-baskets': ICONS.gathererFull,
   'strong-legs': sprite([
     '.kkk...kkk.',
@@ -168,3 +169,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '...k...k...',
   ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
 }
+
+// Gatherer wings speed up gatherers as Quick wings do path bees: the same wings.
+SKILL_ICONS['gatherer-wings'] = SKILL_ICONS['quick-wings']

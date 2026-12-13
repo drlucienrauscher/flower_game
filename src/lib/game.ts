@@ -13,7 +13,7 @@ import {
 import { shapeMultipliers } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, skillPrice, sweetMult,
-  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
+  gathererSpeed, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -961,7 +961,7 @@ function moveAir(state: GameState, dt: number) {
 function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home: [number, number], h: number) {
   const carry = gathererCarry(hive)
   const lift = gathererLift(hive)
-  const step = GATHERER_SPEED * h
+  const step = gathererSpeed(hive) * h
   for (const g of gatherers) {
     let target = g.target !== undefined ? state.puffs.find((p) => p.id === g.target) : undefined
     if (target && (!catchable(target) || puffWeight(target) > lift)) target = undefined

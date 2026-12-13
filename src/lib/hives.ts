@@ -13,7 +13,7 @@ export type HiveSkillId =
   | 'seeding' | 'tending' | 'quick-fill' | 'quick-ripening' | 'master-tending'
   | 'knock-loose' | 'sweet-visits' | 'rich-nectar'
   | 'linger' | 'hive-pull'
-  | 'gatherers' | 'gatherer-baskets' | 'strong-legs'
+  | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'strong-legs'
 
 /**
  * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
@@ -89,8 +89,8 @@ export const PULL = [0, 0.3, 0.6, 1.2]
 export const GATHERER_CARRY = [1, 2, 3, 5]
 /** The heaviest puff a gatherer bee can lift, by rank of Strong legs. */
 export const GATHERER_LIFT = [1, 2, 3, 4]
-/** Patches a second a gatherer bee flies. */
-export const GATHERER_SPEED = 1.5
+/** Patches a second a gatherer bee flies, by rank of Gatherer wings: slow at first. */
+export const GATHERER_SPEED = [0.5, 0.8, 1.2, 1.8]
 
 /**
  * The spokes, clockwise from the top, with the hex direction each runs (axial q, r). A diagonal
@@ -196,11 +196,15 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: '+1 gatherer bee: it flies out to the nearest drifting pollen it can lift, catches it, and brings it home once its basket is full or nothing is left',
   },
   {
-    id: 'gatherer-baskets', spoke: 'gatherers', ring: 2, name: 'Gatherer baskets', maxRank: GATHERER_CARRY.length - 1,
+    id: 'gatherer-wings', spoke: 'gatherers', ring: 2, name: 'Gatherer wings', maxRank: GATHERER_SPEED.length - 1,
+    effect: `Gatherers fly faster: ${GATHERER_SPEED.slice(1).join(', then ')} patches a second (they start at ${GATHERER_SPEED[0]})`,
+  },
+  {
+    id: 'gatherer-baskets', spoke: 'gatherers', ring: 3, name: 'Gatherer baskets', maxRank: GATHERER_CARRY.length - 1,
     effect: `A gatherer holds more puffs a trip: ${GATHERER_CARRY.slice(1).join(', then ')} (it starts with ${GATHERER_CARRY[0]})`,
   },
   {
-    id: 'strong-legs', spoke: 'gatherers', ring: 3, name: 'Strong legs', maxRank: GATHERER_LIFT.length - 1,
+    id: 'strong-legs', spoke: 'gatherers', ring: 4, name: 'Strong legs', maxRank: GATHERER_LIFT.length - 1,
     effect: `Gatherers lift heavier pollen: weight ${GATHERER_LIFT.slice(1).join(', then ')} (they start at ${GATHERER_LIFT[0]}). Pollen weighs more the more it is worth: about its flower's level`,
   },
 ]
@@ -304,6 +308,8 @@ export const gathererCount = (h: HiveStats) => hiveRank(h.skills, 'gatherers')
 export const gathererCarry = (h: HiveStats) => GATHERER_CARRY[hiveRank(h.skills, 'gatherer-baskets')]
 /** The heaviest puff a gatherer can lift. */
 export const gathererLift = (h: HiveStats) => GATHERER_LIFT[hiveRank(h.skills, 'strong-legs')]
+/** Patches a second a hive's gatherer bees fly. */
+export const gathererSpeed = (h: HiveStats) => GATHERER_SPEED[hiveRank(h.skills, 'gatherer-wings')]
 /** Seconds a flower rests after letting a seed go, before it can seed again. */
 export const seedRest = (h: HiveStats) => SEED_REST_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
 
