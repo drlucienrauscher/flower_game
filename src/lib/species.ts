@@ -79,6 +79,10 @@ export type Condition =
   | { kind: 'tended' }
   /** A grown flower of one of these families or species stands right beside it. */
   | { kind: 'beside'; families?: FamilyId[]; species?: SpeciesId[] }
+  /** This species on two opposite sides (above and below, or left and right), nothing on the other two. */
+  | { kind: 'between'; species: SpeciesId }
+  /** One flower of each of these species right beside it, in any order, and nothing else. */
+  | { kind: 'ring'; species: SpeciesId[] }
 
 export interface Sport {
   to: SpeciesId
@@ -109,33 +113,37 @@ export const SPECIES: Species[] = [
     id: 'common-daisy', family: 'daisy', name: 'Common Daisy', tier: 1,
     lore: 'The "day\'s eye": it opens at dawn and closes at dusk.',
     clue: 'No coin is asked to bring it home:\nthe humblest eye, the meadow\'s own.',
+    // Daisies are a chain, each from two of the one before, each about which sides are filled.
     sports: [
-      // A seed bred from two Common Daisies, planted ringed by Common Daisies on all four sides.
+      // All four sides: a seed bred from two Common Daisies, ringed by Common Daisies.
       { to: 'oxeye-daisy', when: { kind: 'crowd', species: ['common-daisy'], min: 4 }, bred: ['common-daisy', 'common-daisy'] },
-      { to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['common-daisy', 'oxeye-daisy'] },
-      // Checked last: a tended daisy that would turn Oxeye or Golden Marguerite still does.
-      { to: 'gerbera', when: { kind: 'tended' } },
     ],
   },
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
     lore: 'A meadow weed that crowds out everything else.',
     clue: 'Sown from two sisters, ringed by four more:\nthe little eye grows wilder than before.',
+    // No sides: a seed bred from two Oxeyes, planted alone.
+    sports: [{ to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['oxeye-daisy', 'oxeye-daisy'] }],
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
     lore: 'A loner of dry, sunny slopes.',
-    clue: 'Child of the crowded eye, set down alone:\nin the sun it makes the gold its own.',
+    clue: 'Two wild eyes give a seed; set it down alone:\nin the sun it makes the gold its own.',
+    // Which sides: a seed bred from two Golden Marguerites, between two of them, the other sides open.
+    sports: [{ to: 'gerbera', when: { kind: 'between', species: 'golden-marguerite' }, bred: ['golden-marguerite', 'golden-marguerite'] }],
   },
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
     lore: 'The pampered daisy of flower shops.',
-    clue: 'A daisy pampered by the bees\nblooms grander than the meadow sees.',
+    clue: 'Sown from gold, set between two suns in a line,\nits other sides open: a grander flower will shine.',
+    // Every side at once: a seed bred from two Gerberas, ringed by one of each daisy before it.
+    sports: [{ to: 'shasta-daisy', when: { kind: 'ring', species: ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera'] }, bred: ['gerbera', 'gerbera'] }],
   },
   {
     id: 'shasta-daisy', family: 'daisy', name: 'Shasta Daisy', tier: 4,
     lore: 'Luther Burbank spent years crossing wild daisies to breed it.',
-    clue: 'The crowded one, the lonely one:\nwed them with gold from a bed in the sun.',
+    clue: 'Two grand ones give a seed; round it set the whole clan:\nthe humble, the wild, the gold and the grand.',
   },
   // Tulips: greed.
   {
@@ -299,7 +307,6 @@ export interface Hybrid {
 
 /** Crosses that give a new species, always, when the pollen is rich. Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
-  { a: 'oxeye-daisy', b: 'golden-marguerite', result: 'shasta-daisy' },
   { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip' },
   { a: 'rembrandt-tulip', b: 'viceroy-tulip', result: 'semper-augustus' },
   { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
@@ -324,19 +331,29 @@ export interface BreedContext {
 }
 
 /**
- * The species of a seed from two parents: their hybrid, always, if they have one and the pollen is
- * rich; otherwise one of the parents' species at random.
+ * The species of a seed from two parents (`a` the flower pollinated, `b` the pollen's): their hybrid,
+ * always, if they have one and the pollen is rich. Otherwise the newer flower's traits are
+ * recessive: two of a kind give that kind, two different ones the older (lower tier) of the two,
+ * and at the same tier the pollinated flower's. Nothing is left to chance.
  */
-export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, rng: Rng = Math.random): SpeciesId {
+export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, _rng?: Rng): SpeciesId {
   const h = findHybrid(a, b)
   if (h && ctx.rich) return h.result
-  return rng() < 0.5 ? a : b
+  return species(b).tier < species(a).tier ? b : a
+}
+
+/** A flower beside another (growing or grown). */
+export interface Neighbor {
+  species: SpeciesId
+  grown: boolean
 }
 
 /** What stands around a flower when it blooms. */
 export interface Surroundings {
   /** Flowers right beside it (growing or grown). */
-  neighbors: { species: SpeciesId; grown: boolean }[]
+  neighbors: Neighbor[]
+  /** Its four sides, clockwise from above: the flower there, or null (nothing, or the fence). */
+  sides?: [Neighbor | null, Neighbor | null, Neighbor | null, Neighbor | null]
   /** A bee with Tending bees visited it while it grew. */
   tended: boolean
   /** The two species its seed was bred from; missing for a pure seed. */
@@ -355,6 +372,24 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       return s.neighbors.some(
         (n) => n.grown && (c.families?.includes(familyOf(n.species)) || c.species?.includes(n.species)),
       )
+    case 'between': {
+      // Two opposite sides hold it, the other two are empty.
+      const sides = s.sides
+      if (!sides) return false
+      const is = (k: number) => sides[k]?.species === c.species
+      return (is(0) && is(2) && !sides[1] && !sides[3]) || (is(1) && is(3) && !sides[0] && !sides[2])
+    }
+    case 'ring': {
+      // One of each of these on its four sides, in any order.
+      if (s.neighbors.length !== c.species.length) return false
+      const left = [...c.species]
+      for (const n of s.neighbors) {
+        const k = left.indexOf(n.species)
+        if (k < 0) return false
+        left.splice(k, 1)
+      }
+      return true
+    }
   }
 }
 

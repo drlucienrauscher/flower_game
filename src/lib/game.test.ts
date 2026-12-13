@@ -259,9 +259,12 @@ describe('hybrids', () => {
     expect(findHybrid('red-rose', 'red-rose')?.result).toBe('black-baccara')
   })
 
-  it('otherwise the seed is one of the parents', () => {
-    expect(breed('red-rose', 'white-rose', plain, () => 0.3)).toBe('red-rose') // plain pollen: picks the first
-    expect(breed('red-rose', 'white-rose', plain, () => 0.7)).toBe('white-rose')
+  it('otherwise the newer flower is recessive: the seed takes after the older parent, every time', () => {
+    expect(breed('common-daisy', 'oxeye-daisy', plain)).toBe('common-daisy')
+    expect(breed('oxeye-daisy', 'common-daisy', plain)).toBe('common-daisy')
+    expect(breed('oxeye-daisy', 'oxeye-daisy', plain)).toBe('oxeye-daisy') // two of a kind breed true
+    expect(breed('red-rose', 'white-rose', plain)).toBe('red-rose') // the same rarity: the pollinated flower's
+    expect(breed('white-rose', 'red-rose', plain)).toBe('white-rose')
     expect(breed('common-daisy', 'dog-rose', rich, luck)).toBe('common-daisy') // no hybrid across families
   })
 })
@@ -269,38 +272,55 @@ describe('hybrids', () => {
 describe('sports', () => {
   const daisy = { species: 'common-daisy' as const, grown: false }
 
-  it('daisies: bred from two Common Daisies and ringed by four gives Oxeye; alone, one bred from an Oxeye gives Golden Marguerite; else tended gives Gerbera', () => {
-      const bred = { parents: ['common-daisy', 'common-daisy'] as [SpeciesId, SpeciesId] }
+  it('daisies are a chain: each from a seed bred from two of the one before, by which sides are filled', () => {
+      const two = (x: SpeciesId) => ({ parents: [x, x] as [SpeciesId, SpeciesId] })
+      const n = (species: SpeciesId) => ({ species, grown: true })
       const ring = [daisy, daisy, daisy, daisy]
-      expect(bloomAs('common-daisy', { ...around(ring), ...bred })).toBe('oxeye-daisy')
-      expect(bloomAs('common-daisy', { ...around(ring, true), ...bred })).toBe('oxeye-daisy') // tended is checked last
+      // Oxeye: all four sides Common Daisies.
+      expect(bloomAs('common-daisy', { ...around(ring), ...two('common-daisy') })).toBe('oxeye-daisy')
       expect(bloomAs('common-daisy', around(ring))).toBe('common-daisy') // a pure seed never does
-      expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy]), ...bred })).toBe('common-daisy') // three sides are not enough
-      expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy, { species: 'oxeye-daisy', grown: true }]), ...bred })).toBe('common-daisy') // Common Daisies only
-      expect(bloomAs('common-daisy', around([], true))).toBe('gerbera')
-      expect(bloomAs('common-daisy', { ...around([], true), parents: ['oxeye-daisy', 'common-daisy'] })).toBe('golden-marguerite')
-      expect(bloomAs('common-daisy', around([daisy]))).toBe('common-daisy') // one sister beside does nothing now
-      expect(bloomAs('common-daisy', around([]))).toBe('common-daisy') // a pure seed never turns golden
-      expect(bloomAs('common-daisy', { ...around([]), parents: ['oxeye-daisy', 'common-daisy'] })).toBe('golden-marguerite')
-      expect(bloomAs('common-daisy', { ...around([]), parents: ['common-daisy', 'oxeye-daisy'] })).toBe('golden-marguerite')
-      expect(bloomAs('common-daisy', { ...around([]), parents: ['common-daisy', 'common-daisy'] })).toBe('common-daisy') // wrong parents
-      expect(bloomAs('tiger-lily', around([]))).toBe('tiger-lily') // the same for the Stargazer
+      expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy]), ...two('common-daisy') })).toBe('common-daisy') // three sides are not enough
+      expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy, n('oxeye-daisy')]), ...two('common-daisy') })).toBe('common-daisy') // Common Daisies only
+      expect(bloomAs('common-daisy', around([], true))).toBe('common-daisy') // tending makes nothing of a daisy now
+      // Golden Marguerite: no sides, from two Oxeyes.
+      expect(bloomAs('oxeye-daisy', { ...around([]), ...two('oxeye-daisy') })).toBe('golden-marguerite')
+      expect(bloomAs('oxeye-daisy', { ...around([daisy]), ...two('oxeye-daisy') })).toBe('oxeye-daisy')
+      expect(bloomAs('oxeye-daisy', around([]))).toBe('oxeye-daisy')
+      // Gerbera: between two Golden Marguerites on opposite sides, the other two open.
+      const g = n('golden-marguerite')
+      const sides = (up: typeof g | null, right: typeof g | null, down: typeof g | null, left: typeof g | null) => {
+        const all = [up, right, down, left]
+        return { ...around(all.filter((x) => x !== null)), sides: all as NonNullable<Surroundings['sides']>, ...two('golden-marguerite') }
+      }
+      expect(bloomAs('golden-marguerite', sides(null, g, null, g))).toBe('gerbera')
+      expect(bloomAs('golden-marguerite', sides(g, null, g, null))).toBe('gerbera')
+      expect(bloomAs('golden-marguerite', sides(g, g, null, null))).toBe('golden-marguerite') // a corner, not a line
+      expect(bloomAs('golden-marguerite', sides(g, g, g, null))).toBe('golden-marguerite') // its other sides must be open
+      expect(bloomAs('golden-marguerite', sides(n('common-daisy'), g, null, g))).toBe('golden-marguerite')
+      // Shasta: one of each daisy before it around it.
+      const clan = [n('common-daisy'), n('oxeye-daisy'), n('golden-marguerite'), n('gerbera')]
+      expect(bloomAs('gerbera', { ...around(clan), ...two('gerbera') })).toBe('shasta-daisy')
+      expect(bloomAs('gerbera', { ...around([...clan].reverse()), ...two('gerbera') })).toBe('shasta-daisy') // in any order
+      expect(bloomAs('gerbera', { ...around([n('common-daisy'), n('common-daisy'), n('golden-marguerite'), n('gerbera')]), ...two('gerbera') })).toBe('gerbera')
+      expect(bloomAs('gerbera', { ...around(clan.slice(0, 3)), ...two('gerbera') })).toBe('gerbera')
+      expect(bloomAs('gerbera', around(clan))).toBe('gerbera')
+      expect(bloomAs('tiger-lily', around([]))).toBe('tiger-lily') // bred sports elsewhere too: the Stargazer
       expect(bloomAs('tiger-lily', { ...around([]), parents: ['tiger-lily', 'madonna-lily'] })).toBe('stargazer-lily')
   })
 
   it('a seed remembers its parents from the flower it drifts off to the patch it is planted in', () => {
-    const s = pathField({ 23: ['oxeye-daisy', true], 24: ['common-daisy', true] })
+    const s = pathField({ 23: ['oxeye-daisy', true], 24: ['oxeye-daisy', true] })
     leg(s, luck)
     leg(s, luck)
-    expect(seedOff(s, 24)).toMatchObject({ species: 'common-daisy', parents: ['common-daisy', 'oxeye-daisy'] })
+    expect(seedOff(s, 24)).toMatchObject({ species: 'oxeye-daisy', parents: ['oxeye-daisy', 'oxeye-daisy'] })
     const bred = s.totalBred
     expect(catchPuff(s, flowerSeeds(s)[0].id).ok).toBe(true)
     expect(s.totalBred).toBe(bred + 1)
     const seed = s.seeds.at(-1)!
-    expect(seed.parents).toEqual(['common-daisy', 'oxeye-daisy'])
+    expect(seed.parents).toEqual(['oxeye-daisy', 'oxeye-daisy'])
     expect(plant(s, seed.id, 40).ok).toBe(true)
-    expect(s.plots[40]!.parents).toEqual(['common-daisy', 'oxeye-daisy'])
-    tick(s, growthNeeded('common-daisy'), 0, luck) // it blooms alone in the corner
+    expect(s.plots[40]!.parents).toEqual(['oxeye-daisy', 'oxeye-daisy'])
+    tick(s, growthNeeded('oxeye-daisy'), 0, luck) // it blooms alone in the corner
     expect(s.plots[40]!.species).toBe('golden-marguerite')
   })
 
@@ -328,33 +348,24 @@ describe('sports', () => {
   })
 
   it('happen in the field when a flower blooms, judged by what stands around it then', () => {
-    // A lone daisy bred from an oxeye turns golden (a pure one alone does not); a bred daisy ringed by
+    // A lone Oxeye bred from two Oxeyes turns golden (a pure one alone does not); a bred daisy ringed by
     // four Common Daisies becomes an Oxeye (they bloom first: they were planted before it).
-    const s = field({ 8: 'common-daisy', 40: 'common-daisy', 17: ['common-daisy', true], 23: ['common-daisy', true], 25: ['common-daisy', true], 31: ['common-daisy', true], 24: 'common-daisy' })
-    s.plots[8]!.parents = ['oxeye-daisy', 'common-daisy']
+    const s = field({ 8: 'oxeye-daisy', 40: 'oxeye-daisy', 17: ['common-daisy', true], 23: ['common-daisy', true], 25: ['common-daisy', true], 31: ['common-daisy', true], 24: 'common-daisy' })
+    s.plots[8]!.parents = ['oxeye-daisy', 'oxeye-daisy']
     s.plots[24]!.parents = ['common-daisy', 'common-daisy']
-    tick(s, growthNeeded('common-daisy'), Infinity, luck)
+    tick(s, growthNeeded('oxeye-daisy'), Infinity, luck) // long enough for both
     expect(s.plots[8]!.species).toBe('golden-marguerite')
-    expect(s.plots[40]!.species).toBe('common-daisy')
+    expect(s.plots[40]!.species).toBe('oxeye-daisy')
     expect(s.plots[24]!.species).toBe('oxeye-daisy')
     expect(s.plots[17]!.species).toBe('common-daisy') // the ring stays as it was
     expect(s.codex).toEqual(expect.arrayContaining(['golden-marguerite', 'oxeye-daisy', 'common-daisy']))
-    // A daisy tended by bees becomes a Gerbera, fully grown, and forgets it was tended.
-    const t = field({ 24: 'common-daisy' })
-    t.plots[24]!.tended = true
-    tick(t, 100, Infinity, luck)
-    expect(t.plots[24]!.species).toBe('gerbera')
-    expect(t.plots[24]!.tended).toBeUndefined()
-    expect(isMature(t.plots[24])).toBe(true)
-    // But tending never stops an Oxeye or a Golden Marguerite: those are checked first.
-    const u = field({ 24: 'common-daisy', 17: ['common-daisy', true], 23: ['common-daisy', true], 25: ['common-daisy', true], 31: ['common-daisy', true], 8: 'common-daisy' })
-    u.plots[24]!.tended = true
-    u.plots[24]!.parents = ['common-daisy', 'common-daisy']
-    u.plots[8]!.tended = true
-    u.plots[8]!.parents = ['oxeye-daisy', 'common-daisy']
-    tick(u, 100, Infinity, luck)
-    expect(u.plots[24]!.species).toBe('oxeye-daisy')
-    expect(u.plots[8]!.species).toBe('golden-marguerite')
+    // A Gerbera between two Golden Marguerites in a line, and a Shasta ringed by the whole family.
+    const g = field({ 23: ['golden-marguerite', true], 25: ['golden-marguerite', true], 24: 'golden-marguerite', 30: ['common-daisy', true], 44: ['oxeye-daisy', true], 36: ['golden-marguerite', true], 38: ['gerbera', true], 37: 'gerbera' })
+    g.plots[24]!.parents = ['golden-marguerite', 'golden-marguerite']
+    g.plots[37]!.parents = ['gerbera', 'gerbera']
+    tick(g, 1000, Infinity, luck)
+    expect(g.plots[24]!.species).toBe('gerbera')
+    expect(g.plots[37]!.species).toBe('shasta-daisy')
   })
 
 })
@@ -969,7 +980,7 @@ describe('hive skills', () => {
     tick(d, BEE_LEG_SECONDS, Infinity, noLuck)
     expect(isMature(d.plots[25])).toBe(false)
     tick(d, 0.01, Infinity, noLuck)
-    expect(d.plots[25]!.species).toBe('gerbera') // tended while it grew
+    expect(d.plots[25]!.species).toBe('common-daisy') // blooms as usual
     // An orchid with no host gets nothing.
     const o = field({ 26: 'moth-orchid' })
     o.hives = [twoPatchHive(24, 'right')]

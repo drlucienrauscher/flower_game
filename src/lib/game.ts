@@ -338,8 +338,15 @@ function surroundings(state: GameState, index: number): Surroundings {
     .map((n) => state.plots[n])
     .filter((f): f is Flower => f !== null)
     .map((f) => ({ species: f.species, grown: isMature(f) }))
+  // Its sides clockwise from above; the fence counts as nothing.
+  const [row, col] = [Math.floor(index / FIELD_SIDE), index % FIELD_SIDE]
+  const side = (r: number, c: number) => {
+    const f = r >= 0 && r < FIELD_SIDE && c >= 0 && c < FIELD_SIDE ? state.plots[r * FIELD_SIDE + c] : null
+    return f ? { species: f.species, grown: isMature(f) } : null
+  }
+  const sides: Surroundings['sides'] = [side(row - 1, col), side(row, col + 1), side(row + 1, col), side(row, col - 1)]
   const parents = state.plots[index]?.parents
-  return { neighbors, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+  return { neighbors, sides, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
 /**
@@ -760,7 +767,7 @@ function dropPollen(bee: Bee) {
  *   the pollen it carries.
  * - At a flower in bloom full of pollen it takes it (as much as its basket holds). With Seeding, a flower that gets pollen of its own
  *   family (not its own) is pollinated: it stays in bloom and lets a seed go, drifting off like pollen for you to
- *   catch (only rich pollen can make a hybrid; plain pollen gives a seed of one of the parents). It
+ *   catch (only rich pollen can make a hybrid; plain pollen gives a seed of the older parent). It
  *   then rests a while (seedRest) before it can seed again, and no seed comes while the bag is
  *   full. Either way the bee leaves the pollen there.
  *   Otherwise it carries the flower's pollen on, if the flower had any: rich from a bed, plain
@@ -849,7 +856,7 @@ export function pollenWorth(state: GameState, at: number, nectar = plotNectar(st
 /**
  * A bee of a hive with Tending bees visits a growing flower: it grows by some seconds' worth, at
  * the patch's own rate (so an orchid with no host gets nothing, and thorns slow it too), and counts
- * as tended (a tended daisy may bloom as a Gerbera, a tended Moth Orchid as a Vanilla Orchid). It
+ * as tended (a tended Moth Orchid may bloom as a Vanilla Orchid). It
  * stops just short of grown, so the flower blooms in the next tick like any other, sports and all.
  */
 function tend(state: GameState, hive: Hive, at: number) {

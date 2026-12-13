@@ -30,6 +30,10 @@ function when(c: Condition): string {
       const what = [...(c.families ?? []).map((f) => family(f).one.toLowerCase()), ...(c.species ?? []).map((s) => species(s).name)]
       return `beside a grown ${either(what)}`
     }
+    case 'between':
+      return `between two ${plural(species(c.species).name)} on opposite sides, with nothing on its other two sides`
+    case 'ring':
+      return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }
 }
 
