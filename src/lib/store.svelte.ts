@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import {
-  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs,
+  giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
 
@@ -44,6 +44,8 @@ let pricesBack: number | null = null
 let evenBack: number | null = null
 /** Set when a version 34 save had seed heads or regrowing flowers: the seeds that went into the bag. */
 let podsBagged: number | null = null
+/** Set when a version 35 save was loaded: how many hives got Seeding free. */
+let seedingGiven: number | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -74,16 +76,17 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
-  if (loaded.version === 35) return loaded
-  if ((loaded.version as number) === 34) return toPuffSave(loaded)
-  if ((loaded.version as number) === 33) return toPuffSave(toEvenSave(loaded))
-  if ((loaded.version as number) === 32) return toPuffSave(toEvenSave(toPriceSave(loaded)))
-  if ((loaded.version as number) === 31) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(loaded))))
-  if ((loaded.version as number) === 30) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(loaded)))))
-  if ((loaded.version as number) === 29) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(loaded))))))
-  if ((loaded.version as number) === 28) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded)))))))
-  if ((loaded.version as number) === 27) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded))))))))
-  if ((loaded.version as number) === 26) return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded)))))))))
+  if (loaded.version === 36) return loaded
+  if ((loaded.version as number) === 35) return toSeedingSave(loaded)
+  if ((loaded.version as number) === 34) return toSeedingSave(toPuffSave(loaded))
+  if ((loaded.version as number) === 33) return toSeedingSave(toPuffSave(toEvenSave(loaded)))
+  if ((loaded.version as number) === 32) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(loaded))))
+  if ((loaded.version as number) === 31) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(loaded)))))
+  if ((loaded.version as number) === 30) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(loaded))))))
+  if ((loaded.version as number) === 29) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(loaded)))))))
+  if ((loaded.version as number) === 28) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(loaded))))))))
+  if ((loaded.version as number) === 27) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(loaded)))))))))
+  if ((loaded.version as number) === 26) return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(loaded))))))))))
   // Version 19 had coins and honey in each hive: both go into the jar.
   let state = loaded as unknown as OldState
   if (state.version === 19) {
@@ -109,7 +112,13 @@ function tidyLoaded(loaded: GameState): GameState {
   giveFeederSkills(state)
   // Version 25 had patches to clear, the bird feeder and hive skills bought with honey.
   treeFrom = toHiveTree(state)
-  return toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState)))))))))
+  return toSeedingSave(toPuffSave(toEvenSave(toPriceSave(toSpeciesSave(toCombSave(toPathSave(toSeedSave(toPollenSave(toStorageless(state as unknown as GameState))))))))))
+}
+
+/** Version 35 bees always pollinated: now it takes Seeding, given free to hives using the Blooms spoke. */
+function toSeedingSave(state: GameState): GameState {
+  seedingGiven = toSeedingCell(state)
+  return state
 }
 
 /** Version 34 flowers went to seed: now they stay in bloom and let seeds drift off; seed heads become seeds. */
@@ -280,7 +289,8 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 35) return saved as GameState
+    if (saved.version === 36) return saved as GameState
+    if ((saved.version as number) === 35) return saved as unknown as GameState // tidyLoaded() adds Seeding where needed
     if ((saved.version as number) === 34) return saved as unknown as GameState // tidyLoaded() turns seed heads into seeds
     if ((saved.version as number) === 33) return saved as unknown as GameState // tidyLoaded() trims the long cells
     if ((saved.version as number) === 32) return saved as unknown as GameState // skills kept; tidyLoaded() refunds unused honeycombs
@@ -446,6 +456,10 @@ export function startLoop(): () => void {
   if (podsBagged !== null) {
     notify(`Pollinated flowers no longer go to seed: they stay in bloom and let a seed drift off, for you to catch, then rest a minute before they can seed again.${podsBagged ? ` ${podsBagged} seed head${podsBagged === 1 ? '' : 's'} went into your bag as seeds.` : ''} Quick ripening is now Quick seeding.`, false)
     podsBagged = null
+  }
+  if (seedingGiven !== null) {
+    notify(`Flowers now only let seeds go once the hive has learned Seeding, first on the Blooms spoke of its honeycomb.${seedingGiven ? ' Your hive already uses that spoke, so it has Seeding for free.' : ' Learn it to breed again.'}`, false)
+    seedingGiven = null
   }
   if (storageTo) {
     const { planted, seeds } = storageTo

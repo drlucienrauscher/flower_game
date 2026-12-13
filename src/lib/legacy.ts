@@ -560,3 +560,23 @@ export function toSeedPuffs(state: GameState): number {
   ;(state as { version: number }).version = 35
   return bagged
 }
+
+/** Skills on the Blooms spoke past Seeding. */
+const PAST_SEEDING = ['tending', 'quick-fill', 'quick-ripening', 'master-tending'] as const
+
+/**
+ * Before version 36 every bee pollinated: now that takes Seeding, first on the Blooms spoke. A hive
+ * that has learned anything on that spoke gets it free (its other cells need it). Returns how many
+ * hives did.
+ */
+export function toSeedingCell(state: GameState): number {
+  let given = 0
+  for (const h of state.hives) {
+    if (PAST_SEEDING.some((id) => h.skills[id]) && !h.skills.seeding) {
+      h.skills.seeding = 1
+      given++
+    }
+  }
+  ;(state as { version: number }).version = 36
+  return given
+}

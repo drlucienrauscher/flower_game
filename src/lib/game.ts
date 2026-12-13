@@ -151,7 +151,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 35
+  version: 36
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -205,7 +205,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 35,
+    version: 36,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -712,8 +712,8 @@ function dropPollen(bee: Bee) {
  * A bee arrives at a patch.
  * - At its hive: if it brings pollen home, the nectar of the trip becomes honey in the jar (more
  *   with a richer comb); without pollen the nectar is lost. Either way it drops its load.
- * - At a flower in bloom it gathers nectar. A flower that gets pollen of its own family (not its
- *   own) is pollinated: it stays in bloom and lets a seed go, drifting off like pollen for you to
+ * - At a flower in bloom it gathers nectar. With Seeding, a flower that gets pollen of its own
+ *   family (not its own) is pollinated: it stays in bloom and lets a seed go, drifting off like pollen for you to
  *   catch (only rich pollen can make a hybrid; plain pollen gives a seed of one of the parents). It
  *   then rests a while (seedRest) before it can seed again, and no seed comes while the bag is
  *   full. Either way the bee leaves the pollen there.
@@ -758,7 +758,7 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     }
   }
   if (bee.carry && bee.carryFrom !== at && familyOf(bee.carry) === familyOf(f.species)) {
-    if (f.resting === undefined && !bagFull(state)) {
+    if (hiveRank(hive.skills, 'seeding') && f.resting === undefined && !bagFull(state)) {
       const rich = !!bee.rich
       const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
       const a = rng() * 2 * Math.PI

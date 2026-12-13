@@ -13,7 +13,7 @@ import {
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
-  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toWiderField, widerIndex,
+  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toWiderField, widerIndex,
   type OldState,
 } from './legacy'
 import {
@@ -25,7 +25,7 @@ import {
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
-  BASKETS, BEE_SPECIES, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, hiveSkill, combMult,
+  BASKETS, BEE_SPECIES, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillBefore, skillNeeds, cantLearn, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -103,7 +103,7 @@ const flowerSeeds = (s: GameState) => s.puffs.filter((p) => p.seed && p.at !== u
 /** A hive whose paths reach two patches (one rank of Longer paths), as most rules need for a cross. */
 function twoPatchHive(at: number, facing: Facing): Hive {
   const h = newHive(at, facing)
-  h.skills = { ...h.skills, 'longer-paths': 1 }
+  h.skills = { ...h.skills, 'longer-paths': 1, seeding: 1 }
   return h
 }
 
@@ -559,6 +559,34 @@ describe('game', () => {
     expect(seedOff(t, 24)).toBeDefined()
   })
 
+  it('without Seeding a bee carries pollen on but no flower lets a seed go; Seeding is first on the Blooms spoke', () => {
+    const s = pathField({ 23: ['red-tulip', true], 24: ['red-tulip', true] })
+    delete hive(s).skills.seeding
+    tick(s, 8 * BEE_LEG_SECONDS, Infinity, luck)
+    expect(flowerSeeds(s)).toHaveLength(0)
+    expect(hiveSkill('seeding')).toMatchObject({ spoke: 'blooms', ring: 1, maxRank: 1 })
+    expect(skillPrice(hiveSkill('seeding'), 0)).toBe(SEEDING_PRICE)
+    expect(cantLearn({ 'worker-bee': 1 }, 'tending')).toBe('Learn Seeding first.')
+    expect(skillPrice(hiveSkill('tending'), 0)).toBe(PRICE_BASE) // priced as if Seeding weren't there
+    s.honey = SEEDING_PRICE
+    expect(learnHiveSkill(s, 22, 'seeding').ok).toBe(true)
+    tick(s, 8 * BEE_LEG_SECONDS, Infinity, luck)
+    expect(flowerSeeds(s).length).toBeGreaterThan(0)
+  })
+
+  it('version 35 hives that use the Blooms spoke get Seeding free; others learn it', () => {
+    const s = garden()
+    const t = garden()
+    hive(s).skills = { 'worker-bee': 1, tending: 2 }
+    hive(t).skills = { 'worker-bee': 1 }
+    for (const x of [s, t]) (x as { version: number }).version = 35
+    expect(toSeedingCell(s)).toBe(1)
+    expect(toSeedingCell(t)).toBe(0)
+    expect(hive(s).skills.seeding).toBe(1)
+    expect(hive(t).skills.seeding).toBeUndefined()
+    expect(s.version).toBe(36)
+  })
+
   it('a pollinated flower stays in bloom, lets one seed go, rests before seeding again, and lets none go while the bag is full', () => {
     const s = pathField({ 23: ['red-tulip', true], 24: ['red-tulip', true] })
     leg(s)
@@ -756,7 +784,7 @@ describe('hive skills', () => {
     const s = field({ 25: ['common-daisy', true], 26: ['red-tulip', true], 27: ['yellow-tulip', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
-    h.skills = { 'worker-bee': 1, 'longer-paths': 2 }
+    h.skills = { 'worker-bee': 1, 'longer-paths': 2, seeding: 1 }
     resetBees(h)
     tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // 25, 26, 27: only the daisy's pollen is taken
     expect(bee(s).loads).toBe(1)
@@ -822,6 +850,7 @@ describe('hive skills', () => {
     const s = field({ 17: ['red-tulip', true], 18: ['yellow-tulip', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
+    h.skills.seeding = 1
     s.honey = 1e6
     expect(teach(s, 24, 'loops').ok).toBe(true)
     // Up, then right (clockwise), down, and back in from the right.
@@ -1468,7 +1497,7 @@ describe('old saves', () => {
     expect(toBeePaths(s)).toBe(3)
     expect(s.version).toBe(30)
     expect(h.bees.map((b) => b.path)).toEqual([{ shape: 'line', way: 'left' }, { shape: 'line', way: 'down' }])
-    expect(h.skills).toEqual({ 'worker-bee': 1, baskets: 3, 'longer-paths': 1, 'more-bees': 1 })
+    expect(h.skills).toEqual({ 'worker-bee': 1, baskets: 3, 'longer-paths': 1, 'more-bees': 1, seeding: 1 }) // (the test hive's own Seeding)
   })
 
   it('version 28 loses foraging: its honeycombs come back out of the foraging skills, to use again', () => {
@@ -1478,6 +1507,7 @@ describe('old saves', () => {
     ;(h.skills as Record<string, number>)['tulip-fields'] = 1
     pts(h).points = 2 + 2 // the Worker bee, Longer paths and the two foraging ranks (old saves had no Baskets)
     delete h.skills.baskets
+    delete h.skills.seeding // old saves had no Seeding either
     h.forage = { family: 'daisy', left: 3, n: 2 }
     ;(s as { version: number }).version = 28
     delete (s as Partial<GameState>).nextSeed

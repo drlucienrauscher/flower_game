@@ -10,7 +10,7 @@ export type HiveSkillId =
   | 'longer-paths' | 'loops'
   | 'more-bees' | 'quick-wings' | 'bumblebee' | 'mason-bee' | 'carpenter-bee' | 'orchid-bee'
   | 'baskets'
-  | 'tending' | 'quick-fill' | 'quick-ripening' | 'master-tending'
+  | 'seeding' | 'tending' | 'quick-fill' | 'quick-ripening' | 'master-tending'
   | 'knock-loose' | 'sweet-visits' | 'rich-nectar'
   | 'linger' | 'hive-pull'
   | 'gatherers' | 'gatherer-baskets' | 'strong-legs'
@@ -63,6 +63,10 @@ export const KNOCK = [0, 0.25, 0.5, 1]
 export const QUICK_FILL = 0.6
 /** Pollen for the Worker bee: the first minutes of clicking pollen buy it. */
 export const WORKER_BEE_PRICE = 10
+/** Pollen for Seeding, first on the Blooms spoke: a price of its own, like the Worker bee's. */
+export const SEEDING_PRICE = 25
+/** Cells with a price of their own, not counted toward how far out the cells past them are priced. */
+const FIXED_PRICES: Partial<Record<HiveSkillId, number>> = { 'worker-bee': WORKER_BEE_PRICE, seeding: SEEDING_PRICE }
 /**
  * Pollen for the first rank of a ring-1 cell; each ring out costs PRICE_RING times more, and each
  * rank of a cell PRICE_RANK times the rank before.
@@ -148,19 +152,23 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: `A bee holds the pollen of more flowers on one trip: ${BASKETS.slice(1).join(', then ')} (it starts with ${BASKETS[0]}). A full bee flies on and still carries pollen to the next flower, but takes no more home`,
   },
   {
-    id: 'tending', spoke: 'blooms', ring: 1, name: 'Tending bees', maxRank: TENDING_RANKS,
+    id: 'seeding', spoke: 'blooms', ring: 1, name: 'Seeding', maxRank: 1,
+    effect: 'A bee bringing a flower pollen of its own family pollinates it: the flower lets a seed drift off, for you to catch. Without it, bees carry pollen from flower to flower but nothing comes of it',
+  },
+  {
+    id: 'tending', spoke: 'blooms', ring: 2, name: 'Tending bees', maxRank: TENDING_RANKS,
     effect: `Each bee visit to a growing flower gives it ${LEVEL_STEP} times the growth of the rank before (${TENDING_SECONDS[0]} seconds at rank 1): keep it a rank below your best flowers`,
   },
   {
-    id: 'quick-fill', spoke: 'blooms', ring: 2, name: 'Quick fill', maxRank: 2,
+    id: 'quick-fill', spoke: 'blooms', ring: 3, name: 'Quick fill', maxRank: 2,
     effect: `Flowers fill with pollen in ${QUICK_FILL * 100}% of the time, so bees can take it sooner`,
   },
   {
-    id: 'quick-ripening', spoke: 'blooms', ring: 3, name: 'Quick seeding', maxRank: 2,
+    id: 'quick-ripening', spoke: 'blooms', ring: 4, name: 'Quick seeding', maxRank: 2,
     effect: `A flower that let a seed go can seed again sooner: after ${SEED_REST_SECONDS * 0.75} seconds instead of ${SEED_REST_SECONDS} (${SEED_REST_SECONDS * 0.5} at rank 2)`,
   },
   {
-    id: 'master-tending', spoke: 'blooms', ring: 4, name: 'Master tending', maxRank: 2,
+    id: 'master-tending', spoke: 'blooms', ring: 5, name: 'Master tending', maxRank: 2,
     effect: `Tending bees go on past their sixth rank: each rank gives a visit ${LEVEL_STEP} times the growth again, for the rarest flowers. Needs every rank of Tending bees`,
   },
   {
@@ -224,14 +232,15 @@ export const hiveSkill = (id: HiveSkillId): HiveSkill => HIVE_SKILLS.find((s) =>
 export const hiveRank = (ranks: HiveSkillRanks, id: HiveSkillId): number => ranks[id] ?? 0
 
 /**
- * How far out a skill is priced as: its ring, but on the Bees spoke the Worker bee (a price of its
- * own) doesn't count, so the cells past it cost what they did when it sat in the middle.
+ * How far out a skill is priced as: its ring, not counting the cells before it on its spoke with a
+ * price of their own (Worker bee, Seeding).
  */
-const priceRing = (s: HiveSkill) => (s.spoke === 'wings' ? s.ring - 1 : s.ring)
+const priceRing = (s: HiveSkill) =>
+  s.ring - HIVE_SKILLS.filter((x) => x.spoke === s.spoke && x.ring < s.ring && FIXED_PRICES[x.id] !== undefined).length
 
 /** Pollen for a skill's next rank, when it has `rank` already. */
 export const skillPrice = (s: HiveSkill, rank: number) =>
-  s.id === 'worker-bee' ? WORKER_BEE_PRICE : Math.round(PRICE_BASE * PRICE_RING ** (priceRing(s) - 1) * PRICE_RANK ** rank)
+  FIXED_PRICES[s.id] ?? Math.round(PRICE_BASE * PRICE_RING ** (priceRing(s) - 1) * PRICE_RANK ** rank)
 
 /** The cell a skill grows from on its spoke, or null for one next to the hive. */
 export function skillBefore(id: HiveSkillId): HiveSkill | null {

@@ -171,7 +171,7 @@
               ? 'Seeds drift in from the meadow. Click one to catch it, then plant it on any patch. Pollen drifts in too: click a puff to take it to the hive.'
               : !hasBee
                 ? 'A flower in bloom fills with pollen, then glows: only a bee can take it. Catch the pollen drifting in from the meadow, then select the hive and buy a Worker bee with it.'
-                : 'Select the hive for its skills and its bees. A flower glows once it is full of pollen, and keeps it until a bee comes: only flowers on a bee\'s path give pollen. With Knock loose, bees shake some free as puffs to catch. Bees carry the last flower\'s pollen to the next: a flower of the same family they pollinate lets a seed drift off. Catch it! Pollen buys the skills in the hive\'s honeycomb.'}
+                : 'Select the hive for its skills and its bees. A flower glows once it is full of pollen, and keeps it until a bee comes: only flowers on a bee\'s path give pollen. With Knock loose, bees shake some free as puffs to catch. Bees carry the last flower\'s pollen to the next: once the hive learns Seeding, a flower of the same family they pollinate lets a seed drift off. Catch it! Pollen buys the skills in the hive\'s honeycomb.'}
         </span>
       {/if}
     </div>
