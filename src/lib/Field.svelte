@@ -114,7 +114,7 @@
 </script>
 
 <div class="border">
-  <div class="field" style="--side: {FIELD_SIDE}">
+  <div class="field" class:paused={game.paused} style="--side: {FIELD_SIDE}">
     {#each game.plots as flower, i (i)}
       {@const progress = flower ? growthProgress(flower) : 0}
       {@const hive = hiveOn(game, i)}
@@ -205,7 +205,7 @@
         <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
       </div>
     {/each}
-    {#each game.puffs as p (p.id)}
+    {#each game.paused ? [] : game.puffs as p (p.id)}
       <button
         class="puff"
         class:golden={p.golden}
@@ -464,6 +464,10 @@
   }
   .gatherer.left {
     transform: scaleX(-1);
+  }
+  /* Paused: everything on the field stops moving (a bee in flight lands on its next stop). */
+  .field.paused :global(*) {
+    animation-play-state: paused !important;
   }
   .gatherer span {
     display: block;

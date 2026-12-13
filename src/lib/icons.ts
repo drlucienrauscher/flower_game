@@ -74,6 +74,28 @@ export const ICONS: Record<string, PixelGrid> = {
     'osssso..',
     '.oooo...',
   ], { o: '#2a3440', m: '#6a9ac8', l: '#b8dcf8', s: '#3a6088' }),
+  /** Two bars: pause the garden. */
+  pause: sprite([
+    'oooo.oooo',
+    'oyyo.oyyo',
+    'oyyo.oyyo',
+    'oyyo.oyyo',
+    'oyyo.oyyo',
+    'oyyo.oyyo',
+    'oyyo.oyyo',
+    'oooo.oooo',
+  ], { o: '#2b1d14', y: '#f6c430' }),
+  /** A triangle: let the garden run again. */
+  play: sprite([
+    'oo......',
+    'oyoo....',
+    'oyyyoo..',
+    'oyyyyyoo',
+    'oyyyyyoo',
+    'oyyyoo..',
+    'oyoo....',
+    'oo......',
+  ], { o: '#2b1d14', y: '#7ac850' }),
   book: sprite([
     '.ooooooo',
     'orrrrrro',

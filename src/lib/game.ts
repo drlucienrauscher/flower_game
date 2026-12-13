@@ -171,6 +171,12 @@ export interface GameState {
   nextPuff: number
   /** Seconds until the next seed drifts in from the meadow. */
   nextSeed: number
+  /**
+   * Paused by the player to plan: nothing grows, fills, drifts or flies (time away doesn't count
+   * either), and drifting pollen is hidden. Flowers can still be moved and planted, bees' paths
+   * changed and skills bought.
+   */
+  paused?: boolean
   savedAt: number
 }
 
@@ -347,6 +353,7 @@ function surroundings(state: GameState, index: number): Surroundings {
  */
 export function tick(state: GameState, dt: number, maxProducing = Infinity, rng: Rng = Math.random): Discovery[] {
   const discoveries: Discovery[] = []
+  if (state.paused) return discoveries
   const rates = state.plots.map((_, i) => plotGrowthRate(state, i))
   // Grow everything; note when (seconds into dt) each flower is grown. Infinity = still growing.
   const grownAt = state.plots.map((flower, i) => {
@@ -850,8 +857,19 @@ function takePuff(state: GameState, p: Puff): number {
   return honey
 }
 
+/** Pause the garden to plan, or let it run again. */
+export function setPaused(state: GameState, on: boolean): Outcome {
+  if (!!state.paused === on) return fail(on ? 'The garden is already paused.' : 'The garden is already running.')
+  if (on) state.paused = true
+  else delete state.paused
+  return done(on
+    ? 'Paused: the garden stands still and drifting pollen is hidden. Move flowers, change paths and buy skills, then press Play.'
+    : 'The garden runs again.')
+}
+
 /** Catch a drifting puff of pollen by clicking it: it goes into the hive as honey. */
 export function catchPuff(state: GameState, id: number): Outcome {
+  if (state.paused) return fail('The garden is paused: press Play to catch pollen again.')
   const p = state.puffs.find((x) => x.id === id)
   if (!p) return fail('That has blown away.')
   if (!puffInField(p)) return fail('It is still out in the meadow: catch it once it drifts over the field.')

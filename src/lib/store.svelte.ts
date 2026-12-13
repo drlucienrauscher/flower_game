@@ -448,7 +448,7 @@ export function startLoop(): () => void {
   // Catch up on time passed while the game was closed: flowers grow for the full time,
   // but bees only fly for up to MAX_OFFLINE_SECONDS.
   const away = Math.max(0, (Date.now() - game.savedAt) / 1000)
-  if (away > 5) {
+  if (away > 5 && !game.paused) {
     const honeyBefore = game.honey
     step(away, MAX_OFFLINE_SECONDS)
     const made = formatNumber(Math.max(0, game.honey - honeyBefore))

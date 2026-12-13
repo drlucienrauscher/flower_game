@@ -13,7 +13,7 @@
   import {
     bagFull, bagSize, moveFlower, isMature, plant, discardSeed,
     hiveOn,
-    honeyPerMinute,
+    honeyPerMinute, setPaused,
     CENTRE,
   } from './lib/game'
   import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
@@ -65,6 +65,18 @@
   }
 
   /** A bee was clicked on the field: select its hive and pick that bee, so its path can be chosen. */
+  const togglePause = () => act((s) => setPaused(s, !s.paused))
+  /** P (or Space, when nothing is focused) pauses and plays. */
+  function onkey(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const free = e.target === document.body
+    if (e.key === 'p' || e.key === 'P' || (e.key === ' ' && free)) {
+      if (!free && (e.target as HTMLElement).closest('input, textarea')) return
+      e.preventDefault()
+      togglePause()
+    }
+  }
+
   function pickBee(hiveAt: number, k: number) {
     hiveSkillsAt = null
     selectedPlot = hiveAt
@@ -103,6 +115,7 @@
   }
 </script>
 
+<svelte:window onkeydown={onkey} />
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 
@@ -114,6 +127,15 @@
     <h1>Humblebee</h1>
   </div>
   <div class="stats">
+    <button
+      class="stat panel pause-button"
+      class:paused={game.paused}
+      onclick={togglePause}
+      title={game.paused ? 'Let the garden run again (P)' : 'Pause the garden to plan: nothing grows or drifts, pollen is hidden (P)'}
+    >
+      <PixelSprite grid={game.paused ? ICONS.play : ICONS.pause} scale={4} />
+      <div><span>{game.paused ? 'Paused' : 'Running'}</span><strong>{game.paused ? 'Play' : 'Pause'}</strong></div>
+    </button>
     <div class="stat panel">
       <PixelSprite grid={ICONS.puff} scale={4} label="Pollen" />
       <div title="Pollen your bees bring home a minute with the garden as it stands">
@@ -131,7 +153,12 @@
 <main>
   <section class="garden-area">
     <div class="breed-bar panel">
-      {#if movingFrom !== null}
+      {#if game.paused && movingFrom === null}
+        <span class="hint grow paused-hint">
+          Paused: the garden stands still and drifting pollen is hidden. Move flowers, change your bees' paths and buy skills, then press Play.
+        </span>
+        <button class="primary" onclick={togglePause}>Play</button>
+      {:else if movingFrom !== null}
         <span class="hint">
           Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
         </span>
@@ -277,6 +304,27 @@
     font-size: 0.75rem;
     color: var(--muted);
     text-transform: uppercase;
+  }
+  .pause-button {
+    cursor: pointer;
+    text-align: left;
+  }
+  .pause-button.paused {
+    background-color: #e8f4d8;
+    animation: paused-glow 1.6s steps(1, end) infinite;
+  }
+  @keyframes paused-glow {
+    50% {
+      background-color: #f8fcf0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pause-button.paused {
+      animation: none;
+    }
+  }
+  .paused-hint {
+    color: var(--text);
   }
   .stat strong {
     font-size: 1.4rem;

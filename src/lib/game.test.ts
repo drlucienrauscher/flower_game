@@ -8,7 +8,7 @@ import {
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
-  nextPrice, setBeeAsleep, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
+  nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
   catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, inBed,
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
@@ -1188,6 +1188,25 @@ describe('pollen', () => {
     // Visits at 2, 6, 10, ...: filled at 6 (5s), then 14, 22, ... : one in two visits.
     expect(s.honey / plotNectar(s)[23]).toBeCloseTo(10, 0)
     expect(beeHoneyPerMinute(s, s.hives[0], bee(s))).toBeCloseTo((plotNectar(s)[23] * 60) / 8)
+  })
+
+  it('paused, the garden stands still: nothing grows, fills, drifts or flies, and pollen can\'t be caught', () => {
+    const s = pathField({ 23: ['red-tulip', true], 26: ['common-daisy', false] })
+    s.puffs = [{ id: 500, from: [3, 3], to: [4, 3], age: 1, honey: 4 }]
+    const before = JSON.stringify(s)
+    expect(setPaused(s, true).ok).toBe(true)
+    expect(setPaused(s, true).ok).toBe(false)
+    tick(s, 600, Infinity, noLuck)
+    expect(catchPuff(s, 500).ok).toBe(false)
+    delete s.paused
+    expect(JSON.stringify(s)).toBe(before) // not a thing changed
+    s.paused = true
+    expect(moveFlower(s, 26, 30).ok).toBe(true) // planning still works
+    expect(setPaused(s, false).ok).toBe(true)
+    expect(s.paused).toBeUndefined()
+    tick(s, 1, Infinity, noLuck)
+    expect(s.puffs[0].age).toBeCloseTo(2) // and on it goes
+    expect(catchPuff(s, 500).ok).toBe(true)
   })
 
   it('bees flying their paths leave drifting pollen alone: catching it is for you and gatherers', () => {
