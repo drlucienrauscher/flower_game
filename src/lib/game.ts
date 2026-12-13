@@ -151,7 +151,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 36
+  version: 37
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -205,7 +205,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 36,
+    version: 37,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],

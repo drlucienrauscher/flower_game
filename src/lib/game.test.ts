@@ -509,8 +509,8 @@ describe('game', () => {
   })
 
   it('a flower in a bed gives rich pollen, which makes a hybrid; pollinated, it stays in its bed', () => {
-    // 24, 25, 31, 32: a square bed of yellow tulips.
-    const bed: Record<number, [SpeciesId, boolean]> = { 24: ['yellow-tulip', true], 25: ['yellow-tulip', true], 31: ['yellow-tulip', true], 32: ['yellow-tulip', true] }
+    // 24, 25, 26 and 32 below: a T bed of yellow tulips.
+    const bed: Record<number, [SpeciesId, boolean]> = { 24: ['yellow-tulip', true], 25: ['yellow-tulip', true], 26: ['yellow-tulip', true], 32: ['yellow-tulip', true] }
     const s = pathField(bed)
     leg(s, luck)
     leg(s, luck)
@@ -716,9 +716,9 @@ describe('honey', () => {
     expect(plotNectar(s)[23]).toBeCloseTo(honeyPerSecond('dog-rose') * NECTAR_SECONDS)
     tick(s, 4 * BEE_LEG_SECONDS, Infinity, noLuck) // 23, 24, 23 (still filling), home
     expect(s.honey).toBeCloseTo(plotNectar(s)[23])
-    // A rose pair beside each other: a visit to either pays double, even if only one is on a path.
-    const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true] })
-    expect(plotNectar(t)[23]).toBeCloseTo(2 * honeyPerSecond('dog-rose') * NECTAR_SECONDS)
+    // An S bed of roses (23, 24 and 29, 30 below them): a visit to any pays five times, even if only some are on a path.
+    const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true], 29: ['dog-rose', true], 30: ['dog-rose', true] })
+    expect(plotNectar(t)[23]).toBeCloseTo(5 * honeyPerSecond('dog-rose') * NECTAR_SECONDS)
   })
 
   it('goes into one jar with no limit', () => {
@@ -812,7 +812,7 @@ describe('hive skills', () => {
     // Rich nectar: pollen from a flower in a bed is worth double.
     delete s.plots[23]!.sweet
     teach(s, 22, 'rich-nectar')
-    const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true] })
+    const t = field({ 23: ['dog-rose', true], 24: ['dog-rose', true], 29: ['dog-rose', true], 30: ['dog-rose', true] })
     t.hives = [newHive(22, 'right')]
     hive(t).skills = { ...h.skills }
     expect(inBed(t)[23]).toBe(true)
@@ -1166,17 +1166,30 @@ describe('honey shapes', () => {
     }
   })
 
-  it('three daisies in a row, a square of tulips and a pair of roses each get their bonus', () => {
+  it('each family\'s bed is a tetris shape: daisies L, tulips T, roses S, lilies I, orchids J', () => {
+    expect(Object.fromEntries(FAMILIES.map((f) => [f.id, FAMILY_SHAPE[f.id].id]))).toEqual({ daisy: 'l', tulip: 't-down', rose: 's-h', lily: 'i-h', orchid: 'j' })
     const s = field({
-      [at(0, 0)]: ['common-daisy', true], [at(0, 1)]: ['oxeye-daisy', true], [at(0, 2)]: ['gerbera', true],
-      [at(2, 0)]: ['red-tulip', true], [at(2, 1)]: ['yellow-tulip', true], [at(3, 0)]: ['red-tulip', true], [at(3, 1)]: ['parrot-tulip', true],
-      [at(4, 3)]: ['dog-rose', true], [at(4, 4)]: ['red-rose', true],
+      // An L of daisies down the left edge.
+      [at(0, 0)]: ['common-daisy', true], [at(1, 0)]: ['oxeye-daisy', true], [at(2, 0)]: ['gerbera', true], [at(2, 1)]: ['common-daisy', true],
+      // A T of tulips at the top right.
+      [at(0, 4)]: ['red-tulip', true], [at(0, 5)]: ['yellow-tulip', true], [at(0, 6)]: ['red-tulip', true], [at(1, 5)]: ['parrot-tulip', true],
+      // An S of roses in the middle.
+      [at(3, 3)]: ['dog-rose', true], [at(3, 4)]: ['red-rose', true], [at(4, 2)]: ['dog-rose', true], [at(4, 3)]: ['white-rose', true],
+      // An I of lilies along the bottom.
+      [at(6, 0)]: ['madonna-lily', true], [at(6, 1)]: ['tiger-lily', true], [at(6, 2)]: ['madonna-lily', true], [at(6, 3)]: ['easter-lily', true],
     })
     const m = honeyMultipliers(s)
-    expect([m[at(0, 0)], m[at(0, 1)], m[at(0, 2)]]).toEqual([3, 3, 3])
-    expect([m[at(2, 0)], m[at(2, 1)], m[at(3, 0)], m[at(3, 1)]]).toEqual([5, 5, 5, 5])
-    expect([m[at(4, 3)], m[at(4, 4)]]).toEqual([2, 2])
-    expect(plotNectar(s)[at(4, 4)]).toBeCloseTo(honeyPerSecond('red-rose') * NECTAR_SECONDS * 2)
+    for (const [r, c] of [[0, 0], [1, 0], [2, 0], [2, 1], [0, 4], [0, 5], [0, 6], [1, 5], [3, 3], [3, 4], [4, 2], [4, 3], [6, 0], [6, 1], [6, 2], [6, 3]]) {
+      expect(m[at(r, c)]).toBe(SHAPE_BONUS[4])
+    }
+    // Three of a row, or a square, is no bed now.
+    const t = field({ [at(0, 0)]: ['common-daisy', true], [at(0, 1)]: ['common-daisy', true], [at(0, 2)]: ['common-daisy', true] })
+    expect(honeyMultipliers(t)[at(0, 0)]).toBe(1)
+    const u = field({ [at(2, 0)]: ['red-tulip', true], [at(2, 1)]: ['red-tulip', true], [at(3, 0)]: ['red-tulip', true], [at(3, 1)]: ['red-tulip', true] })
+    expect(honeyMultipliers(u)[at(2, 0)]).toBe(1)
+    // Nor is a shape turned round: an S lying the other way (a Z) gives nothing.
+    const z = field({ [at(3, 2)]: ['dog-rose', true], [at(3, 3)]: ['dog-rose', true], [at(4, 3)]: ['dog-rose', true], [at(4, 4)]: ['dog-rose', true] })
+    expect(honeyMultipliers(z)[at(3, 3)]).toBe(1)
   })
 
   it('needs the same family, all grown, in the exact orientation', () => {

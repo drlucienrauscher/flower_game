@@ -580,3 +580,8 @@ export function toSeedingCell(state: GameState): number {
   ;(state as { version: number }).version = 36
   return given
 }
+
+/** Version 37 beds are tetris shapes: nothing in a save changes, only which flowers count as a bed. */
+export function toTetrisBeds(state: GameState) {
+  ;(state as { version: number }).version = 37
+}
