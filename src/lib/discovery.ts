@@ -4,6 +4,9 @@
 import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
 import { BREAK_SECONDS } from './economy'
 
+/** A species' name for many of it: "Common Daisies", "Red Tulips". */
+const plural = (name: string) => (name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
+
 /** "A", "A or B", "A, B or C". */
 function either(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
@@ -16,7 +19,7 @@ function when(c: Condition): string {
         const one = c.family ? family(c.family).one.toLowerCase() : either(c.species!.map((s) => species(s).name))
         return `with a ${one} right beside it`
       }
-      const what = c.family ? family(c.family).name.toLowerCase() : either(c.species!.map((s) => `${species(s).name}s`))
+      const what = c.family ? family(c.family).name.toLowerCase() : either(c.species!.map((s) => plural(species(s).name)))
       return `with at least ${c.min} ${what} right beside it`
     }
     case 'alone':
@@ -39,7 +42,8 @@ export function howFound(id: SpeciesId): string[] {
     for (const sport of s.sports ?? []) {
       if (sport.to !== id) continue
       const key = JSON.stringify([sport.when, sport.bred])
-      const bred = sport.bred ? `, grown from a seed bred from ${either(sport.bred.map((p) => species(p).name)).replace(' or ', ' and ')},` : ''
+      const parents = sport.bred && (sport.bred[0] === sport.bred[1] ? `two ${plural(species(sport.bred[0]).name)}` : either(sport.bred.map((p) => species(p).name)).replace(' or ', ' and '))
+      const bred = parents ? `, grown from a seed bred from ${parents},` : ''
       const entry = sports.get(key) ?? { from: [], text: `${bred} that blooms ${when(sport.when)}` }
       entry.from.push(s.name)
       sports.set(key, entry)

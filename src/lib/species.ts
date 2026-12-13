@@ -110,7 +110,8 @@ export const SPECIES: Species[] = [
     lore: 'The "day\'s eye": it opens at dawn and closes at dusk.',
     clue: 'No coin is asked to bring it home:\nthe humblest eye, the meadow\'s own.',
     sports: [
-      { to: 'oxeye-daisy', when: { kind: 'crowd', family: 'daisy', min: 1 } },
+      // A seed bred from two Common Daisies, planted ringed by Common Daisies on all four sides.
+      { to: 'oxeye-daisy', when: { kind: 'crowd', species: ['common-daisy'], min: 4 }, bred: ['common-daisy', 'common-daisy'] },
       { to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['common-daisy', 'oxeye-daisy'] },
       // Checked last: a tended daisy that would turn Oxeye or Golden Marguerite still does.
       { to: 'gerbera', when: { kind: 'tended' } },
@@ -119,7 +120,7 @@ export const SPECIES: Species[] = [
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
     lore: 'A meadow weed that crowds out everything else.',
-    clue: 'Set two sisters side by side:\nthe little eye grows wild and wide.',
+    clue: 'Sown from two sisters, ringed by four more:\nthe little eye grows wilder than before.',
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
