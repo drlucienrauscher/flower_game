@@ -26,7 +26,7 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
   BASKETS, BEE_SPECIES, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, hiveSkill, combMult,
-  skillPrice, skillBefore, type HiveSkillId,
+  skillPrice, skillBefore, skillNeeds, cantLearn, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
 import { howFound } from './discovery'
@@ -51,7 +51,7 @@ function newHive(at: number, facing: Facing): Hive {
 function teach(s: GameState, at: number, id: HiveSkillId) {
   const h = hiveOn(s, at)
   if (h) {
-    for (let b = skillBefore(id); b; b = skillBefore(b.id)) if (!h.skills[b.id]) h.skills[b.id] = 1
+    for (let b = skillNeeds(id); b; b = skillNeeds(b.id)) if (!h.skills[b.id]) h.skills[b.id] = 1
     s.honey += nextPrice(h, id)
   }
   return learnHiveSkill(s, at, id)
@@ -743,7 +743,13 @@ describe('hive skills', () => {
     // Every cell's ranks split its hexagon's six sides evenly.
     for (const x of HIVE_SKILLS) expect([1, 2, 3, 6]).toContain(x.maxRank)
     // Every spoke starts next to the hive and runs out in a straight line, one cell per ring.
-    for (const x of HIVE_SKILLS) if (x.spoke) expect(skillBefore(x.id)!.ring).toBe(x.ring - 1)
+    for (const x of HIVE_SKILLS) expect(skillBefore(x.id)?.ring ?? 0).toBe(x.ring - 1)
+    // The middle is the hive, no skill: the Worker bee is first on the Bees spoke, and the spokes
+    // for its paths need it; Gatherers and Pull don't.
+    expect(hiveSkill('worker-bee')).toMatchObject({ spoke: 'wings', ring: 1 })
+    expect(cantLearn({}, 'longer-paths')).toBe('Learn Worker bee first.')
+    expect(cantLearn({}, 'gatherers')).toBeNull()
+    expect(cantLearn({}, 'linger')).toBeNull()
   })
 
   it('a bee takes only as many flowers\' pollen a trip as its basket holds, and still carries pollen past the rest', () => {
@@ -1089,7 +1095,7 @@ describe('bees', () => {
     expect(setBeeAsleep(s, 22, 5, true).ok).toBe(false) // no such bee
   })
 
-  it('the hive\'s bees evolve into each next species as cells out on the Wings spoke', () => {
+  it('the hive\'s bees evolve into each next species as cells out on the Bees spoke', () => {
     const s = pathField({ 23: ['red-tulip', true] })
     const h = hive(s)
     expect(beeSpecies(h).id).toBe('honeybee')
@@ -1104,7 +1110,7 @@ describe('bees', () => {
     // Each species is at least as good as the last in every stat.
     for (let k = 1; k < BEE_SPECIES.length; k++) {
       const [a, b] = [BEE_SPECIES[k - 1], BEE_SPECIES[k]]
-      expect(hiveSkill(b.id as HiveSkillId).ring).toBe(k + 2) // further out the spoke, dearer
+      expect(hiveSkill(b.id as HiveSkillId).ring).toBe(k + 3) // further out the spoke, dearer
       for (const stat of ['speed', 'tending', 'honey', 'bees', 'reach'] as const) expect(b[stat]).toBeGreaterThanOrEqual(a[stat])
     }
     // The Mason bee reaches one patch further down every straight line.

@@ -92,14 +92,14 @@
 <div class="block species">
   <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
   {#if next}
-    <p class="sub hint">They evolve into {next.name}s further out on the Honeycomb's Wings.</p>
+    <p class="sub hint">They evolve into {next.name}s further out on the Honeycomb's Bees spoke.</p>
   {:else}
     <p class="sub hint">The last bees there are.</p>
   {/if}
 </div>
 
 {#if !hasBee}
-  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, then buy the middle cell of the Honeycomb with it: a Worker bee.</p>
+  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, then buy a Worker bee with it: the first cell below the hive in the Honeycomb.</p>
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">

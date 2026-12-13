@@ -7,8 +7,8 @@
 </script>
 
 <script lang="ts">
-  // The hive's honeycomb, opened over the field: a comb of cells with the hive in the middle (its
-  // Worker bee) and spokes out from it. Each cell needs the one before it on its spoke, and each rank
+  // The hive's honeycomb, opened over the field: a comb of cells with the hive in the middle (no
+  // skill itself) and spokes out from it; the Worker bee is first on the Bees spoke. Each cell needs the one before it on its spoke, and each rank
   // is bought with pollen: dearer further out, and rank by rank. Hovering a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
   import Flower from './Flower.svelte'
@@ -16,7 +16,7 @@
   import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
   import { formatNumber } from './economy'
   import {
-    HIVE_SKILLS, HIVE_SPOKES, cantLearn, hiveRank, skillBefore,
+    HIVE_SKILLS, HIVE_SPOKES, cantLearn, hiveRank, skillBefore, skillNeeds,
     type HiveSkill, type HiveSkillId,
   } from './hives'
   import { learnHiveSkill, nextPrice, type Hive } from './game'
@@ -41,7 +41,7 @@
   const CELL_H = 2 * GRID
   const MARGIN = 54
   const SQRT3 = Math.sqrt(3)
-  const spokeOf = (s: HiveSkill) => HIVE_SPOKES.find((x) => x.id === s.spoke)
+  const spokeOf = (s: HiveSkill) => HIVE_SPOKES.find((x) => x.id === s.spoke)!
   /** Pixel centre of the grid cell at axial (q, r), from the hive's centre. */
   const hexAt = (q: number, r: number): [number, number] => [GRID * SQRT3 * (q + r / 2), GRID * 1.5 * r]
   // How many steps of its direction out a spoke's ring lies. A diagonal spoke's direction already
@@ -50,7 +50,6 @@
   const stepsOut = (sp: { diagonal?: true }, ring: number) => (sp.diagonal ? ring + 1 : ring * SPACING)
   const axial = (s: HiveSkill): [number, number] => {
     const sp = spokeOf(s)
-    if (!sp) return [0, 0]
     const n = stepsOut(sp, s.ring)
     return [sp.dir[0] * n, sp.dir[1] * n]
   }
@@ -61,7 +60,7 @@
     return { ...sp, at: hexAt(sp.dir[0] * n, sp.dir[1] * n) }
   })
   // The comb's bounds: every cell and label, with a margin.
-  const spots = [...HIVE_SKILLS.map((s) => hexAt(...axial(s))), ...LABELS.map((l) => l.at)]
+  const spots = [[0, 0] as [number, number], ...HIVE_SKILLS.map((s) => hexAt(...axial(s))), ...LABELS.map((l) => l.at)]
   const minX = Math.min(...spots.map((p) => p[0])) - MARGIN
   const maxX = Math.max(...spots.map((p) => p[0])) + MARGIN
   const minY = Math.min(...spots.map((p) => p[1])) - MARGIN
@@ -183,11 +182,11 @@
 
   const links = $derived(
     HIVE_SKILLS.flatMap((s) => {
+      // From the cell before it on its spoke, or from the hive for the first.
       const p = skillBefore(s.id)
-      if (!p) return []
-      const [x1, y1] = spot(p)
+      const [x1, y1] = p ? spot(p) : origin
       const [x2, y2] = spot(s)
-      return [{ id: s.id, x1, y1, x2, y2, on: hiveRank(hive.skills, p.id) > 0 && hiveRank(hive.skills, s.id) > 0 }]
+      return [{ id: s.id, x1, y1, x2, y2, on: (!p || hiveRank(hive.skills, p.id) > 0) && hiveRank(hive.skills, s.id) > 0 }]
     }),
   )
 
@@ -280,14 +279,22 @@
     {#each labels as l (l.id)}
       <span class="spoke-name" style="left: {l.xy[0]}px; top: {l.xy[1]}px">{l.name}</span>
     {/each}
+    <!-- The hive itself, in the middle: no skill, the spokes grow from it. -->
+    <div class="cell root learned maxed" title="The hive: its skills grow out along the spokes" style="left: {origin[0] - CELL_W / 2}px; top: {origin[1] - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px">
+      <span class="hex">
+        <svg class="sides" width={CELL_W} height={CELL_H} aria-hidden="true">
+          {#each RIMS[1] as points, k (k)}<polyline {points} class="lit" />{/each}
+        </svg>
+        <span class="icon"><PixelSprite grid={ICONS.hive} scale={3} /></span>
+      </span>
+    </div>
     {#each HIVE_SKILLS as s (s.id)}
       {@const rank = hiveRank(hive.skills, s.id)}
       {@const [x, y] = spot(s)}
       {@const icon = SKILL_ICONS[s.id]}
-      {@const before = skillBefore(s.id)}
+      {@const before = skillNeeds(s.id)}
       <button
         class="cell"
-        class:root={!s.spoke}
         class:learned={rank > 0}
         class:maxed={rank >= s.maxRank}
         class:ready={buyable(s)}
@@ -308,9 +315,7 @@
             {/each}
           </svg>
           <span class="icon">
-            {#if !s.spoke}
-              <PixelSprite grid={ICONS.hive} scale={2} />
-            {:else if 'flower' in icon}
+            {#if 'flower' in icon}
               <span class="flower"><Flower species={icon.flower} scale={1} /></span>
             {:else}
               <PixelSprite grid={icon} scale={3} />
@@ -323,11 +328,12 @@
       {@const s = HIVE_SKILLS.find((x) => x.id === hovered)!}
       {@const [x, y] = spot(s)}
       {@const below = y <= centre[1]}
+      {@const rank = hiveRank(hive.skills, s.id)}
       <div
         class="card panel"
         style="left: {x}px; top: {below ? y + CELL_H / 2 + 14 / zoom : y - CELL_H / 2 - 10 / zoom}px; transform: translate(-50%, {below ? '0' : '-100%'}) scale({1 / zoom}); transform-origin: 50% {below ? '0' : '100%'}"
       >
-        <b>{s.name}</b> <small>{hiveRank(hive.skills, s.id)}/{s.maxRank}</small>
+        <b>{s.name}</b> <small>{rank}/{s.maxRank}</small>
         <p>{s.effect}.</p>
         <p class="status">{status(s)}</p>
       </div>

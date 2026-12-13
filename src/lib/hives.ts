@@ -23,8 +23,8 @@ export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | '
 
 export interface HiveSkill {
   id: HiveSkillId
-  /** Its spoke; missing for the hive's own cell in the middle (Worker bee). */
-  spoke?: HiveSpokeId
+  /** Its spoke. The hive's own cell in the middle is no skill. */
+  spoke: HiveSpokeId
   /**
    * How far out along its spoke (1 = next to the hive). It needs the cell before it on the spoke
    * (the hive's, for ring 1), and costs more pollen the further out it is (skillPrice).
@@ -96,7 +96,7 @@ export const HIVE_SPOKES: { id: HiveSpokeId; name: string; dir: [number, number]
   { id: 'pull', name: 'Pull', dir: [1, -2], diagonal: true },
   { id: 'lines', name: 'Lines', dir: [1, -1] },
   { id: 'loops', name: 'Loops', dir: [1, 0] },
-  { id: 'wings', name: 'Wings', dir: [0, 1] },
+  { id: 'wings', name: 'Bees', dir: [0, 1] },
   { id: 'gatherers', name: 'Gatherers', dir: [-1, 2], diagonal: true },
   { id: 'baskets', name: 'Baskets', dir: [-1, 1] },
   { id: 'pollen', name: 'Pollen', dir: [-1, 0] },
@@ -119,8 +119,8 @@ const BEE_SPECIES_ABOUT: Record<BeeSpeciesId, string> = {
 
 export const HIVE_SKILLS: HiveSkill[] = [
   {
-    id: 'worker-bee', ring: 0, name: 'Worker bee', maxRank: 1,
-    effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, and carries one flower's pollen to the next. Every spoke grows from here",
+    id: 'worker-bee', spoke: 'wings', ring: 1, name: 'Worker bee', maxRank: 1,
+    effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, and carries one flower's pollen to the next. The spokes for its paths, baskets, blooms and pollen need it",
   },
   {
     id: 'longer-paths', spoke: 'lines', ring: 1, name: 'Longer paths', maxRank: 2,
@@ -131,16 +131,16 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: 'A bee can fly a loop: out of the hive, round a square and back in, either way round. Rank 1 goes round 3 patches, rank 2 round 7, rank 3 round 11, out to the fence',
   },
   {
-    id: 'more-bees', spoke: 'wings', ring: 1, name: 'More bees', maxRank: 3,
+    id: 'more-bees', spoke: 'wings', ring: 2, name: 'More bees', maxRank: 3,
     effect: '+1 bee, which you can send down its own path',
   },
   {
-    id: 'quick-wings', spoke: 'wings', ring: 2, name: 'Quick wings', maxRank: 3,
+    id: 'quick-wings', spoke: 'wings', ring: 3, name: 'Quick wings', maxRank: 3,
     effect: 'Bees fly 25% faster',
   },
-  // The bees' species, out along the Wings spoke past Quick wings: each evolves the hive's bees.
+  // The bees' species, out along the Bees spoke past Quick wings: each evolves the hive's bees.
   ...(['bumblebee', 'mason-bee', 'carpenter-bee', 'orchid-bee'] as const).map((id, k): HiveSkill => ({
-    id, spoke: 'wings', ring: 3 + k, name: `${speciesNamed(id)}s`, maxRank: 1,
+    id, spoke: 'wings', ring: 4 + k, name: `${speciesNamed(id)}s`, maxRank: 1,
     effect: `Your bees evolve into ${speciesNamed(id)}s. ${speciesAbout(id)}`,
   })),
   {
@@ -214,7 +214,7 @@ export const BEE_SPECIES: {
   { id: 'orchid-bee', name: BEE_SPECIES_NAMES['orchid-bee'], about: BEE_SPECIES_ABOUT['orchid-bee'], speed: 1.5, tending: 4, honey: 3, bees: 1, reach: 1 },
 ]
 
-/** A hive's bees' species: the furthest species cell learned on the Wings spoke, else Honeybees. */
+/** A hive's bees' species: the furthest species cell learned on the Bees spoke, else Honeybees. */
 export const beeSpecies = (h: HiveStats) =>
   [...BEE_SPECIES].reverse().find((s) => s.id !== 'honeybee' && (h.skills as Record<string, number>)[s.id]) ?? BEE_SPECIES[0]
 /** The species a hive can evolve into next, or null at the last. */
@@ -223,22 +223,36 @@ export const nextBeeSpecies = (h: HiveStats) => BEE_SPECIES[BEE_SPECIES.indexOf(
 export const hiveSkill = (id: HiveSkillId): HiveSkill => HIVE_SKILLS.find((s) => s.id === id)!
 export const hiveRank = (ranks: HiveSkillRanks, id: HiveSkillId): number => ranks[id] ?? 0
 
+/**
+ * How far out a skill is priced as: its ring, but on the Bees spoke the Worker bee (a price of its
+ * own) doesn't count, so the cells past it cost what they did when it sat in the middle.
+ */
+const priceRing = (s: HiveSkill) => (s.spoke === 'wings' ? s.ring - 1 : s.ring)
+
 /** Pollen for a skill's next rank, when it has `rank` already. */
 export const skillPrice = (s: HiveSkill, rank: number) =>
-  s.ring === 0 ? WORKER_BEE_PRICE : Math.round(PRICE_BASE * PRICE_RING ** (s.ring - 1) * PRICE_RANK ** rank)
+  s.id === 'worker-bee' ? WORKER_BEE_PRICE : Math.round(PRICE_BASE * PRICE_RING ** (priceRing(s) - 1) * PRICE_RANK ** rank)
 
-/** The cell a skill grows from: the one before it on its spoke, or the hive's own (Worker bee). */
+/** The cell a skill grows from on its spoke, or null for one next to the hive. */
 export function skillBefore(id: HiveSkillId): HiveSkill | null {
   const s = hiveSkill(id)
-  if (!s.spoke) return null
-  return HIVE_SKILLS.find((x) => x.spoke === s.spoke && x.ring === s.ring - 1) ?? hiveSkill('worker-bee')
+  return HIVE_SKILLS.find((x) => x.spoke === s.spoke && x.ring === s.ring - 1) ?? null
+}
+
+/** Spokes that grow straight from the hive, with no Worker bee: their bees and pull are their own. */
+const WORKERLESS: HiveSpokeId[] = ['wings', 'pull', 'gatherers']
+
+/** The cell a skill needs first: the one before it on its spoke, or the Worker bee next to the hive. */
+export function skillNeeds(id: HiveSkillId): HiveSkill | null {
+  const s = hiveSkill(id)
+  return skillBefore(id) ?? (WORKERLESS.includes(s.spoke) ? null : hiveSkill('worker-bee'))
 }
 
 /** Why the next rank of a skill can't be learned, pollen aside, or null when it can. */
 export function cantLearn(ranks: HiveSkillRanks, id: HiveSkillId): string | null {
   const s = hiveSkill(id)
   if (hiveRank(ranks, id) >= s.maxRank) return `${s.name} is already at its highest rank.`
-  const before = skillBefore(id)
+  const before = skillNeeds(id)
   if (before && !hiveRank(ranks, before.id)) return `Learn ${before.name} first.`
   if (id === 'master-tending' && hiveRank(ranks, 'tending') < TENDING_RANKS) return 'Learn every rank of Tending bees first.'
   return null
