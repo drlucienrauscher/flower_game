@@ -32,6 +32,16 @@ function when(c: Condition): string {
     }
     case 'between':
       return `between two ${plural(species(c.species).name)} on opposite sides, with nothing on its other two sides`
+    case 'corner':
+      return 'alone in a corner of the field, with no flower right beside it'
+    case 'sky':
+      return `in the top row, on top of a column of ${family(c.family).name.toLowerCase()} reaching down to the bottom edge`
+    case 'shore':
+      return `next to an edge of the field that is ${plural(species(c.species).name)} along its whole length`
+    case 'mountain':
+      return `at the peak of a mountain: ${either(c.snow.map((s) => plural(species(s).name)))} on the 3 patches below it, ${family(c.family).name.toLowerCase()} on the 5 below those, and nothing either side of it`
+    case 'surrounded':
+      return `with one each of ${either(c.species.map((s) => species(s).name)).replace(' or ', ' and ')} on the 8 patches around it, corners too`
     case 'ring':
       return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }

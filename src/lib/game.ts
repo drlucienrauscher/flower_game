@@ -12,7 +12,7 @@ import {
 } from './economy'
 import { shapeMultipliers } from './shapes'
 import {
-  basketSize, beeCount, beeSpecies, cantLearn, combMult, buzzShare, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, skillPrice, sweetMult,
+  basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockShare, richMult, sweetMult,
   gathererSpeed, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
@@ -143,8 +143,10 @@ export interface Hive {
   at: number
   /** The way its first bee flies at first (later bees go round the other ways). */
   facing: Facing
-  /** Ranks learned in its skill tree, one skill point each. */
+  /** Ranks learned in its skill tree: how many cells of each skill it has. */
   skills: HiveSkillRanks
+  /** Which cells of the comb it bought (ownedCells fills in any its ranks need from before the comb). */
+  cells?: string[]
   /** Pollen its bees have brought home in all. (Its bees' species is a cell of its tree: beeSpecies.) */
   made: number
   bees: Bee[]
@@ -345,8 +347,12 @@ function surroundings(state: GameState, index: number): Surroundings {
     return f ? { species: f.species, grown: isMature(f) } : null
   }
   const sides: Surroundings['sides'] = [side(row - 1, col), side(row, col + 1), side(row + 1, col), side(row, col - 1)]
+  const look = (dr: number, dc: number) => {
+    const [r, c] = [row + dr, col + dc]
+    return r >= 0 && r < FIELD_SIDE && c >= 0 && c < FIELD_SIDE ? side(r, c) : undefined
+  }
   const parents = state.plots[index]?.parents
-  return { neighbors, sides, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
 /**
@@ -477,7 +483,7 @@ export function newFamilyChance(state: GameState): { family: FamilyId; chance: n
   if (!next) return null
   const before = FAMILIES[FAMILIES.indexOf(next) - 1].id
   const kin = SPECIES.filter((x) => x.family === before && x.tier < 5)
-  const epic = kin.reduce((a, b) => (b.tier > a.tier ? b : a)).id
+  const epic = kin.reduce((a, b) => (b.tier >= a.tier ? b : a)).id // the last Epic: the Shasta, not the Seaside
   const at = state.codex.indexOf(epic)
   if (at < 0) return { family: next.id, chance: 0 }
   const since = state.codex.length - 1 - at
@@ -508,23 +514,39 @@ export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
 }
 
-/** Pollen for the next rank of one of a hive's skills. */
-export const nextPrice = (hive: Hive, id: HiveSkillId) => skillPrice(hiveSkill(id), hiveRank(hive.skills, id))
+/** Pollen for the next cell of one of a hive's skills: the first it could learn (else its first not had). */
+export function nextPrice(hive: Hive, id: HiveSkillId): number {
+  const have = ownedCells(hive)
+  const free = cellsOf(id).filter((c) => !have.has(c.id))
+  return cellPrice(free.find((c) => !cantLearnCell(hive, c.id)) ?? free[0] ?? cellsOf(id).at(-1)!)
+}
 
-/** Buy the next rank of one of a hive's skills with pollen from the jar. */
-export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): Outcome {
+/** Buy a cell of a hive's comb with pollen from the jar: one more rank of its skill. */
+export function learnHiveCell(state: GameState, at: number, cellId: string): Outcome {
   const hive = hiveOn(state, at)
   if (!hive) return fail('There is no hive there.')
-  const s = hiveSkill(id)
-  const why = cantLearn(hive.skills, id)
+  const why = cantLearnCell(hive, cellId)
   if (why) return fail(why)
-  const price = nextPrice(hive, id)
+  const id = hiveCell(cellId)!.skill
+  const s = hiveSkill(id)
+  const price = cellPrice(hiveCell(cellId)!)
   if (state.honey < price) return fail(`${s.name} takes ${formatNumber(price)} pollen.`)
   state.honey -= price
+  hive.cells = [...ownedCells(hive), cellId]
   hive.skills[id] = hiveRank(hive.skills, id) + 1
   // New paths and bees start afresh from the hive.
   if (s.spoke === 'lines' || s.spoke === 'loops' || beeCount(hive) !== hive.bees.length) resetBees(hive)
-  return done(`The hive learned ${s.name}${s.maxRank > 1 ? ` (rank ${hive.skills[id]})` : ''}.`)
+  return done(`The hive learned ${s.name}${s.maxRank > 1 ? ` (${hive.skills[id]} of ${s.maxRank})` : ''}.`)
+}
+
+/** Buy one more cell of a skill: the first of its cells (from the hive out) that can be learned. */
+export function learnHiveSkill(state: GameState, at: number, id: HiveSkillId): Outcome {
+  const hive = hiveOn(state, at)
+  if (!hive) return fail('There is no hive there.')
+  const why = cantLearn(hive, id)
+  if (why) return fail(why)
+  const cell = cellsOf(id).find((c) => !cantLearnCell(hive, c.id))!
+  return learnHiveCell(state, at, cell.id)
 }
 
 
@@ -838,19 +860,20 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   if (!ready || staining(bee, f.species)) return
   bee.carry = f.species
   bee.carryFrom = at
-  if (inBed(state)[at]) bee.rich = true
+  // A bed's pollen only turns rich once the hive has learned Rich pollen.
+  if (inBed(state)[at] && hiveRank(hive.skills, 'rich-nectar')) bee.rich = true
   else delete bee.rich
 }
 
 /**
  * What a flower's pollen is worth when taken now, in the jar: its nectar, times the bees' species,
- * sweet pollen's worth (Sweet visits) and rich pollen's (Rich nectar, in a bed).
+ * sweet pollen's worth (Sweet visits) and rich pollen's (Rich pollen, in a bed).
  */
 export function pollenWorth(state: GameState, at: number, nectar = plotNectar(state)): number {
   const hive = state.hives[0]
   if (!hive) return nectar[at]
   const f = state.plots[at]
-  return nectar[at] * combMult(hive) * (f?.sweet ? sweetMult(hive) : 1) * (inBed(state)[at] ? richMult(hive) : 1)
+  return nectar[at] * combMult(hive) * (f?.sweet ? sweetMult(hive) : 1) * (inBed(state)[at] ? richMult(hive) : 1) // 1 until Rich pollen
 }
 
 /**

@@ -4,7 +4,7 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, setBeePath, beeRoute, hivePaths, learnHiveSkill, newHive as makeHive, resetBees, pathCells, pathMax, pathName, CENTRE, inBloom, timeToBloom,
+  bagFull, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathMax, pathName, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
@@ -26,7 +26,7 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import {
   BASKETS, BEE_SPECIES, BUZZ, GATHERER_SPEED, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
-  skillPrice, skillBefore, skillNeeds, cantLearn, type HiveSkillId,
+  skillPrice, skillNeeds, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, PRICE_STEP, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
 import { howFound } from './discovery'
@@ -47,11 +47,30 @@ function newHive(at: number, facing: Facing): Hive {
   return h
 }
 
-/** Learn the next rank of a skill as a player could: grow its spoke out to it, then pay its pollen (given for the test). */
+/**
+ * Learn the next rank of a skill: the skills it needs are given, and the comb is grown out to its
+ * nearest cell for free (cells on the way, with no rank of their skill: they do nothing), then its
+ * pollen is paid (given for the test).
+ */
 function teach(s: GameState, at: number, id: HiveSkillId) {
   const h = hiveOn(s, at)
   if (h) {
     for (let b = skillNeeds(id); b; b = skillNeeds(b.id)) if (!h.skills[b.id]) h.skills[b.id] = 1
+    // Grow the comb (breadth first, from the hive) to the nearest cell of the skill not yet had.
+    const have = ownedCells(h)
+    const from = new Map<string, string | null>()
+    const queue = HIVE_CELLS.filter((c) => touching(c.at, [0, 0]) || HIVE_CELLS.some((o) => have.has(o.id) && touching(o.at, c.at)))
+    for (const c of queue) from.set(c.id, null)
+    let goal: string | undefined
+    while (queue.length && !goal) {
+      const c = queue.shift()!
+      if (c.skill === id && !have.has(c.id)) goal = c.id
+      else if (have.has(c.id) || c.skill !== id)
+        for (const n of HIVE_CELLS) if (!from.has(n.id) && touching(c.at, n.at)) { from.set(n.id, c.id); queue.push(n) }
+    }
+    const path: string[] = []
+    for (let c = goal && from.get(goal); c; c = from.get(c)) if (!have.has(c)) path.push(c)
+    h.cells = [...have, ...path]
     s.honey += nextPrice(h, id)
   }
   return learnHiveSkill(s, at, id)
@@ -282,10 +301,7 @@ describe('sports', () => {
       expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy]), ...two('common-daisy') })).toBe('common-daisy') // three sides are not enough
       expect(bloomAs('common-daisy', { ...around([daisy, daisy, daisy, n('oxeye-daisy')]), ...two('common-daisy') })).toBe('common-daisy') // Common Daisies only
       expect(bloomAs('common-daisy', around([], true))).toBe('common-daisy') // tending makes nothing of a daisy now
-      // Golden Marguerite: no sides, from two Oxeyes.
-      expect(bloomAs('oxeye-daisy', { ...around([]), ...two('oxeye-daisy') })).toBe('golden-marguerite')
-      expect(bloomAs('oxeye-daisy', { ...around([daisy]), ...two('oxeye-daisy') })).toBe('oxeye-daisy')
-      expect(bloomAs('oxeye-daisy', around([]))).toBe('oxeye-daisy')
+      expect(bloomAs('oxeye-daisy', { ...around([]), ...two('oxeye-daisy') })).toBe('oxeye-daisy') // the Golden needs a corner: see the field tests
       // Gerbera: between two Golden Marguerites on opposite sides, the other two open.
       const g = n('golden-marguerite')
       const sides = (up: typeof g | null, right: typeof g | null, down: typeof g | null, left: typeof g | null) => {
@@ -297,10 +313,10 @@ describe('sports', () => {
       expect(bloomAs('golden-marguerite', sides(g, g, null, null))).toBe('golden-marguerite') // a corner, not a line
       expect(bloomAs('golden-marguerite', sides(g, g, g, null))).toBe('golden-marguerite') // its other sides must be open
       expect(bloomAs('golden-marguerite', sides(n('common-daisy'), g, null, g))).toBe('golden-marguerite')
-      // Shasta: one of each daisy before it around it.
+      // Painted: a palette, one of each daisy before it on its sides.
       const clan = [n('common-daisy'), n('oxeye-daisy'), n('golden-marguerite'), n('gerbera')]
-      expect(bloomAs('gerbera', { ...around(clan), ...two('gerbera') })).toBe('shasta-daisy')
-      expect(bloomAs('gerbera', { ...around([...clan].reverse()), ...two('gerbera') })).toBe('shasta-daisy') // in any order
+      expect(bloomAs('gerbera', { ...around(clan), ...two('gerbera') })).toBe('painted-daisy')
+      expect(bloomAs('gerbera', { ...around([...clan].reverse()), ...two('gerbera') })).toBe('painted-daisy') // in any order
       expect(bloomAs('gerbera', { ...around([n('common-daisy'), n('common-daisy'), n('golden-marguerite'), n('gerbera')]), ...two('gerbera') })).toBe('gerbera')
       expect(bloomAs('gerbera', { ...around(clan.slice(0, 3)), ...two('gerbera') })).toBe('gerbera')
       expect(bloomAs('gerbera', around(clan))).toBe('gerbera')
@@ -318,10 +334,10 @@ describe('sports', () => {
     expect(s.totalBred).toBe(bred + 1)
     const seed = s.seeds.at(-1)!
     expect(seed.parents).toEqual(['oxeye-daisy', 'oxeye-daisy'])
-    expect(plant(s, seed.id, 40).ok).toBe(true)
-    expect(s.plots[40]!.parents).toEqual(['oxeye-daisy', 'oxeye-daisy'])
+    expect(plant(s, seed.id, 48).ok).toBe(true)
+    expect(s.plots[48]!.parents).toEqual(['oxeye-daisy', 'oxeye-daisy'])
     tick(s, growthNeeded('oxeye-daisy'), 0, luck) // it blooms alone in the corner
-    expect(s.plots[40]!.species).toBe('golden-marguerite')
+    expect(s.plots[48]!.species).toBe('golden-marguerite')
   })
 
   it('wild roses: beside a grown rose they turn red, beside a grown daisy white', () => {
@@ -350,22 +366,76 @@ describe('sports', () => {
   it('happen in the field when a flower blooms, judged by what stands around it then', () => {
     // A lone Oxeye bred from two Oxeyes turns golden (a pure one alone does not); a bred daisy ringed by
     // four Common Daisies becomes an Oxeye (they bloom first: they were planted before it).
-    const s = field({ 8: 'oxeye-daisy', 40: 'oxeye-daisy', 17: ['common-daisy', true], 23: ['common-daisy', true], 25: ['common-daisy', true], 31: ['common-daisy', true], 24: 'common-daisy' })
-    s.plots[8]!.parents = ['oxeye-daisy', 'oxeye-daisy']
+    const s = field({ 0: 'oxeye-daisy', 40: 'oxeye-daisy', 17: ['common-daisy', true], 23: ['common-daisy', true], 25: ['common-daisy', true], 31: ['common-daisy', true], 24: 'common-daisy' })
+    s.plots[0]!.parents = ['oxeye-daisy', 'oxeye-daisy']
     s.plots[24]!.parents = ['common-daisy', 'common-daisy']
     tick(s, growthNeeded('oxeye-daisy'), Infinity, luck) // long enough for both
-    expect(s.plots[8]!.species).toBe('golden-marguerite')
-    expect(s.plots[40]!.species).toBe('oxeye-daisy')
+    expect(s.plots[0]!.species).toBe('golden-marguerite') // alone in a corner
+    expect(s.plots[40]!.species).toBe('oxeye-daisy') // alone, but not in a corner
     expect(s.plots[24]!.species).toBe('oxeye-daisy')
     expect(s.plots[17]!.species).toBe('common-daisy') // the ring stays as it was
     expect(s.codex).toEqual(expect.arrayContaining(['golden-marguerite', 'oxeye-daisy', 'common-daisy']))
-    // A Gerbera between two Golden Marguerites in a line, and a Shasta ringed by the whole family.
-    const g = field({ 23: ['golden-marguerite', true], 25: ['golden-marguerite', true], 24: 'golden-marguerite', 30: ['common-daisy', true], 44: ['oxeye-daisy', true], 36: ['golden-marguerite', true], 38: ['gerbera', true], 37: 'gerbera' })
+    // A Gerbera between two Golden Marguerites in a line.
+    const g = field({ 23: ['golden-marguerite', true], 25: ['golden-marguerite', true], 24: 'golden-marguerite' })
     g.plots[24]!.parents = ['golden-marguerite', 'golden-marguerite']
-    g.plots[37]!.parents = ['gerbera', 'gerbera']
     tick(g, 1000, Infinity, luck)
     expect(g.plots[24]!.species).toBe('gerbera')
-    expect(g.plots[37]!.species).toBe('shasta-daisy')
+  })
+
+  describe('the big daisy shapes', () => {
+    const at = (r: number, c: number) => r * FIELD_SIDE + c
+    type Cells = Record<number, SpeciesId>
+    /** Grown flowers in `cells`, and a seed bred from two of `seed` at `where`; what it blooms as. */
+    const grow = (cells: Cells, where: number, seed: SpeciesId, bred = true) => {
+      const s = field(Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, [v, true]])) as Record<number, [SpeciesId, boolean]>)
+      s.plots[where] = { id: 999, species: seed, growth: 0, ...(bred ? { parents: [seed, seed] as [SpeciesId, SpeciesId] } : {}) }
+      tick(s, growthNeeded(seed), Infinity, luck)
+      return s.plots[where]!.species
+    }
+    const D: SpeciesId = 'common-daisy'
+
+    it('Blue Daisy: in the top row, on top of a column of daisies down to the bottom edge', () => {
+      const column: Cells = { [at(1, 3)]: D, [at(2, 3)]: 'oxeye-daisy', [at(3, 3)]: D, [at(4, 3)]: 'gerbera', [at(5, 3)]: D, [at(6, 3)]: D }
+      expect(grow(column, at(0, 3), 'painted-daisy')).toBe('blue-daisy')
+      const gap = { ...column }
+      delete gap[at(4, 3)]
+      expect(grow(gap, at(0, 3), 'painted-daisy')).toBe('painted-daisy')
+      expect(grow({ ...column, [at(4, 3)]: 'red-tulip' }, at(0, 3), 'painted-daisy')).toBe('painted-daisy') // daisies only
+      expect(grow(column, at(0, 3), 'painted-daisy', false)).toBe('painted-daisy') // a bred seed only
+    })
+
+    it('Seaside Daisy: on the shore of a field edge that is all Blue Daisies', () => {
+      const sea: Cells = Object.fromEntries(Array.from({ length: FIELD_SIDE }, (_, c) => [at(0, c), 'blue-daisy']))
+      expect(grow(sea, at(1, 2), 'blue-daisy')).toBe('seaside-daisy')
+      expect(grow(sea, at(2, 2), 'blue-daisy')).toBe('blue-daisy') // not on the shore
+      expect(grow({ ...sea, [at(0, 6)]: D }, at(1, 2), 'blue-daisy')).toBe('blue-daisy') // the whole edge
+      const west: Cells = Object.fromEntries(Array.from({ length: FIELD_SIDE }, (_, r) => [at(r, 6), 'blue-daisy']))
+      expect(grow(west, at(4, 5), 'blue-daisy')).toBe('seaside-daisy') // any edge
+    })
+
+    it('Shasta Daisy: the peak of a mountain, white daisies just below it', () => {
+      const mountain: Cells = {
+        [at(3, 2)]: D, [at(3, 3)]: 'oxeye-daisy', [at(3, 4)]: D,
+        [at(4, 1)]: 'gerbera', [at(4, 2)]: 'golden-marguerite', [at(4, 3)]: D, [at(4, 4)]: 'blue-daisy', [at(4, 5)]: D,
+      }
+      expect(grow(mountain, at(2, 3), 'seaside-daisy')).toBe('shasta-daisy')
+      expect(grow({ ...mountain, [at(3, 3)]: 'golden-marguerite' }, at(2, 3), 'seaside-daisy')).toBe('seaside-daisy') // the snow is white
+      expect(grow({ ...mountain, [at(2, 4)]: D }, at(2, 3), 'seaside-daisy')).toBe('seaside-daisy') // nothing beside the peak
+      const short = { ...mountain }
+      delete short[at(4, 5)]
+      expect(grow(short, at(2, 3), 'seaside-daisy')).toBe('seaside-daisy')
+    })
+
+    it('Crown Daisy: any Common Daisy ringed on all 8 patches by one of each daisy before it', () => {
+      const court: Cells = {
+        [at(2, 2)]: D, [at(2, 3)]: 'oxeye-daisy', [at(2, 4)]: 'golden-marguerite',
+        [at(3, 2)]: 'gerbera', [at(3, 4)]: 'painted-daisy',
+        [at(4, 2)]: 'blue-daisy', [at(4, 3)]: 'seaside-daisy', [at(4, 4)]: 'shasta-daisy',
+      }
+      expect(grow(court, at(3, 3), D, false)).toBe('crown-daisy') // even a meadow seed
+      expect(grow({ ...court, [at(4, 4)]: D }, at(3, 3), D, false)).toBe(D) // one of each
+      expect(rarityOf('crown-daisy').name).toBe('Legendary')
+    })
   })
 
 })
@@ -567,10 +637,17 @@ describe('game', () => {
     expect(seedOff(s, 23)).toBeUndefined()
   })
 
-  it('a flower in a bed gives rich pollen, which makes a hybrid; pollinated, it stays in its bed', () => {
+  it('once the hive learns Rich pollen, a flower in a bed gives rich pollen, which makes a hybrid; pollinated, it stays in its bed', () => {
     // 24, 25, 26 and 32 below: a T bed of yellow tulips.
     const bed: Record<number, [SpeciesId, boolean]> = { 24: ['yellow-tulip', true], 25: ['yellow-tulip', true], 26: ['yellow-tulip', true], 32: ['yellow-tulip', true] }
+    // Without Rich pollen a bed only shines: its pollen stays plain.
+    const plainBed = pathField(bed)
+    leg(plainBed, luck)
+    leg(plainBed, luck)
+    expect(bee(plainBed).carry).toBe('yellow-tulip')
+    expect(bee(plainBed).rich).toBeUndefined()
     const s = pathField(bed)
+    s.hives[0].skills['rich-nectar'] = 1
     leg(s, luck)
     leg(s, luck)
     expect(bee(s)).toMatchObject({ carry: 'yellow-tulip', rich: true })
@@ -625,7 +702,7 @@ describe('game', () => {
     expect(flowerSeeds(s)).toHaveLength(0)
     expect(hiveSkill('seeding')).toMatchObject({ spoke: 'blooms', ring: 1, maxRank: 1 })
     expect(skillPrice(hiveSkill('seeding'), 0)).toBe(SEEDING_PRICE)
-    expect(cantLearn({ 'worker-bee': 1 }, 'tending')).toBe('Learn Seeding first.')
+    expect(cantLearn({ skills: { 'worker-bee': 1 } }, 'tending')).toBe('Grow the comb out to it first: it must touch the hive or a cell you have.')
     expect(skillPrice(hiveSkill('tending'), 0)).toBe(PRICE_BASE) // priced as if Seeding weren't there
     s.honey = SEEDING_PRICE
     expect(learnHiveSkill(s, 22, 'seeding').ok).toBe(true)
@@ -828,16 +905,55 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
-    // Every cell's ranks split its hexagon's six sides evenly.
-    for (const x of HIVE_SKILLS) expect([1, 2, 3, 6]).toContain(x.maxRank)
-    // Every spoke starts next to the hive and runs out in a straight line, one cell per ring.
-    for (const x of HIVE_SKILLS) expect(skillBefore(x.id)?.ring ?? 0).toBe(x.ring - 1)
-    // The middle is the hive, no skill: the Worker bee is first on the Bees spoke, and the spokes
-    // for its paths need it; Gatherers and Pull don't.
-    expect(hiveSkill('worker-bee')).toMatchObject({ spoke: 'wings', ring: 1 })
-    expect(cantLearn({}, 'longer-paths')).toBe('Learn Worker bee first.')
-    expect(cantLearn({}, 'gatherers')).toBeNull()
-    expect(cantLearn({}, 'linger')).toBeNull()
+    // The middle is the hive, no skill: the Worker bee touches it, and the regions its bees work in
+    // need it; Gatherers and Pull don't.
+    expect(touching(hiveCell('worker-bee-1')!.at, [0, 0])).toBe(true)
+    expect(cantLearn({ skills: {} }, 'longer-paths')).toBe('Learn Worker bee first.')
+    expect(cantLearn({ skills: {} }, 'gatherers')).toBeNull()
+    expect(cantLearn({ skills: {} }, 'linger')).toBeNull()
+  })
+
+  it('the comb: one cell per rank, each bought once it touches the hive or a cell the hive has', () => {
+    // One cell per rank, every cell on its own patch of comb, and every cell reachable from the hive.
+    for (const x of HIVE_SKILLS) expect(cellsOf(x.id)).toHaveLength(x.maxRank)
+    const key = (c: { at: [number, number] }) => c.at.join(',')
+    expect(new Set(HIVE_CELLS.map(key)).size).toBe(HIVE_CELLS.length)
+    expect(HIVE_CELLS.some((c) => key(c) === '0,0')).toBe(false)
+    const reached = new Set<string>()
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const c of HIVE_CELLS)
+        if (!reached.has(c.id) && (touching(c.at, [0, 0]) || HIVE_CELLS.some((o) => reached.has(o.id) && touching(o.at, c.at)))) {
+          reached.add(c.id)
+          grew = true
+        }
+    }
+    expect(reached.size).toBe(HIVE_CELLS.length)
+    // Bumblebees sit just past More bees or Quick wings: either one will do.
+    const s = field({})
+    s.hives = [newHive(24, 'right')]
+    s.honey = 1e9
+    expect(learnHiveSkill(s, 24, 'bumblebee').ok).toBe(false) // the hive has its Worker bee: not touching yet
+    expect(learnHiveSkill(s, 24, 'more-bees').ok).toBe(true)
+    expect(learnHiveSkill(s, 24, 'bumblebee').ok).toBe(true)
+    expect(hive(s).skills['quick-wings']).toBeUndefined()
+    // The species still evolve in order, wherever the comb reaches.
+    expect(cantLearnCell(hive(s), 'carpenter-bee-1')).toBe('Learn Mason bees first.')
+    // A cell is bought once; the price is the skill's next rank, whichever of its cells it is.
+    const price = nextPrice(hive(s), 'quick-wings')
+    const before = s.honey
+    expect(learnHiveCell(s, 24, 'quick-wings-1').ok).toBe(true)
+    expect(before - s.honey).toBe(price)
+    expect(learnHiveCell(s, 24, 'quick-wings-1').ok).toBe(false)
+    expect(learnHiveCell(s, 24, 'quick-wings-3').ok).toBe(false) // not touching yet
+    // Prices climb steeply ring by ring, and later skills weigh more: the last bee costs millions.
+    expect(cellPrice(hiveCell('linger-1')!)).toBe(PRICE_BASE)
+    expect(cellPrice(hiveCell('linger-2')!)).toBe(PRICE_BASE * PRICE_STEP)
+    expect(cellPrice(hiveCell('gatherers-1')!)).toBe(PRICE_BASE * 40)
+    expect(cellPrice(hiveCell('orchid-bee-1')!)).toBeGreaterThan(1e6)
+    expect(cellsOf('gatherers')).toHaveLength(10)
+    // Ranks from before the comb fill a skill's innermost cells.
+    expect([...ownedCells({ skills: { 'quick-wings': 2 } })]).toEqual(['quick-wings-1', 'quick-wings-2'])
   })
 
   it('a bee takes only as many flowers\' pollen a trip as its basket holds, and still carries pollen past the rest', () => {
@@ -1037,6 +1153,7 @@ describe('hive skills', () => {
     s.honey = 5000
     expect(teach(s, 22, 'quick-wings').ok).toBe(true)
     expect(bee(s).left).toBe(BEE_LEG_SECONDS) // the leg under way finishes as it was
+    h.skills.seeding = 1 // as Seeding was needed for Quick seeding before the comb
     teach(s, 22, 'quick-ripening')
     leg(s)
     leg(s) // the first leg is the old length, the second a quicker one: the cross happened a little before

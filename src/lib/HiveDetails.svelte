@@ -92,7 +92,7 @@
 <div class="block species">
   <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
   {#if next}
-    <p class="sub hint">They evolve into {next.name}s further out on the Honeycomb's Bees spoke.</p>
+    <p class="sub hint">They evolve into {next.name}s in the Bees region of the Honeycomb.</p>
   {:else}
     <p class="sub hint">The last bees there are.</p>
   {/if}

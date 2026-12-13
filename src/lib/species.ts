@@ -61,7 +61,8 @@ export const FAMILIES: Family[] = [
 ]
 
 export type SpeciesId =
-  | 'common-daisy' | 'oxeye-daisy' | 'golden-marguerite' | 'gerbera' | 'shasta-daisy'
+  | 'common-daisy' | 'oxeye-daisy' | 'golden-marguerite' | 'gerbera' | 'painted-daisy' | 'blue-daisy'
+  | 'seaside-daisy' | 'shasta-daisy' | 'crown-daisy'
   | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'viceroy-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
@@ -83,6 +84,16 @@ export type Condition =
   | { kind: 'between'; species: SpeciesId }
   /** One flower of each of these species right beside it, in any order, and nothing else. */
   | { kind: 'ring'; species: SpeciesId[] }
+  /** In a corner of the field, with nothing right beside it. */
+  | { kind: 'corner' }
+  /** In the top row, on top of a column of this family's flowers reaching down to the bottom edge. */
+  | { kind: 'sky'; family: FamilyId }
+  /** Next to an edge of the field that is this species along its whole length. */
+  | { kind: 'shore'; species: SpeciesId }
+  /** The peak of a mountain: `snow` on the 3 patches below it, `family` on the 5 below those, nothing either side. */
+  | { kind: 'mountain'; family: FamilyId; snow: SpeciesId[] }
+  /** One of each of these species on the 8 patches around it, corners too, in any order. */
+  | { kind: 'surrounded'; species: SpeciesId[] }
 
 export interface Sport {
   to: SpeciesId
@@ -117,33 +128,64 @@ export const SPECIES: Species[] = [
     sports: [
       // All four sides: a seed bred from two Common Daisies, ringed by Common Daisies.
       { to: 'oxeye-daisy', when: { kind: 'crowd', species: ['common-daisy'], min: 4 }, bred: ['common-daisy', 'common-daisy'] },
+      // The knighting: any Common Daisy, ringed on all 8 patches by one of each daisy before the crown.
+      {
+        to: 'crown-daisy',
+        when: { kind: 'surrounded', species: ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera', 'painted-daisy', 'blue-daisy', 'seaside-daisy', 'shasta-daisy'] },
+      },
     ],
   },
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
     lore: 'A meadow weed that crowds out everything else.',
-    clue: 'Sown from two sisters, ringed by four more:\nthe little eye grows wilder than before.',
-    // No sides: a seed bred from two Oxeyes, planted alone.
-    sports: [{ to: 'golden-marguerite', when: { kind: 'alone' }, bred: ['oxeye-daisy', 'oxeye-daisy'] }],
+    clue: 'A child of two sisters, hemmed in by four:\nthe little eye opens wider than before.',
+    // A loner: a seed bred from two Oxeyes, planted alone in a corner of the field.
+    sports: [{ to: 'golden-marguerite', when: { kind: 'corner' }, bred: ['oxeye-daisy', 'oxeye-daisy'] }],
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
     lore: 'A loner of dry, sunny slopes.',
-    clue: 'Two wild eyes give a seed; set it down alone:\nin the sun it makes the gold its own.',
+    clue: 'Where two fences meet and no neighbour stays,\nthe loner turns to gold in the sun\'s long gaze.',
     // Which sides: a seed bred from two Golden Marguerites, between two of them, the other sides open.
     sports: [{ to: 'gerbera', when: { kind: 'between', species: 'golden-marguerite' }, bred: ['golden-marguerite', 'golden-marguerite'] }],
   },
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
     lore: 'The pampered daisy of flower shops.',
-    clue: 'Sown from gold, set between two suns in a line,\nits other sides open: a grander flower will shine.',
-    // Every side at once: a seed bred from two Gerberas, ringed by one of each daisy before it.
-    sports: [{ to: 'shasta-daisy', when: { kind: 'ring', species: ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera'] }, bred: ['gerbera', 'gerbera'] }],
+    clue: 'Two suns at its shoulders, and nothing more:\nthe pampered bloom the flower shops adore.',
+    // A palette: a seed bred from two Gerberas, with a different earlier daisy on each of its sides.
+    sports: [{ to: 'painted-daisy', when: { kind: 'ring', species: ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera'] }, bred: ['gerbera', 'gerbera'] }],
+  },
+  {
+    id: 'painted-daisy', family: 'daisy', name: 'Painted Daisy', tier: 3,
+    lore: 'Pyrethrum: it blooms in every shade of pink, red and white, and its flowers keep insects away.',
+    clue: 'Every colour of its kin, one on each side:\nwith the palette laid round it, the painter\'s flower opens wide.',
+    // Reaching for the sky: a seed bred from two Painted Daisies, atop a column of daisies from the bottom edge.
+    sports: [{ to: 'blue-daisy', when: { kind: 'sky', family: 'daisy' }, bred: ['painted-daisy', 'painted-daisy'] }],
+  },
+  {
+    id: 'blue-daisy', family: 'daisy', name: 'Blue Daisy', tier: 3,
+    lore: 'Felicia, the blue marguerite, from the sunny hills of South Africa.',
+    clue: 'Raised on its kin from the dirt to the sky,\nit sits at the top and drinks the blue going by.',
+    // The sea: a seed bred from two Blue Daisies, on the shore of a field edge that is all Blue Daisies.
+    sports: [{ to: 'seaside-daisy', when: { kind: 'shore', species: 'blue-daisy' }, bred: ['blue-daisy', 'blue-daisy'] }],
+  },
+  {
+    id: 'seaside-daisy', family: 'daisy', name: 'Seaside Daisy', tier: 4,
+    lore: 'It clings to the bluffs and dunes of the Pacific coast, in the salt wind.',
+    clue: 'Where one whole edge of the field runs blue as the sea,\non the shore, in the salt wind, it grows wild and free.',
+    // A mountain: a seed bred from two Seaside Daisies, at a peak capped with white daisies.
+    sports: [{ to: 'shasta-daisy', when: { kind: 'mountain', family: 'daisy', snow: ['common-daisy', 'oxeye-daisy', 'shasta-daisy'] }, bred: ['seaside-daisy', 'seaside-daisy'] }],
   },
   {
     id: 'shasta-daisy', family: 'daisy', name: 'Shasta Daisy', tier: 4,
-    lore: 'Luther Burbank spent years crossing wild daisies to breed it.',
-    clue: 'Two grand ones give a seed; round it set the whole clan:\nthe humble, the wild, the gold and the grand.',
+    lore: 'Luther Burbank bred it, and named it for the snow on Mount Shasta.',
+    clue: 'On a mountain of its kin, broad-footed, its shoulders white with snow,\nit stands alone on the summit, where no others grow.',
+  },
+  {
+    id: 'crown-daisy', family: 'daisy', name: 'Crown Daisy', tier: 5,
+    lore: 'Garland chrysanthemum: the Greeks wove it into crowns, and in East Asia it is eaten as a green.',
+    clue: 'When all eight of its line kneel round the humblest one,\nthe commoner rises, crowned in the sun.',
   },
   // Tulips: greed.
   {
@@ -175,7 +217,7 @@ export const SPECIES: Species[] = [
   {
     id: 'viceroy-tulip', family: 'tulip', name: 'Viceroy', tier: 4,
     lore: 'White, flamed with violet. In 1637 one bulb was traded for oxen, pigs, sheep, wine, beer, butter, cheese, a bed, a suit and a silver cup.',
-    clue: 'Let the flames reach the feathered one thrice, all in one breath:\nit fetches a viceroy\'s price, and not its death.',
+    clue: 'When the flames reach the feathered one thrice, all in one breath,\nit fetches a viceroy\'s price, and not its death.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
@@ -205,7 +247,7 @@ export const SPECIES: Species[] = [
   {
     id: 'tudor-rose', family: 'rose', name: 'Tudor Rose', tier: 3,
     lore: 'Lancaster and York joined: the end of the Wars of the Roses.',
-    clue: 'Lancaster\'s red and York\'s own white:\nunite them richly to end the fight.',
+    clue: 'Lancaster\'s red and York\'s own white,\nrichly wed, at last end the fight.',
   },
   {
     id: 'black-baccara', family: 'rose', name: 'Black Baccara', tier: 4,
@@ -272,7 +314,7 @@ export const SPECIES: Species[] = [
   {
     id: 'vanilla-orchid', family: 'orchid', name: 'Vanilla Orchid', tier: 2,
     lore: 'In 1841 Edmond Albius, a twelve-year-old enslaved boy on Réunion, found how to pollinate it by hand.',
-    clue: 'Let bees nurse the moth, and then\nit smells of sweets for children and men.',
+    clue: 'Nursed by the bees while it grows, the moth in the end\nsmells of the sweets that children spend.',
   },
   {
     id: 'darwins-orchid', family: 'orchid', name: 'Darwin\'s Orchid', tier: 3,
@@ -354,6 +396,8 @@ export interface Surroundings {
   neighbors: Neighbor[]
   /** Its four sides, clockwise from above: the flower there, or null (nothing, or the fence). */
   sides?: [Neighbor | null, Neighbor | null, Neighbor | null, Neighbor | null]
+  /** Where it stands, and a look at any patch relative to it: a flower, null if empty, undefined past the fence. */
+  field?: { row: number; col: number; size: number; look: (dr: number, dc: number) => Neighbor | null | undefined }
   /** A bee with Tending bees visited it while it grew. */
   tended: boolean
   /** The two species its seed was bred from; missing for a pure seed. */
@@ -378,6 +422,57 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       if (!sides) return false
       const is = (k: number) => sides[k]?.species === c.species
       return (is(0) && is(2) && !sides[1] && !sides[3]) || (is(1) && is(3) && !sides[0] && !sides[2])
+    }
+    case 'corner': {
+      const f = s.field
+      if (!f) return false
+      const edge = (x: number) => x === 0 || x === f.size - 1
+      return edge(f.row) && edge(f.col) && s.neighbors.length === 0
+    }
+    case 'sky': {
+      const f = s.field
+      if (!f || f.row !== 0) return false
+      for (let r = 1; r < f.size; r++) {
+        const n = f.look(r, 0)
+        if (!n || familyOf(n.species) !== c.family) return false
+      }
+      return true
+    }
+    case 'shore': {
+      const f = s.field
+      if (!f) return false
+      const last = f.size - 1
+      const whole = (cell: (k: number) => [number, number]) =>
+        Array.from({ length: f.size }, (_, k) => cell(k)).every(([r, col]) => f.look(r - f.row, col - f.col)?.species === c.species)
+      return (
+        (f.row === 1 && whole((k) => [0, k])) ||
+        (f.row === last - 1 && whole((k) => [last, k])) ||
+        (f.col === 1 && whole((k) => [k, 0])) ||
+        (f.col === last - 1 && whole((k) => [k, last]))
+      )
+    }
+    case 'mountain': {
+      const f = s.field
+      if (!f || f.look(0, -1) || f.look(0, 1)) return false
+      for (let dc = -1; dc <= 1; dc++) if (!c.snow.includes(f.look(1, dc)?.species as SpeciesId)) return false
+      for (let dc = -2; dc <= 2; dc++) {
+        const n = f.look(2, dc)
+        if (!n || familyOf(n.species) !== c.family) return false
+      }
+      return true
+    }
+    case 'surrounded': {
+      const f = s.field
+      if (!f) return false
+      const left = [...c.species]
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue
+          const k = left.indexOf(f.look(dr, dc)?.species as SpeciesId)
+          if (k < 0) return false
+          left.splice(k, 1)
+        }
+      return left.length === 0
     }
     case 'ring': {
       // One of each of these on its four sides, in any order.

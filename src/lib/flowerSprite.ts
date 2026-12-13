@@ -34,6 +34,10 @@ const LIP_PINK: Ramp = { outline: '#5a1040', shade: '#a02060', base: '#d04888', 
 const LIP_BEE: Ramp = { outline: '#2a1408', shade: '#4a2a10', base: '#7a4a20', light: '#b07a40', accent: '#f0d040' }
 const LIP_GOLD: Ramp = { outline: '#5a3a08', shade: '#c08a10', base: '#f0c030', light: '#ffe880', accent: '#a04010' }
 
+const PAINTED: Ramp = { outline: '#7a1858', shade: '#e858a8', base: '#ff8ac8', light: '#ffe0f0', accent: '#9a1868' }
+const SEASIDE: Ramp = { outline: '#4a3a70', shade: '#a090d0', base: '#cfc0f4', light: '#f4f0ff', accent: '#6a5aa0' }
+const CROWN: Ramp = { outline: '#7a5a10', shade: '#f0c030', base: '#ffe870', light: '#ffffff', accent: '#c08010' }
+
 const GOLD_CENTER: Ramp = { outline: '#6a4010', shade: '#c07818', base: '#f0b030', light: '#ffe070', accent: '' }
 const AMBER_CENTER: Ramp = { outline: '#5a3008', shade: '#a05a10', base: '#d88a20', light: '#ffc050', accent: '' }
 const BROWN_CENTER: Ramp = { outline: '#2e1808', shade: '#5a3010', base: '#8a5020', light: '#c08040', accent: '' }
@@ -54,6 +58,10 @@ const LOOKS: Record<SpeciesId, Look> = {
   'oxeye-daisy': { head: 'daisy', ramp: WHITE, center: AMBER_CENTER, radius: 7.8, centerR: 2.6, petals: 10 },
   'golden-marguerite': { head: 'daisy', ramp: YELLOW, center: AMBER_CENTER, radius: 7, centerR: 2.2, petals: 9 },
   gerbera: { head: 'daisy', ramp: GERBERA, center: BROWN_CENTER, radius: 8, centerR: 2.4, petals: 10, double: true },
+  'painted-daisy': { head: 'daisy', ramp: PAINTED, center: GOLD_CENTER, radius: 7.8, centerR: 2.2, petals: 12 },
+  'blue-daisy': { head: 'daisy', ramp: BLUE, center: GOLD_CENTER, radius: 7.4, centerR: 2.2, petals: 11 },
+  'seaside-daisy': { head: 'daisy', ramp: SEASIDE, center: GOLD_CENTER, radius: 7.6, centerR: 2.4, petals: 16 },
+  'crown-daisy': { head: 'daisy', ramp: CROWN, center: GOLD_CENTER, radius: 9.4, centerR: 2.6, petals: 13 },
   'shasta-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 9, centerR: 2.6, petals: 11, double: true },
   'red-tulip': { head: 'tulip', ramp: RED },
   'yellow-tulip': { head: 'tulip', ramp: YELLOW },

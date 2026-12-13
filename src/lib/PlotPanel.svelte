@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tendingSeconds } from './hives'
+  import { hiveRank, tendingSeconds } from './hives'
   // Details and actions for the selected patch of the field.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
@@ -133,7 +133,11 @@
           {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
         </p>
         {#if multiplier > 1}
-          <p class="sub">In its bed its pollen is rich: carried to a flower of its family, rich pollen can make a hybrid seed.</p>
+          {#if game.hives.some((h) => hiveRank(h.skills, 'rich-nectar'))}
+            <p class="sub">In its bed its pollen is rich: carried to a flower of its family, rich pollen can make a hybrid seed.</p>
+          {:else}
+            <p class="sub">In its bed it shines. Once the hive learns Rich pollen, a bed's pollen turns rich and can make hybrid seeds.</p>
+          {/if}
         {/if}
         {#if visits.length}
           {#each visits as v, k (k)}
