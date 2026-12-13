@@ -77,7 +77,7 @@
   <div class="portrait"><PixelSprite grid={ICONS.hive} scale={3} /></div>
   <div>
     <h2>The hive</h2>
-    <div class="growth">{hasBee ? `${hive.bees.length} ${kind.name.toLowerCase()}${hive.bees.length === 1 ? '' : 's'} · ${perMin(rate)} pollen a minute` : 'No bees yet'}</div>
+    <div class="growth">{hasBee ? `${hive.bees.length} ${kind.name.toLowerCase()}${hive.bees.length === 1 ? '' : 's'}${hive.gatherers?.length ? ` · ${hive.gatherers.length} gatherer${hive.gatherers.length === 1 ? '' : 's'}` : ''} · ${perMin(rate)} pollen a minute` : 'No bees yet'}</div>
   </div>
 </div>
 

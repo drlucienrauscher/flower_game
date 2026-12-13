@@ -39,14 +39,20 @@
   const spokeOf = (s: HiveSkill) => HIVE_SPOKES.find((x) => x.id === s.spoke)
   /** Pixel centre of the grid cell at axial (q, r), from the hive's centre. */
   const hexAt = (q: number, r: number): [number, number] => [GRID * SQRT3 * (q + r / 2), GRID * 1.5 * r]
+  // How many steps of its direction out a spoke's ring lies. A diagonal spoke's direction already
+  // crosses two grid cells, and it starts one step further out, so its cells sit between the other
+  // spokes' with a cell of comb round each.
+  const stepsOut = (sp: { diagonal?: true }, ring: number) => (sp.diagonal ? ring + 1 : ring * SPACING)
   const axial = (s: HiveSkill): [number, number] => {
-    const d = spokeOf(s)?.dir ?? [0, 0]
-    return [d[0] * s.ring * SPACING, d[1] * s.ring * SPACING]
+    const sp = spokeOf(s)
+    if (!sp) return [0, 0]
+    const n = stepsOut(sp, s.ring)
+    return [sp.dir[0] * n, sp.dir[1] * n]
   }
-  /** Where each spoke's name goes: one step past its last cell. */
+  /** Where each spoke's name goes: half a ring past its last cell. */
   const LABELS = HIVE_SPOKES.map((sp) => {
     const last = Math.max(...HIVE_SKILLS.filter((s) => s.spoke === sp.id).map((s) => s.ring))
-    const n = last * SPACING + 1
+    const n = stepsOut(sp, last + 0.5)
     return { ...sp, at: hexAt(sp.dir[0] * n, sp.dir[1] * n) }
   })
   // The comb's bounds: every cell and label, with a margin.

@@ -5,7 +5,7 @@ import {
   type Surroundings,
 } from './species'
 import {
-  BASE_GROWTH_RATE, CATCH_REACH, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
+  BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   FILL_SECONDS, FIRST_SEED_SECONDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, READY_SECONDS, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
@@ -13,7 +13,7 @@ import {
 import { shapeMultipliers } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, combMult, fillSeconds, hiveRank, hiveSkill, rankCost, richMult, sweetMult,
-  LOOP_MOST, legSeconds, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
+  GATHERER_SPEED, gathererCarry, gathererCount, gathererLift, puffLife, pullStrength, LOOP_MOST, legSeconds, pathLength, pointCost, pointsSpent, ripenSeconds, tendingSeconds,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -59,7 +59,8 @@ export interface Flower {
 
 /**
  * A puff of pollen drifting across the field: wild pollen blown in from the meadow, or a flower's
- * that no bee came for. Click it (catchPuff) or let a bee fly past it, and it becomes honey.
+ * that no bee came for. Click it (catchPuff), or let a gatherer bee or the hive's pull catch it,
+ * and it becomes honey.
  * Positions are in patches: column, then row (a patch's centre is its column and row; -1 and
  * FIELD_SIDE are the meadow just outside the fence).
  */
@@ -67,8 +68,14 @@ export interface Puff {
   id: number
   from: [number, number]
   to: [number, number]
-  /** Seconds it has drifted; it is gone at PUFF_SECONDS. */
+  /** Seconds it has drifted; it is gone at `life`. */
   age: number
+  /** Seconds it drifts from `from` to `to` and is then gone (Linger makes it longer); missing = PUFF_SECONDS. */
+  life?: number
+  /** Cut short at this age, when too much pollen is drifting (MOST_PUFFS): it fades out early. */
+  cut?: number
+  /** How far the hive's pull has drawn it off its drift, in patches. */
+  pull?: [number, number]
   honey: number
   /** A rare glinting puff of wild pollen, worth GOLDEN_HONEY. */
   golden?: boolean
@@ -117,6 +124,19 @@ export interface Bee {
   asleep?: boolean
 }
 
+/**
+ * A gatherer bee: it flies straight to drifting pollen, catches it, and brings it home once its
+ * basket is full or there is nothing left it can lift. Positions in patches, like puffs.
+ */
+export interface Gatherer {
+  x: number
+  y: number
+  /** What each puff it holds is worth. */
+  load: number[]
+  /** The puff it is flying to. */
+  target?: number
+}
+
 /** A hive on the field, with its own skill tree and bees. Its honey goes into the shared jar. */
 export interface Hive {
   /** Field patch it stands on (nothing can be planted there). */
@@ -130,6 +150,8 @@ export interface Hive {
   /** Pollen its bees have brought home in all. (Its bees' species is a cell of its tree: beeSpecies.) */
   made: number
   bees: Bee[]
+  /** Its gatherer bees (Gatherer bees); missing in older saves until it has some. */
+  gatherers?: Gatherer[]
 }
 
 export interface GameState {
@@ -359,6 +381,8 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   const flying = Math.min(dt, maxProducing)
   flyBees(state, flying, rng)
   letPollenGo(state, dt, rng)
+  thinPuffs(state)
+  moveAir(state, dt)
   return discoveries
 }
 
@@ -718,10 +742,8 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     bee.nectar = 0
     bee.loads = 0
     dropPollen(bee)
-    catchNear(state, at)
     return
   }
-  catchNear(state, at)
   const f = state.plots[at]
   if (f && !isMature(f)) tend(state, hive, at)
   if (!inBloom(f)) return
@@ -815,18 +837,31 @@ function insideField([x, y]: [number, number]): number {
 export function puffShown(p: Puff): number {
   const edge = 1 + insideField(puffSpot(p)) / MEADOW_FADE
   const start = p.at !== undefined ? p.age / PUFF_FADE : 1
-  const end = (PUFF_SECONDS - p.age) / PUFF_FADE
+  const end = (puffEnd(p) - p.age) / PUFF_FADE
   return Math.max(0, Math.min(1, edge, start, end))
 }
 
 /** A puff can be caught only once it is inside the fence. */
 export const puffInField = (p: Puff) => insideField(puffSpot(p)) >= 0
 
-/** Where a puff is now, in patches (column, row). */
+/** Seconds a puff drifts from where it starts to where it ends. */
+const lifeOf = (p: Puff) => p.life ?? PUFF_SECONDS
+/** The age at which a puff is gone: the end of its drift, or sooner if it was cut short. */
+const puffEnd = (p: Puff) => Math.min(lifeOf(p), p.cut ?? Infinity)
+
+/** Where a puff is now, in patches (column, row): along its drift, plus where the hive drew it. */
 export function puffSpot(p: Puff): [number, number] {
-  const t = Math.min(1, p.age / PUFF_SECONDS)
-  return [p.from[0] + (p.to[0] - p.from[0]) * t, p.from[1] + (p.to[1] - p.from[1]) * t]
+  const t = Math.min(1, p.age / lifeOf(p))
+  const [dx, dy] = p.pull ?? [0, 0]
+  return [p.from[0] + (p.to[0] - p.from[0]) * t + dx, p.from[1] + (p.to[1] - p.from[1]) * t + dy]
 }
+
+/**
+ * How heavy a puff is: 1 for a level-one flower's pollen (and wild pollen), one more for every
+ * LEVEL_STEP times it is worth, so about its flower's level. Heavy pollen comes slowly to the hive's
+ * pull, and a gatherer needs Strong legs to lift it.
+ */
+export const puffWeight = (p: Puff) => Math.max(1, 1 + Math.floor(Math.log10(Math.max(1, p.honey) / 2) + 1e-9))
 
 /** Honey a puff makes when caught. */
 export const puffHoney = (_state: GameState, p: Puff) => (p.golden ? GOLDEN_HONEY : p.honey)
@@ -858,13 +893,108 @@ export function catchPuff(state: GameState, id: number): Outcome {
   return done(`${golden ? 'Golden pollen' : 'Caught pollen'}: +${formatNumber(honey)}.`)
 }
 
-/** A bee arriving at a patch (or home) catches the puffs drifting within CATCH_REACH of it. */
-function catchNear(state: GameState, at: number) {
-  const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
-  for (const p of [...state.puffs]) {
-    if (p.seed) continue // seeds are yours to catch
-    const [x, y] = puffSpot(p)
-    if (Math.hypot(x - c, y - r) <= CATCH_REACH) takePuff(state, p)
+/** The middle of a patch, in patches (column, row). */
+const patchSpot = (at: number): [number, number] => [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
+
+/** Pollen a gatherer or the hive's pull can catch: over the field, not a seed (seeds are yours). */
+const catchable = (p: Puff) => !p.seed && puffInField(p)
+
+/** Keep a hive's gatherer bees as many as it has learned: new ones start at home. */
+function musterGatherers(hive: Hive): Gatherer[] {
+  const want = gathererCount(hive)
+  const list = (hive.gatherers ??= [])
+  const [x, y] = patchSpot(hive.at)
+  while (list.length < want) list.push({ x, y, load: [] })
+  if (list.length > want) list.length = want
+  return list
+}
+
+/**
+ * The air over the field, for dt seconds (in short steps, and only the last minute of a long
+ * absence, as no pollen drifts longer): the hive pulls pollen in and takes what reaches it, and
+ * its gatherer bees fly out for pollen and home with it.
+ */
+function moveAir(state: GameState, dt: number) {
+  const hive = state.hives[0]
+  if (!hive) return
+  const span = Math.min(dt, 60)
+  const steps = Math.ceil(span / 0.1)
+  const h = span / steps
+  const home = patchSpot(hive.at)
+  const pull = pullStrength(hive)
+  const gatherers = musterGatherers(hive)
+  for (let n = 0; n < steps && (pull || gatherers.length); n++) {
+    if (pull) {
+      for (const p of [...state.puffs]) {
+        if (!catchable(p)) continue
+        const [x, y] = puffSpot(p)
+        const d = Math.hypot(home[0] - x, home[1] - y)
+        if (d <= CATCH_REACH) {
+          takePuff(state, p)
+          continue
+        }
+        // Harder close by: three times as hard at the hive as far away.
+        const move = Math.min(d, ((pull / puffWeight(p)) * (1 + 2 / (1 + d))) * h)
+        const was = p.pull ?? [0, 0]
+        p.pull = [was[0] + ((home[0] - x) / d) * move, was[1] + ((home[1] - y) / d) * move]
+      }
+    }
+    flyGatherers(state, hive, gatherers, home, h)
+  }
+}
+
+/** Gatherer bees fly for h seconds: out to pollen, catch it, and home once full or out of work. */
+function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home: [number, number], h: number) {
+  const carry = gathererCarry(hive)
+  const lift = gathererLift(hive)
+  const step = GATHERER_SPEED * h
+  for (const g of gatherers) {
+    let target = g.target !== undefined ? state.puffs.find((p) => p.id === g.target) : undefined
+    if (target && (!catchable(target) || puffWeight(target) > lift)) target = undefined
+    if (!target && g.load.length < carry) {
+      // The nearest pollen it can lift that no other gatherer is after.
+      const taken = new Set(gatherers.filter((o) => o !== g).map((o) => o.target))
+      let best = Infinity
+      for (const p of state.puffs) {
+        if (!catchable(p) || taken.has(p.id) || puffWeight(p) > lift) continue
+        const [x, y] = puffSpot(p)
+        const d = Math.hypot(x - g.x, y - g.y)
+        if (d < best) [best, target] = [d, p]
+      }
+    }
+    g.target = target?.id
+    const [tx, ty] = target ? puffSpot(target) : home
+    const d = Math.hypot(tx - g.x, ty - g.y)
+    if (d > step) {
+      g.x += ((tx - g.x) / d) * step
+      g.y += ((ty - g.y) / d) * step
+      continue
+    }
+    g.x = tx
+    g.y = ty
+    if (target) {
+      g.load.push(puffHoney(state, target))
+      state.puffs.splice(state.puffs.indexOf(target), 1)
+      delete g.target
+    } else if (g.load.length) {
+      const honey = g.load.reduce((a, b) => a + b, 0)
+      state.honey += honey
+      hive.made += honey
+      g.load = []
+    }
+  }
+}
+
+/**
+ * Too much pollen drifting (over MOST_PUFFS, not counting seeds or what is already fading): the
+ * oldest fade out early.
+ */
+function thinPuffs(state: GameState) {
+  const live = state.puffs.filter((p) => !p.seed && p.cut === undefined)
+  for (let over = live.length - MOST_PUFFS; over > 0; over--) {
+    const p = live.reduce((a, b) => (b.age / lifeOf(b) > a.age / lifeOf(a) ? b : a))
+    p.cut = Math.min(lifeOf(p), p.age + PUFF_FADE)
+    live.splice(live.indexOf(p), 1)
   }
 }
 
@@ -887,16 +1017,19 @@ function blowIn(rng: Rng, age: number): Pick<Puff, 'from' | 'to' | 'age'> {
  * of its puffs is on the field, and once it runs out the next blows in and the timer starts again
  * at gap. Called before the puffs age by dt; whole cycles of offline time are skipped.
  */
-function stream(state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mine: (p: Puff) => boolean, gap: number, make: (age: number) => Puff) {
+function stream(
+  state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mine: (p: Puff) => boolean, gap: number, life: number,
+  make: (age: number) => Puff,
+) {
   const on = state.puffs.find(mine)
-  const run = on ? Math.max(0, on.age + dt - PUFF_SECONDS) : dt
+  const run = on ? Math.max(0, on.age + dt - puffEnd(on)) : dt
   state[timer] -= run
   if (state[timer] > 0) return
-  const age = -state[timer] % (PUFF_SECONDS + gap)
-  if (age < PUFF_SECONDS) {
+  const age = -state[timer] % (life + gap)
+  if (age < life) {
     state.puffs.push(make(age - dt)) // aged by dt with the others below
     state[timer] = gap
-  } else state[timer] = gap - (age - PUFF_SECONDS)
+  } else state[timer] = gap - (age - life)
 }
 
 /**
@@ -904,14 +1037,16 @@ function stream(state: GameState, dt: number, timer: 'nextPuff' | 'nextSeed', mi
  * blow in from the meadow, one of each at a time, across the field from one side to the other.
  */
 function drift(state: GameState, dt: number, rng: Rng) {
-  stream(state, dt, 'nextPuff', (p) => p.at === undefined && !p.seed, WILD_PUFF_SECONDS, (age) => ({
-    id: state.nextId++, ...blowIn(rng, age), honey: WILD_PUFF_HONEY, ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}),
+  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_SECONDS
+  stream(state, dt, 'nextPuff', (p) => p.at === undefined && !p.seed, WILD_PUFF_SECONDS, life, (age) => ({
+    id: state.nextId++, ...blowIn(rng, age), honey: WILD_PUFF_HONEY, ...(life !== PUFF_SECONDS ? { life } : {}),
+    ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}),
   }))
-  stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), (age) => ({
+  stream(state, dt, 'nextSeed', (p) => !!p.seed, seedWait(state), PUFF_SECONDS, (age) => ({
     id: state.nextId++, ...blowIn(rng, age), honey: 0, seed: driftingSeed(state, rng),
   }))
   for (const p of state.puffs) p.age += dt
-  for (let i = state.puffs.length - 1; i >= 0; i--) if (state.puffs[i].age >= PUFF_SECONDS) state.puffs.splice(i, 1)
+  for (let i = state.puffs.length - 1; i >= 0; i--) if (state.puffs[i].age >= puffEnd(state.puffs[i])) state.puffs.splice(i, 1)
 }
 
 /**
@@ -922,6 +1057,7 @@ function drift(state: GameState, dt: number, rng: Rng) {
 function letPollenGo(state: GameState, dt: number, rng: Rng) {
   const side = FIELD_SIDE
   const every = pollenCycle(gardenFill(state))
+  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_SECONDS
   let nectar: number[] | null = null
   state.plots.forEach((f, i) => {
     if (!inBloom(f)) {
@@ -931,13 +1067,13 @@ function letPollenGo(state: GameState, dt: number, rng: Rng) {
     f.idle = (f.idle ?? 0) + dt
     if (f.idle < every) return
     f.idle %= every
-    if (f.idle >= PUFF_SECONDS) return
+    if (f.idle >= life) return
     nectar ??= plotNectar(state)
     const [c, r] = [i % side, Math.floor(i / side)]
     const a = rng() * 2 * Math.PI
     state.puffs.push({
       id: state.nextId++, at: i, age: f.idle, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)],
-      honey: pollenWorth(state, i, nectar),
+      honey: pollenWorth(state, i, nectar), ...(life !== PUFF_SECONDS ? { life } : {}),
     })
     delete f.sweet
   })

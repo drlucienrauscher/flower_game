@@ -99,8 +99,13 @@ export const NEW_FAMILY_MOST = 0.75
 export const GOLDEN_CHANCE = 1 / 30
 /** Honey a golden puff is worth: a lot at the start, when pollen is clicked most. */
 export const GOLDEN_HONEY = 5
-/** A bee arriving at a patch catches the puffs within this many patches of it. */
-export const CATCH_REACH = 0.8
+/** Pollen drifting within this many patches of the hive (pulled in) or a gatherer bee is caught. */
+export const CATCH_REACH = 0.3
+/**
+ * Most pollen drifting at once: past this, the oldest fade away early. A full field is the point
+ * (lots to catch); this only keeps the game quick.
+ */
+export const MOST_PUFFS = 150
 
 /** Most seeds the bag can hold. Plant or throw away seeds to make room. */
 export const SEED_BAG_SIZE = 5

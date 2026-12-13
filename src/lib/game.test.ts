@@ -9,7 +9,7 @@ import {
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   buyHivePoint, freePoints, resetHiveSkills, setBeeAsleep, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
-  catchPuff, puffSpot, puffShown, pollenReady, pollenWorth, inBed,
+  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, inBed,
   type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
@@ -17,7 +17,7 @@ import {
   type OldState,
 } from './legacy'
 import {
-  BEE_LEG_SECONDS, FIELD_SIDE, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
+  BEE_LEG_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, POD_RIPEN_SECONDS, SEED_BAG_SIZE,
   GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, READY_SECONDS, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
   FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
@@ -1194,16 +1194,90 @@ describe('pollen', () => {
     expect(beeHoneyPerMinute(s, s.hives[0], bee(s))).toBeCloseTo((plotNectar(s)[23] * 60) / 8)
   })
 
-  it('a bee catches the puffs drifting by where it lands', () => {
+  it('bees flying their paths leave drifting pollen alone: catching it is for you and gatherers', () => {
     const s = pathField({})
     hive(s).bees[0].left = 0.01 // about to reach 23 (row 3, column 2)
-    s.puffs = [
-      { id: 500, from: [2, 3.5], to: [2, 3.5], age: 0, honey: 4 },
-      { id: 501, from: [5, 5], to: [5, 5], age: 0, honey: 4 },
-    ]
+    s.puffs = [{ id: 500, from: [2, 3.5], to: [2, 3.5], age: 0, honey: 4 }]
     tick(s, 0.02, Infinity, noLuck)
-    expect(s.honey).toBe(4)
-    expect(s.puffs.map((p) => p.id)).toEqual([501])
+    expect(s.honey).toBe(0)
+    expect(s.puffs).toHaveLength(1)
+  })
+
+  /** A field with no wind, and the hive's skills as given (on top of its bee). */
+  const still = (skills: Partial<Record<HiveSkillId, number>>) => {
+    const s = pathField({})
+    Object.assign(hive(s).skills, skills)
+    s.nextPuff = Infinity
+    s.nextSeed = Infinity
+    return s
+  }
+  const run = (s: GameState, seconds: number) => {
+    for (let t = 0; t < seconds; t += 0.1) tick(s, 0.1, Infinity, noLuck)
+  }
+
+  it('pollen weighs about its flower\'s level', () => {
+    const w = (honey: number) => puffWeight({ id: 1, from: [0, 0], to: [0, 0], age: 0, honey })
+    expect([w(1), w(2), w(19), w(20), w(200), w(2000)]).toEqual([1, 1, 1, 2, 3, 4])
+  })
+
+  it('gatherer bees fly out for pollen they can lift and bring it home once their basket is full', () => {
+    const s = still({ gatherers: 1 })
+    s.puffs = [
+      { id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }, // light, two patches up
+      { id: 501, from: [5, 3], to: [5, 3], age: 0, honey: 50, life: 60 }, // weight 2: too heavy
+    ]
+    run(s, 1)
+    const g = hive(s).gatherers!
+    expect(g).toHaveLength(1)
+    expect(g[0].target).toBe(500)
+    expect(g[0].y).toBeLessThan(3)
+    run(s, 2)
+    expect(s.puffs.map((p) => p.id)).toEqual([501]) // caught: one fills its basket, so it goes home
+    expect(s.honey).toBe(0)
+    run(s, 2)
+    expect(s.honey).toBe(4) // home with it
+    run(s, 5)
+    expect(s.puffs.map((p) => p.id)).toEqual([501]) // it can't lift the heavy one
+    expect(learnHiveSkill(s, 22, 'strong-legs').ok).toBe(false) // Gatherer baskets first
+    hive(s).skills['gatherer-baskets'] = 1
+    hive(s).skills['strong-legs'] = 1
+    run(s, 4)
+    expect(s.puffs).toHaveLength(0)
+    expect(s.honey).toBe(4) // basket holds two: it waits for more before going home
+    expect(hive(s).gatherers![0].load).toEqual([50])
+  })
+
+  it('the hive pulls pollen in, harder close by, and light pollen faster than heavy', () => {
+    const s = still({ linger: 1, 'hive-pull': 1 })
+    s.puffs = [
+      // The hive is on patch 22: column 1, row 3.
+      { id: 500, from: [1, 1], to: [1, 1], age: 0, honey: 4, life: 60 }, // weight 1, two patches up
+      { id: 501, from: [1, 5], to: [1, 5], age: 0, honey: 50, life: 60 }, // weight 2, two patches down
+      { id: 502, from: [1, 0], to: [1, 0], age: 0, honey: 0, seed: 'common-daisy', life: 60 }, // seeds are yours
+    ]
+    run(s, 2)
+    const [light, heavy] = [puffSpot(s.puffs[0])[1], puffSpot(s.puffs[1])[1]]
+    expect(3 - light).toBeLessThan(1) // more than half way in
+    expect(heavy - 3).toBeGreaterThan(1.3) // under half as far
+    expect(puffSpot(s.puffs[2])).toEqual([1, 0])
+    run(s, 2)
+    expect(s.honey).toBe(4) // the light one reached the hive
+    run(s, 4)
+    expect(s.honey).toBe(54)
+    expect(s.puffs.map((p) => p.id)).toEqual([502])
+  })
+
+  it('Linger keeps pollen drifting longer, and past MOST_PUFFS the oldest fade out early', () => {
+    const s = still({ linger: 2 })
+    s.nextPuff = 0.5
+    tick(s, 1, Infinity, () => 0.5)
+    expect(s.puffs[0].life).toBe(2 * PUFF_SECONDS)
+    s.puffs = Array.from({ length: MOST_PUFFS + 10 }, (_, k) => ({ id: 1000 + k, from: [3, 3] as [number, number], to: [4, 3] as [number, number], age: 5 - k / 100, honey: 1 }))
+    s.nextPuff = Infinity
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.puffs.filter((p) => p.cut !== undefined).map((p) => p.id)).toEqual(Array.from({ length: 10 }, (_, k) => 1000 + k))
+    run(s, 1)
+    expect(s.puffs).toHaveLength(MOST_PUFFS)
   })
 })
 

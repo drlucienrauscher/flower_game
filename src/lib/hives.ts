@@ -1,10 +1,9 @@
 // The hive: everything in the garden grows through it. Pollen makes honeycombs, each dearer than the
-// last, and honeycombs go into the hive's tree: the hive in the middle and six spokes around it.
-// Its bees take the pollen of the flowers on their paths home, and once the hive has made
-// enough honey it can evolve into a new bee species with better base stats. The rules that use all
-// this live in game.ts.
+// last, and honeycombs go into the hive's tree: the hive in the middle and spokes around it.
+// Its bees take the pollen of the flowers on their paths home; its gatherer bees and its pull
+// catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
-import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, POD_RIPEN_SECONDS } from './economy'
+import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, POD_RIPEN_SECONDS, PUFF_SECONDS } from './economy'
 
 export type HiveSkillId =
   | 'worker-bee'
@@ -13,9 +12,14 @@ export type HiveSkillId =
   | 'baskets'
   | 'tending' | 'quick-fill' | 'quick-ripening'
   | 'sweet-visits' | 'rich-nectar'
+  | 'linger' | 'hive-pull'
+  | 'gatherers' | 'gatherer-baskets' | 'strong-legs'
 
-/** The spokes of the tree, out from the hive in the middle: one per side of the hex. */
-export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms'
+/**
+ * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
+ * between them (diagonal spokes, which run out from the hex's corners).
+ */
+export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -61,11 +65,30 @@ export const POINT_STEP = 1.6
 /** Ranks of Loops: the widest loop goes round a 4x4 square, from the centre out to the fence. */
 export const LOOP_MOST = 3
 
-/** The spokes, clockwise from the top right, with the hex direction each runs (axial q, r). */
-export const HIVE_SPOKES: { id: HiveSpokeId; name: string; dir: [number, number] }[] = [
+/** How long pollen drifts before it is gone, times PUFF_SECONDS, by rank of Linger. */
+export const LINGER = [1, 1.5, 2, 3]
+/**
+ * The hive's pull on drifting pollen, by rank of Hive pull: patches a second it draws in the
+ * lightest puff (weight 1); a puff of weight w comes w times slower. It pulls harder close by.
+ */
+export const PULL = [0, 0.3, 0.6, 1.2]
+/** Puffs a gatherer bee holds before it flies home, by rank of Gatherer baskets. */
+export const GATHERER_CARRY = [1, 2, 3, 5]
+/** The heaviest puff a gatherer bee can lift, by rank of Strong legs. */
+export const GATHERER_LIFT = [1, 2, 3, 4]
+/** Patches a second a gatherer bee flies. */
+export const GATHERER_SPEED = 1.5
+
+/**
+ * The spokes, clockwise from the top, with the hex direction each runs (axial q, r). A diagonal
+ * spoke runs out from a corner of the hive's hex, between two others.
+ */
+export const HIVE_SPOKES: { id: HiveSpokeId; name: string; dir: [number, number]; diagonal?: true }[] = [
+  { id: 'pull', name: 'Pull', dir: [1, -2], diagonal: true },
   { id: 'lines', name: 'Lines', dir: [1, -1] },
   { id: 'loops', name: 'Loops', dir: [1, 0] },
   { id: 'wings', name: 'Wings', dir: [0, 1] },
+  { id: 'gatherers', name: 'Gatherers', dir: [-1, 2], diagonal: true },
   { id: 'baskets', name: 'Baskets', dir: [-1, 1] },
   { id: 'pollen', name: 'Pollen', dir: [-1, 0] },
   { id: 'blooms', name: 'Blooms', dir: [0, -1] },
@@ -88,7 +111,7 @@ const BEE_SPECIES_ABOUT: Record<BeeSpeciesId, string> = {
 export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'worker-bee', ring: 0, name: 'Worker bee', maxRank: 1,
-    effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, carries one flower's pollen to the next, and catches the puffs drifting past. Every spoke grows from here",
+    effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, and carries one flower's pollen to the next. Every spoke grows from here",
   },
   {
     id: 'longer-paths', spoke: 'lines', ring: 1, name: 'Longer paths', maxRank: 2,
@@ -134,6 +157,26 @@ export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'rich-nectar', spoke: 'pollen', ring: 2, name: 'Rich nectar', maxRank: 2,
     effect: 'Pollen taken from a flower in a bed (rich pollen) is worth double (triple at rank 2)',
+  },
+  {
+    id: 'linger', spoke: 'pull', ring: 1, name: 'Linger', maxRank: LINGER.length - 1,
+    effect: `Drifting pollen drifts slower and stays ${LINGER.slice(1).map((x) => `${x}`).join(', then ')} times as long before it is gone`,
+  },
+  {
+    id: 'hive-pull', spoke: 'pull', ring: 2, name: 'Hive pull', maxRank: PULL.length - 1,
+    effect: 'The hive draws drifting pollen in, harder the closer it gets, and takes what reaches it. Light pollen comes quickly; heavy pollen (worth more) barely moves. Each rank pulls twice as hard',
+  },
+  {
+    id: 'gatherers', spoke: 'gatherers', ring: 1, name: 'Gatherer bees', maxRank: 3,
+    effect: '+1 gatherer bee: it flies out to the nearest drifting pollen it can lift, catches it, and brings it home once its basket is full or nothing is left',
+  },
+  {
+    id: 'gatherer-baskets', spoke: 'gatherers', ring: 2, name: 'Gatherer baskets', maxRank: GATHERER_CARRY.length - 1,
+    effect: `A gatherer holds more puffs a trip: ${GATHERER_CARRY.slice(1).join(', then ')} (it starts with ${GATHERER_CARRY[0]})`,
+  },
+  {
+    id: 'strong-legs', spoke: 'gatherers', ring: 3, name: 'Strong legs', maxRank: GATHERER_LIFT.length - 1,
+    effect: `Gatherers lift heavier pollen: weight ${GATHERER_LIFT.slice(1).join(', then ')} (they start at ${GATHERER_LIFT[0]}). Pollen weighs more the more it is worth: about its flower's level`,
   },
 ]
 
@@ -211,6 +254,16 @@ export const pathLength = (h: HiveStats) => BEE_PATH_LENGTH + hiveRank(h.skills,
 export const tendingSeconds = (h: HiveStats) => (TENDING_SECONDS[hiveRank(h.skills, 'tending') - 1] ?? 0) * beeSpecies(h).tending
 /** Seconds a bee of a hive takes from one patch to the next. */
 export const legSeconds = (h: HiveStats) => BEE_LEG_SECONDS / (1 + 0.25 * hiveRank(h.skills, 'quick-wings')) / beeSpecies(h).speed
+/** Seconds pollen drifts before it is gone. */
+export const puffLife = (h: HiveStats) => PUFF_SECONDS * LINGER[hiveRank(h.skills, 'linger')]
+/** The hive's pull on the lightest pollen, in patches a second (0 without Hive pull). */
+export const pullStrength = (h: HiveStats) => PULL[hiveRank(h.skills, 'hive-pull')]
+/** Gatherer bees of a hive. */
+export const gathererCount = (h: HiveStats) => hiveRank(h.skills, 'gatherers')
+/** Puffs a gatherer holds a trip. */
+export const gathererCarry = (h: HiveStats) => GATHERER_CARRY[hiveRank(h.skills, 'gatherer-baskets')]
+/** The heaviest puff a gatherer can lift. */
+export const gathererLift = (h: HiveStats) => GATHERER_LIFT[hiveRank(h.skills, 'strong-legs')]
 /** Seconds a flower a hive's bees pollinate takes to ripen. */
 export const ripenSeconds = (h: HiveStats) => POD_RIPEN_SECONDS * (1 - 0.25 * hiveRank(h.skills, 'quick-ripening'))
 

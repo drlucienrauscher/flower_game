@@ -136,6 +136,29 @@ export const ICONS: Record<string, PixelGrid> = {
     '..ooooooooo.',
     '...o..o..o..',
   ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc' }),
+  /** A gatherer bee: small and quick, with a pollen sack on its legs. */
+  gatherer: sprite([
+    '...ll.ll..',
+    '..lwwlwwl.',
+    '.ooooooo..',
+    'oyybyybkko',
+    'oyybyybkwo',
+    '.ooooooo..',
+    '..oSSo....',
+    '...SS.....',
+  ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc', S: '#f08a24' }),
+  /** A gatherer bee with pollen in its sack. */
+  gathererFull: sprite([
+    '...ll.ll..',
+    '..lwwlwwl.',
+    '.ooooooo..',
+    'oyybyybkko',
+    'oyybyybkwo',
+    '.ooooooo..',
+    '.oSSSSo...',
+    '..SYSS....',
+    '...SS.....',
+  ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc', S: '#f08a24', Y: '#ffe680' }),
   /** A bumblebee: rounder and fuzzier, with a white-orange tail. */
   bumblebee: sprite([
     '....lll.lll.',

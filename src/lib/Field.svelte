@@ -6,7 +6,7 @@
   import { FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress, harvestPod,
+    beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress, harvestPod,
     plotTimeToBloom, honeyMultipliers, type Puff,
   } from './game'
   import { act, game, hiveView, pickedBee } from './store.svelte'
@@ -62,6 +62,26 @@
     // Bees of one hive sit a little apart, so two on the same patch don't cover each other.
     return `left: ${GAP + c * (TILE + GAP) + 58 - 18 * (k % 2)}px; top: ${GAP + r * (TILE + GAP) + 8 + 14 * Math.floor(k / 2)}px`
   }
+
+  /**
+   * Gatherer bees, drawn where they are (snapped to the art grid), facing the way they fly: to the
+   * puff they are after, or home.
+   */
+  const gatherers = $derived(
+    game.hives.flatMap((hive) =>
+      (hive.gatherers ?? []).map((g, k) => {
+        const aim = g.target !== undefined ? game.puffs.find((p) => p.id === g.target) : undefined
+        const toX = aim ? puffSpot(aim)[0] : hive.at % FIELD_SIDE
+        const snap = (v: number) => Math.round(v / 3) * 3
+        return {
+          key: `${hive.at}-g${k}`,
+          full: g.load.length > 0,
+          left: toX < g.x - 0.01,
+          style: `left: ${snap(GAP + g.x * (TILE + GAP) + TILE / 2 - 15)}px; top: ${snap(GAP + g.y * (TILE + GAP) + TILE / 2 - 18)}px`,
+        }
+      }),
+    ),
+  )
 
   /** Where a puff is drawn, snapped to the 3px art grid (its 7x6 sprite centred on its spot). */
   function puffStyle(p: Puff): string {
@@ -180,6 +200,11 @@
         <span><PixelSprite grid={BEE_SPRITES[b.species]} scale={3} /></span>
       </button>
     {/each}
+    {#each gatherers as g (g.key)}
+      <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee">
+        <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
+      </div>
+    {/each}
     {#each game.puffs as p (p.id)}
       <button
         class="puff"
@@ -188,7 +213,7 @@
         class:far={!puffInField(p)}
         tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
-        title={p.seed ? 'A seed on the wind: click to catch it' : p.golden ? 'Golden pollen: click to catch it' : 'Pollen on the wind: click to take it to the hive'}
+        title={p.seed ? 'A seed on the wind: click to catch it' : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
         aria-label={p.seed ? 'Catch the seed' : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
@@ -431,6 +456,18 @@
     transition:
       left var(--leg) linear,
       top var(--leg) linear;
+  }
+  .gatherer {
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .gatherer.left {
+    transform: scaleX(-1);
+  }
+  .gatherer span {
+    display: block;
+    animation: buzz 0.4s steps(1, end) infinite;
   }
   .bee.carrying span {
     filter: drop-shadow(0 3px 0 #f6c430);
