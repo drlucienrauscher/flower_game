@@ -53,7 +53,7 @@
     font: inherit;
     text-align: left;
     color: var(--text);
-    cursor: pointer;
+    cursor: var(--cursor-point);
     transform: translateX(-50%);
     animation: pop-in 0.35s steps(4) both;
   }

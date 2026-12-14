@@ -361,7 +361,7 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    cursor: grab;
+    cursor: var(--cursor-grab);
     touch-action: none;
     user-select: none;
     border: var(--p) solid var(--paper-shade);
@@ -370,7 +370,7 @@
   }
   .tree.grabbing,
   .tree.grabbing :global(*) {
-    cursor: grabbing;
+    cursor: var(--cursor-grabbing);
   }
   .board {
     position: absolute;
@@ -403,7 +403,7 @@
     background: none;
     box-shadow: none;
     outline: none;
-    cursor: default;
+    cursor: var(--cursor);
     z-index: 2;
     transition: transform 0.08s steps(2, end);
   }
@@ -469,7 +469,7 @@
     filter: grayscale(1);
   }
   .cell.ready {
-    cursor: pointer;
+    cursor: var(--cursor-point);
   }
   .cell.learned .hex {
     background: #8a5a10;
