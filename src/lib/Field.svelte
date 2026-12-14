@@ -370,7 +370,7 @@
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    cursor: pointer;
+    cursor: var(--cursor-point);
     outline: none;
   }
   /* A patch: a little darker than the grass around it, with a pixel bevel (light on the top and
@@ -503,7 +503,7 @@
     border: 0;
     background: none;
     box-shadow: none;
-    cursor: pointer;
+    cursor: var(--cursor-point);
     line-height: 0;
   }
   /* Out in the meadow, fading in or out: it can't be caught there. */
@@ -653,7 +653,7 @@
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    cursor: crosshair;
+    cursor: var(--cursor-swat);
     pointer-events: auto;
   }
   .wasp:hover .body {
@@ -697,7 +697,7 @@
   }
   .bee.clickable {
     pointer-events: auto;
-    cursor: pointer;
+    cursor: var(--cursor-point);
   }
   .bee:hover,
   .bee:active {

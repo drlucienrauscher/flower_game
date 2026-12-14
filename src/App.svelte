@@ -315,7 +315,7 @@
     text-transform: uppercase;
   }
   .pause-button {
-    cursor: pointer;
+    cursor: var(--cursor-point);
     text-align: left;
   }
   .pause-button.paused {

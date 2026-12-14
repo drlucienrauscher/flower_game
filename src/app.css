@@ -102,7 +102,7 @@ button {
   border: none;
   padding: calc(2 * var(--p)) calc(3 * var(--p));
   margin: var(--p);
-  cursor: pointer;
+  cursor: var(--cursor-point);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,7 +133,7 @@ button:active:not(:disabled) {
 }
 
 button:disabled {
-  cursor: not-allowed;
+  cursor: var(--cursor-no);
   color: #a08a6a;
   background: var(--paper-shade);
   box-shadow:
@@ -186,4 +186,16 @@ button.small {
 ::-webkit-scrollbar-thumb {
   background: var(--wood);
   border: var(--p) solid var(--ink);
+}
+
+/* The game's own cursors (lib/cursors.ts): an orange pixel arrowhead, everywhere. */
+html {
+  cursor: var(--cursor);
+}
+a,
+summary,
+select,
+label[for],
+[role='button'] {
+  cursor: var(--cursor-point);
 }
