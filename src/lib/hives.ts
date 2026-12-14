@@ -3,7 +3,10 @@
 // Its bees take the pollen of the flowers on their paths home; its gatherer bees and its pull
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
-import { BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, LEVEL_STEP, PUFF_SECONDS, seedRestOf } from './economy'
+import {
+  BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_SECONDS, SEED_SECONDS, WILD_PUFF_SECONDS,
+  WILD_PUFFS_AT_ONCE, seedRestOf,
+} from './economy'
 import type { SpeciesId } from './species'
 
 export type HiveSkillId =
@@ -16,12 +19,13 @@ export type HiveSkillId =
   | 'linger' | 'hive-pull' | 'pull-strength'
   | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'strong-legs' | 'gatherer-rest'
   | 'guards' | 'guard-sting' | 'guard-armour' | 'guard-rest' | 'thick-coat'
+  | 'sweet-scent' | 'wild-seeds' | 'rich-meadow' | 'golden-scent' | 'far-scent'
 
 /**
  * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
  * between them (diagonal spokes, which run out from the hex's corners).
  */
-export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers'
+export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers' | 'scent'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -54,7 +58,7 @@ export interface HiveStats {
  * (economy.ts). A flower a bee visits every 4 seconds or so grows in about 8 seconds when the hive's
  * rank is one below the flower's level; a rank short, about LEVEL_STEP times as long.
  */
-export const TENDING_SECONDS = Array.from({ length: 8 }, (_, r) => 25 * LEVEL_STEP ** r)
+export const TENDING_SECONDS = Array.from({ length: 9 }, (_, r) => 25 * LEVEL_STEP ** r)
 /** Flowers' pollen a bee can hold on one trip, by rank of Baskets: once full, it takes no more. */
 export const BASKETS = [1, 2, 4, 8]
 /** Ranks of Tending bees; Master tending carries on from there, for the last flower levels. */
@@ -100,7 +104,22 @@ export const PULL_REACH = [0, 1, 2, Infinity]
  * all of Linger, the pull brings weight 3 in from the far corner of the field but not weight 4 (the
  * heaviest a gatherer can lift); without Linger, only weight 1 from that far.
  */
-export const PULL = [0.08, 0.1, 0.13, 0.17, 0.22, 0.29, 0.38]
+export const PULL = [0.05, 0.065, 0.085, 0.11, 0.145, 0.19, 0.25]
+/**
+ * Scent: the hive's smell, drawing more in from the meadow. Each Sweet scent cell takes the seconds it
+ * lists off the wait between puffs of wild pollen (WILD_PUFF_SECONDS), and lets one more drift at once.
+ */
+export const SWEET_SCENT = [0.5, 0.5, 0.3]
+/** Chance a wild puff is golden, by rank of Golden scent. */
+export const GOLDEN_SCENT = [GOLDEN_CHANCE, 1 / 15, 1 / 8]
+/** Times as much pollen a wild puff (golden too) is worth, by rank of Rich meadow. */
+export const RICH_MEADOW = [1, 3, 9, 27, 81]
+/**
+ * Seconds each Far scent cell takes off the wait for the meadow's next seed (SEED_SECONDS), and how
+ * much likelier each makes a seed of a family not yet found.
+ */
+export const FAR_SCENT = [180, 120]
+export const FAR_SCENT_FAMILY = NEW_FAMILY_STEP
 /** Wasp stings a path bee or gatherer takes before it flees home, by rank of Thick coat. */
 export const BEE_HEALTH = [1, 2, 3, 5]
 /** Damage a guard bee's sting does to a wasp a second, by rank of Guard stings. */
@@ -117,7 +136,7 @@ export const GATHERER_CARRY = [1, 2, 3, 5]
 /** The heaviest puff a gatherer bee can lift, by rank of Strong legs. */
 export const GATHERER_LIFT = [1, 2, 3, 4]
 /** Patches a second a gatherer bee flies, by rank of Gatherer wings: slow at first. */
-export const GATHERER_SPEED = [2.5, 3.5, 5, 7]
+export const GATHERER_SPEED = [1.75, 2.75, 4, 6]
 /**
  * Seconds a gatherer rests in the hive after bringing pollen home; each Quick rest cell takes off
  * the seconds it lists (later gatherer kinds may need more rest, so the cells cut, they don't set).
@@ -207,7 +226,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: (n) => n === 1 ? 'A flower that let a seed go can seed again sooner: in 75% of its rest' : 'A flower that let a seed go can seed again in half its rest',
   },
   {
-    id: 'master-tending', spoke: 'blooms', ring: 5, name: 'Master tending', maxRank: 2,
+    id: 'master-tending', spoke: 'blooms', ring: 5, name: 'Master tending', maxRank: 3,
     effect: `Tending bees go on past their sixth cell: a visit gives ${LEVEL_STEP} times the growth again, for the rarest flowers. Needs all six Tending bees cells`,
   },
   {
@@ -300,14 +319,41 @@ export const HIVE_SKILLS: HiveSkill[] = [
     id: 'gatherer-rest', spoke: 'gatherers', ring: 4, name: 'Quick rest', maxRank: QUICK_REST.length,
     effect: (n) => `Gatherers rest ${QUICK_REST[n - 1]} seconds less in the hive after bringing pollen home`,
   },
+  {
+    id: 'sweet-scent', spoke: 'scent', ring: 1, name: 'Sweet scent', maxRank: SWEET_SCENT.length,
+    effect: (n) => {
+      const was = WILD_PUFF_SECONDS - SWEET_SCENT.slice(0, n - 1).reduce((a, b) => a + b, 0)
+      const secs = (x: number) => `${round1(x)} second${round1(x) === 1 ? '' : 's'}`
+      return `Wild pollen blows in ${secs(SWEET_SCENT[n - 1])} sooner (every ${secs(was - SWEET_SCENT[n - 1])}, not ${secs(was)}), and ${WILD_PUFFS_AT_ONCE + n} puffs drift at once, not ${WILD_PUFFS_AT_ONCE + n - 1}`
+    },
+  },
+  {
+    id: 'wild-seeds', spoke: 'scent', ring: 1, name: 'Meadow seeds', maxRank: 1,
+    effect: () => `The meadow's seeds drift in over the field: the first two come soon. Once you have two seeds or flowers, one comes every ${SEED_SECONDS / 60} minutes`,
+  },
+  {
+    id: 'rich-meadow', spoke: 'scent', ring: 2, name: 'Rich meadow', maxRank: RICH_MEADOW.length - 1,
+    effect: (n) => `Wild pollen is worth ${RICH_MEADOW[n] / RICH_MEADOW[n - 1]} times as much: ${RICH_MEADOW[n]} a puff, not ${RICH_MEADOW[n - 1]} (golden too)`,
+  },
+  {
+    id: 'golden-scent', spoke: 'scent', ring: 3, name: 'Golden scent', maxRank: GOLDEN_SCENT.length - 1,
+    effect: (n) => `Golden pollen comes more often: 1 wild puff in ${Math.round(1 / GOLDEN_SCENT[n])} is golden, not 1 in ${Math.round(1 / GOLDEN_SCENT[n - 1])}`,
+  },
+  {
+    id: 'far-scent', spoke: 'scent', ring: 5, name: 'Far scent', maxRank: FAR_SCENT.length,
+    effect: (n) => {
+      const was = SEED_SECONDS - FAR_SCENT.slice(0, n - 1).reduce((a, b) => a + b, 0)
+      return `The meadow's seeds come ${FAR_SCENT[n - 1] / 60} minutes sooner (every ${(was - FAR_SCENT[n - 1]) / 60} minutes, not ${was / 60}), and one is ${FAR_SCENT_FAMILY * 100}% likelier to be of a family you haven't found`
+    },
+  },
 ]
 
 /**
  * The comb: one cell per rank of each skill, on a hex grid round the hive at (0, 0), axial (q, r).
  * A cell can be bought once it touches the hive or a cell the hive has (cantLearnCell), so the
  * layout, with its forks and gaps, is what decides the order. Only a few cells touch the hive, each
- * the head of a part of the comb: the Worker bee (all a bee does grows out of it) and Linger (the
- * drifting pollen). DIRS are the six directions, counter-clockwise from east (pointy-topped hexes: r
+ * the head of a part of the comb: the Worker bee (all a bee does grows out of it), Linger (the
+ * drifting pollen) and Sweet scent (what the meadow sends). DIRS are the six directions, counter-clockwise from east (pointy-topped hexes: r
  * grows downward).
  */
 export const DIRS: [number, number][] = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]
@@ -328,11 +374,17 @@ const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
   ['hive-pull', [[0, -4, 4], [0, -7, 6], [0, -8, 8]]],
   ['pull-strength', [[0, -5, 5], [0, -6, 5], [-1, -4, 6], [-2, -4, 6], [-1, -7, 7], [-2, -7, 7]]],
   // The Worker bee, beside the hive. Everything a bee does grows out of it.
+  // Scent, beside the hive on the other side: the meadow's pollen and seeds need no bee either.
+  ['sweet-scent', [[-1, 0, 1], [-2, 0, 2], [-2, -1, 3]]],
+  ['wild-seeds', [[-2, 1, 1]]],
+  ['rich-meadow', [[-3, -1, 2], [-4, -1, 3], [-4, -2, 4], [-4, -3, 5]]],
+  ['golden-scent', [[-2, -2, 3], [-3, -2, 4]]],
+  ['far-scent', [[-4, -4, 5], [-4, -5, 6]]],
   ['worker-bee', [[0, 1, 1]]],
   // Blooms: Seeding next to the Worker bee, Tending on out, its helpers in lines off it.
   ['seeding', [[1, 1, 1]]],
   ['tending', [[2, 0, 2], [3, -1, 3], [4, -2, 4], [5, -3, 4], [6, -4, 5], [7, -5, 5]]],
-  ['master-tending', [[8, -6, 6], [9, -7, 6]]],
+  ['master-tending', [[8, -6, 6], [9, -7, 6], [10, -8, 7]]],
   ['quick-fill', [[3, 0, 2], [4, 0, 3]]],
   ['quick-ripening', [[5, -2, 3], [6, -2, 4]]],
   ['rich-nectar', [[7, -4, 5], [8, -4, 6]]],
@@ -352,7 +404,7 @@ const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
   ['mason-bee', [[-5, 6, 4]]],
   ['carpenter-bee', [[-6, 7, 5]]],
   ['orchid-bee', [[-7, 8, 6]]],
-  ['quick-wings', [[-2, 2, 2], [-2, 1, 3], [-2, 0, 4]]],
+  ['quick-wings', [[2, 3, 2], [2, 4, 3], [2, 5, 4]]],
   // Guard bees: off More bees, against the wasps; Thick coat for every bee beside them.
   ['guards', [[-2, 4, 3], [-2, 5, 4], [-2, 6, 5], [-2, 7, 6], [-2, 8, 7]]],
   ['thick-coat', [[-3, 6, 3], [-4, 7, 4], [-5, 8, 5]]],
@@ -386,6 +438,7 @@ export const PRICE_STEP = 6
 export const PRICE_WEIGHT: Partial<Record<HiveSkillId, number>> = {
   bumblebee: 10, 'mason-bee': 10, 'carpenter-bee': 10, 'orchid-bee': 10,
   'hive-pull': 10, 'pull-strength': 10,
+  'rich-meadow': 2,
   guards: 10, 'guard-sting': 5, 'guard-armour': 5, 'guard-rest': 5, 'thick-coat': 5,
   gatherers: 40, 'gatherer-wings': 20, 'gatherer-baskets': 20, 'strong-legs': 20,
 }
@@ -395,7 +448,12 @@ export const PRICE_WEIGHT: Partial<Record<HiveSkillId, number>> = {
  */
 export const LONGER_PATHS_PRICE = 15
 export const FIRST_BASKET_PRICE = 20
-const CELL_PRICES: Record<string, number> = { 'longer-paths-1': LONGER_PATHS_PRICE, 'baskets-1': FIRST_BASKET_PRICE }
+/** Pollen for the first Sweet scent cell and for Meadow seeds: the first things the jar buys. */
+export const SWEET_SCENT_PRICE = 10
+export const MEADOW_SEEDS_PRICE = 20
+const CELL_PRICES: Record<string, number> = {
+  'longer-paths-1': LONGER_PATHS_PRICE, 'baskets-1': FIRST_BASKET_PRICE, 'sweet-scent-1': SWEET_SCENT_PRICE, 'wild-seeds-1': MEADOW_SEEDS_PRICE,
+}
 export const cellPrice = (c: HiveCell) =>
   CELL_PRICES[c.id] ?? FIXED_PRICES[c.skill] ?? Math.round(PRICE_BASE * PRICE_STEP ** (c.tier - 1) * (PRICE_WEIGHT[c.skill] ?? 1))
 export const cellsOf = (skill: HiveSkillId) => HIVE_CELLS.filter((c) => c.skill === skill)
@@ -461,7 +519,7 @@ export const skillPrice = (s: HiveSkill, rank: number) =>
   FIXED_PRICES[s.id] ?? Math.round(PRICE_BASE * PRICE_RING ** (priceRing(s) - 1) * PRICE_RANK ** rank)
 
 /** The one spoke that needs no Worker bee: the hive's own pull on drifting pollen. */
-const WORKERLESS: HiveSpokeId[] = ['pull']
+const WORKERLESS: HiveSpokeId[] = ['pull', 'scent']
 /** The bee species, in the order they evolve: each needs the one before. */
 const SPECIES_CELLS: HiveSkillId[] = ['bumblebee', 'mason-bee', 'carpenter-bee', 'orchid-bee']
 
@@ -552,6 +610,22 @@ export const guardRest = (h: HiveStats) =>
   GUARD_REST - GUARD_QUICK_REST.slice(0, hiveRank(h.skills, 'guard-rest')).reduce((a, b) => a + b, 0)
 /** The guard cells: learning them doesn't make the wasps stronger. */
 export const GUARD_SKILLS: HiveSkillId[] = ['guards', 'guard-sting', 'guard-armour', 'guard-rest', 'thick-coat']
+const round1 = (x: number) => Math.round(x * 10) / 10
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+/** Seconds between puffs of wild pollen, with the hive's Sweet scent. */
+export const wildPuffSeconds = (h: HiveStats) => round1(WILD_PUFF_SECONDS - sum(SWEET_SCENT.slice(0, hiveRank(h.skills, 'sweet-scent'))))
+/** Puffs of wild pollen that drift at once, with the hive's Sweet scent. */
+export const wildPuffsAtOnce = (h: HiveStats) => WILD_PUFFS_AT_ONCE + hiveRank(h.skills, 'sweet-scent')
+/** Chance a wild puff is golden, with the hive's Golden scent. */
+export const goldenChance = (h: HiveStats) => GOLDEN_SCENT[hiveRank(h.skills, 'golden-scent')]
+/** Times as much pollen a wild puff is worth, with the hive's Rich meadow. */
+export const wildWorth = (h: HiveStats) => RICH_MEADOW[hiveRank(h.skills, 'rich-meadow')]
+/** Whether the meadow's seeds drift in: only once the hive has Meadow seeds. */
+export const meadowSeeds = (h: HiveStats) => hiveRank(h.skills, 'wild-seeds') > 0
+/** Seconds between the meadow's seeds once you have two, with the hive's Far scent. */
+export const meadowSeedSeconds = (h: HiveStats) => SEED_SECONDS - sum(FAR_SCENT.slice(0, hiveRank(h.skills, 'far-scent')))
+/** How much likelier a meadow seed is of the next family, with the hive's Far scent. */
+export const farFamily = (h: HiveStats) => FAR_SCENT_FAMILY * hiveRank(h.skills, 'far-scent')
 export const gathererRest = (h: HiveStats) =>
   Math.max(LEAST_REST, GATHERER_REST - QUICK_REST.slice(0, hiveRank(h.skills, 'gatherer-rest')).reduce((a, b) => a + b, 0))
 export const gathererSpeed = (h: HiveStats) => GATHERER_SPEED[hiveRank(h.skills, 'gatherer-wings')]

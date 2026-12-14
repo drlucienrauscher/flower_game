@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family } from './species'
-import {
+import { withMeadowSeeds,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -81,6 +81,10 @@ function newPageState(): PageState {
 export const game = page.game
 
 function tidyLoaded(loaded: GameState): GameState {
+  return withMeadowSeeds(tidyOld(loaded))
+}
+
+function tidyOld(loaded: GameState): GameState {
   if (loaded.version === 38) return loaded
   if ((loaded.version as number) === 37) return toBreakSave(loaded)
   if ((loaded.version as number) === 36) return toBreakSave(toBedSave(loaded))

@@ -15,7 +15,7 @@ const DAY = 24 * HOUR
  */
 export const LEVEL_STEP = 10
 
-/** A flower's level: its tier plus its family's place in FAMILIES (daisies 0 ... orchids 4). */
+/** A flower's level: its tier plus its family's place in FAMILIES (daisies 0 ... orchids 5). */
 export const flowerLevel = (id: SpeciesId) => species(id).tier + FAMILIES.findIndex((f) => f.id === familyOf(id))
 
 /*
@@ -29,11 +29,12 @@ export const GROWTH_BASE = 6
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
-/** How each family bends a flower's worth: daisies are cheap; roses, lilies and orchids ever dearer. */
+/** How each family bends a flower's worth: daisies are cheap; roses, irises, lilies and orchids ever dearer. */
 const FAMILY_FACTORS: Record<FamilyId, { value: number }> = {
   daisy: { value: 0.6 },
   tulip: { value: 1.5 },
   rose: { value: 2 },
+  iris: { value: 2.5 },
   lily: { value: 3 },
   orchid: { value: 4.5 },
 }
@@ -75,8 +76,8 @@ export const BREAK_SECONDS = 30
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 
-/** Seconds a puff of pollen drifts across the field before it is gone. */
-export const PUFF_SECONDS = 12
+/** Seconds a puff of pollen drifts across the field before it is gone: slow enough to chase. */
+export const PUFF_SECONDS = 18
 /**
  * Wild pollen blows in a puff every this many seconds while fewer than WILD_PUFFS_AT_ONCE drift over
  * the field (a puff is gone once caught, or blown away after PUFF_SECONDS). So catching puffs
@@ -104,11 +105,11 @@ export const FILL_STEP = 2
  * FIRST_SEED_WAITS[n] seconds later while you have n < FIRST_SEEDS seeds and flowers together.
  */
 /**
- * Seconds before the meadow's first seeds: the first comes about when you have caught enough pollen
- * for a Worker bee, the second (counted once the first is gone) a little before Longer paths. A
- * seed missed comes again after the same wait.
+ * Seconds before the meadow's first seeds, once the hive has Meadow seeds: the first soon after you
+ * buy it, the second (counted once the first is gone) a little later. A seed missed comes again
+ * after the same wait.
  */
-export const FIRST_SEED_WAITS = [40, 30]
+export const FIRST_SEED_WAITS = [5, 20]
 /** Seeds and flowers (in the bag and on the field together) that the meadow's seeds come quickly for. */
 export const FIRST_SEEDS = 2
 /**

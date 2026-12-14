@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  FAMILIES, HYBRIDS, SPECIES, WILD_SPECIES, bloomAs, breed, familyOf, findHybrid, species, speciesIn,
+  FAMILIES, HYBRIDS, PLACEHOLDER_FAMILIES, SPECIES, WILD_SPECIES, bloomAs, breed, familyOf, findHybrid, species, speciesIn,
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathMax, pathName, CENTRE, inBloom, timeToBloom,
+  bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathMax, pathName, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
@@ -26,7 +26,7 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { beeSpot, swatWasp, waspHealth, waspThreat, type Wasp } from './game'
 import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS } from './economy'
-import { BEE_HEALTH, GUARD_HEALTH, guardRest } from './hives'
+import { BEE_HEALTH, GUARD_HEALTH, guardRest, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, FAR_SCENT_FAMILY, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, FAR_SCENT, wildPuffSeconds, wildPuffsAtOnce, meadowSeedSeconds } from './hives'
 import {
   BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, QUICK_REST, gathererRest, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillNeeds, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, PRICE_STEP, knockWorth, cellEffect, LONGER_PATHS_PRICE, type HiveSkillId,
@@ -183,7 +183,8 @@ describe('species data', () => {
       reachable.add(h.result)
     }
     reachable.add('viceroy-tulip') // by the flowing break (spreadBreaks)
-    expect([...reachable].sort()).toEqual(SPECIES.map((s) => s.id).sort())
+    // A placeholder chapter (irises) has its flowers named, but no way to them yet.
+    expect([...reachable].sort()).toEqual(SPECIES.filter((s) => !PLACEHOLDER_FAMILIES.includes(s.family) || WILD_SPECIES.includes(s.id)).map((s) => s.id).sort())
   })
 
   it('every species has lore and a clue, and names are unique', () => {
@@ -514,6 +515,7 @@ describe('game', () => {
 
   it('the meadow\'s seeds come early until you have two seeds and flowers together, then rarely', () => {
     const s = newGame()
+    hive(s).skills['wild-seeds'] = 1
     s.nextPuff = Infinity
     s.nextSeed = 0
     tick(s, 0.1, Infinity, noLuck)
@@ -536,8 +538,17 @@ describe('game', () => {
   it('seeds drift in from the meadow: caught, an unknown seed grows into a Common Daisy and gets its name', () => {
     const s = newGame()
     s.nextPuff = Infinity
-    s.nextSeed = 2
-    tick(s, 3, Infinity, noLuck)
+    // No seeds drift in until the hive has Meadow seeds; then the first comes soon.
+    tick(s, 120, Infinity, noLuck)
+    expect(s.puffs.some((p) => p.seed)).toBe(false)
+    s.honey = MEADOW_SEEDS_PRICE
+    expect(learnHiveCell(s, hive(s).at, 'wild-seeds-1').ok).toBe(false) // it grows from Sweet scent
+    s.honey = SWEET_SCENT_PRICE + MEADOW_SEEDS_PRICE
+    expect(learnHiveCell(s, hive(s).at, 'sweet-scent-1').ok).toBe(true)
+    expect(learnHiveCell(s, hive(s).at, 'wild-seeds-1').ok).toBe(true)
+    expect(s.honey).toBe(0)
+    expect(s.nextSeed).toBe(FIRST_SEED_WAITS[0])
+    tick(s, FIRST_SEED_WAITS[0] + 1, Infinity, noLuck)
     const drifting = s.puffs.filter((p) => p.seed)
     expect(drifting).toHaveLength(1)
     expect(drifting[0].seed).toBe('common-daisy') // only daisies at first
@@ -904,7 +915,7 @@ describe('hive skills', () => {
     expect(s.honey).toBe(5)
     expect(h.bees).toHaveLength(1)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // 15 pollen
-    expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false) // needs More bees, before it on its spoke
+    expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false) // grows from Baskets: not touching yet
     // Prices: a ring-1 cell's first rank is PRICE_BASE, each ring out PRICE_RING times more, each rank PRICE_RANK.
     expect(skillPrice(hiveSkill('longer-paths'), 0)).toBe(PRICE_BASE)
     expect(skillPrice(hiveSkill('longer-paths'), 1)).toBe(PRICE_BASE * PRICE_RANK)
@@ -913,21 +924,29 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(s.honey).toBe(5000 - LONGER_PATHS_PRICE) // the first Longer paths is priced by hand, to come soon
     expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true)
+    expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false)
+    expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
+    expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-ripening').ok).toBe(false) // Blooms: Tending and Quick fill first
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
     // The middle is the hive, no skill. Only the heads of the comb touch it: the Worker bee, which all
-    // a bee does needs, and Linger, for the drifting pollen, which needs none.
-    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'worker-bee-1'])
+    // a bee does needs, and Linger and Sweet scent, for the drifting pollen, which need none.
+    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'sweet-scent-1', 'worker-bee-1'])
+    expect(cantLearn({ skills: {} }, 'sweet-scent')).toBeNull()
     expect(cantLearn({ skills: {} }, 'longer-paths')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'gatherers')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'linger')).toBeNull()
     // And everything needing the Worker bee grows out of it, never from the pull's cells.
     const pull = new Set(['linger', 'hive-pull', 'pull-strength'])
     for (const c of HIVE_CELLS)
-      if (!pull.has(c.skill)) expect(HIVE_CELLS.some((o) => pull.has(o.skill) && touching(o.at, c.at)), c.id).toBe(false)
+      if (!pull.has(c.skill) && c.id !== 'sweet-scent-1') expect(HIVE_CELLS.some((o) => pull.has(o.skill) && touching(o.at, c.at)), c.id).toBe(false)
+    // Scent keeps to itself too: none of its cells touches another part of the comb (its head only Linger's first).
+    const scent = new Set(['sweet-scent', 'wild-seeds', 'rich-meadow', 'golden-scent', 'far-scent'])
+    for (const c of HIVE_CELLS.filter((x) => scent.has(x.skill)))
+      for (const o of HIVE_CELLS.filter((x) => !scent.has(x.skill) && x.id !== 'linger-1')) expect(touching(o.at, c.at), `${c.id} ${o.id}`).toBe(false)
   })
 
   it('the comb: one cell per rank, each bought once it touches the hive or a cell the hive has', () => {
@@ -956,6 +975,8 @@ describe('hive skills', () => {
     expect(hive(s).skills['quick-wings']).toBeUndefined()
     // The species still evolve in order, wherever the comb reaches.
     expect(cantLearnCell(hive(s), 'carpenter-bee-1')).toBe('Learn Mason bees first.')
+    expect(learnHiveSkill(s, 24, 'longer-paths').ok).toBe(true)
+    for (let k = 0; k < 2; k++) expect(learnHiveSkill(s, 24, 'baskets').ok).toBe(true)
     // A cell is bought once; the price is the skill's next rank, whichever of its cells it is.
     const price = nextPrice(hive(s), 'quick-wings')
     const before = s.honey
@@ -1115,7 +1136,7 @@ describe('hive skills', () => {
     expect(SPECIES.map((x) => flowerLevel(x.id)).sort((a, b) => a - b)[0]).toBe(1)
     expect(flowerLevel('common-daisy')).toBe(1)
     expect(flowerLevel('red-tulip')).toBe(2)
-    expect(flowerLevel('ghost-orchid')).toBe(9)
+    expect(flowerLevel('ghost-orchid')).toBe(10)
     expect(Math.max(...SPECIES.map((x) => flowerLevel(x.id)))).toBe(TENDING_SECONDS.length + 1)
     // Tending bees and Master tending together have a rank per entry.
     expect(hiveSkill('tending').maxRank + hiveSkill('master-tending').maxRank).toBe(TENDING_SECONDS.length)
@@ -1325,6 +1346,9 @@ describe('new families', () => {
     expect(newFamilyChance(s)!.chance).toBeCloseTo(NEW_FAMILY_CHANCE)
     s.codex.push('gerbera', 'golden-marguerite')
     expect(newFamilyChance(s)!.chance).toBeCloseTo(NEW_FAMILY_CHANCE + 2 * NEW_FAMILY_STEP)
+    hive(s).skills['far-scent'] = 1 // Far scent makes the next family likelier
+    expect(newFamilyChance(s)!.chance).toBeCloseTo(NEW_FAMILY_CHANCE + 2 * NEW_FAMILY_STEP + FAR_SCENT_FAMILY)
+    hive(s).skills['wild-seeds'] = 1
     // A low roll brings a tulip (a Common one), a high roll a daisy.
     s.nextPuff = Infinity
     s.nextSeed = 0.5
@@ -1399,8 +1423,8 @@ describe('honey shapes', () => {
     }
   })
 
-  it('each family\'s bed is a tetris shape: daisies L, tulips T, roses S, lilies I, orchids J', () => {
-    expect(Object.fromEntries(FAMILIES.map((f) => [f.id, FAMILY_SHAPE[f.id].id]))).toEqual({ daisy: 'l', tulip: 't-down', rose: 's-h', lily: 'i-h', orchid: 'j' })
+  it('each family\'s bed is a tetris shape: daisies L, tulips T, roses S, irises O, lilies I, orchids J', () => {
+    expect(Object.fromEntries(FAMILIES.map((f) => [f.id, FAMILY_SHAPE[f.id].id]))).toEqual({ daisy: 'l', tulip: 't-down', rose: 's-h', iris: 'o', lily: 'i-h', orchid: 'j' })
     const s = field({
       // An L of daisies down the left edge.
       [at(0, 0)]: ['common-daisy', true], [at(1, 0)]: ['oxeye-daisy', true], [at(2, 0)]: ['gerbera', true], [at(2, 1)]: ['common-daisy', true],
@@ -1640,12 +1664,12 @@ describe('pollen', () => {
     expect(g).toHaveLength(1)
     expect(g[0].target).toBe(500)
     expect(g[0].y).toBeLessThan(3)
-    run(s, 1)
+    run(s, 1.5)
     expect(s.puffs.map((p) => p.id)).toEqual([501]) // caught: one fills its basket, so it goes home
     expect(s.honey).toBe(0)
-    run(s, 1.5)
+    run(s, 2)
     expect(s.honey).toBe(4) // home with it
-    expect(hive(s).gatherers![0].rest).toBeGreaterThan(GATHERER_REST - 1.5) // and resting in the hive
+    expect(hive(s).gatherers![0].rest).toBeGreaterThan(GATHERER_REST - 2) // and resting in the hive
     expect(gathererRest(hive(s))).toBe(GATHERER_REST)
     expect(gathererRest({ skills: { 'gatherer-rest': 2 } })).toBe(GATHERER_REST - QUICK_REST[0] - QUICK_REST[1]) // each cell cuts its seconds
     run(s, 5)
@@ -1894,10 +1918,38 @@ describe('old saves', () => {
 })
 
 describe('pacing', () => {
-  it('the first seed drifts in about when you have caught pollen for a Worker bee, the second some while later', () => {
-    expect(newGame().nextSeed).toBe(FIRST_SEED_WAITS[0])
-    expect(FIRST_SEED_WAITS[0]).toBeGreaterThanOrEqual(30)
-    expect(FIRST_SEED_WAITS[1]).toBeGreaterThanOrEqual(20)
+  it('Scent: more wild pollen, worth more and golden more often; Far scent brings seeds sooner', () => {
+    const s = newGame()
+    const h = hive(s)
+    expect(wildPuffSeconds(h)).toBe(WILD_PUFF_SECONDS)
+    expect(wildPuffsAtOnce(h)).toBe(WILD_PUFFS_AT_ONCE)
+    h.skills['sweet-scent'] = SWEET_SCENT.length
+    expect(wildPuffSeconds(h)).toBeCloseTo(WILD_PUFF_SECONDS - SWEET_SCENT.reduce((a, b) => a + b))
+    expect(wildPuffsAtOnce(h)).toBe(WILD_PUFFS_AT_ONCE + SWEET_SCENT.length)
+    // More drift at once, and each is worth Rich meadow's times as much.
+    h.skills['rich-meadow'] = 2
+    s.nextPuff = 0
+    tick(s, 30, Infinity, noLuck)
+    const wild = s.puffs.filter((p) => !p.seed && p.at === undefined)
+    expect(wild).toHaveLength(WILD_PUFFS_AT_ONCE + SWEET_SCENT.length)
+    expect(wild.every((p) => p.honey === RICH_MEADOW[2])).toBe(true)
+    // A golden one too: a roll under Golden scent's chance.
+    h.skills['golden-scent'] = 2
+    s.puffs = []
+    s.nextPuff = 0
+    tick(s, 0.1, Infinity, () => GOLDEN_SCENT[2] - 0.001)
+    const golden = s.puffs.find((p) => p.golden)!
+    expect(golden.honey).toBe(GOLDEN_HONEY * RICH_MEADOW[2])
+    expect(puffHoney(s, golden)).toBe(GOLDEN_HONEY * RICH_MEADOW[2])
+    // Far scent cuts the wait between the meadow's seeds.
+    h.skills['far-scent'] = 2
+    expect(meadowSeedSeconds(h)).toBe(SEED_SECONDS - FAR_SCENT[0] - FAR_SCENT[1])
+  })
+
+  it('the first things the jar buys are the Sweet scent and Meadow seeds, then the first seed comes soon', () => {
+    expect(SWEET_SCENT_PRICE + MEADOW_SEEDS_PRICE).toBeLessThanOrEqual(30)
+    expect(FIRST_SEED_WAITS[0]).toBeLessThanOrEqual(10)
+    expect(FIRST_SEED_WAITS[1]).toBeGreaterThanOrEqual(FIRST_SEED_WAITS[0])
   })
 
   it('a flower rests longer after seeding the higher its tier: half a minute for a Common Daisy', () => {

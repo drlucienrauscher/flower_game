@@ -9,7 +9,7 @@
 
 export type Rng = () => number
 
-export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'orchid'
+export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'iris' | 'lily' | 'orchid'
 
 export interface Family {
   id: FamilyId
@@ -45,6 +45,13 @@ export const FAMILIES: Family[] = [
     mechanic: 'Valuable but slow. Thorns: other flowers growing beside a grown rose grow 25% slower.',
   },
   {
+    id: 'iris',
+    name: 'Irises',
+    one: 'Iris',
+    theme: 'Lineage',
+    mechanic: 'A placeholder: this chapter is still being built. It will be about breeding: bringing the right pollen to the right flower, by the order of the bees\' paths and by beds.',
+  },
+  {
     id: 'lily',
     name: 'Lilies',
     one: 'Lily',
@@ -65,6 +72,7 @@ export type SpeciesId =
   | 'seaside-daisy' | 'shasta-daisy' | 'crown-daisy'
   | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'viceroy-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
+  | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
 
@@ -259,6 +267,42 @@ export const SPECIES: Species[] = [
     lore: 'Roses cannot make blue. It stands for the impossible.',
     clue: 'The darkest rose and the joined one, wed:\nthe impossible blooms where hope is fed.',
   },
+  // Irises: lineage. A placeholder chapter: names and lore only, no sports or crosses yet.
+  {
+    id: 'yellow-flag', family: 'iris', name: 'Yellow Flag', tier: 1,
+    lore: 'The wild iris of riverbanks and ditches; its seeds float off downstream.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 1,
+    lore: 'The wild iris of North America\'s marshes and wet meadows.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'bearded-iris', family: 'iris', name: 'Bearded Iris', tier: 2,
+    lore: 'Named for the fuzzy beard on each falling petal: a landing strip that guides the bee inside.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 2,
+    lore: 'Bred by Dutch growers from Spanish irises around 1900, and sold by the million as a cut flower.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'japanese-iris', family: 'iris', name: 'Japanese Iris', tier: 3,
+    lore: 'Bred in Japan for centuries, its blooms flat and wide, and visited in June like the cherry blossom in spring.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'black-iris', family: 'iris', name: 'Black Iris', tier: 4,
+    lore: 'The national flower of Jordan, a purple so deep it reads as black.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
+  {
+    id: 'florentine-iris', family: 'iris', name: 'Florentine Iris', tier: 5,
+    lore: 'Its dried root, orris, smells of violets; Florence put the flower on its arms as the fleur-de-lis.',
+    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+  },
   // Lilies: purity.
   {
     id: 'madonna-lily', family: 'lily', name: 'Madonna Lily', tier: 1,
@@ -332,13 +376,16 @@ export const SPECIES: Species[] = [
 const BY_ID = new Map(SPECIES.map((s) => [s.id, s]))
 
 export const species = (id: SpeciesId): Species => BY_ID.get(id)!
+/** Families that are only placeholders so far: their flowers have names and lore, but no way to be found yet. */
+export const PLACEHOLDER_FAMILIES: FamilyId[] = ['iris']
+
 export const family = (id: FamilyId): Family => FAMILIES.find((f) => f.id === id)!
 export const familyOf = (id: SpeciesId): FamilyId => species(id).family
 export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.family === f)
 
 /** Species that grow wild: the starting daisy is one. */
 export const WILD_SPECIES: SpeciesId[] = [
-  'common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
+  'common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose', 'yellow-flag', 'blue-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
 ]
 
 export interface Hybrid {

@@ -103,7 +103,7 @@
 </div>
 
 {#if !hasBee}
-  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in, then buy a Worker bee with it: the first cell below the hive in the Honeycomb.</p>
+  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in and spend it in the Honeycomb: Sweet scent, left of the hive, draws in more, and Meadow seeds brings seeds to plant. A Worker bee, below the hive, takes the pollen of flowers in bloom.</p>
 {:else}
   <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
   <ul class="bees">

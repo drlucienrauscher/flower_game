@@ -14,6 +14,7 @@ import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockChance, knockWorth, shakeChance, richMult, sweetMult,
   gathererSpeed, gathererRest, gathererCarry, beeHealth, guardCount, guardAttack, guardHealth, guardRest, GUARD_SKILLS, GUARD_SPEED, gathererCount, gathererLift, puffLife, pullStrength, pullReach, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
+  wildPuffSeconds, wildPuffsAtOnce, goldenChance, wildWorth, meadowSeeds, meadowSeedSeconds, farFamily,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
 
@@ -560,7 +561,8 @@ export function newFamilyChance(state: GameState): { family: FamilyId; chance: n
   const at = state.codex.indexOf(epic)
   if (at < 0) return { family: next.id, chance: 0 }
   const since = state.codex.length - 1 - at
-  return { family: next.id, chance: Math.min(NEW_FAMILY_MOST, NEW_FAMILY_CHANCE + NEW_FAMILY_STEP * since) }
+  const far = state.hives[0] ? farFamily(state.hives[0]) : 0
+  return { family: next.id, chance: Math.min(NEW_FAMILY_MOST + far, NEW_FAMILY_CHANCE + NEW_FAMILY_STEP * since + far) }
 }
 
 /** The seed the wind brings next: a Common flower of a family you have, or now and then of the next. */
@@ -581,7 +583,8 @@ const seedsHad = (state: GameState) =>
  * you have two seeds and flowers together (enough for a bee to pollinate one with the other's
  * pollen), then rarely. Read as each seed blows in, counting it.
  */
-const seedWait = (state: GameState) => FIRST_SEED_WAITS[seedsHad(state)] ?? SEED_SECONDS
+const seedWait = (state: GameState) =>
+  FIRST_SEED_WAITS[seedsHad(state)] ?? (state.hives[0] ? meadowSeedSeconds(state.hives[0]) : SEED_SECONDS)
 
 export function discoveryMessage(d: Discovery): string {
   return `New discovery: ${speciesName(d.species)}!`
@@ -607,6 +610,8 @@ export function learnHiveCell(state: GameState, at: number, cellId: string): Out
   state.honey -= price
   hive.cells = [...ownedCells(hive), cellId]
   hive.skills[id] = hiveRank(hive.skills, id) + 1
+  // The meadow's first seed comes soon after the hive learns to draw it in.
+  if (id === 'wild-seeds' && hive === state.hives[0]) state.nextSeed = seedWait(state)
   // New paths and bees start afresh from the hive.
   if (s.spoke === 'lines' || s.spoke === 'loops' || beeCount(hive) !== hive.bees.length) resetBees(hive)
   return done(`The hive learned ${s.name}${s.maxRank > 1 ? ` (${hive.skills[id]} of ${s.maxRank})` : ''}.`)
@@ -1081,7 +1086,7 @@ export function puffSpot(p: Puff): [number, number] {
 export const puffWeight = (p: Puff) => Math.max(1, 1 + Math.floor(Math.log10(Math.max(1, p.honey) / 2) + 1e-9))
 
 /** Honey a puff makes when caught. */
-export const puffHoney = (_state: GameState, p: Puff) => (p.golden ? GOLDEN_HONEY : p.honey)
+export const puffHoney = (_state: GameState, p: Puff) => (p.golden ? Math.max(GOLDEN_HONEY, p.honey) : p.honey)
 
 /** A puff becomes honey in the jar, made by the hive like its bees' (so it counts toward evolving). */
 function takePuff(state: GameState, p: Puff): number {
@@ -1552,27 +1557,33 @@ function stream(
  * blow in from the meadow, one of each at a time, across the field from one side to the other.
  */
 function drift(state: GameState, dt: number, rng: Rng) {
-  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_SECONDS
-  // Wild pollen: a puff every WILD_PUFF_SECONDS while fewer than WILD_PUFFS_AT_ONCE drift. Its timer
-  // runs only while there is room; long offline stretches only leave the last few still drifting.
+  const hive = state.hives[0] as Hive | undefined
+  const life = hive ? puffLife(hive) : PUFF_SECONDS
+  // Wild pollen: a puff every gap seconds while fewer than most drift (both eased by the hive's Sweet
+  // scent). Its timer runs only while there is room; long offline stretches only leave the last few
+  // still drifting.
+  const gap = hive ? wildPuffSeconds(hive) : WILD_PUFF_SECONDS
+  const most = hive ? wildPuffsAtOnce(hive) : WILD_PUFFS_AT_ONCE
   let wild = state.puffs.filter((p) => p.at === undefined && !p.seed && p.age < puffEnd(p)).length
-  if (wild < WILD_PUFFS_AT_ONCE) {
+  if (wild < most) {
     state.nextPuff -= dt
     // Only the last few of a long stretch are still drifting at its end.
-    const late = (WILD_PUFFS_AT_ONCE - wild - 1) * WILD_PUFF_SECONDS
-    if (-state.nextPuff > late + WILD_PUFF_SECONDS) state.nextPuff = -(late + (-state.nextPuff % WILD_PUFF_SECONDS))
-    while (state.nextPuff <= 0 && wild < WILD_PUFFS_AT_ONCE) {
+    const late = (most - wild - 1) * gap
+    if (-state.nextPuff > late + gap) state.nextPuff = -(late + (-state.nextPuff % gap))
+    const worth = hive ? wildWorth(hive) : 1
+    while (state.nextPuff <= 0 && wild < most) {
+      const golden = rng() < (hive ? goldenChance(hive) : GOLDEN_CHANCE)
       state.puffs.push({
-        id: state.nextId++, ...blowIn(rng, -state.nextPuff - dt), honey: WILD_PUFF_HONEY, ...(life !== PUFF_SECONDS ? { life } : {}),
-        ...(rng() < GOLDEN_CHANCE ? { golden: true } : {}),
+        id: state.nextId++, ...blowIn(rng, -state.nextPuff - dt), honey: (golden ? GOLDEN_HONEY : WILD_PUFF_HONEY) * worth,
+        ...(life !== PUFF_SECONDS ? { life } : {}), ...(golden ? { golden: true } : {}),
       })
       wild++
-      state.nextPuff += WILD_PUFF_SECONDS
+      state.nextPuff += gap
     }
   }
-  // No seeds blow in while the bag is full (one already drifting stays): the wait starts again
-  // once there is room.
-  if (!bagFull(state)) {
+  // Seeds blow in only once the hive has Meadow seeds, and none while the bag is full (one already
+  // drifting stays): the wait starts again once there is room.
+  if (hive && meadowSeeds(hive) && !bagFull(state)) {
     // A seed missed while you had fewer than two: the next comes after the same early wait.
     if (seedsHad(state) < FIRST_SEEDS && Number.isFinite(state.nextSeed)) state.nextSeed = Math.min(state.nextSeed, seedWait(state))
     stream(state, dt, 'nextSeed', (p) => !!p.seed && p.at === undefined, () => seedWait(state), PUFF_SECONDS, (age) => ({

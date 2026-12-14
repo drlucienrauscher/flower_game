@@ -241,6 +241,56 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '...krk...',
     '....k....',
   ], { k: '#5a1e1e', r: '#e0504a', R: '#ffb0a0' }),
+  // Sweet scent: three wisps of scent rising from the hive.
+  'sweet-scent': sprite([
+    '.p...p...p.',
+    'p...p...p..',
+    '.P...P...P.',
+    '..p...p...p',
+    '.p...p...p.',
+    'p...p...p..',
+    '.P...P...P.',
+  ], { p: '#d0609a', P: '#f4a8cc' }),
+  // Meadow seeds: a winged seed drifting in.
+  'wild-seeds': sprite([
+    'w.w.w.w.w',
+    '.w.w.w.w.',
+    '...www...',
+    '....k....',
+    '....k....',
+    '...kbk...',
+    '...kBk...',
+    '...kbk...',
+    '....k....',
+  ], { k: '#4a2e14', b: '#8a5a2a', B: '#c08a50', w: '#f4f0e0' }),
+  // Rich meadow: a tuft of the meadow's grass, gold at the root.
+  'rich-meadow': sprite([
+    '.k...k...k.',
+    'kgk.kgk.kgk',
+    'kgk.kGk.kgk',
+    '.kgkkGkkgk.',
+    '.kgkgGgkgk.',
+    '..kyyyyyk..',
+    '...kkkkk...',
+  ], { k: '#2e4a1e', g: '#5aa040', G: '#8ad060', y: '#f6c430' }),
+  // Golden scent: a glint of golden pollen.
+  'golden-scent': sprite([
+    '....k....',
+    '...kyk...',
+    'kkkyYykkk',
+    '.kyYWYyk.',
+    '..kyYyk..',
+    '.kyk.kyk.',
+    'kk.....kk',
+  ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
+  // Far scent: a long wisp of scent, carried far off.
+  'far-scent': sprite([
+    '..........p..',
+    '.pp...pp...p.',
+    'p..p.p..ppppp',
+    '....p......p.',
+    '..........p..',
+  ], { p: '#d0609a' }),
   'strong-legs': sprite([
     '.kkk...kkk.',
     'kyyyk.kyyyk',

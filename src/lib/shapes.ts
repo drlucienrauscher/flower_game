@@ -59,14 +59,15 @@ export const SHAPE_BONUS: Record<number, number> = { 2: 2, 3: 3, 4: 5 }
 
 /**
  * Each family's bed is a tetris shape, never rotated, so fitting beds onto the bees' paths (and
- * several onto one path) takes planning: daisies an L, tulips a T, roses an S, lilies an I (four in
- * a row, longer than a straight path from the hive), orchids a J.
+ * several onto one path) takes planning: daisies an L, tulips a T, roses an S, irises an O (a clump),
+ * lilies an I (four in a row, longer than a straight path from the hive), orchids a J.
  */
 const tetromino = (id: string) => TETROMINOES.find((t) => t.id === id)!
 export const FAMILY_SHAPE: Record<FamilyId, Shape> = {
   daisy: tetromino('l'),
   tulip: tetromino('t-down'),
   rose: tetromino('s-h'),
+  iris: tetromino('o'),
   lily: tetromino('i-h'),
   orchid: tetromino('j'),
 }

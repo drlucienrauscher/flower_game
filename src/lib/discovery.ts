@@ -1,7 +1,7 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
-import { FAMILIES, HYBRIDS, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
+import { FAMILIES, HYBRIDS, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
 import { BREAK_SECONDS } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
@@ -50,6 +50,8 @@ function when(c: Condition): string {
 /** Plain sentences saying how a species is found. */
 export function howFound(id: SpeciesId): string[] {
   const lines: string[] = []
+  if (PLACEHOLDER_FAMILIES.includes(familyOf(id)) && !species(id).sports && !HYBRIDS.some((h) => h.result === id) && species(id).tier > 1)
+    return [`Not in the game yet: the ${family(familyOf(id)).name.toLowerCase()} chapter is still being built.`]
   // Sports: group the species that turn into this one under the same condition.
   const sports = new Map<string, { from: string[]; text: string }>()
   for (const s of SPECIES) {

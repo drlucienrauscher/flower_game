@@ -8,8 +8,9 @@
   import { beeSpecies, legSeconds } from './hives'
   import {
     bedsOn, beeRoute, swatWasp, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
-    plotTimeToBloom, honeyMultipliers, type Puff, type Wasp,
+    plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff, type Wasp,
   } from './game'
+  import { family, familyOf } from './species'
   import { act, game, pickedBee } from './store.svelte'
 
   let {
@@ -119,6 +120,18 @@
     return `left: ${snap(GAP + x * (TILE + GAP) + TILE / 2 - dx)}px; top: ${snap(GAP + y * (TILE + GAP) + TILE / 2 - dy)}px`
   }
   /** Swat a wasp: gone at no health left. */
+  /**
+   * What a drifting seed is, shown as you hover it: its name once it is in the codex (a bred seed,
+   * its parents), else its family if you have met that family, else nothing more.
+   */
+  function seedTag(p: Puff): string {
+    if (p.label) return p.label
+    const id = p.seed!
+    if (game.codex.includes(id)) return driftingSeedLabel(game, id)
+    const fam = familyOf(id)
+    return game.codex.some((x) => familyOf(x) === fam) ? `Unknown ${family(fam).one} seed` : 'Unknown seed'
+  }
+
   function swat(w: Wasp) {
     const style = spotStyle(w.x, w.y, 10, 9)
     const out = swatWasp(game, w.id)
@@ -297,12 +310,13 @@
         class:far={!puffInField(p)}
         tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
-        title={p.seed ? `${p.label ? `A seed (${p.label})` : 'A seed on the wind'}: click to catch it` : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
-        aria-label={p.seed ? 'Catch the seed' : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
+        title={p.seed ? undefined : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
+        aria-label={p.seed ? `Catch the seed: ${seedTag(p)}` : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
       >
         <PixelSprite grid={p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} reveal={Math.ceil(puffShown(p) * 16) / 16} />
+        {#if p.seed}<span class="seed-tag">{seedTag(p)}</span>{/if}
       </button>
     {/each}
     {#each pops as pop (pop.id)}
@@ -474,6 +488,30 @@
   }
   .puff:hover {
     filter: brightness(1.15) drop-shadow(0 0 3px #fff6b0);
+  }
+  /* A drifting seed's name, over it while you hover it: catch it or let it pass. */
+  .seed-tag {
+    display: none;
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 2px);
+    transform: translateX(-50%);
+    padding: 3px 6px;
+    background: #fbf1d6;
+    border: 2px solid #5a3a1e;
+    color: #3a2a1e;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .puff.seed:hover,
+  .puff.seed:focus-visible {
+    z-index: 8;
+  }
+  .puff.seed:hover .seed-tag,
+  .puff.seed:focus-visible .seed-tag {
+    display: block;
   }
   .puff.golden {
     animation: glint 0.6s steps(1, end) infinite;

@@ -34,6 +34,9 @@ const LIP_PINK: Ramp = { outline: '#5a1040', shade: '#a02060', base: '#d04888', 
 const LIP_BEE: Ramp = { outline: '#2a1408', shade: '#4a2a10', base: '#7a4a20', light: '#b07a40', accent: '#f0d040' }
 const LIP_GOLD: Ramp = { outline: '#5a3a08', shade: '#c08a10', base: '#f0c030', light: '#ffe880', accent: '#a04010' }
 
+const IRIS_BLUE: Ramp = { outline: '#2a2060', shade: '#5a50b0', base: '#8a80e0', light: '#c8c0ff', accent: '' }
+const IRIS_PURPLE: Ramp = { outline: '#2a0a40', shade: '#5a2080', base: '#8040b0', light: '#b880e0', accent: '' }
+const IRIS_BLACK: Ramp = { outline: '#0a0412', shade: '#1e0c30', base: '#341650', light: '#5a3480', accent: '' }
 const PAINTED: Ramp = { outline: '#7a1858', shade: '#e858a8', base: '#ff8ac8', light: '#ffe0f0', accent: '#9a1868' }
 const SEASIDE: Ramp = { outline: '#4a3a70', shade: '#a090d0', base: '#cfc0f4', light: '#f4f0ff', accent: '#6a5aa0' }
 const CROWN: Ramp = { outline: '#7a5a10', shade: '#f0c030', base: '#ffe870', light: '#ffffff', accent: '#c08010' }
@@ -52,6 +55,7 @@ type Look =
   | { head: 'rose'; ramp: Ramp; inner?: Ramp; radius: number }
   | { head: 'lily'; ramp: Ramp; stamen: string; spots?: string; stripe?: string }
   | { head: 'orchid'; ramp: Ramp; lip: Ramp }
+  | { head: 'iris'; ramp: Ramp; fall?: Ramp; beard: string }
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
@@ -75,6 +79,13 @@ const LOOKS: Record<SpeciesId, Look> = {
   'tudor-rose': { head: 'rose', ramp: RED, inner: WHITE, radius: 7.2 },
   'black-baccara': { head: 'rose', ramp: BLACK_RED, radius: 7.2 },
   'blue-rose': { head: 'rose', ramp: BLUE, radius: 7.8 },
+  'yellow-flag': { head: 'iris', ramp: YELLOW, beard: '#8a4a10' },
+  'blue-flag': { head: 'iris', ramp: IRIS_BLUE, beard: '#f0d040' },
+  'bearded-iris': { head: 'iris', ramp: LILAC, fall: IRIS_PURPLE, beard: '#f0a020' },
+  'dutch-iris': { head: 'iris', ramp: BLUE, beard: '#f6d040' },
+  'japanese-iris': { head: 'iris', ramp: WHITE, fall: IRIS_PURPLE, beard: '#f0c020' },
+  'black-iris': { head: 'iris', ramp: IRIS_BLACK, beard: '#c0a040' },
+  'florentine-iris': { head: 'iris', ramp: WHITE, fall: { ...LILAC, base: '#f0e4f8' }, beard: '#f0d040' },
   'madonna-lily': { head: 'lily', ramp: WHITE, stamen: '#e0a020' },
   'tiger-lily': { head: 'lily', ramp: ORANGE, stamen: '#6a2a08', spots: '#3a1408' },
   'stargazer-lily': { head: 'lily', ramp: STAR_PINK, stamen: '#8a3a10', spots: '#8a1038', stripe: '#ffffff' },
@@ -296,6 +307,42 @@ function drawLily(grid: PixelGrid, look: Extract<Look, { head: 'lily' }>) {
   )
 }
 
+/** Irises: three standards held up, three falls drooping out, each fall with its beard. */
+const IRIS = [
+  '.....ooo.....',
+  '..o.olbso.o..',
+  '.olooblsoobo.',
+  '.olbbobsobbo.',
+  '..obbbobbbo..',
+  'oooooyoyooooo',
+  'oFFFFyFyFFFFo',
+  'oFfFFFoFFFfFo',
+  '.oFFo...oFFo.',
+  '..oFo...oFo..',
+  '...o.....o...',
+]
+
+function drawIris(grid: PixelGrid, look: Extract<Look, { head: 'iris' }>) {
+  const ox = CX - 6
+  const oy = CY - 6
+  const r = look.ramp
+  const f = look.fall ?? r
+  IRIS.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      const color: string | null =
+        ch === 'o' ? (y >= 5 ? f.outline : r.outline)
+        : ch === 'b' ? r.base
+        : ch === 'l' ? r.light
+        : ch === 's' ? r.shade
+        : ch === 'F' ? f.base
+        : ch === 'f' ? f.shade
+        : ch === 'y' ? look.beard
+        : null
+      if (color) setPixel(grid, ox + x, oy + y, color)
+    }),
+  )
+}
+
 /** Orchids: broad side petals, a top sepal, a pale column and a hanging lip in its own colors. */
 const ORCHID = [
   '....ooooo....',
@@ -427,6 +474,8 @@ export function drawFlower(id: SpeciesId, stage: GrowthStage = 3): PixelGrid {
       drawLily(grid, look)
     } else if (look.head === 'orchid') {
       drawOrchid(grid, look)
+    } else if (look.head === 'iris') {
+      drawIris(grid, look)
     } else {
       drawTulip(grid, look)
     }
@@ -444,6 +493,6 @@ export function speciesSwatch(id: SpeciesId): { base: string; outline: string } 
 
 /** A representative swatch for each family (its wild species). */
 const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
-  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', lily: 'tiger-lily', orchid: 'moth-orchid',
+  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', iris: 'blue-flag', lily: 'tiger-lily', orchid: 'moth-orchid',
 }
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])

@@ -590,3 +590,17 @@ export function toTetrisBeds(state: GameState) {
 export function toSpreadingBreaks(state: GameState) {
   ;(state as { version: number }).version = 38
 }
+
+/**
+ * Meadow seeds became a cell of the comb: a save that already had seeds drifting in (it has found a
+ * flower, or holds seeds or flowers) gets it free, so its seeds keep coming.
+ */
+export function withMeadowSeeds(state: GameState): GameState {
+  const hive = state.hives[0]
+  const played = state.codex.length > 0 || state.seeds.length > 0 || state.plots.some((f) => f)
+  if (hive && played && !hive.skills['wild-seeds']) {
+    hive.skills['wild-seeds'] = 1
+    if (hive.cells && !hive.cells.includes('wild-seeds-1')) hive.cells = [...hive.cells, 'wild-seeds-1']
+  }
+  return state
+}
