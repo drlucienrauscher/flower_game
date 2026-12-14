@@ -177,7 +177,7 @@
           {selectedSeed !== null
             ? 'Click an empty patch of soil to plant your seed.'
             : !bagShown
-              ? 'Pollen drifts in from the meadow: click a puff to take it to the hive. Then select the hive: its Sweet scent draws in more, and Meadow seeds brings seeds. Catch a seed and plant it on any patch.'
+              ? 'Pollen drifts in from the meadow: click a puff to take it to the hive. Then select the hive: its Meadow seeds brings seeds, and Sweet scent draws in more pollen. Catch a seed and plant it on any patch.'
               : !hasBee
                 ? 'A flower in bloom fills with pollen, then glows: only a bee can take it. Catch the pollen drifting in from the meadow, then select the hive and buy a Worker bee with it.'
                 : 'Select the hive for its skills and its bees. A flower glows once it is full of pollen, and keeps it until a bee comes: only flowers on a bee\'s path give pollen. With Knock loose, bees shake some free as puffs to catch. Bees carry the last flower\'s pollen to the next: once the hive learns Seeding, a flower of the same family they pollinate lets a seed drift off. Catch it! Pollen buys the skills in the hive\'s honeycomb.'}

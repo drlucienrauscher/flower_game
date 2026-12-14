@@ -557,11 +557,11 @@ describe('game', () => {
     // No seeds drift in until the hive has Meadow seeds; then the first comes soon.
     tick(s, 120, Infinity, noLuck)
     expect(s.puffs.some((p) => p.seed)).toBe(false)
-    s.honey = MEADOW_SEEDS_PRICE
-    expect(learnHiveCell(s, hive(s).at, 'wild-seeds-1').ok).toBe(false) // it grows from Sweet scent
+    s.honey = SWEET_SCENT_PRICE
+    expect(learnHiveCell(s, hive(s).at, 'sweet-scent-1').ok).toBe(false) // it grows from Meadow seeds
     s.honey = SWEET_SCENT_PRICE + MEADOW_SEEDS_PRICE
-    expect(learnHiveCell(s, hive(s).at, 'sweet-scent-1').ok).toBe(true)
     expect(learnHiveCell(s, hive(s).at, 'wild-seeds-1').ok).toBe(true)
+    expect(learnHiveCell(s, hive(s).at, 'sweet-scent-1').ok).toBe(true)
     expect(s.honey).toBe(0)
     expect(s.nextSeed).toBe(FIRST_SEED_WAITS[0])
     tick(s, FIRST_SEED_WAITS[0] + 1, Infinity, noLuck)
@@ -948,9 +948,10 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
     // The middle is the hive, no skill. Only the heads of the comb touch it: the Worker bee, which all
-    // a bee does needs, and Linger, Sweet scent and Warm hive, the hive's own, which need none.
-    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'sweet-scent-1', 'warm-hive-1', 'worker-bee-1'])
-    expect(cantLearn({ skills: {} }, 'sweet-scent')).toBeNull()
+    // a bee does needs, and Linger, Meadow seeds and Warm hive, the hive's own, which need none.
+    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'warm-hive-1', 'wild-seeds-1', 'worker-bee-1'])
+    expect(cantLearn({ skills: {} }, 'wild-seeds')).toBeNull()
+    expect(cantLearn({ skills: {} }, 'sweet-scent')).toBe('Grow the comb out to it first: it must touch the hive or a cell you have.')
     expect(cantLearn({ skills: {} }, 'longer-paths')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'gatherers')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'linger')).toBeNull()
@@ -2012,8 +2013,10 @@ describe('pacing', () => {
     expect(meadowSeedSeconds(h)).toBe(SEED_SECONDS - FAR_SCENT[0] - FAR_SCENT[1])
   })
 
-  it('the first things the jar buys are the Sweet scent and Meadow seeds, then the first seed comes soon', () => {
+  it('the first things the jar buys are Meadow seeds and the Worker bee, both on the hive, then the first seed comes soon', () => {
     expect(SWEET_SCENT_PRICE + MEADOW_SEEDS_PRICE).toBeLessThanOrEqual(30)
+    // With the comb hidden past what can be bought, both must show from the start: they touch the hive.
+    for (const id of ['wild-seeds-1', 'worker-bee-1']) expect(cantLearnCell({ skills: {} }, id), id).toBeNull()
     expect(FIRST_SEED_WAITS[0]).toBeLessThanOrEqual(10)
     expect(FIRST_SEED_WAITS[1]).toBeGreaterThanOrEqual(FIRST_SEED_WAITS[0])
   })

@@ -442,19 +442,20 @@ const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
   ['warm-hive', [[1, -1, 2]]],
   ['warmer', [[2, -2, 3], [3, -3, 4], [4, -4, 6], [5, -5, 7]]],
   ['warm-reach', [[2, -3, 4], [2, -4, 6]]],
-  // Scent, straight out west: Sweet scent, Golden scent, Far scent. Meadow seeds, then Rich meadow, up-left
-  // off the first Sweet scent; Bursting scent off the second, Bitter scent on along it, Swift scent west
-  // of it, Shimmering and Long shimmer off that.
-  ['sweet-scent', [[-1, 0, 1], [-2, 0, 2], [-3, 0, 3]]],
-  ['golden-scent', [[-4, 0, 3], [-5, 0, 4]]],
-  ['far-scent', [[-6, 0, 5], [-7, 0, 6]]],
-  ['wild-seeds', [[-1, -1, 1]]],
-  ['rich-meadow', [[-1, -2, 2], [-1, -3, 3], [-1, -4, 4], [-1, -5, 5]]],
-  ['burst-scent', [[-2, -1, 2], [-2, -2, 3], [-2, -3, 4]]],
-  ['bitter-scent', [[-2, -4, 4], [-2, -5, 5]]],
-  ['swift-scent', [[-3, -2, 3], [-4, -2, 4], [-5, -2, 5]]],
-  ['shimmer-scent', [[-4, -3, 4], [-4, -4, 5], [-4, -5, 6]]],
-  ['long-shimmer', [[-4, -6, 6], [-4, -7, 7]]],
+  // Scent, straight out west: Meadow seeds on the hive (beside the Worker bee, the first two things to
+  // buy), then Sweet scent, Golden scent, Far scent. Rich meadow up-left off Meadow seeds; Bursting
+  // scent off the second Sweet scent, Bitter scent on along it, Swift scent west of it, Shimmering and
+  // Long shimmer off that.
+  ['wild-seeds', [[-1, 0, 1]]],
+  ['sweet-scent', [[-2, 0, 1], [-3, 0, 2], [-4, 0, 3]]],
+  ['golden-scent', [[-5, 0, 3], [-6, 0, 4]]],
+  ['far-scent', [[-7, 0, 5], [-8, 0, 6]]],
+  ['rich-meadow', [[-1, -1, 2], [-1, -2, 3], [-1, -3, 4], [-1, -4, 5]]],
+  ['burst-scent', [[-3, -1, 2], [-3, -2, 3], [-3, -3, 4]]],
+  ['bitter-scent', [[-3, -4, 4], [-3, -5, 5]]],
+  ['swift-scent', [[-4, -2, 3], [-5, -2, 4], [-6, -2, 5]]],
+  ['shimmer-scent', [[-5, -3, 4], [-5, -4, 5], [-5, -5, 6]]],
+  ['long-shimmer', [[-5, -6, 6], [-5, -7, 7]]],
   // The Worker bee, down-right of the hive: everything a bee does grows out of it.
   ['worker-bee', [[0, 1, 1]]],
   // Blooms straight out east: Seeding, Tending, Master tending. Quick fill then Quick ripening, and Rich
@@ -526,9 +527,9 @@ export const PRICE_WEIGHT: Partial<Record<HiveSkillId, number>> = {
  */
 export const LONGER_PATHS_PRICE = 15
 export const FIRST_BASKET_PRICE = 20
-/** Pollen for the first Sweet scent cell and for Meadow seeds: the first things the jar buys. */
+/** Pollen for Meadow seeds and the first Sweet scent cell behind it: among the first things the jar buys. */
 export const SWEET_SCENT_PRICE = 10
-export const MEADOW_SEEDS_PRICE = 20
+export const MEADOW_SEEDS_PRICE = 10
 const CELL_PRICES: Record<string, number> = {
   'longer-paths-1': LONGER_PATHS_PRICE, 'baskets-1': FIRST_BASKET_PRICE, 'sweet-scent-1': SWEET_SCENT_PRICE, 'wild-seeds-1': MEADOW_SEEDS_PRICE,
 }
