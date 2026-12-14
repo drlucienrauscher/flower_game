@@ -44,6 +44,7 @@ function mulberry32(seed: number) {
 //   42 43 44 45 46 47 48
 const HIVE = 24
 const BENCH = [25, 26]
+const BENCH_PATH: G.BeePath = { shape: 'line', way: 'right', size: 2 }
 const PARK = [11, 12, 13, 18, 19, 20, 27, 33, 34, 4, 5, 41]
 const RING = 9 // Oxeye, Painted Daisy and Crown Daisy grow here, their rings round it
 const CORNER = 0 // Golden Marguerite: alone in the corner (1 and 7 stay empty)
@@ -57,10 +58,16 @@ const SNOW = [37, 38, 39]
 const SLOPE = [43, 44, 45, 46, 47]
 
 /** Skills the bot buys with pollen, in this order, as soon as each is affordable. */
-const WISHLIST: HiveSkillId[] = [
-  'sweet-scent', 'wild-seeds', 'worker-bee', 'longer-paths', 'seeding', 'warm-hive', 'sweet-scent', 'linger',
+const WISHLIST: HiveSkillId[] = process.env.SIM_TEND === '0' ? [
+  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'warm-hive', 'sweet-scent', 'linger',
   'tending', 'quick-fill', 'tending', 'quick-ripening', 'warmer', 'tending', 'sweet-scent', 'linger', 'quick-ripening',
   'warm-reach', 'warmer', 'tending', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
+] : [
+  // Bees to tend the riddles' flowers, and paths long enough to reach them.
+  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'tending', 'more-bees', 'longer-paths',
+  'warm-hive', 'more-bees', 'tending', 'loops', 'sweet-scent', 'linger', 'quick-fill', 'more-bees', 'loops',
+  'tending', 'quick-ripening', 'loops', 'warmer', 'tending', 'sweet-scent', 'linger', 'quick-ripening',
+  'warm-reach', 'warmer', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
 ]
 
 interface Milestone { name: string; at: number; pollen: number; skills: number; waits: Record<Tag, number> }
@@ -122,8 +129,36 @@ function play(seed: number) {
     waits[waitingOn]++
   }
 
+  /** Every path a bee of the hive could fly now. */
+  function allPaths(): G.BeePath[] {
+    const out: G.BeePath[] = []
+    for (const way of ['up', 'down', 'left', 'right'] as const) {
+      for (let size = 1; size <= G.pathMax(h, 'line'); size++) out.push({ shape: 'line', way, size })
+      if (hiveRank(h.skills, 'loops')) for (const turn of [1, -1] as const) for (let size = 1; size <= G.pathMax(h, 'loop'); size++) out.push({ shape: 'loop', way, turn, size })
+    }
+    return out
+  }
+
+  /**
+   * Bee 0 flies the bench. Every other bee flies the path over the most growing flowers (never over
+   * the bench, where it would carry other pollen to it), each to different flowers if it can.
+   */
+  function tendBees() {
+    if (process.env.SIM_TEND === '0') return
+    const growing = new Set(s.plots.flatMap((f, i) => (f && !G.isMature(f) ? [i] : [])))
+    const paths = allPaths().map((p) => ({ p, cells: G.pathCells(h, p) })).filter((x) => !x.cells.some((c) => BENCH.includes(c)))
+    for (let k = 1; k < h.bees.length; k++) {
+      const best = paths.map((x) => ({ ...x, n: x.cells.filter((c) => growing.has(c)).length })).sort((a, b) => b.n - a.n || a.cells.length - b.cells.length)[0]
+      if (!best || best.n === 0) continue
+      for (const c of best.cells) growing.delete(c)
+      if (JSON.stringify(h.bees[k].path) !== JSON.stringify(best.p)) G.setBeePath(s, HIVE, k, best.p)
+    }
+    if (h.bees[0] && hiveRank(h.skills, 'longer-paths') && JSON.stringify(h.bees[0].path) !== JSON.stringify(BENCH_PATH)) G.setBeePath(s, HIVE, 0, BENCH_PATH)
+  }
+
   /** Let the player's next check-in come: the bot moves flowers and plants seeds only at check-ins. */
   function checkIn() {
+    tendBees()
     const dt = INTERVAL + Math.floor(rng() * 7) - 3
     for (let k = 0; k < dt; k++) second()
     if (process.env.SIM_TRACE && t < Number(process.env.SIM_TRACE)) appendFileSync('sim/trace.txt', `t=${t} wait=${waitingOn} pollen=${Math.floor(s.honey)} plots=${s.plots.map((f, i) => (f ? `${i}:${f.species.split('-')[0]}${G.isMature(f) ? '' : '*'}` : '')).filter(Boolean).join(' ')} seeds=${s.seeds.map((x) => x.species.split('-')[0] + (x.parents ? '+' : '')).join(',')} bee=${JSON.stringify(h.bees[0]?.path ?? null)}\n`)
@@ -271,7 +306,7 @@ function play(seed: number) {
       yield* skill('worker-bee')
       yield* skill('longer-paths')
       yield* skill('seeding')
-      G.setBeePath(s, HIVE, 0, { shape: 'line', way: 'right', size: 2 })
+      G.setBeePath(s, HIVE, 0, BENCH_PATH)
       // Both bench patches get a Common Daisy (the first step ends as soon as one blooms).
       yield* satisfy(BENCH.map((b): [number, Need] => [b, 'common-daisy']))
       // A child of two Commons, hemmed in by four.
