@@ -114,6 +114,8 @@
       }),
     ),
   )
+  /** Wasps on their way, each shown as a warning where it will fly in (none while paused). */
+  const waspWarnings = $derived(game.paused ? [] : (game.waspsComing ?? []))
   /** Where something at (x, y) patches is drawn, its middle offset by (dx, dy) pixels, on the pixel grid. */
   function spotStyle(x: number, y: number, dx: number, dy: number): string {
     const snap = (v: number) => Math.round(v / 3) * 3
@@ -303,6 +305,17 @@
     {#each guards as g (g.key)}
       <div class="gatherer guard" class:left={g.left} style={g.style} title="A guard bee" transition:fade={{ duration: 250 }}>
         <span><PixelSprite grid={ICONS.guard} scale={3} /></span>
+      </div>
+    {/each}
+    {#each waspWarnings as c, k (k)}
+      <!-- A wasp on its way: a warning on the field's edge where it will fly in. -->
+      <div
+        class="wasp-warning"
+        style={spotStyle(Math.min(FIELD_SIDE - 0.62, Math.max(-0.38, c.x)), Math.min(FIELD_SIDE - 0.62, Math.max(-0.38, c.y)), 24, 24)}
+        title="A wasp is coming in here: {Math.ceil(c.in)}s"
+        transition:fade={{ duration: 200 }}
+      >
+        <PixelSprite grid={ICONS.waspWarning} scale={4} />
       </div>
     {/each}
     {#each game.wasps ?? [] as w (w.id)}
@@ -638,6 +651,20 @@
     transform: scaleX(-1);
   }
   /* Guard bees: gatherers in the hive's fighting colours. */
+  /* Where a wasp will fly in, a few seconds before it does: a sign on the field's edge, blinking. */
+  .wasp-warning {
+    position: absolute;
+    z-index: 7;
+    line-height: 0;
+    pointer-events: auto;
+    animation: warn 0.6s steps(1, end) infinite;
+    filter: drop-shadow(0 0 4px #ff6a3a);
+  }
+  @keyframes warn {
+    50% {
+      opacity: 0.5;
+    }
+  }
   /* A wasp: click to swat it. Its health shows in a bar under it once it takes more than one. */
   .wasp {
     position: absolute;

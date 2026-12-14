@@ -223,6 +223,21 @@ export const ICONS: Record<string, PixelGrid> = {
     '..fOOOOOOOf...',
     '...O..O..O....',
   ], { O: '#2b1d14', f: '#6a3a18', H: '#ffc060', F: '#ffe0a0', y: '#e08a1a', Y: '#a85a10', b: '#2b1d14', B: '#4a3424', e: '#1a1410', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4', M: '#8a96a0', G: '#d0d8e0' }),
+  /** A warning sign at the field's edge, where a wasp is about to fly in: a yellow triangle with a "!". */
+  waspWarning: sprite([
+    '.....OO.....',
+    '....OYYO....',
+    '....OYYO....',
+    '...OYOOYO...',
+    '...OYOOYO...',
+    '..OYYOOYYO..',
+    '..OYYOOYYO..',
+    '.OYYYYYYYYO.',
+    '.OYYYOOYYYO.',
+    'OYYYYOOYYYYO',
+    'OSSSSSSSSSSO',
+    '.OOOOOOOOOO.',
+  ], { O: '#2b1d14', Y: '#ffd040', S: '#c88a10' }),
   /** A wasp: a striped tail, a thin waist and a red eye, its sting to the left. */
   wasp: sprite([
     '......ll.ll...',

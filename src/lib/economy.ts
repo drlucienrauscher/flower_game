@@ -162,13 +162,15 @@ export const CATCH_REACH = 0.3
 // out on the field (path bees and gatherers). A bee stung as often as its health (BEE_HEALTH, in
 // hives.ts) drops its pollen and flees home for STUNG_SECONDS. Click a wasp to swat it; guard bees
 // fight them for you.
-/** Seconds after the first Worker bee before the first wasp comes. */
-export const WASP_FIRST_SECONDS = 20
+/** Seconds after the first Worker bee before the first wasp is sighted (it comes WASP_WARN_SECONDS later). */
+export const WASP_FIRST_SECONDS = 15
+/** Seconds a warning shows at the field's edge, where a wasp will fly in, before it comes. */
+export const WASP_WARN_SECONDS = 5
 /** Seconds between wasps at first; the more the comb has grown, the sooner they come (WASP_LEAST_SECONDS at most often). */
 export const WASP_SECONDS = 90
 export const WASP_LEAST_SECONDS = 40
-/** How fast a wasp flies, in patches a second: it catches path bees, gatherers outfly it. */
-export const WASP_SPEED = 1.5
+/** How fast a wasp flies, in patches a second: slow enough to swat, faster than a path bee; gatherers outfly it. */
+export const WASP_SPEED = 0.6
 /** Bees a wasp stings before it leaves the field, and seconds it stays at most. */
 export const WASP_STINGS = 3
 export const WASP_STAY = 60

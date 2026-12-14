@@ -25,7 +25,7 @@ import {
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { beeSpot, swatWasp, waspHealth, waspThreat, type Wasp } from './game'
-import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS } from './economy'
+import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS, WASP_WARN_SECONDS } from './economy'
 import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds, WARMTH, WARM_REACH } from './hives'
 import { BURST_PIECES, SWIFT_WORTH, SWIFT_SPEED, SHIMMER_SECONDS, SHIMMER_FILL, SHIMMER_MORE, BITTER_WORTH } from './economy'
 import { BEE_HEALTH, GUARD_HEALTH, guardRest, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, FAR_SCENT_FAMILY, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, FAR_SCENT, wildPuffSeconds, wildPuffsAtOnce, meadowSeedSeconds } from './hives'
@@ -2077,9 +2077,16 @@ describe('wasps', () => {
     expect(s.wasps ?? []).toHaveLength(0) // no Worker bee, no wasps
     const t = calm()
     run(t, WASP_FIRST_SECONDS - 0.5)
-    expect(t.wasps ?? []).toHaveLength(0)
+    expect(t.waspsComing ?? []).toHaveLength(0)
     run(t, 1)
+    // First a warning where it will fly in, at the field's edge; the wasp itself a few seconds on.
+    expect(t.waspsComing).toHaveLength(1)
+    expect(t.wasps).toHaveLength(0)
+    const from = { ...t.waspsComing![0] }
+    run(t, WASP_WARN_SECONDS)
+    expect(t.waspsComing).toHaveLength(0)
     expect(t.wasps).toHaveLength(1)
+    expect(Math.hypot(t.wasps![0].x - from.x, t.wasps![0].y - from.y)).toBeLessThan(WASP_WARN_SECONDS * 0.6)
     const w = t.wasps![0]
     expect(w.hp).toBe(1)
     expect(swatWasp(t, w.id).ok).toBe(true)
@@ -2224,6 +2231,8 @@ describe('pollen kinds', () => {
     expect(catchPuff(s, 1).ok).toBe(true)
     expect(s.honey).toBe(BITTER_WORTH)
     tick(s, 0.1, Infinity, noLuck)
+    expect(s.waspsComing).toHaveLength(1) // a warning first
+    for (let t = 0; t < WASP_WARN_SECONDS; t += 0.5) tick(s, 0.5, Infinity, noLuck)
     expect(s.wasps).toHaveLength(1)
   })
 })

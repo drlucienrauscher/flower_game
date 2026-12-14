@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
-  BREAK_SECONDS, BIZARRE_ROAD, BITTER_WORTH, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, WASP_FIRST_SECONDS, WASP_SECONDS, WASP_LEAST_SECONDS, WASP_SPEED, WASP_STINGS, WASP_STAY, WASP_STING_SECONDS, STING_REACH, WASP_CELLS, MOST_WASPS, STUNG_SECONDS, FILL_STEP, FIRST_SEED_WAITS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
+  BREAK_SECONDS, BIZARRE_ROAD, BITTER_WORTH, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, WASP_FIRST_SECONDS, WASP_WARN_SECONDS, WASP_SECONDS, WASP_LEAST_SECONDS, WASP_SPEED, WASP_STINGS, WASP_STAY, WASP_STING_SECONDS, STING_REACH, WASP_CELLS, MOST_WASPS, STUNG_SECONDS, FILL_STEP, FIRST_SEED_WAITS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
@@ -243,6 +243,8 @@ export interface GameState {
   nextWasp?: number
   /** Wasps bitter pollen has called that have not come yet. */
   bitterWasps?: number
+  /** Wasps on their way: where each will fly in, and seconds until it does (a warning shows there). */
+  waspsComing?: { x: number; y: number; in: number }[]
   /** Seconds left of a shimmer: more wild pollen, and flowers filling faster. */
   shimmer?: number
   /** Families whose bed shape the player has found, by growing their flowers in it once. */
@@ -1480,29 +1482,39 @@ function wasps(state: GameState, dt: number, rng: Rng) {
   const home = patchSpot(hive.at)
   state.wasps ??= []
   const list = state.wasps // read back: a reactive proxy in the page
+  state.waspsComing ??= []
+  const coming = state.waspsComing
   if (dt > 1) {
     list.length = 0
+    coming.length = 0
     delete state.bitterWasps
     for (const g of guards) Object.assign(g, { x: home[0], y: home[1] }, { target: undefined, wounds: undefined, rest: undefined })
     return
   }
-  const spawn = () => {
+  // A wasp is sighted at a spot just off the field's edge; it flies in from there WASP_WARN_SECONDS on.
+  const sight = () => {
     const side = FIELD_SIDE
     const along = rng() * (side - 1)
     const edges: [number, number][] = [[-1, along], [side, along], [along, -1], [along, side]]
     const [x, y] = edges[Math.floor(rng() * 4) % 4]
-    const hp = waspHealth(hive)
-    list.push({ id: state.nextId++, x, y, hp, most: hp, age: 0, stings: 0 })
+    coming.push({ x, y, in: WASP_WARN_SECONDS })
   }
   state.nextWasp ??= WASP_FIRST_SECONDS
   state.nextWasp -= dt
   if (state.nextWasp <= 0) {
-    if (list.length < waspsAtOnce(hive)) spawn()
+    if (list.length + coming.length < waspsAtOnce(hive)) sight()
     state.nextWasp = waspGap(hive)
   }
-  // Bitter pollen's wasps come at once, however many are out.
-  for (; (state.bitterWasps ?? 0) > 0; state.bitterWasps!--) spawn()
+  // Bitter pollen's wasps are sighted at once, however many are out.
+  for (; (state.bitterWasps ?? 0) > 0; state.bitterWasps!--) sight()
   delete state.bitterWasps
+  for (const c of [...coming]) {
+    c.in -= dt
+    if (c.in > 0) continue
+    coming.splice(coming.indexOf(c), 1)
+    const hp = waspHealth(hive)
+    list.push({ id: state.nextId++, x: c.x, y: c.y, hp, most: hp, age: 0, stings: 0 })
+  }
   const steps = Math.ceil(dt / 0.1)
   const h = dt / steps
   for (let n = 0; n < steps; n++) {
