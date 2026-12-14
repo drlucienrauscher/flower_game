@@ -13,11 +13,11 @@ import {
   type Bee, type Puff, type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
-  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toWiderField, widerIndex,
+  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toBreakChapter, toWiderField, widerIndex,
   type OldState,
 } from './legacy'
 import {
-  BEE_LEG_SECONDS, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
+  BEE_LEG_SECONDS, BIZARRE_ROAD, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
   GOLDEN_HONEY, PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   FIRST_SEED_WAITS, seedRestOf, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
@@ -184,7 +184,7 @@ describe('species data', () => {
       expect(familyOf(h.result)).toBe(familyOf(h.a))
       reachable.add(h.result)
     }
-    reachable.add('viceroy-tulip') // by the flowing break (spreadBreaks)
+    for (const id of ['zomerschoon', 'bizarre-tulip', 'viceroy-tulip', 'semper-augustus'] as const) reachable.add(id) // by the flowing break (breakInto)
     // A placeholder chapter (irises) has its flowers named, but no way to them yet.
     expect([...reachable].sort()).toEqual(SPECIES.filter((s) => !PLACEHOLDER_FAMILIES.includes(s.family) || WILD_SPECIES.includes(s.id)).map((s) => s.id).sort())
   })
@@ -214,7 +214,7 @@ describe('the flowing break', () => {
 
   it('passes from a broken tulip to each grown tulip touching it, a step every BREAK_SECONDS, and anything else stops it', () => {
     const s = field({
-      [at(5, 0)]: ['rembrandt-tulip', true], [at(5, 1)]: ['red-tulip', true], [at(5, 2)]: ['yellow-tulip', true],
+      [at(5, 0)]: ['rembrandt-tulip', true], [at(5, 1)]: ['red-tulip', true], [at(5, 2)]: ['red-tulip', true],
       [at(5, 3)]: ['common-daisy', true], [at(5, 4)]: ['red-tulip', true], // the daisy is a wall
       [at(6, 1)]: 'red-tulip', // a sprout: it doesn't catch it while it grows
     })
@@ -232,43 +232,58 @@ describe('the flowing break', () => {
     expect(isMature(s.plots[at(5, 2)])).toBe(true)
   })
 
-  it('a Parrot that three broken tulips touch when its break comes becomes a Viceroy; with two it only breaks', () => {
-    const three = field({ 17: ['rembrandt-tulip', true], 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
-    tick(three, BREAK_SECONDS, Infinity, noLuck)
-    expect(three.plots[24]!.species).toBe('viceroy-tulip')
-    const two = field({ 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
+  it('a break that has come BIZARRE_ROAD steps turns gold, and stays gold', () => {
+    const s = field({ [at(6, 0)]: ['rembrandt-tulip', true], ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((c) => [at(6, c), ['red-tulip', true]])) })
+    tick(s, 6 * BREAK_SECONDS, Infinity, noLuck)
+    expect([1, 2, 3, 4, 5, 6].map((c) => s.plots[at(6, c)]!.species)).toEqual([
+      ...Array(BIZARRE_ROAD - 1).fill('rembrandt-tulip'), ...Array(7 - BIZARRE_ROAD).fill('bizarre-tulip'),
+    ])
+    expect(s.plots[at(6, 6)]!.flame).toEqual({ from: s.plots[at(6, 0)]!.id, road: 6 })
+  })
+
+  it('two flames make a Zomerschoon, a gold and a red one a Viceroy', () => {
+    const two = field({ 23: ['rembrandt-tulip', true], 17: ['rembrandt-tulip', true], 24: ['red-tulip', true] })
     tick(two, BREAK_SECONDS, Infinity, noLuck)
-    expect(two.plots[24]!.species).toBe('rembrandt-tulip')
-    // The third arriving after the Parrot's break has started counting is too late.
-    const late = field({ 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true], 17: ['red-tulip', true], 10: ['rembrandt-tulip', true] })
-    tick(late, BREAK_SECONDS, Infinity, noLuck)
-    expect(late.plots[24]!.species).toBe('rembrandt-tulip')
+    expect(two.plots[24]!.species).toBe('zomerschoon')
+    // Opposite sides, but two different breaks: only two flames.
+    const apart = field({ 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['red-tulip', true] })
+    tick(apart, BREAK_SECONDS, Infinity, noLuck)
+    expect(apart.plots[24]!.species).toBe('zomerschoon')
+    const mixed = field({ 23: ['bizarre-tulip', true], 17: ['rembrandt-tulip', true], 24: ['red-tulip', true] })
+    mixed.codex = mixed.codex.filter((x) => x !== 'viceroy-tulip')
     // A first Viceroy is a discovery; it is Epic, so its seeds open the roses.
-    const fresh = field({ 17: ['rembrandt-tulip', true], 23: ['rembrandt-tulip', true], 25: ['rembrandt-tulip', true], 24: ['parrot-tulip', true] })
-    fresh.codex = fresh.codex.filter((x) => x !== 'viceroy-tulip')
-    expect(tick(fresh, BREAK_SECONDS, Infinity, noLuck)).toEqual([{ species: 'viceroy-tulip' }])
+    expect(tick(mixed, BREAK_SECONDS, Infinity, noLuck)).toEqual([{ species: 'viceroy-tulip' }])
     expect(rarityOf('viceroy-tulip').name).toBe('Epic')
+  })
+
+  it('a Viceroy breaks twice, into Semper Augustus, when a fire from another start reaches it', () => {
+    // A gold and a red flame make the Viceroy at 24; the fires that made it never break it again.
+    const s = field({ 23: ['bizarre-tulip', true], 17: ['rembrandt-tulip', true], 24: ['red-tulip', true], 25: ['red-tulip', true], 26: ['red-tulip', true] })
+    s.codex = s.codex.filter((x) => x !== 'semper-augustus')
+    tick(s, 5 * BREAK_SECONDS, Infinity, noLuck)
+    expect(s.plots[24]!.species).toBe('viceroy-tulip')
+    expect(s.plots[25]!.species).toBe('rembrandt-tulip') // the Viceroy passes its fire on
+    expect(s.plots[24]!.breaking).toBeUndefined()
+    // A second fire, lit somewhere else, reaching it: it breaks again.
+    s.plots[32] = { id: s.nextId++, species: 'rembrandt-tulip', growth: growthNeeded('rembrandt-tulip') }
+    s.plots[31] = { id: s.nextId++, species: 'red-tulip', growth: growthNeeded('red-tulip') }
+    expect(tick(s, 2 * BREAK_SECONDS, Infinity, noLuck)).toEqual([{ species: 'semper-augustus' }])
+    expect(s.plots[24]!.species).toBe('semper-augustus')
+    expect(rarityOf('semper-augustus').name).toBe('Legendary')
   })
 
   it('the first break: a tulip that blooms hemmed in by tulips on all four sides', () => {
     const tulip = { species: 'red-tulip' as const, grown: false }
     expect(bloomAs('red-tulip', around([tulip, tulip, tulip, tulip]))).toBe('rembrandt-tulip')
-    expect(bloomAs('yellow-tulip', around([tulip, tulip, tulip, tulip]))).toBe('rembrandt-tulip')
     expect(bloomAs('red-tulip', around([tulip, tulip, tulip]))).toBe('red-tulip')
     expect(bloomAs('red-tulip', around([{ species: 'dog-rose', grown: true }]))).toBe('red-tulip') // roses no longer break them
   })
 
-  it('a broken tulip never sets seed, but its pollen makes one on another tulip', () => {
+  it('a broken tulip never sets seed', () => {
     const s = pathField({ 23: ['red-tulip', true], 24: ['rembrandt-tulip', true] })
     leg(s)
     leg(s) // red pollen to the Rembrandt
     expect(flowerSeeds(s)).toHaveLength(0)
-    const t = pathField({ 23: ['rembrandt-tulip', true], 24: ['viceroy-tulip', true] })
-    leg(t)
-    expect(seedOff(t, 23)).toBeUndefined()
-    bee(t).dust!.rich = true // as if the Rembrandt stood in a bed
-    leg(t) // rich Rembrandt pollen onto the Viceroy
-    expect(seedOff(t, 24)?.species).toBe('semper-augustus')
   })
 })
 
@@ -280,7 +295,6 @@ describe('hybrids', () => {
     for (const roll of [0, 0.5, 0.999]) {
       expect(breed('red-rose', 'white-rose', rich, () => roll)).toBe('tudor-rose')
       expect(breed('white-rose', 'red-rose', rich, () => roll)).toBe('tudor-rose')
-      expect(breed('rembrandt-tulip', 'viceroy-tulip', rich, () => roll)).toBe('semper-augustus')
     }
     expect(findHybrid('rembrandt-tulip', 'red-tulip')).toBeUndefined()
     expect(findHybrid('red-rose', 'red-rose')?.result).toBe('black-baccara')
@@ -633,23 +647,23 @@ describe('game', () => {
   })
 
   it('carries the last flower\'s pollen: patch 2 is pollinated and lets a seed go, and both stay in bloom', () => {
-    const s = pathField({ 23: ['red-tulip', true], 24: ['yellow-tulip', true] })
+    const s = pathField({ 23: ['red-rose', true], 24: ['white-rose', true] })
     const nectar = plotNectar(s)
     leg(s, luck)
-    expect(carry(bee(s))).toBe('red-tulip')
+    expect(carry(bee(s))).toBe('red-rose')
     leg(s, luck)
     // Plain pollen never makes a hybrid, however lucky: the seed is one of the parents.
-    expect(seedOff(s, 24)).toEqual({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip', parents: ['yellow-tulip', 'red-tulip'] })
-    expect(s.plots[24]!.resting).toBe(seedRestOf('yellow-tulip'))
+    expect(seedOff(s, 24)).toEqual({ species: 'white-rose', label: 'White Rose × Red Rose', parents: ['white-rose', 'red-rose'] })
+    expect(s.plots[24]!.resting).toBe(seedRestOf('white-rose'))
     expect(inBloom(s.plots[24])).toBe(true)
-    expect(bee(s).dust?.species).toBe('yellow-tulip') // it left the red there and took the yellow's
+    expect(bee(s).dust?.species).toBe('white-rose') // it left the red there and took the white's
     expect(s.honey).toBe(0) // nectar only turns to honey at home
     leg(s, luck)
-    // Back at the red, still filling: the yellow's pollen is left there all the same, and pollinates it.
-    expect(seedOff(s, 23)).toMatchObject({ species: 'red-tulip', label: 'Red Tulip × Yellow Tulip' })
+    // Back at the red, still filling: the white's pollen is left there all the same, and pollinates it.
+    expect(seedOff(s, 23)).toMatchObject({ species: 'red-rose', label: 'Red Rose × White Rose' })
     expect(bee(s).dust).toBeUndefined() // nothing to take from a filling flower
     leg(s, luck)
-    expect(s.honey).toBeCloseTo(nectar[24]) // home with what its basket of one holds: the yellow's
+    expect(s.honey).toBeCloseTo(nectar[24]) // home with what its basket of one holds: the white's
     // While both rest, no more seeds.
     s.puffs = []
     for (const i of [23, 24]) s.plots[i]!.resting = 1e9
@@ -659,44 +673,44 @@ describe('game', () => {
     delete s.plots[24]!.resting
     for (const i of [23, 24]) s.plots[i]!.idle = 1e9
     leg(s, luck)
-    expect(bee(s).dust?.species).toBe('red-tulip') // from the resting red
+    expect(bee(s).dust?.species).toBe('red-rose') // from the resting red
     leg(s, luck)
-    expect(seedOff(s, 24)).toMatchObject({ label: 'Yellow Tulip × Red Tulip' })
+    expect(seedOff(s, 24)).toMatchObject({ label: 'White Rose × Red Rose' })
   })
 
   it('once the hive learns Rich pollen, a flower in a bed gives rich pollen, which makes a hybrid; pollinated, it stays in its bed', () => {
-    // 24, 25, 26 and 32 below: a T bed of yellow tulips.
-    const bed: Record<number, [SpeciesId, boolean]> = { 24: ['yellow-tulip', true], 25: ['yellow-tulip', true], 26: ['yellow-tulip', true], 32: ['yellow-tulip', true] }
+    // 24 and 25, with 30 and 31 below: a S bed of white roses.
+    const bed: Record<number, [SpeciesId, boolean]> = { 24: ['white-rose', true], 25: ['white-rose', true], 30: ['white-rose', true], 31: ['white-rose', true] }
     // Without Rich pollen a bed only shines: its pollen stays plain.
     const plainBed = pathField(bed)
     leg(plainBed, luck)
     leg(plainBed, luck)
-    expect(carry(bee(plainBed))).toBe('yellow-tulip')
+    expect(carry(bee(plainBed))).toBe('white-rose')
     expect(bee(plainBed).bag![0].rich).toBeUndefined()
     const s = pathField(bed)
     s.hives[0].skills['rich-nectar'] = 1
     leg(s, luck)
     leg(s, luck)
-    expect(bee(s).bag).toEqual([expect.objectContaining({ species: 'yellow-tulip', rich: true })])
-    // Rich pollen brought to a red tulip makes a Parrot Tulip.
-    const r = pathField({ 23: ['red-tulip', true] })
-    bee(r).dust = { species: 'yellow-tulip', from: 25, rich: true }
+    expect(bee(s).bag).toEqual([expect.objectContaining({ species: 'white-rose', rich: true })])
+    // Rich pollen brought to a red rose makes a Tudor Rose.
+    const r = pathField({ 23: ['red-rose', true] })
+    bee(r).dust = { species: 'white-rose', from: 25, rich: true }
     leg(r, luck)
-    expect(seedOff(r, 23)).toMatchObject({ species: 'parrot-tulip', label: 'Red Tulip × rich Yellow Tulip' })
+    expect(seedOff(r, 23)).toMatchObject({ species: 'tudor-rose', label: 'Red Rose × rich White Rose' })
     // A bed flower that gets pollen of its own family is pollinated like any other, and leaves its bed.
-    const t = pathField({ 23: ['red-tulip', true], ...bed })
+    const t = pathField({ 23: ['red-rose', true], ...bed })
     expect(honeyMultipliers(t)[25]).toBeGreaterThan(1)
     leg(t, luck)
-    expect(bee(t).bag).toEqual([expect.objectContaining({ species: 'red-tulip' })])
+    expect(bee(t).bag).toEqual([expect.objectContaining({ species: 'red-rose' })])
     expect(bee(t).bag![0].rich).toBeUndefined()
     leg(t, luck)
-    expect(seedOff(t, 24)).toMatchObject({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip' })
-    expect(carry(bee(t))).toBe('yellow-tulip')
+    expect(seedOff(t, 24)).toMatchObject({ species: 'white-rose', label: 'White Rose × Red Rose' })
+    expect(carry(bee(t))).toBe('white-rose')
     expect(honeyMultipliers(t)[25]).toBeGreaterThan(1) // the bed stays whole
     // The same cross with plain pollen (no bed) gives no hybrid.
-    const u = pathField({ 23: ['red-tulip', true], 24: ['yellow-tulip', true] })
+    const u = pathField({ 23: ['red-rose', true], 24: ['white-rose', true] })
     for (let k = 0; k < 3; k++) leg(u, luck)
-    expect(seedOff(u, 24)?.species).toBe('yellow-tulip')
+    expect(seedOff(u, 24)?.species).toBe('white-rose')
   })
 
 
@@ -1137,7 +1151,7 @@ describe('hive skills', () => {
   })
 
   it('loops go round a square from the hive and in again, either way round, and only one way for pollen', () => {
-    const s = field({ 17: ['red-tulip', true], 18: ['yellow-tulip', true] })
+    const s = field({ 17: ['red-rose', true], 18: ['white-rose', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
     h.skills.seeding = 1
@@ -1158,10 +1172,10 @@ describe('hive skills', () => {
     expect(pathCells(h, bee(s).path)).toEqual([25, 26, 27, 20, 13, 6, 5, 4, 3, 10, 17])
     expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'right', turn: -1, size: 1 }).ok).toBe(true) // the small one still
     expect(pathCells(h, bee(s).path)).toEqual([25, 18, 17])
-    // Pollen goes round with the bee: clockwise from 17, the yellow (18) gets the red's pollen.
+    // Pollen goes round with the bee: clockwise from 17, the white (18) gets the red's pollen.
     expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'up', size: 1 }).ok).toBe(true)
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, luck)
-    expect(seedOff(s, 18)).toMatchObject({ parents: ['yellow-tulip', 'red-tulip'] })
+    expect(seedOff(s, 18)).toMatchObject({ parents: ['white-rose', 'red-rose'] })
     expect(seedOff(s, 17)).toBeUndefined()
     // Taking Loops back turns a looping bee into a line the same way.
     h.skills = { 'worker-bee': 1 }
@@ -1466,7 +1480,7 @@ describe('honey shapes', () => {
       // An L of daisies down the left edge.
       [at(0, 0)]: ['common-daisy', true], [at(1, 0)]: ['oxeye-daisy', true], [at(2, 0)]: ['gerbera', true], [at(2, 1)]: ['common-daisy', true],
       // A T of tulips at the top right.
-      [at(0, 4)]: ['red-tulip', true], [at(0, 5)]: ['yellow-tulip', true], [at(0, 6)]: ['red-tulip', true], [at(1, 5)]: ['parrot-tulip', true],
+      [at(0, 4)]: ['red-tulip', true], [at(0, 5)]: ['red-tulip', true], [at(0, 6)]: ['red-tulip', true], [at(1, 5)]: ['red-tulip', true],
       // An S of roses in the middle.
       [at(3, 3)]: ['dog-rose', true], [at(3, 4)]: ['red-rose', true], [at(4, 2)]: ['dog-rose', true], [at(4, 3)]: ['white-rose', true],
       // An I of lilies along the bottom.
@@ -1803,15 +1817,30 @@ describe('old saves', () => {
     expect('species' in h).toBe(false)
   })
 
+  it('version 38 Yellow and Parrot Tulips become Red ones, everywhere, and leave the codex', () => {
+    const s = garden()
+    ;(s as { version: number }).version = 38
+    s.codex = ['common-daisy', 'red-tulip', 'yellow-tulip', 'parrot-tulip'] as SpeciesId[]
+    s.plots[30] = { id: 70, species: 'yellow-tulip' as SpeciesId, growth: 1 }
+    s.seeds = [{ id: 71, species: 'parrot-tulip' as SpeciesId, label: 'Red Tulip × rich Yellow Tulip', parents: ['red-tulip', 'yellow-tulip'] as unknown as [SpeciesId, SpeciesId] }]
+    const { state, had } = toBreakChapter(s)
+    expect(had).toBe(true)
+    expect(state.version).toBe(39)
+    expect(state.codex).toEqual(['common-daisy', 'red-tulip'])
+    expect(state.plots[30]!.species).toBe('red-tulip')
+    expect(state.seeds[0]).toMatchObject({ species: 'red-tulip', label: 'Red Tulip × rich Red Tulip', parents: ['red-tulip', 'red-tulip'] })
+    expect(toBreakChapter(garden()).had).toBe(false)
+  })
+
   it('version 34 seed heads become seeds (in the bag, or drifting if it is full), and their flowers bloom again', () => {
     const s = garden()
     s.seeds = []
-    s.plots[30] = { id: 70, species: 'red-tulip', growth: growthNeeded('red-tulip'), pod: { species: 'parrot-tulip', label: 'Red Tulip × rich Yellow Tulip', left: 3, parents: ['red-tulip', 'yellow-tulip'] } } as Flower
+    s.plots[30] = { id: 70, species: 'red-tulip', growth: growthNeeded('red-tulip'), pod: { species: 'red-tulip', label: 'Red Tulip × Red Tulip', left: 3, parents: ['red-tulip', 'red-tulip'] } } as Flower
     s.plots[31] = { id: 71, species: 'common-daisy', growth: 1, regrowing: true }
     ;(s as { version: number }).version = 34
     expect(toSeedPuffs(s)).toBe(1)
     expect(s.version).toBe(35)
-    expect(s.seeds).toEqual([expect.objectContaining({ species: 'parrot-tulip', parents: ['red-tulip', 'yellow-tulip'] })])
+    expect(s.seeds).toEqual([expect.objectContaining({ species: 'red-tulip', parents: ['red-tulip', 'red-tulip'] })])
     expect('pod' in s.plots[30]!).toBe(false)
     expect(inBloom(s.plots[30])).toBe(true)
     expect(inBloom(s.plots[31])).toBe(true)
@@ -2011,11 +2040,11 @@ describe('how a species is found', () => {
     ])
     expect(howFound('dog-rose')).toEqual(['Its seeds start to drift in from the meadow once you have found the Epic flower of the tulip family, and more often the more flowers you find.'])
     expect(howFound('rembrandt-tulip')).toEqual([
-      'Every Red Tulip, Yellow Tulip or Parrot Tulip that blooms with at least 4 tulips right beside it.',
-      `The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later.`,
+      'Every Red Tulip that blooms with at least 4 tulips right beside it.',
+      `The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later, and passes it on.`,
     ])
-    expect(howFound('viceroy-tulip')).toEqual(['A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy instead.'])
-    expect(howFound('semper-augustus')).toEqual(['Carry rich Rembrandt Tulip pollen, from a bed, to a Viceroy.'])
+    expect(howFound('viceroy-tulip')).toEqual(['A tulip that a Bizarre Tulip and a red-flamed tulip both touch when its break comes becomes a Viceroy.'])
+    expect(howFound('semper-augustus')).toEqual(['A Viceroy breaks a second time, into Semper Augustus, when the fire of another break reaches it: one that began somewhere none of the fires that made it did.'])
   })
 })
 

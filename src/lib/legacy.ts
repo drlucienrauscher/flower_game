@@ -604,3 +604,18 @@ export function withMeadowSeeds(state: GameState): GameState {
   }
   return state
 }
+
+/**
+ * Version 38 had Yellow and Parrot Tulips. Now the Red Tulip is the only wild one and every other
+ * tulip comes from the break, so they all became Red Tulips: on the field, in the bag, on the bees
+ * and in the codex. Says whether the save had any.
+ */
+export function toBreakChapter(state: GameState): { state: GameState; had: boolean } {
+  const old = JSON.stringify(state)
+  const gone = /"(yellow|parrot)-tulip"/g
+  const had = gone.test(old)
+  const next = JSON.parse(old.replace(gone, '"red-tulip"').replace(/(Yellow|Parrot) Tulip/g, 'Red Tulip')) as GameState
+  next.codex = [...new Set(next.codex)]
+  ;(next as { version: number }).version = 39
+  return { state: next, had }
+}

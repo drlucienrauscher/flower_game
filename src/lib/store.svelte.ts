@@ -1,8 +1,8 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
-import { family } from './species'
-import { withMeadowSeeds,
+import { family, familyOf } from './species'
+import { toBreakChapter, withMeadowSeeds,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -51,6 +51,8 @@ let seedingGiven: number | null = null
 let bedsChanged = false
 /** Set when a version 37 save with tulips was loaded: the break now flows. */
 let breaksChanged = false
+/** Set when a version 38 save with tulips was loaded: the tulip chapter was rebuilt round the break. */
+let tulipsChanged = false
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -85,7 +87,14 @@ function tidyLoaded(loaded: GameState): GameState {
 }
 
 function tidyOld(loaded: GameState): GameState {
-  if (loaded.version === 38) return loaded
+  if (loaded.version === 39) return loaded
+  const { state, had } = toBreakChapter(tidyOlder(loaded))
+  if (had || state.codex.some((id) => familyOf(id) === 'tulip')) tulipsChanged = true
+  return state
+}
+
+function tidyOlder(loaded: GameState): GameState {
+  if ((loaded.version as number) === 38) return loaded
   if ((loaded.version as number) === 37) return toBreakSave(loaded)
   if ((loaded.version as number) === 36) return toBreakSave(toBedSave(loaded))
   if ((loaded.version as number) === 35) return toBreakSave(toBedSave(toSeedingSave(loaded)))
@@ -493,6 +502,11 @@ export function startLoop(): () => void {
   if (bedsChanged) {
     notify('Flower beds are now tetris shapes of four, never turned: daisies an L, tulips a T, roses an S, lilies a row of four, orchids a J. Each bed makes five times the pollen. See a family\'s shape in the codex.', false)
     bedsChanged = false
+  }
+  if (tulipsChanged) {
+    notify('The tulip chapter was rebuilt round the break. The Red Tulip is the only wild tulip now; Yellow and Parrot Tulips became Red ones. Every other tulip comes from the break: where it starts, how far it travels and where its flames meet. It also flows twice as fast. See the tulips in the codex for the new riddles.', false)
+    tulipsChanged = false
+    breaksChanged = false
   }
   if (breaksChanged) {
     notify('Tulips have a chapter of their own now: the break flows. A grown tulip touching a broken one breaks 30 seconds later, and passes it on; anything but a tulip stops it. Broken tulips never set seed, and roses no longer break them. See the tulips in the codex for the new riddles.', false)

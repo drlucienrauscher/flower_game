@@ -35,7 +35,7 @@ export const FAMILIES: Family[] = [
     name: 'Tulips',
     one: 'Tulip',
     theme: 'Greed',
-    mechanic: 'Broken tulips: the break flows. Every 30 seconds it passes from a broken tulip to the grown tulips touching it; other flowers and empty patches stop it. Broken tulips are worth more, but never set seed.',
+    mechanic: 'Broken tulips: the break flows. Every 15 seconds it passes from a broken tulip to the grown tulips touching it; other flowers and empty patches stop it. Where it starts, how far it travels and where its flames meet decide what the tulips break into. Broken tulips are worth more, but never set seed.',
   },
   {
     id: 'rose',
@@ -70,7 +70,7 @@ export const FAMILIES: Family[] = [
 export type SpeciesId =
   | 'common-daisy' | 'oxeye-daisy' | 'golden-marguerite' | 'gerbera' | 'painted-daisy' | 'blue-daisy'
   | 'seaside-daisy' | 'shasta-daisy' | 'crown-daisy'
-  | 'red-tulip' | 'yellow-tulip' | 'parrot-tulip' | 'rembrandt-tulip' | 'viceroy-tulip' | 'semper-augustus'
+  | 'red-tulip' | 'rembrandt-tulip' | 'zomerschoon' | 'bizarre-tulip' | 'viceroy-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
   | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
@@ -195,7 +195,7 @@ export const SPECIES: Species[] = [
     lore: 'Garland chrysanthemum: the Greeks wove it into crowns, and in East Asia it is eaten as a green.',
     clue: 'When all eight of its line kneel round the humblest one,\nthe commoner rises, crowned in the sun.',
   },
-  // Tulips: greed.
+  // Tulips: greed. Every tulip after the first comes from the break: how it starts, travels and meets.
   {
     id: 'red-tulip', family: 'tulip', name: 'Red Tulip', tier: 1,
     lore: 'A declaration of love, and the first bulb of every speculator.',
@@ -204,33 +204,30 @@ export const SPECIES: Species[] = [
     sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
   },
   {
-    id: 'yellow-tulip', family: 'tulip', name: 'Yellow Tulip', tier: 1,
-    lore: 'Sunshine in a cup.',
-    clue: 'Sunlight in a cup from far away,\nwhat a blue-winged thief forgot one day.',
-    // Greed: a tulip that blooms hemmed in by tulips on every side breaks (the first break).
-    sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
-  },
-  {
-    id: 'parrot-tulip', family: 'tulip', name: 'Parrot Tulip', tier: 2,
-    lore: 'Frilled and flamed like a parrot\'s feathers.',
-    clue: 'When sun and flame are richly wed,\nthe feathers ruffle, yellow and red.',
-    // Hemmed in, it breaks too; the break reaching it from three sides at once makes a Viceroy (game.ts).
-    sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
-  },
-  {
-    id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 3,
+    id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 2,
     lore: 'Its flames came from a virus, and the virus spreads.',
     clue: 'Hemmed in by its kin on every side,\nthe greedy cup breaks, and its flames spread wide.',
+  },
+  // The rest only ever come from the flowing break (game.ts, spreadBreaks).
+  {
+    id: 'zomerschoon', family: 'tulip', name: 'Zomerschoon', tier: 2,
+    lore: '"Summer beauty": rose flames on white. Grown since 1620, and a few bulbs of it still flower today.',
+    clue: 'Where two roads of flame come to one cup,\nthe summer-fair one is what they light up.',
+  },
+  {
+    id: 'bizarre-tulip', family: 'tulip', name: 'Bizarre Tulip', tier: 3,
+    lore: 'The Dutch called yellow tulips flamed with red or brown "bizarden", and paid for them dearly.',
+    clue: 'The flame that wandered long through the bed\nsettles strange and golden, streaked with red.',
   },
   {
     id: 'viceroy-tulip', family: 'tulip', name: 'Viceroy', tier: 4,
     lore: 'White, flamed with violet. In 1637 one bulb was traded for oxen, pigs, sheep, wine, beer, butter, cheese, a bed, a suit and a silver cup.',
-    clue: 'When the flames reach the feathered one thrice, all in one breath,\nit fetches a viceroy\'s price, and not its death.',
+    clue: 'Red fire and gold fire on one cup laid:\na viceroy\'s price for the violet they made.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
     lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'A broken bed\'s pollen, on the viceroy shed:\na house on a canal for one bulb, the old tales said.',
+    clue: 'Once broken, it fetched a viceroy\'s price;\na second fire came, and it burned twice.',
   },
   // Roses: love and thorns.
   {
@@ -385,7 +382,7 @@ export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.fam
 
 /** Species that grow wild: the starting daisy is one. */
 export const WILD_SPECIES: SpeciesId[] = [
-  'common-daisy', 'red-tulip', 'yellow-tulip', 'dog-rose', 'yellow-flag', 'blue-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
+  'common-daisy', 'red-tulip', 'dog-rose', 'yellow-flag', 'blue-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
 ]
 
 export interface Hybrid {
@@ -396,8 +393,6 @@ export interface Hybrid {
 
 /** Crosses that give a new species, always, when the pollen is rich. Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
-  { a: 'red-tulip', b: 'yellow-tulip', result: 'parrot-tulip' },
-  { a: 'rembrandt-tulip', b: 'viceroy-tulip', result: 'semper-augustus' },
   { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
   { a: 'red-rose', b: 'red-rose', result: 'black-baccara' },
   { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose' },
@@ -410,7 +405,7 @@ export function findHybrid(x: SpeciesId, y: SpeciesId): Hybrid | undefined {
 }
 
 /** Broken tulips: flamed by the break, which they pass on. They never set seed. */
-export const BROKEN: SpeciesId[] = ['rembrandt-tulip', 'semper-augustus']
+export const BROKEN: SpeciesId[] = ['rembrandt-tulip', 'zomerschoon', 'bizarre-tulip', 'viceroy-tulip', 'semper-augustus']
 export const isBroken = (id: SpeciesId) => BROKEN.includes(id)
 
 /** What breeding needs to know about the world beyond the parents. */

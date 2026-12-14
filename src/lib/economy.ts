@@ -72,7 +72,9 @@ export const SEED_REST_STEP = 3
  * Tulips break like water flowing: a grown tulip touching a broken one breaks this many seconds
  * later, and passes it on the same way (see game.ts, spreadBreaks).
  */
-export const BREAK_SECONDS = 30
+export const BREAK_SECONDS = 15
+/** Steps from where a break began at which it turns gold: the tulip it reaches breaks into a Bizarre. */
+export const BIZARRE_ROAD = 5
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 

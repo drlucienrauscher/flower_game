@@ -6,7 +6,7 @@ import {
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
-  BREAK_SECONDS, BITTER_WORTH, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, WASP_FIRST_SECONDS, WASP_SECONDS, WASP_LEAST_SECONDS, WASP_SPEED, WASP_STINGS, WASP_STAY, WASP_STING_SECONDS, STING_REACH, WASP_CELLS, MOST_WASPS, STUNG_SECONDS, FILL_STEP, FIRST_SEED_WAITS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
+  BREAK_SECONDS, BIZARRE_ROAD, BITTER_WORTH, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, WASP_FIRST_SECONDS, WASP_SECONDS, WASP_LEAST_SECONDS, WASP_SPEED, WASP_STINGS, WASP_STAY, WASP_STING_SECONDS, STING_REACH, WASP_CELLS, MOST_WASPS, STUNG_SECONDS, FILL_STEP, FIRST_SEED_WAITS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
   PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
@@ -49,6 +49,12 @@ export interface Flower {
   resting?: number
   /** A grown tulip touching a broken one: seconds until it breaks too (see spreadBreaks). */
   breaking?: number
+  /**
+   * A broken tulip: the id of the tulip its break began at, and how many steps the break had come.
+   * A Viceroy also keeps every start whose fire touched it as it broke (seen): a fire from any other
+   * start breaks it again.
+   */
+  flame?: { from: number; road: number; seen?: number[] }
 }
 
 /**
@@ -224,7 +230,7 @@ export interface Hive {
 }
 
 export interface GameState {
-  version: 38
+  version: 39
   /** The honey jar: every hive's bees fill it, and everything is bought with it. */
   honey: number
   seeds: Seed[]
@@ -289,7 +295,7 @@ export const CENTRE = 24
 export const HIVE_FACING: Facing = 'right'
 export function newGame(): GameState {
   return {
-    version: 38,
+    version: 39,
     honey: STARTING_HONEY,
     // Every garden starts with an empty bag and the hive: the first seeds drift in from the meadow.
     seeds: [],
@@ -515,29 +521,67 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   return discoveries
 }
 
-/** A grown tulip the break can reach: not broken already. */
-const canBreak = (f: Flower | null): f is Flower => isMature(f) && familyOf(f.species) === 'tulip' && !isBroken(f.species)
+/** A broken tulip's flame; one from before flames were kept began where it stands. */
+const flameOf = (f: Flower) => f.flame ?? { from: f.id, road: 0 }
+
+/** The grown broken tulips right beside a patch, with their flames. */
+function flamesBeside(state: GameState, at: number) {
+  return orthogonalNeighbors(at).flatMap((n) => {
+    const f = state.plots[n]
+    return isMature(f) && isBroken(f.species) ? [{ n, f, flame: flameOf(f) }] : []
+  })
+}
 
 /** Grown broken tulips right beside a patch. */
-export const brokenBeside = (state: GameState, at: number) =>
-  orthogonalNeighbors(at).filter((n) => {
-    const f = state.plots[n]
-    return isMature(f) && isBroken(f.species)
-  }).length
+export const brokenBeside = (state: GameState, at: number) => flamesBeside(state, at).length
+
+/**
+ * Whether the break is reaching the tulip on a patch: a grown unbroken tulip touching a broken one,
+ * or a Viceroy touching a fire from a start that hadn't touched it when it broke (it breaks twice).
+ */
+function catching(state: GameState, at: number): boolean {
+  const f = state.plots[at]
+  if (!isMature(f) || familyOf(f.species) !== 'tulip') return false
+  const by = flamesBeside(state, at)
+  if (!isBroken(f.species)) return by.length > 0
+  const seen = flameOf(f).seen ?? [flameOf(f).from]
+  return f.species === 'viceroy-tulip' && by.some((x) => !seen.includes(x.flame.from))
+}
+
+/**
+ * What a tulip breaks into, judged by the broken tulips touching it when its break comes, and the
+ * flame it carries on. A Viceroy breaks a second time, into Semper Augustus. Otherwise a gold flame
+ * and a red one make a Viceroy, any two flames a Zomerschoon; else it takes the flame that reached
+ * it: gold stays gold, and a red flame turns gold once it has come BIZARRE_ROAD steps from where it
+ * began.
+ */
+export function breakInto(state: GameState, at: number): { species: SpeciesId; flame: { from: number; road: number; seen?: number[] } } {
+  const by = flamesBeside(state, at)
+  const first = by.reduce((x, y) => (y.flame.road < x.flame.road ? y : x))
+  const flame = { from: first.flame.from, road: first.flame.road + 1 }
+  const gold = (x: (typeof by)[number]) => x.f.species === 'bizarre-tulip'
+  if (state.plots[at]!.species === 'viceroy-tulip') return { species: 'semper-augustus', flame }
+  if (by.some(gold) && by.some((x) => !gold(x))) return { species: 'viceroy-tulip', flame: { ...flame, seen: [...new Set(by.map((x) => x.flame.from))] } }
+  const species: SpeciesId =
+    by.length >= 2 ? 'zomerschoon'
+    : gold(first) || flame.road >= BIZARRE_ROAD ? 'bizarre-tulip'
+    : 'rembrandt-tulip'
+  return { species, flame }
+}
 
 /**
  * The break flows, over dt seconds, exactly: a grown tulip touching a broken one breaks
  * BREAK_SECONDS later (its countdown starts when the first broken one touches it, and stops if none
- * does any more), into a Rembrandt Tulip, and passes it on the same way. Anything but a grown tulip
- * stops it. A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy
- * instead.
+ * does any more; a Viceroy the same with a new fire, see catching), into what breakInto says, and passes it on the same way. Anything but a grown
+ * tulip stops it. A tulip that broke as it bloomed (hemmed in) starts a break of its own.
  */
 function spreadBreaks(state: GameState, dt: number, discoveries: Discovery[]) {
   let left = dt
   for (;;) {
     state.plots.forEach((f, i) => {
       if (!f) return
-      if (!canBreak(f) || !brokenBeside(state, i)) delete f.breaking
+      if (isMature(f) && isBroken(f.species)) f.flame ??= { from: f.id, road: 0 }
+      if (!catching(state, i)) delete f.breaking
       else f.breaking ??= BREAK_SECONDS
     })
     const next = Math.min(...state.plots.map((f) => f?.breaking ?? Infinity))
@@ -547,10 +591,11 @@ function spreadBreaks(state: GameState, dt: number, discoveries: Discovery[]) {
     if (next > step || next === Infinity) return
     // Those due break together: each judged by the broken tulips touching it now.
     const due = state.plots.flatMap((f, i) => (f?.breaking !== undefined && f.breaking <= 1e-9 ? [i] : []))
-    const into = due.map((i) => (state.plots[i]!.species === 'parrot-tulip' && brokenBeside(state, i) >= 3 ? 'viceroy-tulip' : 'rembrandt-tulip') as SpeciesId)
+    const into = due.map((i) => breakInto(state, i))
     due.forEach((i, k) => {
       const f = state.plots[i]!
-      f.species = into[k]
+      f.species = into[k].species
+      f.flame = into[k].flame
       f.growth = growthNeeded(f.species)
       delete f.breaking
       const found = recordBloom(state, f.species)

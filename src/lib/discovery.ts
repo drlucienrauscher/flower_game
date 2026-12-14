@@ -2,7 +2,7 @@
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
 import { FAMILIES, HYBRIDS, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
-import { BREAK_SECONDS } from './economy'
+import { BIZARRE_ROAD, BREAK_SECONDS } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
 const plural = (name: string) => (name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
@@ -78,8 +78,11 @@ export function howFound(id: SpeciesId): string[] {
     lines.push(`Cross ${pair}, with rich pollen from a bed.`)
   }
   // The break flows from tulip to tulip (game.ts, spreadBreaks).
-  if (id === 'rembrandt-tulip') lines.push(`The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later.`)
-  if (id === 'viceroy-tulip') lines.push('A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy instead.')
+  if (id === 'rembrandt-tulip') lines.push(`The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later, and passes it on.`)
+  if (id === 'zomerschoon') lines.push('A tulip that two broken tulips touch when its break comes becomes a Zomerschoon.')
+  if (id === 'bizarre-tulip') lines.push(`A tulip the break reaches ${BIZARRE_ROAD} tulips from where it began becomes a Bizarre Tulip, and a Bizarre's break makes Bizarres.`)
+  if (id === 'viceroy-tulip') lines.push('A tulip that a Bizarre Tulip and a red-flamed tulip both touch when its break comes becomes a Viceroy.')
+  if (id === 'semper-augustus') lines.push('A Viceroy breaks a second time, into Semper Augustus, when the fire of another break reaches it: one that began somewhere none of the fires that made it did.')
   // Wild seeds: every family's Common species drifts in from the meadow.
   if (species(id).tier === 1) {
     const k = FAMILIES.findIndex((f) => f.id === familyOf(id))
