@@ -76,8 +76,16 @@ export const BREAK_SECONDS = 30
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 
-/** Seconds a puff of pollen drifts across the field before it is gone: slow enough to chase. */
+/**
+ * Seconds a puff takes to drift from where it starts to where it ends: across the field, for the
+ * meadow's, slow enough to chase. Seeds last that long.
+ */
 export const PUFF_SECONDS = 18
+/**
+ * Seconds pollen lasts before it is gone, before Linger: the meadow's fades before it is halfway
+ * across the field. Linger makes all pollen last longer, so gatherers have time to catch it.
+ */
+export const PUFF_LIFE = 7
 /**
  * Wild pollen blows in a puff every this many seconds while fewer than WILD_PUFFS_AT_ONCE drift over
  * the field (a puff is gone once caught, or blown away after PUFF_SECONDS). So catching puffs

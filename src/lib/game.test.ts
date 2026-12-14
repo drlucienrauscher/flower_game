@@ -18,7 +18,7 @@ import {
 } from './legacy'
 import {
   BEE_LEG_SECONDS, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
-  GOLDEN_HONEY, PUFF_SECONDS, WIND_SECONDS, WIND_SHARE, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
+  GOLDEN_HONEY, PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   FIRST_SEED_WAITS, seedRestOf, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
@@ -1686,19 +1686,19 @@ describe('pollen', () => {
     const s = still({ linger: 1, 'hive-pull': 1 })
     s.puffs = [
       // The hive is on patch 22: column 1, row 3.
-      { id: 500, from: [2, 2], to: [2, 2], age: 0, honey: 4 }, // weight 1, on the patch up and right of the hive
-      { id: 501, from: [2, 4], to: [2, 4], age: 0, honey: 5000 }, // weight 4: too heavy to come in time
-      { id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4 }, // two patches up: out of reach
+      { id: 500, from: [2, 2], to: [2, 2], age: 0, honey: 4, life: PUFF_LIFE * LINGER[1] }, // weight 1, on the patch up and right of the hive
+      { id: 501, from: [2, 4], to: [2, 4], age: 0, honey: 5000, life: PUFF_LIFE * LINGER[1] }, // weight 4: too heavy to come in time
+      { id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4, life: PUFF_LIFE * LINGER[1] }, // two patches up: out of reach
       { id: 503, from: [1, 2], to: [1, 2], age: 0, honey: 0, seed: 'common-daisy' }, // seeds are yours
     ]
-    run(s, PUFF_SECONDS - 0.2)
+    run(s, PUFF_LIFE * LINGER[1] - 0.2)
     expect(s.honey).toBe(4) // only the light one beside the hive came in
     expect(puffSpot(s.puffs.find((p) => p.id === 502)!)).toEqual([1, 1]) // out of reach: not moved at all
     expect(puffSpot(s.puffs.find((p) => p.id === 503)!)).toEqual([1, 2])
     // Further reach takes it.
     const t = still({ linger: 1, 'hive-pull': 2 })
-    t.puffs = [{ id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4 }]
-    run(t, PUFF_SECONDS * LINGER[1] - 0.2)
+    t.puffs = [{ id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4, life: PUFF_LIFE * LINGER[1] }]
+    run(t, PUFF_LIFE * LINGER[1] - 0.2)
     expect(t.puffs).toHaveLength(0)
     // Strong pull without Hive pull does nothing.
     expect(pullStrength({ skills: { 'pull-strength': 3 } })).toBe(0)
@@ -1719,7 +1719,7 @@ describe('pollen', () => {
     const s = still({ linger: 2 })
     s.nextPuff = 0.5
     tick(s, 1, Infinity, () => 0.5)
-    expect(s.puffs[0].life).toBe(2 * PUFF_SECONDS)
+    expect(s.puffs[0].life).toBe(LINGER[2] * PUFF_LIFE)
     s.puffs = Array.from({ length: MOST_PUFFS + 10 }, (_, k) => ({ id: 1000 + k, from: [3, 3] as [number, number], to: [4, 3] as [number, number], age: 5 - k / 100, honey: 1 }))
     s.nextPuff = Infinity
     tick(s, 0.1, Infinity, noLuck)

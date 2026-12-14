@@ -4,7 +4,7 @@
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
 import {
-  BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_SECONDS, SEED_SECONDS, WILD_PUFF_SECONDS,
+  BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
   WILD_PUFFS_AT_ONCE, seedRestOf,
 } from './economy'
 import type { SpeciesId } from './species'
@@ -104,7 +104,7 @@ export const PULL_REACH = [0, 1, 2, Infinity]
  * all of Linger, the pull brings weight 3 in from the far corner of the field but not weight 4 (the
  * heaviest a gatherer can lift); without Linger, only weight 1 from that far.
  */
-export const PULL = [0.05, 0.065, 0.085, 0.11, 0.145, 0.19, 0.25]
+export const PULL = [0.13, 0.17, 0.22, 0.28, 0.37, 0.49, 0.64]
 /**
  * Scent: the hive's smell, drawing more in from the meadow. Each Sweet scent cell takes the seconds it
  * lists off the wait between puffs of wild pollen (WILD_PUFF_SECONDS), and lets one more drift at once.
@@ -265,7 +265,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'linger', spoke: 'pull', ring: 1, name: 'Linger', maxRank: LINGER.length - 1,
-    effect: (n) => `Drifting pollen drifts slower and stays ${LINGER[n]} times as long before it is gone`,
+    effect: (n) => `All drifting pollen lasts ${LINGER[n]} times as long before it is gone: ${Math.round(PUFF_LIFE * LINGER[n] * 10) / 10} seconds, not ${Math.round(PUFF_LIFE * LINGER[n - 1] * 10) / 10}`,
   },
   {
     id: 'hive-pull', spoke: 'pull', ring: 4, name: 'Hive pull', maxRank: PULL_REACH.length - 1,
@@ -589,7 +589,7 @@ export const tendingSeconds = (h: HiveStats) =>
 /** Seconds a bee of a hive takes from one patch to the next. */
 export const legSeconds = (h: HiveStats) => BEE_LEG_SECONDS / (1 + 0.25 * hiveRank(h.skills, 'quick-wings')) / beeSpecies(h).speed
 /** Seconds pollen drifts before it is gone. */
-export const puffLife = (h: HiveStats) => PUFF_SECONDS * LINGER[hiveRank(h.skills, 'linger')]
+export const puffLife = (h: HiveStats) => PUFF_LIFE * LINGER[hiveRank(h.skills, 'linger')]
 /** The hive's pull on the lightest pollen, in patches a second (0 without Hive pull). */
 /** How hard the hive pulls (nothing until Hive pull is learned), and how far, in patches. */
 export const pullStrength = (h: HiveStats) => (hiveRank(h.skills, 'hive-pull') ? PULL[hiveRank(h.skills, 'pull-strength')] : 0)

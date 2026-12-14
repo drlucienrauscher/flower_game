@@ -7,7 +7,7 @@ import {
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, SEED_SECONDS, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   BREAK_SECONDS, FILL_SECONDS, WASP_FIRST_SECONDS, WASP_SECONDS, WASP_LEAST_SECONDS, WASP_SPEED, WASP_STINGS, WASP_STAY, WASP_STING_SECONDS, STING_REACH, WASP_CELLS, MOST_WASPS, STUNG_SECONDS, FILL_STEP, FIRST_SEED_WAITS, flowerLevel, FIRST_SEEDS, NECTAR_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_MOST, NEW_FAMILY_STEP,
-  PUFF_SECONDS, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
+  PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
@@ -64,7 +64,7 @@ export interface Puff {
   to: [number, number]
   /** Seconds it has drifted; it is gone at `life`. */
   age: number
-  /** Seconds it drifts from `from` to `to` and is then gone (Linger makes it longer); missing = PUFF_SECONDS. */
+  /** Seconds it lasts before it is gone (pollen: PUFF_LIFE, longer with Linger); missing = PUFF_SECONDS, for seeds. It drifts from `from` to `to` in PUFF_SECONDS either way. */
   life?: number
   /** Cut short at this age, when too much pollen is drifting (MOST_PUFFS): it fades out early. */
   cut?: number
@@ -954,11 +954,8 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
 function loosen(state: GameState, at: number, honey: number, age: number, rng: Rng) {
   const [c, r] = [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
   const a = rng() * 2 * Math.PI
-  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_SECONDS
-  state.puffs.push({
-    id: state.nextId++, at, age, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)],
-    honey, ...(life !== PUFF_SECONDS ? { life } : {}),
-  })
+  const life = state.hives[0] ? puffLife(state.hives[0]) : PUFF_LIFE
+  state.puffs.push({ id: state.nextId++, at, age, from: [c, r], to: [c + 2 * Math.cos(a), r + 2 * Math.sin(a)], honey, life })
 }
 
 /**
@@ -1066,14 +1063,14 @@ export function puffShown(p: Puff): number {
 /** A puff can be caught only once it is inside the fence. */
 export const puffInField = (p: Puff) => insideField(puffSpot(p)) >= 0
 
-/** Seconds a puff drifts from where it starts to where it ends. */
+/** Seconds a puff lasts. */
 const lifeOf = (p: Puff) => p.life ?? PUFF_SECONDS
 /** The age at which a puff is gone: the end of its drift, or sooner if it was cut short. */
 const puffEnd = (p: Puff) => Math.min(lifeOf(p), p.cut ?? Infinity)
 
 /** Where a puff is now, in patches (column, row): along its drift, plus where the hive drew it. */
 export function puffSpot(p: Puff): [number, number] {
-  const t = Math.min(1, p.age / lifeOf(p))
+  const t = Math.min(1, p.age / PUFF_SECONDS)
   const [dx, dy] = p.pull ?? [0, 0]
   return [p.from[0] + (p.to[0] - p.from[0]) * t + dx, p.from[1] + (p.to[1] - p.from[1]) * t + dy]
 }
@@ -1182,7 +1179,7 @@ function moveAir(state: GameState, dt: number) {
 
 /** How fast a puff drifts, in patches a second (column, row): still once its drift is over. */
 const puffVelocity = (p: Puff): [number, number] =>
-  p.age >= lifeOf(p) ? [0, 0] : [(p.to[0] - p.from[0]) / lifeOf(p), (p.to[1] - p.from[1]) / lifeOf(p)]
+  p.age >= PUFF_SECONDS ? [0, 0] : [(p.to[0] - p.from[0]) / PUFF_SECONDS, (p.to[1] - p.from[1]) / PUFF_SECONDS]
 
 /**
  * Where a bee at (x, y) flying `speed` patches a second can meet a drifting puff, and in how many
@@ -1558,7 +1555,7 @@ function stream(
  */
 function drift(state: GameState, dt: number, rng: Rng) {
   const hive = state.hives[0] as Hive | undefined
-  const life = hive ? puffLife(hive) : PUFF_SECONDS
+  const life = hive ? puffLife(hive) : PUFF_LIFE
   // Wild pollen: a puff every gap seconds while fewer than most drift (both eased by the hive's Sweet
   // scent). Its timer runs only while there is room; long offline stretches only leave the last few
   // still drifting.
@@ -1575,7 +1572,7 @@ function drift(state: GameState, dt: number, rng: Rng) {
       const golden = rng() < (hive ? goldenChance(hive) : GOLDEN_CHANCE)
       state.puffs.push({
         id: state.nextId++, ...blowIn(rng, -state.nextPuff - dt), honey: (golden ? GOLDEN_HONEY : WILD_PUFF_HONEY) * worth,
-        ...(life !== PUFF_SECONDS ? { life } : {}), ...(golden ? { golden: true } : {}),
+        life, ...(golden ? { golden: true } : {}),
       })
       wild++
       state.nextPuff += gap
