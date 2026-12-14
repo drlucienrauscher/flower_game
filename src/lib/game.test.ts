@@ -9,8 +9,8 @@ import {
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
-  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, inBed,
-  type Flower, type GameState, type Hive, type Facing,
+  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, plotFill, inBed, bedsOn,
+  type Bee, type Puff, type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
   placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toWiderField, widerIndex,
@@ -18,15 +18,18 @@ import {
 } from './legacy'
 import {
   BEE_LEG_SECONDS, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
-  GOLDEN_HONEY, PUFF_SECONDS, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS,
-  FIRST_SEED_SECONDS, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
+  GOLDEN_HONEY, PUFF_SECONDS, WIND_SECONDS, WIND_SHARE, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
+  FIRST_SEED_WAITS, seedRestOf, SEED_SECONDS, NEW_FAMILY_CHANCE, NEW_FAMILY_STEP,
   THORN_SLOWDOWN, flowerValue, formatDuration, growthNeeded,
   honeyPerSecond, flowerLevel, LEVEL_STEP,
 } from './economy'
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
+import { beeSpot, swatWasp, waspHealth, waspThreat, type Wasp } from './game'
+import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS } from './economy'
+import { BEE_HEALTH, GUARD_HEALTH, guardRest } from './hives'
 import {
-  BASKETS, BEE_SPECIES, BUZZ, GATHERER_SPEED, KNOCK, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
-  skillPrice, skillNeeds, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, PRICE_STEP, type HiveSkillId,
+  BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, QUICK_REST, gathererRest, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
+  skillPrice, skillNeeds, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, PRICE_STEP, knockWorth, cellEffect, LONGER_PATHS_PRICE, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
 import { howFound } from './discovery'
@@ -37,12 +40,12 @@ const noLuck = () => 0.999
 const luck = () => 0
 
 /**
- * A hive with its first bee (Worker bee learned) and the biggest baskets, so its bee takes every
- * flower's pollen on a trip unless a test is about baskets.
+ * A hive with its first bee (Worker bee learned) and a basket of one, so each flower gets the
+ * pollen of the one before it.
  */
 function newHive(at: number, facing: Facing): Hive {
   const h = makeHive(at, facing)
-  h.skills = { 'worker-bee': 1, baskets: BASKETS.length - 1 }
+  h.skills = { 'worker-bee': 1 }
   resetBees(h)
   return h
 }
@@ -153,6 +156,8 @@ function fillBag(s: GameState) {
 /** The first hive, and its first bee. */
 const hive = (s: GameState): Hive => s.hives[0]
 const bee = (s: GameState) => s.hives[0].bees[0]
+/** The newest pollen in a bee's basket (with a basket of one, all it carries), or null. */
+const carry = (b: Bee) => b.bag?.at(-1)?.species ?? null
 
 /** Fly the bee one leg (to its next stop). */
 const leg = (s: GameState, rng: () => number = noLuck) => tick(s, BEE_LEG_SECONDS, Infinity, rng)
@@ -258,7 +263,7 @@ describe('the flowing break', () => {
     const t = pathField({ 23: ['rembrandt-tulip', true], 24: ['viceroy-tulip', true] })
     leg(t)
     expect(seedOff(t, 23)).toBeUndefined()
-    bee(t).rich = true // as if the Rembrandt stood in a bed
+    bee(t).dust!.rich = true // as if the Rembrandt stood in a bed
     leg(t) // rich Rembrandt pollen onto the Viceroy
     expect(seedOff(t, 24)?.species).toBe('semper-augustus')
   })
@@ -507,7 +512,7 @@ describe('game', () => {
     expect(s.plots).toHaveLength(49)
   })
 
-  it('the meadow\'s seeds come quickly until you have two seeds and flowers together, then rarely', () => {
+  it('the meadow\'s seeds come early until you have two seeds and flowers together, then rarely', () => {
     const s = newGame()
     s.nextPuff = Infinity
     s.nextSeed = 0
@@ -517,7 +522,7 @@ describe('game', () => {
     expect(catchPuff(s, first.id).ok).toBe(true)
     expect(plant(s, s.seeds[0].id, 25).ok).toBe(true) // one flower, no seeds: still quick
     tick(s, 0.1, Infinity, noLuck)
-    expect(s.nextSeed).toBeCloseTo(FIRST_SEED_SECONDS - 0.1)
+    expect(s.nextSeed).toBeCloseTo(FIRST_SEED_WAITS[1] - 0.1)
     s.nextSeed = 0
     tick(s, 0.1, Infinity, noLuck)
     const second = s.puffs.find((p) => p.seed)!
@@ -525,12 +530,13 @@ describe('game', () => {
     expect(catchPuff(s, second.id).ok).toBe(true) // a flower and a seed: two
     tick(s, 0.1, Infinity, noLuck)
     expect(s.nextSeed).toBeCloseTo(SEED_SECONDS - 0.1)
-    expect(SEED_SECONDS).toBeGreaterThanOrEqual(100 * FIRST_SEED_SECONDS)
+    expect(SEED_SECONDS).toBeGreaterThanOrEqual(10 * FIRST_SEED_WAITS[1])
   })
 
   it('seeds drift in from the meadow: caught, an unknown seed grows into a Common Daisy and gets its name', () => {
     const s = newGame()
     s.nextPuff = Infinity
+    s.nextSeed = 2
     tick(s, 3, Infinity, noLuck)
     const drifting = s.puffs.filter((p) => p.seed)
     expect(drifting).toHaveLength(1)
@@ -538,8 +544,8 @@ describe('game', () => {
     drifting[0].age = PUFF_SECONDS / 2 // over the field
     expect(catchPuff(s, drifting[0].id).ok).toBe(true)
     expect(s.seeds).toEqual([expect.objectContaining({ species: 'common-daisy', label: 'Unknown seed' })])
-    // One at a time: the next comes FIRST_SEED_SECONDS after the last is gone, while you have fewer than two.
-    tick(s, FIRST_SEED_SECONDS - 0.5, Infinity, noLuck)
+    // One at a time: the second comes FIRST_SEED_WAITS[1] after the first is gone.
+    tick(s, FIRST_SEED_WAITS[1] - 0.5, Infinity, noLuck)
     expect(s.puffs.some((p) => p.seed)).toBe(false)
     tick(s, 1, Infinity, noLuck)
     const second = s.puffs.find((p) => p.seed)!
@@ -617,24 +623,32 @@ describe('game', () => {
     const s = pathField({ 23: ['red-tulip', true], 24: ['yellow-tulip', true] })
     const nectar = plotNectar(s)
     leg(s, luck)
-    expect(bee(s).carry).toBe('red-tulip')
+    expect(carry(bee(s))).toBe('red-tulip')
     leg(s, luck)
     // Plain pollen never makes a hybrid, however lucky: the seed is one of the parents.
     expect(seedOff(s, 24)).toEqual({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip', parents: ['yellow-tulip', 'red-tulip'] })
-    expect(s.plots[24]!.resting).toBe(SEED_REST_SECONDS)
+    expect(s.plots[24]!.resting).toBe(seedRestOf('yellow-tulip'))
     expect(inBloom(s.plots[24])).toBe(true)
-    expect(bee(s).carry).toBeNull() // the bee leaves its pollen there
+    expect(bee(s).dust?.species).toBe('yellow-tulip') // it left the red there and took the yellow's
     expect(s.honey).toBe(0) // nectar only turns to honey at home
     leg(s, luck)
-    expect(bee(s).carry).toBeNull() // the red is still filling on the way back: no pollen to pick up
+    // Back at the red, still filling: the yellow's pollen is left there all the same, and pollinates it.
+    expect(seedOff(s, 23)).toMatchObject({ species: 'red-tulip', label: 'Red Tulip × Yellow Tulip' })
+    expect(bee(s).dust).toBeUndefined() // nothing to take from a filling flower
     leg(s, luck)
-    expect(s.honey).toBeCloseTo(nectar[23] + nectar[24]) // home: the whole trip's pollen (23 had not refilled the second time)
-    expect(seedOff(s, 23)).toBeUndefined()
-    // Next rounds: the yellow rests, and the red never pollinates itself.
-    tick(s, 8 * BEE_LEG_SECONDS, Infinity, luck)
-    expect(s.plots[24]!.resting).toBeGreaterThan(0) // still resting: no second seed
-    expect(flowerSeeds(s).length).toBeLessThanOrEqual(1)
-    expect(seedOff(s, 23)).toBeUndefined()
+    expect(s.honey).toBeCloseTo(nectar[24]) // home with what its basket of one holds: the yellow's
+    // While both rest, no more seeds.
+    s.puffs = []
+    for (const i of [23, 24]) s.plots[i]!.resting = 1e9
+    tick(s, 4 * BEE_LEG_SECONDS, Infinity, luck)
+    expect(flowerSeeds(s)).toHaveLength(0)
+    // A resting flower still gives pollen, which can make the other seed.
+    delete s.plots[24]!.resting
+    for (const i of [23, 24]) s.plots[i]!.idle = 1e9
+    leg(s, luck)
+    expect(bee(s).dust?.species).toBe('red-tulip') // from the resting red
+    leg(s, luck)
+    expect(seedOff(s, 24)).toMatchObject({ label: 'Yellow Tulip × Red Tulip' })
   })
 
   it('once the hive learns Rich pollen, a flower in a bed gives rich pollen, which makes a hybrid; pollinated, it stays in its bed', () => {
@@ -644,27 +658,27 @@ describe('game', () => {
     const plainBed = pathField(bed)
     leg(plainBed, luck)
     leg(plainBed, luck)
-    expect(bee(plainBed).carry).toBe('yellow-tulip')
-    expect(bee(plainBed).rich).toBeUndefined()
+    expect(carry(bee(plainBed))).toBe('yellow-tulip')
+    expect(bee(plainBed).bag![0].rich).toBeUndefined()
     const s = pathField(bed)
     s.hives[0].skills['rich-nectar'] = 1
     leg(s, luck)
     leg(s, luck)
-    expect(bee(s)).toMatchObject({ carry: 'yellow-tulip', rich: true })
+    expect(bee(s).bag).toEqual([expect.objectContaining({ species: 'yellow-tulip', rich: true })])
     // Rich pollen brought to a red tulip makes a Parrot Tulip.
     const r = pathField({ 23: ['red-tulip', true] })
-    Object.assign(bee(r), { carry: 'yellow-tulip', carryFrom: 25, rich: true })
+    bee(r).dust = { species: 'yellow-tulip', from: 25, rich: true }
     leg(r, luck)
     expect(seedOff(r, 23)).toMatchObject({ species: 'parrot-tulip', label: 'Red Tulip × rich Yellow Tulip' })
     // A bed flower that gets pollen of its own family is pollinated like any other, and leaves its bed.
     const t = pathField({ 23: ['red-tulip', true], ...bed })
     expect(honeyMultipliers(t)[25]).toBeGreaterThan(1)
     leg(t, luck)
-    expect(bee(t)).toMatchObject({ carry: 'red-tulip' })
-    expect(bee(t).rich).toBeUndefined()
+    expect(bee(t).bag).toEqual([expect.objectContaining({ species: 'red-tulip' })])
+    expect(bee(t).bag![0].rich).toBeUndefined()
     leg(t, luck)
     expect(seedOff(t, 24)).toMatchObject({ species: 'yellow-tulip', label: 'Yellow Tulip × Red Tulip' })
-    expect(bee(t).carry).toBeNull()
+    expect(carry(bee(t))).toBe('yellow-tulip')
     expect(honeyMultipliers(t)[25]).toBeGreaterThan(1) // the bed stays whole
     // The same cross with plain pollen (no bed) gives no hybrid.
     const u = pathField({ 23: ['red-tulip', true], 24: ['yellow-tulip', true] })
@@ -678,11 +692,11 @@ describe('game', () => {
     leg(s)
     leg(s)
     expect(seedOff(s, 24)).toBeUndefined()
-    expect(bee(s).carry).toBe('red-tulip')
+    expect(carry(bee(s))).toBe('red-tulip')
     s.plots[23]!.idle = flowerFill(hive(s), 'red-rose') // full again
     leg(s)
     expect(seedOff(s, 23)).toBeUndefined() // tulip pollen does nothing for a rose
-    expect(bee(s).carry).toBe('red-rose')
+    expect(carry(bee(s))).toBe('red-rose')
   })
 
   it('empty patches and sprouts change nothing, and crosses need no honey', () => {
@@ -731,9 +745,9 @@ describe('game', () => {
     expect(plotNectar(s)[24]).toBeGreaterThan(0)
     expect(flowerSeeds(s)).toHaveLength(1)
     expect(seedOff(s, 24)).toMatchObject({ species: 'red-tulip', label: 'Red Tulip × Red Tulip' })
-    // While it rests, the bee still crosses it but no seed comes.
+    // While it rests, the bee still crosses it but no seed comes from it.
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(flowerSeeds(s)).toHaveLength(1)
+    expect(flowerSeeds(s).filter((p) => p.at === 24)).toHaveLength(1)
     // Rested, it seeds again; with the bag full it doesn't, and doesn't rest either.
     tick(s, SEED_REST_SECONDS, Infinity, noLuck)
     expect(s.plots[24]!.resting).toBeDefined()
@@ -761,7 +775,6 @@ describe('game', () => {
     tick(s, 3600, Infinity, noLuck)
     expect(inBloom(s.plots[24])).toBe(true)
     expect(s.honey).toBeGreaterThan(0)
-    expect(seedOff(s, 23)).toBeUndefined()
   })
 
   it('the hive takes its patch for good: nothing is planted or moved there', () => {
@@ -836,13 +849,13 @@ describe('family mechanics', () => {
   it('staining pollen: a bee keeps lily pollen past flowers of other families', () => {
     const s = pathField({ 23: ['madonna-lily', true], 24: ['dog-rose', true] })
     leg(s)
-    expect(bee(s).carry).toBe('madonna-lily')
+    expect(carry(bee(s))).toBe('madonna-lily')
     leg(s)
-    expect(bee(s).carry).toBe('madonna-lily') // the rose did not replace it
+    expect(carry(bee(s))).toBe('madonna-lily') // the rose did not replace it
     const t = pathField({ 23: ['red-tulip', true], 24: ['dog-rose', true] })
     leg(t)
     leg(t)
-    expect(bee(t).carry).toBe('dog-rose') // other pollen is replaced as usual
+    expect(carry(bee(t))).toBe('dog-rose') // other pollen is replaced as usual
   })
 
 })
@@ -890,27 +903,31 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'worker-bee').ok).toBe(true)
     expect(s.honey).toBe(5)
     expect(h.bees).toHaveLength(1)
-    expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // 25 pollen
+    expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // 15 pollen
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false) // needs More bees, before it on its spoke
     // Prices: a ring-1 cell's first rank is PRICE_BASE, each ring out PRICE_RING times more, each rank PRICE_RANK.
     expect(skillPrice(hiveSkill('longer-paths'), 0)).toBe(PRICE_BASE)
     expect(skillPrice(hiveSkill('longer-paths'), 1)).toBe(PRICE_BASE * PRICE_RANK)
     expect(skillPrice(hiveSkill('quick-wings'), 0)).toBe(PRICE_BASE * PRICE_RING)
-    s.honey = 1000
+    s.honey = 5000
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
-    expect(s.honey).toBe(1000 - PRICE_BASE)
+    expect(s.honey).toBe(5000 - LONGER_PATHS_PRICE) // the first Longer paths is priced by hand, to come soon
     expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-ripening').ok).toBe(false) // Blooms: Tending and Quick fill first
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
-    // The middle is the hive, no skill: the Worker bee touches it, and the regions its bees work in
-    // need it; Gatherers and Pull don't.
-    expect(touching(hiveCell('worker-bee-1')!.at, [0, 0])).toBe(true)
+    // The middle is the hive, no skill. Only the heads of the comb touch it: the Worker bee, which all
+    // a bee does needs, and Linger, for the drifting pollen, which needs none.
+    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'worker-bee-1'])
     expect(cantLearn({ skills: {} }, 'longer-paths')).toBe('Learn Worker bee first.')
-    expect(cantLearn({ skills: {} }, 'gatherers')).toBeNull()
+    expect(cantLearn({ skills: {} }, 'gatherers')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'linger')).toBeNull()
+    // And everything needing the Worker bee grows out of it, never from the pull's cells.
+    const pull = new Set(['linger', 'hive-pull', 'pull-strength'])
+    for (const c of HIVE_CELLS)
+      if (!pull.has(c.skill)) expect(HIVE_CELLS.some((o) => pull.has(o.skill) && touching(o.at, c.at)), c.id).toBe(false)
   })
 
   it('the comb: one cell per rank, each bought once it touches the hive or a cell the hive has', () => {
@@ -929,12 +946,12 @@ describe('hive skills', () => {
         }
     }
     expect(reached.size).toBe(HIVE_CELLS.length)
-    // Bumblebees sit just past More bees or Quick wings: either one will do.
+    // Bumblebees sit just past the last More bees.
     const s = field({})
     s.hives = [newHive(24, 'right')]
     s.honey = 1e9
     expect(learnHiveSkill(s, 24, 'bumblebee').ok).toBe(false) // the hive has its Worker bee: not touching yet
-    expect(learnHiveSkill(s, 24, 'more-bees').ok).toBe(true)
+    for (let k = 0; k < 3; k++) expect(learnHiveSkill(s, 24, 'more-bees').ok).toBe(true)
     expect(learnHiveSkill(s, 24, 'bumblebee').ok).toBe(true)
     expect(hive(s).skills['quick-wings']).toBeUndefined()
     // The species still evolve in order, wherever the comb reaches.
@@ -950,27 +967,34 @@ describe('hive skills', () => {
     expect(cellPrice(hiveCell('linger-1')!)).toBe(PRICE_BASE)
     expect(cellPrice(hiveCell('linger-2')!)).toBe(PRICE_BASE * PRICE_STEP)
     expect(cellPrice(hiveCell('gatherers-1')!)).toBe(PRICE_BASE * 40)
+    // Each cell tells only what it does: no list of the cells after it.
+    for (const c of HIVE_CELLS) {
+      const text = cellEffect(hiveSkill(c.skill), cellsOf(c.skill).indexOf(c) + 1)
+      expect(text).not.toMatch(/undefined|NaN|, then /)
+    }
+    // The first minutes: Worker bee, Longer paths, a basket for two, then Seeding.
+    expect([WORKER_BEE_PRICE, cellPrice(hiveCell('longer-paths-1')!), cellPrice(hiveCell('baskets-1')!), SEEDING_PRICE]).toEqual([10, 15, 20, 25])
+    const reach = { skills: { 'worker-bee': 1, 'longer-paths': 1 } }
+    expect(cantLearnCell(reach, 'baskets-1')).toBeNull() // next to Longer paths
     expect(cellPrice(hiveCell('orchid-bee-1')!)).toBeGreaterThan(1e6)
     expect(cellsOf('gatherers')).toHaveLength(10)
     // Ranks from before the comb fill a skill's innermost cells.
     expect([...ownedCells({ skills: { 'quick-wings': 2 } })]).toEqual(['quick-wings-1', 'quick-wings-2'])
   })
 
-  it('a bee takes only as many flowers\' pollen a trip as its basket holds, and still carries pollen past the rest', () => {
-    const s = field({ 25: ['common-daisy', true], 26: ['red-tulip', true], 27: ['yellow-tulip', true] })
+  it('a basket brings home the newest pollen it holds; crossing always takes the last flower\'s pollen to the next', () => {
+    const s = field({ 25: ['common-daisy', true], 26: ['common-daisy', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
-    h.skills = { 'worker-bee': 1, 'longer-paths': 2, seeding: 1 }
-    resetBees(h)
-    tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // 25, 26, 27: only the daisy's pollen is taken
-    expect(bee(s).loads).toBe(1)
-    expect(pollenReady(s.plots[26]!)).toBe(true) // the red's is left for the wind (or another bee)
-    expect(seedOff(s, 27)).toBeDefined() // but the bee still carried it to the yellow
-    tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // home
-    expect(s.honey).toBeCloseTo(plotNectar(s)[25])
-    expect(bee(s).loads).toBe(0)
-    h.skills.baskets = 1
+    h.skills = { 'worker-bee': 1, 'longer-paths': 1, seeding: 1, baskets: 1 }
     expect(BASKETS[1]).toBe(2)
+    resetBees(h)
+    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // 25, then 26
+    expect(seedOff(s, 26)).toBeDefined() // a basket of two still crosses neighbours
+    expect(bee(s).bag!.map((p) => p.from)).toEqual([25, 26])
+    tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // back past 25 (full again: a third) and home
+    expect(s.honey).toBeCloseTo(2 * plotNectar(s)[25]) // only two fit
+    expect(bee(s).bag).toBeUndefined()
   })
 
   it('quick fill fills flowers sooner; sweet visits and rich nectar make pollen worth more', () => {
@@ -993,6 +1017,24 @@ describe('hive skills', () => {
     hive(t).skills = { ...h.skills }
     expect(inBed(t)[23]).toBe(true)
     expect(pollenWorth(t, 23)).toBeCloseTo(2 * plotNectar(t)[23] * combMult(hive(t)))
+  })
+
+  it('a flower is in one bed at most: a second bed sharing it stands only once the first breaks', () => {
+    // Two daisy Ls sharing the patch at row 2, column 1: A down column 0, B down column 1.
+    const at = (r: number, c: number) => r * FIELD_SIDE + c
+    const A = [at(0, 0), at(1, 0), at(2, 0), at(2, 1)]
+    const B = [at(0, 1), at(1, 1), at(2, 1), at(2, 2)]
+    const s = field(Object.fromEntries([...A, ...B].map((i) => [i, ['common-daisy', true]])))
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.standing).toEqual([{ family: 'daisy', at: A }]) // found first; B shares a flower with it
+    expect(B.filter((i) => inBed(s)[i])).toEqual([at(2, 1)])
+    // B standing first keeps A out instead.
+    s.standing = [{ family: 'daisy', at: B }]
+    expect(bedsOn(s)).toEqual([{ family: 'daisy', at: B }])
+    // Pull a flower from B: it breaks, and A forms.
+    s.plots[at(0, 1)] = null
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.standing).toEqual([{ family: 'daisy', at: A }])
   })
 
   it('a bed shape is found the first time its flowers stand in it, and stays found', () => {
@@ -1018,7 +1060,8 @@ describe('hive skills', () => {
     expect(teach(s, 24, 'longer-paths').ok).toBe(true)
     expect(hivePaths(h)).toEqual([[25, 26]])
     expect(setBeePath(s, 24, 0, { shape: 'line', way: 'left' }).ok).toBe(true) // turned for free
-    expect(bee(s)).toMatchObject({ stop: 0, carry: null, nectar: 0 })
+    expect(bee(s)).toMatchObject({ stop: 0 })
+    expect(bee(s).bag).toBeUndefined()
     expect(beeRoute(h, bee(s))).toEqual([23, 22, 23, 24])
     expect(pathName(h, bee(s).path)).toBe('left, 2 long')
     expect(setBeePath(s, 24, 0, { shape: 'line', way: 'left' }).ok).toBe(false) // already on it
@@ -1152,7 +1195,7 @@ describe('hive skills', () => {
     expect(h.bees.map((b) => b.path.way)).toEqual(['right', 'down']) // a new bee flies the next way round
     expect(setBeePath(s, 24, 1, { shape: 'line', way: 'left' }).ok).toBe(true)
     tick(s, BEE_LEG_SECONDS, Infinity, noLuck)
-    expect(h.bees.map((b) => b.carry)).toEqual(['dog-rose', 'red-tulip'])
+    expect(h.bees.map(carry)).toEqual(['dog-rose', 'red-tulip'])
     tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // two trips each, home with pollen; the second finds the flower refilling
     expect(s.honey).toBeCloseTo(plotNectar(s)[25] + plotNectar(s)[23])
   })
@@ -1160,7 +1203,7 @@ describe('hive skills', () => {
   it('quick wings fly faster, and Quick seeding lets a flower seed again sooner', () => {
     const s = pathField({ 23: ['red-tulip', true], 24: ['red-tulip', true] })
     const h = hive(s)
-    h.skills = { 'worker-bee': 1, baskets: 3, 'longer-paths': 1, 'more-bees': 1 }
+    h.skills = { 'worker-bee': 1, 'longer-paths': 1, 'more-bees': 1 }
     resetBees(h)
     h.bees[1].asleep = true // only the first bee in this test
     s.honey = 5000
@@ -1170,7 +1213,7 @@ describe('hive skills', () => {
     teach(s, 22, 'quick-ripening')
     leg(s)
     leg(s) // the first leg is the old length, the second a quicker one: the cross happened a little before
-    expect(s.plots[24]!.resting).toBeCloseTo(SEED_REST_SECONDS * 0.75 - (BEE_LEG_SECONDS - BEE_LEG_SECONDS / 1.25))
+    expect(s.plots[24]!.resting).toBeCloseTo(seedRestOf('red-tulip') * 0.75 - (BEE_LEG_SECONDS - BEE_LEG_SECONDS / 1.25))
     expect(seedOff(s, 24)).toBeDefined()
   })
 
@@ -1401,30 +1444,29 @@ describe('pollen', () => {
     expect([p.from[0], p.to[0], p.honey]).toEqual([-1.5, FIELD_SIDE + 0.5, WILD_PUFF_HONEY]) // a patch out in the meadow
     expect(p.age).toBeCloseTo(0.5)
     expect(puffSpot(p)[0]).toBeCloseTo(-1.5 + (FIELD_SIDE + 2) * (0.5 / PUFF_SECONDS))
-    expect(s.nextPuff).toBeCloseTo(WILD_PUFF_SECONDS) // waits while the puff is on the field
+    expect(s.nextPuff).toBeCloseTo(WILD_PUFF_SECONDS - 0.5) // the next comes WILD_PUFF_SECONDS after it
     // Out in the meadow it fades in and can't be caught yet; over the fence it can.
     expect(puffShown(p)).toBeGreaterThan(0)
     expect(puffShown(p)).toBeLessThan(1)
     expect(catchPuff(s, p.id).ok).toBe(false)
     tick(s, 2, Infinity, () => 0.5)
-    expect(s.puffs).toHaveLength(1) // one at a time
+    expect(s.puffs).toHaveLength(2) // more blow in meanwhile
     expect(puffShown(p)).toBe(1)
     expect(catchPuff(s, p.id).ok).toBe(true)
     expect(s.honey).toBe(WILD_PUFF_HONEY)
     expect(s.hives[0].made).toBe(WILD_PUFF_HONEY) // it counts toward evolving
     expect(catchPuff(s, p.id).ok).toBe(false) // already caught
-    tick(s, WILD_PUFF_SECONDS - 0.5, Infinity, noLuck)
-    expect(s.puffs).toHaveLength(0) // the gap starts once it is caught
-    tick(s, 1, Infinity, noLuck)
-    expect(s.puffs).toHaveLength(1)
-    // Missed, it blows away after PUFF_SECONDS, and the next comes WILD_PUFF_SECONDS later.
-    tick(s, PUFF_SECONDS, Infinity, () => 0.5)
-    expect(s.puffs).toHaveLength(0)
-    tick(s, WILD_PUFF_SECONDS, Infinity, () => 0.5)
-    expect(s.puffs).toHaveLength(1)
-    // Hours offline make at most the one still drifting at the end.
+    // Never more than WILD_PUFFS_AT_ONCE drifting: missed, they blow away after PUFF_SECONDS.
+    let most = 0
+    for (let k = 0; k < 400; k++) {
+      tick(s, 0.1, Infinity, () => 0.5)
+      most = Math.max(most, s.puffs.length)
+    }
+    expect(most).toBe(WILD_PUFFS_AT_ONCE)
+    // Hours offline leave at most WILD_PUFFS_AT_ONCE drifting.
     tick(s, 3600, Infinity, () => 0.5)
-    expect(s.puffs.length).toBeLessThanOrEqual(1)
+    expect(s.puffs.length).toBeLessThanOrEqual(WILD_PUFFS_AT_ONCE)
+    expect(s.puffs.every((x) => x.age < PUFF_SECONDS)).toBe(true)
   })
 
   it('a golden puff is worth GOLDEN_HONEY', () => {
@@ -1434,7 +1476,7 @@ describe('pollen', () => {
     expect(s.honey).toBe(GOLDEN_HONEY)
   })
 
-  it('a flower fills, then waits full for a bee: its pollen never blows away by itself', () => {
+  it('a flower fills, then waits full for a bee; left long enough, the wind loosens its pollen', () => {
     const s = pathField({ 23: ['red-tulip', true], 10: ['red-tulip', true] })
     s.plots[10]!.idle = 0
     expect(pollenReady(s.plots[10]!)).toBe(false) // just emptied: filling
@@ -1442,9 +1484,17 @@ describe('pollen', () => {
     expect(pollenReady(s.plots[10]!)).toBe(false)
     tick(s, 2, Infinity, noLuck)
     expect(pollenReady(s.plots[10]!)).toBe(true) // full, and waiting
-    tick(s, 600, Infinity, noLuck)
-    expect(pollenReady(s.plots[10]!)).toBe(true) // still waiting
-    expect(s.puffs.filter((p) => p.at !== undefined)).toHaveLength(0) // nothing blew away
+    const worth = pollenWorth(s, 10)
+    const full = plotFill(s, 10) // a tulip fills in twice a daisy's time
+    s.plots[10]!.idle = full
+    tick(s, WIND_SECONDS - 1, Infinity, noLuck)
+    expect(pollenReady(s.plots[10]!, 0, full)).toBe(true) // still waiting
+    expect(s.puffs.filter((p) => p.at === 10)).toHaveLength(0)
+    tick(s, 2, Infinity, noLuck)
+    const blown = s.puffs.filter((p) => p.at === 10)
+    expect(blown).toHaveLength(1) // the wind took it: a puff for you to catch, worth less than a bee brings
+    expect(blown[0].honey).toBeCloseTo(worth * WIND_SHARE)
+    expect(pollenReady(s.plots[10]!, 0, full)).toBe(false) // filling again
     // A flower that has just bloomed fills first.
     const t = field({ 30: 'common-daisy' })
     tick(t, plotTimeToBloom(t, 30) + FILL_SECONDS / 2, 0, noLuck)
@@ -1452,7 +1502,7 @@ describe('pollen', () => {
     expect(pollenReady(t.plots[30]!)).toBe(false)
   })
 
-  it('Knock loose: as a bee takes a flower\'s pollen it shakes a share loose as a puff, on top', () => {
+  it('Knock loose: as a bee takes a flower\'s pollen it may shake some loose as a puff, on top; Heavy knocks make it worth more', () => {
     const s = pathField({ 23: ['red-tulip', true] })
     s.nextPuff = Infinity
     s.nextSeed = Infinity
@@ -1462,11 +1512,23 @@ describe('pollen', () => {
     s.plots[23]!.idle = FILL_SECONDS
     expect(learnHiveSkill(s, 22, 'sweet-visits').ok).toBe(false) // Knock loose comes first on the Pollen spoke
     expect(teach(s, 22, 'knock-loose').ok).toBe(true)
-    leg(s) // home
-    leg(s) // back at 23, full again
+    for (let k = 0; k < 8; k++) leg(s, () => 0.9) // unlucky rolls knock nothing loose
+    expect(s.puffs.filter((p) => p.at === 23)).toHaveLength(0)
+    for (let k = 0; k < 8 && !s.puffs.some((p) => p.at === 23); k++) leg(s, () => KNOCK_CHANCE[1] / 2) // a lucky one does
     const off = s.puffs.filter((p) => p.at === 23)
     expect(off).toHaveLength(1)
-    expect(off[0].honey).toBeCloseTo(worth * KNOCK[1])
+    expect(off[0].honey).toBeCloseTo(worth * KNOCK_WORTH[0])
+    // Shaking beds: a knock on a flower in a bed shakes all its full flowers' pollen loose.
+    const b = pathField({ 23: ['common-daisy', true], 30: ['common-daisy', true], 37: ['common-daisy', true], 38: ['common-daisy', true] })
+    b.nextPuff = Infinity
+    hive(b).skills = { ...hive(b).skills, 'knock-loose': 1, 'shake-beds': 1 }
+    expect(inBed(b)[23]).toBe(true)
+    leg(b, () => 0) // to 23, lucky
+    expect(b.puffs.map((p) => p.at).sort()).toEqual([23, 30, 37, 38])
+    expect(pollenReady(b.plots[37]!, 0, plotFill(b, 37))).toBe(false) // shaken empty
+    // Heavy knocks make it worth more.
+    expect(teach(s, 22, 'knock-worth').ok).toBe(true)
+    expect(knockWorth(hive(s))).toBe(KNOCK_WORTH[1])
   })
 
   it('a bee only takes pollen that has filled: it empties a flower on the first visit after it is full', () => {
@@ -1486,12 +1548,17 @@ describe('pollen', () => {
     expect(flowerFill(undefined, 'red-tulip')).toBe(FILL_SECONDS * FILL_STEP)
     const s = pathField({ 23: ['common-daisy', true] })
     s.plots[23]!.idle = 1
-    expect(pollenIn(s, s.plots[23]!)).toBe(FILL_SECONDS - 1)
+    expect(pollenIn(s, 23)).toBe(FILL_SECONDS - 1)
     hive(s).skills.buzzing = 2
     hive(s).bees[0].left = 0.001
     tick(s, 0.001, Infinity, noLuck) // the bee reaches 23 while it fills
-    expect(pollenIn(s, s.plots[23]!)).toBeCloseTo((FILL_SECONDS - 1) * (1 - BUZZ[2]), 1)
-    expect(bee(s).carry).toBeNull() // nothing to pick up while filling
+    expect(pollenIn(s, 23)).toBeCloseTo((FILL_SECONDS - 1) * (1 - BUZZ[2]), 1)
+    // Quick fill only speeds flowers some bee flies over.
+    hive(s).skills['quick-fill'] = 1
+    s.plots[40] = { id: 99, species: 'common-daisy', growth: 1e9, idle: 0 }
+    expect(plotFill(s, 23)).toBeCloseTo(FILL_SECONDS * QUICK_FILL)
+    expect(plotFill(s, 40)).toBe(FILL_SECONDS)
+    expect(carry(bee(s))).toBeNull() // nothing to pick up while filling
   })
 
   it('paused, the garden stands still: nothing grows, fills, drifts or flies, and pollen can\'t be caught', () => {
@@ -1534,18 +1601,27 @@ describe('pollen', () => {
     for (let t = 0; t < seconds; t += 0.1) tick(s, 0.1, Infinity, noLuck)
   }
 
-  it('a first gatherer flies slowly; Gatherer wings speed it up', () => {
+  it('a first gatherer outflies drifting pollen, even pollen blowing away from it; Gatherer wings make it faster', () => {
+    // Wild pollen blowing across the field, away from the hive (on patch 22: column 1, row 3).
+    const away = (): Puff => ({ id: 500, from: [1.5, 3], to: [FIELD_SIDE + 0.5, 3], age: 0, honey: 1 })
     const s = still({ gatherers: 1 })
-    s.puffs = [{ id: 500, from: [1, 0], to: [1, 0], age: 0, honey: 1, life: 600 }] // three patches up from the hive (1, 3)
-    run(s, 2)
-    const g = hive(s).gatherers![0]
-    expect(3 - g.y).toBeCloseTo(2 * GATHERER_SPEED[0], 0)
-    expect(GATHERER_SPEED[0]).toBeLessThan(1)
-    expect(hiveSkill('gatherer-wings')).toMatchObject({ spoke: 'gatherers', ring: 2 })
+    s.puffs = [away()]
+    const drift = (FIELD_SIDE + 0.5 - 1.5) / PUFF_SECONDS
+    expect(GATHERER_SPEED[0]).toBeGreaterThan(2 * drift)
+    run(s, 3)
+    expect(s.puffs).toHaveLength(0) // caught
+    run(s, 3)
+    expect(s.honey).toBe(1) // and brought home: full, it flies straight back
+    // Faster with wings: caught sooner.
     const t = still({ gatherers: 1, 'gatherer-wings': 3 })
-    t.puffs = [{ id: 500, from: [1, 0], to: [1, 0], age: 0, honey: 1, life: 600 }]
-    run(t, 2)
-    expect(t.puffs).toHaveLength(0) // caught already
+    t.puffs = [away()]
+    run(t, 1)
+    expect(t.puffs).toHaveLength(0)
+    // It leaves alone pollen it could never reach before it is gone.
+    const u = still({ gatherers: 1 })
+    u.puffs = [{ ...away(), from: [6, 6], to: [6.2, 6], age: PUFF_SECONDS - 0.5 }]
+    run(u, 0.3)
+    expect(hive(u).gatherers![0].target).toBeUndefined()
   })
 
   it('pollen weighs about its flower\'s level', () => {
@@ -1554,50 +1630,65 @@ describe('pollen', () => {
   })
 
   it('gatherer bees fly out for pollen they can lift and bring it home once their basket is full', () => {
-    const s = still({ gatherers: 1, 'gatherer-wings': 3 })
+    const s = still({ gatherers: 1 })
     s.puffs = [
-      { id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }, // light, two patches up
+      { id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }, // light, two patches up and across
       { id: 501, from: [5, 3], to: [5, 3], age: 0, honey: 50, life: 60 }, // weight 2: too heavy
     ]
-    run(s, 1)
+    run(s, 0.5)
     const g = hive(s).gatherers!
     expect(g).toHaveLength(1)
     expect(g[0].target).toBe(500)
     expect(g[0].y).toBeLessThan(3)
-    run(s, 2)
+    run(s, 1)
     expect(s.puffs.map((p) => p.id)).toEqual([501]) // caught: one fills its basket, so it goes home
     expect(s.honey).toBe(0)
-    run(s, 2)
+    run(s, 1.5)
     expect(s.honey).toBe(4) // home with it
+    expect(hive(s).gatherers![0].rest).toBeGreaterThan(GATHERER_REST - 1.5) // and resting in the hive
+    expect(gathererRest(hive(s))).toBe(GATHERER_REST)
+    expect(gathererRest({ skills: { 'gatherer-rest': 2 } })).toBe(GATHERER_REST - QUICK_REST[0] - QUICK_REST[1]) // each cell cuts its seconds
     run(s, 5)
     expect(s.puffs.map((p) => p.id)).toEqual([501]) // it can't lift the heavy one
     expect(learnHiveSkill(s, 22, 'strong-legs').ok).toBe(false) // Gatherer baskets first
     hive(s).skills['gatherer-baskets'] = 1
     hive(s).skills['strong-legs'] = 1
-    run(s, 4)
+    run(s, 8)
     expect(s.puffs).toHaveLength(0)
-    expect(s.honey).toBe(4) // basket holds two: it waits for more before going home
-    expect(hive(s).gatherers![0].load).toEqual([50])
+    expect(s.honey).toBe(54) // nothing more to catch: it brings home what it has
   })
 
-  it('the hive pulls pollen in, harder close by, and light pollen faster than heavy', () => {
+  it('the hive pulls pollen in: its first cell only light pollen lying round the hive, in a puff\'s drift', () => {
     const s = still({ linger: 1, 'hive-pull': 1 })
     s.puffs = [
       // The hive is on patch 22: column 1, row 3.
-      { id: 500, from: [1, 1], to: [1, 1], age: 0, honey: 4, life: 60 }, // weight 1, two patches up
-      { id: 501, from: [1, 5], to: [1, 5], age: 0, honey: 50, life: 60 }, // weight 2, two patches down
-      { id: 502, from: [1, 0], to: [1, 0], age: 0, honey: 0, seed: 'common-daisy', life: 60 }, // seeds are yours
+      { id: 500, from: [2, 2], to: [2, 2], age: 0, honey: 4 }, // weight 1, on the patch up and right of the hive
+      { id: 501, from: [2, 4], to: [2, 4], age: 0, honey: 5000 }, // weight 4: too heavy to come in time
+      { id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4 }, // two patches up: out of reach
+      { id: 503, from: [1, 2], to: [1, 2], age: 0, honey: 0, seed: 'common-daisy' }, // seeds are yours
     ]
-    run(s, 2)
-    const [light, heavy] = [puffSpot(s.puffs[0])[1], puffSpot(s.puffs[1])[1]]
-    expect(3 - light).toBeLessThan(1) // more than half way in
-    expect(heavy - 3).toBeGreaterThan(1.3) // under half as far
-    expect(puffSpot(s.puffs[2])).toEqual([1, 0])
-    run(s, 2)
-    expect(s.honey).toBe(4) // the light one reached the hive
-    run(s, 4)
-    expect(s.honey).toBe(54)
-    expect(s.puffs.map((p) => p.id)).toEqual([502])
+    run(s, PUFF_SECONDS - 0.2)
+    expect(s.honey).toBe(4) // only the light one beside the hive came in
+    expect(puffSpot(s.puffs.find((p) => p.id === 502)!)).toEqual([1, 1]) // out of reach: not moved at all
+    expect(puffSpot(s.puffs.find((p) => p.id === 503)!)).toEqual([1, 2])
+    // Further reach takes it.
+    const t = still({ linger: 1, 'hive-pull': 2 })
+    t.puffs = [{ id: 502, from: [1, 1], to: [1, 1], age: 0, honey: 4 }]
+    run(t, PUFF_SECONDS * LINGER[1] - 0.2)
+    expect(t.puffs).toHaveLength(0)
+    // Strong pull without Hive pull does nothing.
+    expect(pullStrength({ skills: { 'pull-strength': 3 } })).toBe(0)
+    expect(cellPrice(hiveCell('hive-pull-1')!)).toBeGreaterThan(10_000)
+  })
+
+  it('fully learned, the pull brings light pollen in from the field\'s edge, but the heaviest is always yours to catch', () => {
+    const s = still({ linger: LINGER.length - 1, 'hive-pull': PULL_REACH.length - 1, 'pull-strength': PULL.length - 1 })
+    const far = (id: number, honey: number): Puff => ({ id, from: [6, 6], to: [6, 6], age: 0, honey, life: puffLife(hive(s)) })
+    s.puffs = [far(500, 500), far(501, 5000)] // weights 3 and 4, in the far corner
+    expect(s.puffs.map(puffWeight)).toEqual([3, 4])
+    run(s, puffLife(hive(s)) - 0.2)
+    expect(s.honey).toBe(500)
+    expect(s.puffs.map((p) => p.id)).toEqual([501]) // still drifting: catch it yourself
   })
 
   it('Linger keeps pollen drifting longer, and past MOST_PUFFS the oldest fade out early', () => {
@@ -1729,7 +1820,7 @@ describe('old saves', () => {
     expect(toBeePaths(s)).toBe(3)
     expect(s.version).toBe(30)
     expect(h.bees.map((b) => b.path)).toEqual([{ shape: 'line', way: 'left' }, { shape: 'line', way: 'down' }])
-    expect(h.skills).toEqual({ 'worker-bee': 1, baskets: 3, 'longer-paths': 1, 'more-bees': 1, seeding: 1 }) // (the test hive's own Seeding)
+    expect(h.skills).toEqual({ 'worker-bee': 1, 'longer-paths': 1, 'more-bees': 1, seeding: 1 }) // (the test hive's own Seeding)
   })
 
   it('version 28 loses foraging: its honeycombs come back out of the foraging skills, to use again', () => {
@@ -1803,8 +1894,16 @@ describe('old saves', () => {
 })
 
 describe('pacing', () => {
-  it('the first seed drifts in within seconds', () => {
-    expect(newGame().nextSeed).toBeLessThanOrEqual(FIRST_SEED_SECONDS)
+  it('the first seed drifts in about when you have caught pollen for a Worker bee, the second some while later', () => {
+    expect(newGame().nextSeed).toBe(FIRST_SEED_WAITS[0])
+    expect(FIRST_SEED_WAITS[0]).toBeGreaterThanOrEqual(30)
+    expect(FIRST_SEED_WAITS[1]).toBeGreaterThanOrEqual(20)
+  })
+
+  it('a flower rests longer after seeding the higher its tier: half a minute for a Common Daisy', () => {
+    expect(seedRestOf('common-daisy')).toBe(SEED_REST_SECONDS)
+    expect(SEED_REST_SECONDS).toBe(30)
+    expect(seedRestOf('crown-daisy')).toBeGreaterThan(seedRestOf('shasta-daisy'))
   })
 
   it('every clue is a two-line poem', () => {
@@ -1828,5 +1927,110 @@ describe('how a species is found', () => {
     ])
     expect(howFound('viceroy-tulip')).toEqual(['A Parrot Tulip that three broken tulips touch when its break comes becomes a Viceroy instead.'])
     expect(howFound('semper-augustus')).toEqual(['Carry rich Rembrandt Tulip pollen, from a bed, to a Viceroy.'])
+  })
+})
+
+describe('wasps', () => {
+  /** A hive with its Worker bee on a two-patch path, no drifting pollen or seeds. */
+  const calm = () => {
+    const s = pathField({})
+    s.nextPuff = Infinity
+    s.nextSeed = Infinity
+    return s
+  }
+  const run = (s: GameState, seconds: number) => {
+    for (let t = 0; t < seconds - 1e-9; t += 0.1) tick(s, 0.1, Infinity, noLuck)
+  }
+  /** Run until the hive's first bee is out over the field. */
+  const out = (s: GameState) => {
+    for (let n = 0; n < 100 && !beeSpot(s.hives[0], s.hives[0].bees[0]); n++) tick(s, 0.1, Infinity, noLuck)
+    return beeSpot(s.hives[0], s.hives[0].bees[0])!
+  }
+  const wasp = (x: number, y: number, hp = 1): Wasp => ({ id: 900, x, y, hp, most: hp, age: 0, stings: 0 })
+
+  it('the first wasp comes after the first Worker bee, with 1 health: one click swats it', () => {
+    const s = calm()
+    s.hives[0].bees = []
+    s.hives[0].skills = {}
+    run(s, 60)
+    expect(s.wasps ?? []).toHaveLength(0) // no Worker bee, no wasps
+    const t = calm()
+    run(t, WASP_FIRST_SECONDS - 0.5)
+    expect(t.wasps ?? []).toHaveLength(0)
+    run(t, 1)
+    expect(t.wasps).toHaveLength(1)
+    const w = t.wasps![0]
+    expect(w.hp).toBe(1)
+    expect(swatWasp(t, w.id).ok).toBe(true)
+    expect(t.wasps).toHaveLength(0)
+  })
+
+  it('a stung bee drops its pollen where it is and hides in the hive for a minute', () => {
+    const s = calm()
+    s.nextWasp = Infinity
+    const h = s.hives[0]
+    const bee = h.bees[0]
+    const at = out(s)
+    bee.bag = [{ species: 'common-daisy', from: 23, worth: 5 }]
+    s.wasps = [wasp(...at)]
+    run(s, 0.2)
+    expect(bee.hiding).toBeGreaterThan(STUNG_SECONDS - 1)
+    expect(beeSpot(h, bee)).toBeNull()
+    expect(s.puffs.map((p) => p.honey)).toEqual([5]) // its pollen, to catch
+    expect(s.wasps![0].stings).toBe(1)
+    run(s, STUNG_SECONDS)
+    expect(bee.hiding).toBeUndefined() // out again
+    // A wasp leaves after its stings, and while you are away there are none.
+    s.wasps = [{ ...wasp(3, 3), stings: WASP_STINGS }]
+    run(s, 10)
+    expect(s.wasps).toHaveLength(0)
+    s.wasps = [wasp(3, 3)]
+    tick(s, 60, Infinity, noLuck)
+    expect(s.wasps).toHaveLength(0)
+  })
+
+  it('Thick coat lets a bee take more stings; it heals once home', () => {
+    const s = calm()
+    s.nextWasp = Infinity
+    const h = s.hives[0]
+    h.skills['thick-coat'] = 1
+    expect(BEE_HEALTH[1]).toBe(2)
+    s.wasps = [wasp(...out(s))]
+    run(s, 0.2)
+    expect(h.bees[0].hiding).toBeUndefined()
+    expect(h.bees[0].wounds).toBe(1)
+    s.wasps = []
+    run(s, 15) // its route ends at the hive
+    expect(h.bees[0].wounds).toBeUndefined()
+  })
+
+  it('wasps grow stronger as the comb grows (guard cells aside), and guard bees fight them', () => {
+    const s = calm()
+    s.nextWasp = Infinity
+    const h = s.hives[0]
+    expect(waspHealth(h)).toBe(1)
+    h.skills = { 'worker-bee': 1, tending: 6, 'longer-paths': 1 }
+    expect(waspThreat(h)).toBe(WASP_CELLS)
+    expect(waspHealth(h)).toBe(2)
+    h.skills['thick-coat'] = 3
+    h.skills.guards = 2
+    expect(waspThreat(h)).toBe(WASP_CELLS) // guard cells don't count
+    // Two guards fly out and sting a wasp to death.
+    s.wasps = [wasp(5, 5, 6)]
+    run(s, 10)
+    expect(s.wasps).toHaveLength(0)
+    expect(h.guards).toHaveLength(2)
+    // A guard stung as often as its health rests in the hive.
+    s.wasps = [wasp(5, 5, 1000)]
+    h.guards = [{ x: 1, y: 3 }] // one, fresh at home
+    h.skills.guards = 1
+    let rested = false
+    for (let t = 0; t < 4 + GUARD_HEALTH[0] * 1.5 + 1 && !rested; t += 0.1) {
+      tick(s, 0.1, Infinity, noLuck)
+      rested = h.guards![0].rest !== undefined
+    }
+    expect(rested).toBe(true)
+    expect(h.guards![0].rest).toBeGreaterThan(guardRest(h) - 1)
+    expect(s.wasps![0].hp).toBeLessThan(1000) // stung all the while
   })
 })

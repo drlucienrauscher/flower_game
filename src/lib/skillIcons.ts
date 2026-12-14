@@ -145,6 +145,18 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     'kkyyykk',
     'kkkkkkk',
   ], { k: '#8a5a10', y: '#ffe680' }),
+  // Strong pull: a heavy weight, for the heavier pollen it draws in.
+  'pull-strength': sprite([
+    '....kkk....',
+    '...k...k...',
+    '...k...k...',
+    '..kkkkkkk..',
+    '.kyyyyyyyk.',
+    '.kyYyyyyyk.',
+    'kyYyyyyyyyk',
+    'kyyyyyyyyyk',
+    'kkkkkkkkkkk',
+  ], { k: '#5a3a1e', y: '#b08a5a', Y: '#e6d6b0' }),
   'hive-pull': sprite([
     '..kkkkk..',
     '.k.....k.',
@@ -158,7 +170,77 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
   ], { k: '#8a5a10', y: '#f6c430' }),
   gatherers: ICONS.gatherer,
   'gatherer-wings': ICONS.gatherer, // set to Quick wings' below
+  'knock-worth': ICONS.gatherer, // set to Knock loose's below
+  'shake-beds': ICONS.gatherer, // set to Knock loose's below
+  // Quick rest: a sleepy moon and a little z, for a shorter rest in the hive.
+  'gatherer-rest': sprite([
+    '..kkkk......',
+    '.kyyk.......',
+    'kyyk....kkkk',
+    'kyk.......k.',
+    'kyk......k..',
+    'kyk.....kkkk',
+    'kyyk........',
+    '.kyyyk......',
+    '..kkkkkk....',
+  ], { k: '#5a3a1e', y: '#f6e08a' }),
   'gatherer-baskets': ICONS.gathererFull,
+  // Guard bees: a shield with a stripe of the hive's gold.
+  guards: sprite([
+    'kkkkkkkkk',
+    'kyyyyyyyk',
+    'kyYyyyyyk',
+    'kkkkkkkkk',
+    'kyyyyyyyk',
+    '.kyyyyyk.',
+    '..kyyyk..',
+    '...kyk...',
+    '....k....',
+  ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
+  // Guard stings: a sting, point down.
+  'guard-sting': sprite([
+    '..kkk..',
+    '.kyyyk.',
+    '.kyYyk.',
+    '.kyyyk.',
+    '..kyk..',
+    '..kyk..',
+    '...k...',
+    '...k...',
+  ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
+  // Guard armour: a helmet.
+  'guard-armour': sprite([
+    '...kkkkk...',
+    '..kssssSk..',
+    '.kssssssSk.',
+    '.ksssssssk.',
+    'kkkkkkkkkkk',
+    'k.k.....k.k',
+    'k.k.....k.k',
+  ], { k: '#3a2a1e', s: '#a8b0b8', S: '#e8eef2' }),
+  // Guard rest: a sleepy moon on the guards' silver.
+  'guard-rest': sprite([
+    '..kkkk......',
+    '.kssk.......',
+    'ksskk...kkkk',
+    'ksk.......k.',
+    'ksk......k..',
+    'ksk.....kkkk',
+    'kssk........',
+    '.kssskk.....',
+    '..kkkkk.....',
+  ], { k: '#3a2a1e', s: '#c8d0d8' }),
+  // Thick coat: a heart, for a bee's health.
+  'thick-coat': sprite([
+    '.kk...kk.',
+    'krrk.krrk',
+    'krRrkrrrk',
+    'krrrrrrrk',
+    '.krrrrrk.',
+    '..krrrk..',
+    '...krk...',
+    '....k....',
+  ], { k: '#5a1e1e', r: '#e0504a', R: '#ffb0a0' }),
   'strong-legs': sprite([
     '.kkk...kkk.',
     'kyyyk.kyyyk',
@@ -173,3 +255,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
 
 // Gatherer wings speed up gatherers as Quick wings do path bees: the same wings.
 SKILL_ICONS['gatherer-wings'] = SKILL_ICONS['quick-wings']
+// Heavy knocks make knocked-loose pollen worth more: the same knock.
+SKILL_ICONS['knock-worth'] = SKILL_ICONS['knock-loose']
+SKILL_ICONS['shake-beds'] = SKILL_ICONS['knock-loose']

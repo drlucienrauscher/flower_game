@@ -16,7 +16,7 @@
   import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
   import { formatNumber } from './economy'
   import {
-    DIRS, HIVE_CELLS, HIVE_REGIONS, cantLearnCell, cellPrice, hiveSkill, ownedCells,
+    HIVE_CELLS, cantLearnCell, cellEffect, cellPrice, cellsOf, hiveSkill, ownedCells,
     type HiveCell,
   } from './hives'
   import { learnHiveCell, type Hive } from './game'
@@ -33,25 +33,21 @@
   let viewW = $state(600)
   let viewH = $state(400)
 
-  // Layout: a pointy-topped hex grid round the hive, each cell at its axial (q, r) (HIVE_CELLS). GRID
-  // is a cell's radius (centre to corner). The comb is laid out at its natural size; the player
+  // Layout: a pointy-topped hex grid round the hive, each cell at its axial (q, r) (HIVE_CELLS). The comb is laid out at its natural size; the player
   // drags it around and zooms in and out.
-  const GRID = 34
-  const CELL_W = Math.round(GRID * Math.sqrt(3))
-  const CELL_H = 2 * GRID
+  // Cells are pixel art in pixels of PX, flush against each other like real comb: each its own rim
+  // one pixel wide, so two neighbours make one wax wall. Their slanted sides go two pixels across for
+  // one down (CELL_W / 4 tall), the clean pixel-art hexagon; ROW is the step from one row to the next.
+  const PX = 2
+  const CELL_W = 56
+  const CELL_H = 64
+  const SLANT = CELL_W / 4
+  const ROW = CELL_H - SLANT
   const MARGIN = 54
-  const SQRT3 = Math.sqrt(3)
   /** Pixel centre of the grid cell at axial (q, r), from the hive's centre. */
-  const hexAt = (q: number, r: number): [number, number] => [GRID * SQRT3 * (q + r / 2), GRID * 1.5 * r]
-  const ringOf = ([q, r]: [number, number]) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r))
-  /** Each region's name: out past its furthest cell, in the middle of its wedge. */
-  const LABELS = HIVE_REGIONS.map((name, w) => {
-    const n = Math.max(...HIVE_CELLS.filter((c) => c.region === w).map((c) => ringOf(c.at))) + 1.1
-    const [a, b] = [DIRS[w], DIRS[(w + 1) % 6]]
-    return { id: name, name, at: hexAt(((a[0] + b[0]) / 2) * n, ((a[1] + b[1]) / 2) * n) }
-  })
-  // The comb's bounds: every cell and label, with a margin.
-  const spots = [[0, 0] as [number, number], ...HIVE_CELLS.map((c) => hexAt(...c.at)), ...LABELS.map((l) => l.at)]
+  const hexAt = (q: number, r: number): [number, number] => [CELL_W * (q + r / 2), ROW * r]
+  // The comb's bounds: every cell, with a margin.
+  const spots = [[0, 0] as [number, number], ...HIVE_CELLS.map((c) => hexAt(...c.at))]
   const minX = Math.min(...spots.map((p) => p[0])) - MARGIN
   const maxX = Math.max(...spots.map((p) => p[0])) + MARGIN
   const minY = Math.min(...spots.map((p) => p[1])) - MARGIN
@@ -60,17 +56,29 @@
   const naturalH = Math.round(maxY - minY)
   const place = ([x, y]: [number, number]): [number, number] => [x - minX, y - minY]
   const spot = (c: HiveCell) => place(hexAt(...c.at))
-  const labels = LABELS.map((l) => ({ ...l, xy: place(l.at) }))
 
   /** The comb behind: one tile of the hex grid (two rows), repeated, lined up with the hive's cell. */
-  const TILE_W = GRID * SQRT3
-  const TILE_H = 3 * GRID
-  const hexPoints = ([cx, cy]: [number, number]) =>
-    Array.from({ length: 6 }, (_, k) => {
-      const a = (Math.PI / 3) * k - Math.PI / 2
-      return `${(cx + GRID * Math.cos(a)).toFixed(1)},${(cy + GRID * Math.sin(a)).toFixed(1)}`
-    }).join(' ')
-  const TILE_HEXES = ([[0, 0], [TILE_W, 0], [TILE_W / 2, 1.5 * GRID], [0, TILE_H], [TILE_W, TILE_H]] as [number, number][]).map(hexPoints)
+  const TILE_W = CELL_W
+  const TILE_H = 2 * ROW
+  /**
+   * A pointy-topped pixel hexagon w across and h tall: its outline stepped row by row (each row PX
+   * tall, two PX wider each side than the one above it on the slants), clockwise from the top.
+   */
+  function pixelHex(w: number, h: number, dx = 0, dy = 0): [number, number][] {
+    const right: [number, number][] = []
+    const left: [number, number][] = []
+    for (let k = 0; k < Math.round(h / PX); k++) {
+      const mid = (k + 0.5) * PX
+      const hw = Math.min(w / 2, 2 * Math.min(mid, h - mid))
+      right.push([dx + w / 2 + hw, dy + k * PX], [dx + w / 2 + hw, dy + (k + 1) * PX])
+      left.push([dx + w / 2 - hw, dy + k * PX], [dx + w / 2 - hw, dy + (k + 1) * PX])
+    }
+    return [...right, ...left.reverse()]
+  }
+  const toPoints = (pts: [number, number][], dx = 0, dy = 0) => pts.map(([x, y]) => `${x + dx},${y + dy}`).join(' ')
+  const toClip = (pts: [number, number][]) => `polygon(${pts.map(([x, y]) => `${x}px ${y}px`).join(', ')})`
+  const hexPoints = ([cx, cy]: [number, number]) => toPoints(pixelHex(CELL_W, CELL_H), cx - CELL_W / 2, cy - CELL_H / 2)
+  const TILE_HEXES = ([[0, 0], [TILE_W, 0], [TILE_W / 2, ROW], [0, TILE_H], [TILE_W, TILE_H]] as [number, number][]).map(hexPoints)
   const origin = place([0, 0])
 
   // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
@@ -171,12 +179,9 @@
     return () => el.removeEventListener('wheel', wheel)
   })
 
-  /** The corners of a cell's hexagon, clockwise from the top, in the cell's own pixels. */
-  const CORNERS: [number, number][] = [
-    [CELL_W / 2, 0], [CELL_W, CELL_H / 4], [CELL_W, (3 * CELL_H) / 4], [CELL_W / 2, CELL_H], [0, (3 * CELL_H) / 4], [0, CELL_H / 4],
-  ]
-  /** A cell's rim, all round: a closed polygon, so its corners join cleanly. */
-  const RIM = CORNERS.map((p) => p.join(',')).join(' ')
+  /** A cell's hexagon in pixels, in the cell's own coordinates: its outline, and its middle one pixel in. */
+  const OUTER = pixelHex(CELL_W, CELL_H)
+  const INNER = pixelHex(CELL_W - 2 * PX, CELL_H - 2 * PX, PX, PX)
 
   /** The card's last line: why it can't be learned yet, or how to. (The price heads the card.) */
   function status(c: HiveCell): string {
@@ -195,7 +200,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="menu panel" role="dialog" aria-label="The hive's honeycomb">
+<div class="menu panel" role="dialog" aria-label="The hive's honeycomb" style="--outer: {toClip(OUTER)}; --inner: {toClip(INNER)}">
   <div class="top">
     <h2><PixelSprite grid={HONEYCOMB} scale={2} />The hive's honeycomb</h2>
     <span class="pollen" title="Your pollen"><PixelSprite grid={ICONS.puff} scale={2} /><b>{formatNumber(Math.floor(game.honey))}</b></span>
@@ -235,15 +240,9 @@
       </defs>
       <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
     </svg>
-    {#each labels as l (l.id)}
-      <span class="spoke-name" style="left: {l.xy[0]}px; top: {l.xy[1]}px">{l.name}</span>
-    {/each}
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
     <div class="cell root learned maxed" title="The hive: its comb grows out from it" style="left: {origin[0] - CELL_W / 2}px; top: {origin[1] - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px">
       <span class="hex">
-        <svg class="sides" width={CELL_W} height={CELL_H} aria-hidden="true">
-          <polygon points={RIM} class="lit" />
-        </svg>
         <span class="icon"><PixelSprite grid={ICONS.hive} scale={2} /></span>
       </span>
     </div>
@@ -258,9 +257,10 @@
         class:learned={owned}
         class:maxed={owned}
         class:ready={!owned && buyable(c)}
+        class:saving={!owned && !why && !buyable(c)}
         class:locked={!!why}
-        style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px"
-        aria-label="{s.name}. {s.effect}. {status(c)}"
+        style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px; --saved: {owned || why ? 0 : Math.min(100, Math.floor((100 * game.honey) / cellPrice(c)))}%"
+        aria-label="{s.name}. {cellEffect(s, cellsOf(c.skill).indexOf(c) + 1)}. {status(c)}"
         aria-disabled={!buyable(c)}
         onmouseenter={() => (hovered = c.id)}
         onmouseleave={() => hovered === c.id && (hovered = null)}
@@ -269,9 +269,6 @@
         onclick={() => { if (buyable(c)) act((st) => learnHiveCell(st, hive.at, c.id)) }}
       >
         <span class="hex">
-          <svg class="sides" width={CELL_W} height={CELL_H} aria-hidden="true">
-            <polygon points={RIM} class:lit={owned} />
-          </svg>
           <span class="icon">
             {#if 'flower' in icon}
               <span class="flower"><Flower species={icon.flower} scale={1} /></span>
@@ -300,7 +297,7 @@
             </span>
           {/if}
         </div>
-        <p>{s.effect}.</p>
+        <p>{cellEffect(s, cellsOf(c.skill).indexOf(c) + 1)}.</p>
         <p class="status">{status(c)}</p>
       </div>
     {/if}
@@ -391,18 +388,8 @@
   .comb polygon {
     fill: none;
     stroke: #e6d6b0;
-    stroke-width: 2;
-  }
-  .spoke-name {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-    background: var(--paper);
-    padding: 0 var(--p);
-    z-index: 1;
+    stroke-width: 1;
+    shape-rendering: crispEdges;
   }
   /* A cell of the comb: a hexagon with a rim cut into one stretch per rank, its icon in the middle. */
   .cell,
@@ -426,37 +413,18 @@
     z-index: 3;
     transform: scale(1.1);
   }
-  .cell:hover .sides polygon,
-  .cell:focus-visible .sides polygon {
-    stroke: #f6c430;
+  /* A cell's rim is the .hex showing round its middle: lit once learned, bright when hovered or ready. */
+  .cell.learned .hex,
+  .cell.ready .hex,
+  .cell:hover .hex,
+  .cell:focus-visible .hex {
+    background: #f6c430;
   }
-  .cell.locked:hover .sides polygon {
-    stroke: #d8c8a4;
+  .cell.locked .hex {
+    background: #c9b48c;
   }
-  /* The hexagon's sides light up rank by rank (the rim's inner half, clipped to the cell). */
-  .sides {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    overflow: hidden;
-    shape-rendering: crispEdges;
-  }
-  .sides polygon {
-    fill: none;
-    stroke: #d2b98c;
-    stroke-width: 10;
-    stroke-linejoin: miter;
-    stroke-linecap: butt;
-  }
-  .sides polygon.lit {
-    stroke: #f6c430;
-  }
-  .cell.locked .sides polygon {
-    stroke: #c9b48c;
-  }
-  /* One you can buy now: a steady light, a bright rim round a pale glowing middle. */
-  .cell.ready .sides polygon {
-    stroke: #f6c430;
+  .cell.locked:hover .hex {
+    background: #d8c8a4;
   }
   .cell.ready .hex::before {
     background: #fff0a0;
@@ -464,16 +432,16 @@
   .hex {
     position: absolute;
     inset: 0;
-    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-    background: #b08a5a;
+    clip-path: var(--outer);
+    background: #c4a574;
     display: grid;
     place-items: center;
   }
   .hex::before {
     content: '';
     position: absolute;
-    inset: 4px;
-    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    inset: 0;
+    clip-path: var(--inner);
     background: #efe2c4;
   }
   .icon {
@@ -488,6 +456,13 @@
   }
   .cell.locked .hex::before {
     background: #d8c8a4;
+  }
+  /* In reach but not yet paid for: faded, its middle filling with honey as your pollen grows towards its price. */
+  .cell.saving .hex::before {
+    background: linear-gradient(to top, #f8e08a var(--saved), #e6d8b8 var(--saved));
+  }
+  .cell.saving .icon {
+    opacity: 0.6;
   }
   .cell.locked .icon {
     opacity: 0.35;

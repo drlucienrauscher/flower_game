@@ -77,6 +77,15 @@
     }
   }
 
+  // Leaving the hive (selecting another patch, or none) lets go of its picked bee and the path it
+  // showed.
+  $effect(() => {
+    if (pickedBee.hive !== null && selectedPlot !== pickedBee.hive) {
+      pickedBee.hive = null
+      pickedBee.k = null
+    }
+  })
+
   function pickBee(hiveAt: number, k: number) {
     hiveSkillsAt = null
     selectedPlot = hiveAt

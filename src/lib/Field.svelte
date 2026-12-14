@@ -7,10 +7,10 @@
   import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, gardenFill, puffInField, puffShown, puffSpot, growthProgress,
-    plotTimeToBloom, honeyMultipliers, type Puff,
+    bedsOn, beeRoute, swatWasp, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    plotTimeToBloom, honeyMultipliers, type Puff, type Wasp,
   } from './game'
-  import { act, game, hiveView, pickedBee } from './store.svelte'
+  import { act, game, pickedBee } from './store.svelte'
 
   let {
     selected,
@@ -36,6 +36,8 @@
   const isTarget = (i: number) =>
     movingFrom !== null && i !== movingFrom && !isTaken(game, i) && (!movingStand || !game.plots[i])
   /** The path of the bee picked in the hive's Bees tab (or on the field) is outlined. */
+  /** Patches the bees fly over (Quick fill only speeds flowers there). */
+  const paths = $derived(onBeePaths(game))
   const pickedHive = $derived(pickedBee.hive !== null ? hiveOn(game, pickedBee.hive) : undefined)
   const path = $derived.by(() => {
     const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
@@ -43,15 +45,27 @@
     return pathCells(pickedHive, bee.path)
   })
   const multipliers = $derived(honeyMultipliers(game))
+  /** Which bed each patch is in (its index in bedsOn), or -1: a faint outline traces each bed. */
+  const bedOf = $derived.by(() => {
+    const of = game.plots.map(() => -1)
+    bedsOn(game).forEach((b, k) => b.at.forEach((i) => (of[i] = k)))
+    return of
+  })
+  /** The sides of a patch on its bed's edge: top, right, bottom, left. */
+  function bedSides(i: number): [boolean, boolean, boolean, boolean] {
+    const [r, c] = [Math.floor(i / FIELD_SIDE), i % FIELD_SIDE]
+    const other = (rr: number, cc: number) => rr < 0 || cc < 0 || rr >= FIELD_SIDE || cc >= FIELD_SIDE || bedOf[rr * FIELD_SIDE + cc] !== bedOf[i]
+    return [other(r - 1, c), other(r, c + 1), other(r + 1, c), other(r, c - 1)]
+  }
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
   const bees = $derived(
     game.hives.flatMap((hive) =>
       hive.bees.flatMap((bee, k) => {
-        if (bee.asleep) return []
+        if (bee.asleep || bee.hiding !== undefined) return []
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.carry, rich: !!bee.rich, species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
@@ -88,6 +102,30 @@
   )
 
   /** Where a puff is drawn, snapped to the 3px art grid (its 7x6 sprite centred on its spot). */
+  /** Guard bees out of the hive, drawn like gatherers. */
+  const guards = $derived(
+    game.hives.flatMap((hive) =>
+      (hive.guards ?? []).flatMap((g, k) => {
+        const [hx, hy] = [hive.at % FIELD_SIDE, Math.floor(hive.at / FIELD_SIDE)]
+        if (g.rest !== undefined || Math.hypot(g.x - hx, g.y - hy) < 0.05) return []
+        const aim = game.wasps?.find((w) => w.id === g.target)
+        return [{ key: `${hive.at}-d${k}`, left: (aim ? aim.x : hx) < g.x - 0.01, style: spotStyle(g.x, g.y, 15, 18) }]
+      }),
+    ),
+  )
+  /** Where something at (x, y) patches is drawn, its middle offset by (dx, dy) pixels, on the pixel grid. */
+  function spotStyle(x: number, y: number, dx: number, dy: number): string {
+    const snap = (v: number) => Math.round(v / 3) * 3
+    return `left: ${snap(GAP + x * (TILE + GAP) + TILE / 2 - dx)}px; top: ${snap(GAP + y * (TILE + GAP) + TILE / 2 - dy)}px`
+  }
+  /** Swat a wasp: gone at no health left. */
+  function swat(w: Wasp) {
+    const style = spotStyle(w.x, w.y, 10, 9)
+    const out = swatWasp(game, w.id)
+    if (!out.ok) return act(() => out)
+    popUp(style, game.wasps?.some((x) => x.id === w.id) ? `${Math.ceil(w.hp)}` : 'Swat!')
+  }
+
   function puffStyle(p: Puff): string {
     const [x, y] = puffSpot(p)
     const snap = (v: number) => Math.round(v / 3) * 3
@@ -160,22 +198,25 @@
         class:selected={selected === i}
         class:on-path={path.includes(i)}
         class:hive-selected={!!hive && selected === i}
-        class:plantable={(plantMode && !flower && !isTaken(game, i)) || isTarget(i)}
         class:moving={movingFrom === i}
         role="button"
         tabindex="0"
         aria-label={hive ? 'A hive' : flower ? 'Plot with a flower' : 'Empty plot'}
         onclick={() => onselect(i)}
         onkeydown={(e) => onkey(e, i)}
+        title={bedOf[i] >= 0 && flower ? `In a bed: ×${multipliers[i]} pollen` : undefined}
       >
+        {#if bedOf[i] >= 0}
+          {@const [t, rt, b, l] = bedSides(i)}
+          <div class="bed-edge" class:t class:r={rt} class:b class:l aria-hidden="true"></div>
+        {/if}
         {#if hive}
           <div class="plant hive-tile" title="The hive: select it for its honeycomb tree and its bees">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
-            {#if selected === i && hiveView.tab === 'bees' && hive.bees.length > 0}
-              {#each [...new Set(hive.bees.map((b) => b.path.way))] as way (way)}
-                <span class="facing {way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
-              {/each}
+            <!-- The way the picked bee flies out: only once a bee is picked. -->
+            {#if pickedBee.hive === i && pickedBee.k !== null && hive.bees[pickedBee.k]}
+              <span class="facing {hive.bees[pickedBee.k].path.way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
             {/if}
           </div>
         {:else if flower}
@@ -189,7 +230,7 @@
             <div class="shadow"></div>
             <Flower species={flower.species} {progress} scale={3} />
           </div>
-          {#if inBloom(flower) && pollenReady(flower, 0, gardenFill(game, flower.species))}
+          {#if inBloom(flower) && pollenReady(flower, 0, plotFill(game, i, paths))}
             <div class="pollen" title="Full of pollen: it waits for a bee to take it home"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
           {/if}
           {#if progress < 1}
@@ -197,9 +238,6 @@
               <span class="bar"><span style="width: {progress * 100}%"></span></span>
               {formatDuration(plotTimeToBloom(game, i))}
             </div>
-          {/if}
-          {#if multipliers[i] > 1}
-            <div class="chip bonus">×{multipliers[i]}</div>
           {/if}
         {:else if plantMode && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
@@ -230,6 +268,26 @@
       <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee" transition:fade={{ duration: 250 }}>
         <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
       </div>
+    {/each}
+    {#each guards as g (g.key)}
+      <div class="gatherer guard" class:left={g.left} style={g.style} title="A guard bee" transition:fade={{ duration: 250 }}>
+        <span><PixelSprite grid={ICONS.gatherer} scale={3} /></span>
+      </div>
+    {/each}
+    {#each game.wasps ?? [] as w (w.id)}
+      <button
+        class="wasp"
+        class:left={w.left}
+        style={spotStyle(w.x, w.y, 20, 15)}
+        title="A wasp: click to swat it ({Math.ceil(w.hp)} to go)"
+        aria-label="Swat the wasp"
+        onclick={(e) => { e.stopPropagation(); swat(w) }}
+        onkeydown={(e) => e.stopPropagation()}
+        transition:fade={{ duration: 200 }}
+      >
+        <span class="body"><PixelSprite grid={ICONS.wasp} scale={3} /></span>
+        {#if w.most > 1}<span class="hp" aria-hidden="true"><span style="width: {(100 * Math.max(0, w.hp)) / w.most}%"></span></span>{/if}
+      </button>
     {/each}
     {#each game.paused ? [] : game.puffs as p (p.id)}
       <button
@@ -296,9 +354,9 @@
       inset 0 0 0 3px var(--ink),
       inset 0 0 0 6px #ffe066;
   }
-  .tile.plantable {
-    background: #ffe0661f;
-    box-shadow: inset 0 0 0 3px #ffe066;
+  .tile:hover .plant-hint,
+  .tile:hover .chip.target {
+    visibility: visible;
   }
   .tile.moving .plant {
     opacity: 0.5;
@@ -355,19 +413,26 @@
     left: 50%;
     transform: translateX(-50%);
   }
+  /* Where a moved flower would go: shown only on the patch under the pointer. */
   .chip.target {
+    visibility: hidden;
     top: 6px;
     left: 50%;
     transform: translateX(-50%);
     background: #7a5a10e0;
     color: #ffe066;
   }
-  .chip.bonus {
-    top: 6px;
-    left: 6px;
-    background: #2e7a2ae0;
-    color: #d8ffb0;
+  /* A bed: a faint outline round its patches, reaching into the gaps so its sides join up. */
+  .bed-edge {
+    position: absolute;
+    inset: calc(var(--gap, 6px) / -2);
+    pointer-events: none;
+    border: 0 solid #fff3b0a0;
   }
+  .bed-edge.t { border-top-width: 3px; }
+  .bed-edge.r { border-right-width: 3px; }
+  .bed-edge.b { border-bottom-width: 3px; }
+  .bed-edge.l { border-left-width: 3px; }
   .chip.honey {
     bottom: 6px;
     left: 50%;
@@ -475,6 +540,50 @@
   }
   .gatherer.left {
     transform: scaleX(-1);
+  }
+  /* Guard bees: gatherers in the hive's fighting colours. */
+  .guard span {
+    filter: hue-rotate(-28deg) saturate(1.7) brightness(0.92);
+  }
+  /* A wasp: click to swat it. Its health shows in a bar under it once it takes more than one. */
+  .wasp {
+    position: absolute;
+    z-index: 6;
+    padding: 6px;
+    margin: -6px 0 0 -6px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    min-width: 0;
+    line-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: crosshair;
+    pointer-events: auto;
+  }
+  .wasp:hover .body {
+    filter: drop-shadow(0 0 3px #ff8a70);
+  }
+  .wasp .body {
+    display: block;
+    animation: buzz 0.25s steps(1, end) infinite;
+  }
+  .wasp.left .body {
+    transform: scaleX(-1);
+  }
+  .wasp .hp {
+    display: block;
+    width: 36px;
+    height: 6px;
+    background: #2b1d14;
+    border: 2px solid #2b1d14;
+  }
+  .wasp .hp span {
+    display: block;
+    height: 100%;
+    background: #e0504a;
   }
   /* Paused: everything on the field stops moving (a bee in flight lands on its next stop). */
   .field.paused :global(*) {
@@ -597,7 +706,9 @@
       transform: translate(-3px, 0);
     }
   }
+  /* Where a seed would go: shown only on the patch under the pointer, not on every empty one. */
   .plant-hint {
+    visibility: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;

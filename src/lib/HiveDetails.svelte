@@ -4,7 +4,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
-  import { beeSpecies, nextBeeSpecies } from './hives'
+  import { beeHealth, beeSpecies, gathererCarry, gathererLift, gathererRest, gathererSpeed, guardAttack, guardHealth, guardRest, hiveRank, nextBeeSpecies, GUARD_SPEED } from './hives'
   import { HONEYCOMB } from './skillIcons'
   import { family, type FamilyId } from './species'
   import {
@@ -64,9 +64,13 @@
   /** What a bee is up to, in a few words. */
   function doing(bee: Bee): string {
     if (bee.asleep) return 'Asleep in the hive'
+    if (bee.hiding !== undefined) return `Stung by a wasp: hiding in the hive for ${Math.ceil(bee.hiding)} more seconds`
     const to = beeTarget(hive, bee)
     const where = to === hive.at ? 'home' : `patch ${pathCells(hive, bee.path).indexOf(to) + 1} of its path`
-    const load = bee.carry ? `carrying ${bee.rich ? 'rich ' : ''}${speciesName(bee.carry)} pollen` : 'carrying no pollen'
+    const n = bee.bag?.length ?? 0
+    const load = bee.dust
+      ? `dusted with ${bee.dust.rich ? 'rich ' : ''}${speciesName(bee.dust.species)} pollen, ${n} flower${n === 1 ? '' : 's'}' pollen in its basket`
+      : n ? `${n} flower${n === 1 ? '' : 's'}' pollen in its basket` : 'carrying no pollen'
     return `Flying to ${where}, ${load}`
   }
 
@@ -92,7 +96,7 @@
 <div class="block species">
   <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
   {#if next}
-    <p class="sub hint">They evolve into {next.name}s in the Bees region of the Honeycomb.</p>
+    <p class="sub hint">They evolve into {next.name}s in the Honeycomb, past More bees.</p>
   {:else}
     <p class="sub hint">The last bees there are.</p>
   {/if}
@@ -107,7 +111,7 @@
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
           <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bee {k + 1}
-          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
+          <span class="carry">{bee.asleep ? 'asleep' : bee.hiding !== undefined ? 'stung: hiding' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
         </button>
       </li>
     {/each}
@@ -152,6 +156,35 @@
       </button>
     </div>
   {/if}
+{/if}
+
+{#if hive.gatherers?.length}
+  <!-- The gatherer bees: how many, and what each can do (Gatherer wings, baskets, Strong legs, Quick rest). -->
+  <div class="block gatherers">
+    <span class="label"><PixelSprite grid={ICONS.gatherer} scale={2} />{hive.gatherers.length} gatherer bee{hive.gatherers.length === 1 ? '' : 's'}</span>
+    <dl class="stats">
+      <div title="How fast a gatherer flies (Gatherer wings)"><dt>Speed</dt><dd>{gathererSpeed(hive)} patches/s</dd></div>
+      <div title="Puffs a gatherer holds before it flies home (Gatherer baskets)"><dt>Holds</dt><dd>{gathererCarry(hive)} puff{gathererCarry(hive) === 1 ? '' : 's'}</dd></div>
+      <div title="The heaviest pollen a gatherer can lift (Strong legs): rarer flowers' pollen is heavier"><dt>Lifts</dt><dd>weight {gathererLift(hive)}</dd></div>
+      <div title="How long a gatherer rests in the hive after bringing pollen home (Quick rest)"><dt>Rests</dt><dd>{gathererRest(hive)}s</dd></div>
+    </dl>
+  </div>
+{/if}
+
+{#if hive.guards?.length || hiveRank(hive.skills, 'thick-coat')}
+  <!-- Against the wasps: the guard bees (Guard bees, stings, armour, rest) and every bee's coat. -->
+  <div class="block gatherers">
+    <span class="label"><PixelSprite grid={ICONS.wasp} scale={2} />{hive.guards?.length ? `${hive.guards.length} guard bee${hive.guards.length === 1 ? '' : 's'}` : 'Against wasps'}</span>
+    <dl class="stats">
+      {#if hive.guards?.length}
+        <div title="Damage a guard's sting does to a wasp a second (Guard stings)"><dt>Sting</dt><dd>{guardAttack(hive)}/s</dd></div>
+        <div title="Wasp stings a guard takes before it goes home to rest (Guard armour)"><dt>Health</dt><dd>{guardHealth(hive)}</dd></div>
+        <div title="How long a guard rests in the hive once a wasp stings it down (Guard rest)"><dt>Rests</dt><dd>{guardRest(hive)}s</dd></div>
+        <div title="How fast a guard flies"><dt>Speed</dt><dd>{GUARD_SPEED} patches/s</dd></div>
+      {/if}
+      <div title="Wasp stings your bees and gatherers take before they flee home (Thick coat)"><dt>Bees' coat</dt><dd>{beeHealth(hive)} sting{beeHealth(hive) === 1 ? '' : 's'}</dd></div>
+    </dl>
+  </div>
 {/if}
 
 <style>
@@ -204,6 +237,32 @@
     display: flex;
     flex-direction: column;
     gap: var(--p);
+  }
+  .gatherers .label {
+    display: flex;
+    align-items: center;
+    gap: var(--p);
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(2 * var(--p)) calc(4 * var(--p));
+    margin: 0;
+    padding: calc(2 * var(--p));
+    background: var(--paper-shade);
+  }
+  .stats div {
+    display: flex;
+    flex-direction: column;
+  }
+  .stats dt {
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .stats dd {
+    margin: 0;
+    font-weight: bold;
+    font-size: 0.85rem;
   }
   .label {
     font-size: 0.75rem;

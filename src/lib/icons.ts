@@ -169,6 +169,17 @@ export const ICONS: Record<string, PixelGrid> = {
     '..oSSo....',
     '...SS.....',
   ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc', S: '#f08a24' }),
+  /** A wasp: a striped tail, a thin waist and a red eye, its sting to the left. */
+  wasp: sprite([
+    '.....ll.ll...',
+    '....lwwlwwl.o',
+    '.....lllll.o.',
+    '..oooo.ooooo.',
+    '.oyyoyo.oyyko',
+    'oyyoyyoooyyyo',
+    '.oyyoyo.ooooo',
+    '..oooo..o.o..',
+  ], { o: '#2b1d14', y: '#f2c01a', l: '#8fb8cc', w: '#eef8ff', k: '#c0301e' }),
   /** A gatherer bee with pollen in its sack. */
   gathererFull: sprite([
     '...ll.ll..',

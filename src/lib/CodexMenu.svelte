@@ -6,13 +6,14 @@
   import PixelSprite from './PixelSprite.svelte'
   import ShapeIcon from './ShapeIcon.svelte'
   import { ICONS } from './icons'
-  import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
+  import { FAMILIES, SPECIES, family, isBroken, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { howFound } from './discovery'
   import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
   import { NECTAR_SECONDS, formatDuration, formatNumber, honeyPerSecond } from './economy'
   import { gardenFill } from './game'
+  import { seedRest } from './hives'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -99,6 +100,9 @@
           <dl class="stats">
             <div title="Pollen a bee takes from it in one visit, before any bed bonus"><dt>Yield</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(honeyPerSecond(s.id) * NECTAR_SECONDS)}</dd></div>
             <div title="How long it takes to fill with pollen again after a bee takes it"><dt>Refill</dt><dd><PixelSprite grid={ICONS.pollen} scale={2} />{formatDuration(gardenFill(game, s.id))}</dd></div>
+            {#if !isBroken(s.id)}
+              <div title="How long it rests after letting a seed go, before a bee's pollen can make it seed again"><dt>Seeds again</dt><dd><PixelSprite grid={ICONS.windSeed} scale={2} />{formatDuration(seedRest(game.hives[0] ?? { skills: {} }, s.id))}</dd></div>
+            {/if}
           </dl>
           <em>{s.lore}</em>
           <em class="poem riddle">{s.clue}</em>

@@ -1,6 +1,7 @@
 // Honey shapes (beds): every family has one fixed shape (never rotated). Grown flowers of that
 // family standing in that shape on the field (a bed) all make extra nectar, and their pollen is
-// rich: only rich pollen can make a hybrid. Pollinating one leaves its bed whole.
+// rich: only rich pollen can make a hybrid. Pollinating one leaves its bed whole. A flower is in
+// one bed at most.
 import type { FamilyId } from './species'
 
 /** A cell offset from the shape's top-left corner: [row, column]. */
@@ -72,24 +73,43 @@ export const FAMILY_SHAPE: Record<FamilyId, Shape> = {
 
 export const shapeBonus = (f: FamilyId) => SHAPE_BONUS[FAMILY_SHAPE[f].cells.length]
 
+/** A bed standing on the field: its family and its patches (each patch in one bed at most). */
+export interface Bed {
+  family: FamilyId
+  at: number[]
+}
+
 /**
- * Honey multiplier per patch. `families` holds the family of each producing (grown) flower, or null.
- * A flower gets its family's bonus if it is part of at least one complete placement of that family's
- * shape; bonuses don't stack. Extra flowers of the same family around a shape don't break it.
+ * The beds on the field. `families` holds the family of each producing (grown) flower, or null.
+ * Beds that stood before (`standing`) stay while all their flowers do; then new ones are found
+ * among the flowers in no bed, row by row from the top left. A flower is in one bed at most: a
+ * second bed using it only stands once the first is broken.
  */
-export function shapeMultipliers(families: (FamilyId | null)[], side: number): number[] {
-  const mult = families.map(() => 1)
-  const present = new Set(families.filter((f): f is FamilyId => f !== null))
-  for (const fam of present) {
-    const { cells } = FAMILY_SHAPE[fam]
-    const bonus = shapeBonus(fam)
-    for (let r0 = 0; r0 < side; r0++) {
-      for (let c0 = 0; c0 < side; c0++) {
-        const at = cells.map(([r, c]) => [r0 + r, c0 + c] as const)
-        if (!at.every(([r, c]) => r < side && c < side && families[r * side + c] === fam)) continue
-        for (const [r, c] of at) mult[r * side + c] = bonus
+export function findBedsOn(families: (FamilyId | null)[], side: number, standing: readonly Bed[] = []): Bed[] {
+  const beds = standing.filter((b) => b.at.every((i) => families[i] === b.family))
+  const used = new Set(beds.flatMap((b) => b.at))
+  for (let r0 = 0; r0 < side; r0++) {
+    for (let c0 = 0; c0 < side; c0++) {
+      const fam = families[r0 * side + c0]
+      if (!fam) continue
+      // Any placement of the family's shape covering free flowers, starting from its own top-left cell.
+      for (const [dr, dc] of FAMILY_SHAPE[fam].cells) {
+        const at = FAMILY_SHAPE[fam].cells.map(([r, c]) => [r0 - dr + r, c0 - dc + c] as const)
+        if (!at.every(([r, c]) => r >= 0 && c >= 0 && r < side && c < side && families[r * side + c] === fam && !used.has(r * side + c))) continue
+        const cells = at.map(([r, c]) => r * side + c).sort((a, b) => a - b)
+        if (cells[0] !== r0 * side + c0) continue // found from its first patch only, so the scan is in order
+        beds.push({ family: fam, at: cells })
+        for (const i of cells) used.add(i)
+        break
       }
     }
   }
+  return beds
+}
+
+/** Honey multiplier per patch: its family's bonus in a bed, 1 elsewhere. */
+export function shapeMultipliers(families: (FamilyId | null)[], side: number, standing: readonly Bed[] = []): number[] {
+  const mult = families.map(() => 1)
+  for (const b of findBedsOn(families, side, standing)) for (const i of b.at) mult[i] = shapeBonus(b.family)
   return mult
 }
