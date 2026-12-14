@@ -156,14 +156,29 @@
   function catchIt(p: Puff) {
     const style = puffStyle(p)
     const before = game.honey
+    const kind = p.kind
     const out = catchPuff(game, p.id)
     if (!out.ok) {
       if (p.seed) act(() => out) // say why (a full bag)
       return
     }
     if (game.hives[0]) seenMade.set(game.hives[0].at, game.hives[0].made) // popped here, not at the hive
-    popUp(style, p.seed ? '+1 seed' : `+${formatNumber(game.honey - before)}`)
+    popUp(style, p.seed ? '+1 seed' : kind === 'burst' ? 'Pop!' : `+${formatNumber(game.honey - before)}${kind === 'bitter' ? ' ...a wasp!' : kind === 'shimmer' ? ' Shimmer!' : ''}`)
   }
+
+  /** A puff's sprite: its kind's. */
+  const puffSprite = (p: Puff) =>
+    p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : p.kind === 'burst' ? ICONS.burstPuff : p.kind === 'swift' ? ICONS.swiftPuff
+    : p.kind === 'shimmer' ? ICONS.shimmerPuff : p.kind === 'bitter' ? ICONS.bitterPuff : ICONS.puff
+  /** Swift pollen points the way it streaks. */
+  const swiftTurn = (p: Puff) => `transform: rotate(${Math.round((Math.atan2(p.to[1] - p.from[1], p.to[0] - p.from[0]) * 180) / Math.PI)}deg)`
+  const puffTitle = (p: Puff) =>
+    p.golden ? 'Golden pollen: click to catch it'
+    : p.kind === 'burst' ? 'A burst puff: click to pop it, then catch the bits'
+    : p.kind === 'swift' ? 'Swift pollen: quick! Click to catch it'
+    : p.kind === 'shimmer' ? 'Shimmering pollen: catch it and the meadow shimmers'
+    : p.kind === 'bitter' ? `Bitter pollen, weight ${puffWeight(p)}: worth a lot, but catching it draws a wasp`
+    : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`
 
   // Pollen the bees bring home (path bees, gatherers, the hive's pull) pops up above the hive:
   // what each hive has made since it last popped, gathered over a moment so a stream of small
@@ -284,7 +299,7 @@
     {/each}
     {#each guards as g (g.key)}
       <div class="gatherer guard" class:left={g.left} style={g.style} title="A guard bee" transition:fade={{ duration: 250 }}>
-        <span><PixelSprite grid={ICONS.gatherer} scale={3} /></span>
+        <span><PixelSprite grid={ICONS.guard} scale={3} /></span>
       </div>
     {/each}
     {#each game.wasps ?? [] as w (w.id)}
@@ -306,19 +321,25 @@
       <button
         class="puff"
         class:golden={p.golden}
+        class:burst={p.kind === 'burst'}
+        class:bit={p.kind === 'bit'}
+        class:shimmer={p.kind === 'shimmer'}
         class:seed={!!p.seed}
         class:far={!puffInField(p)}
         tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
-        title={p.seed ? undefined : p.golden ? 'Golden pollen: click to catch it' : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`}
-        aria-label={p.seed ? `Catch the seed: ${seedTag(p)}` : p.golden ? 'Catch the golden pollen' : 'Catch the pollen'}
+        title={p.seed ? undefined : puffTitle(p)}
+        aria-label={p.seed ? `Catch the seed: ${seedTag(p)}` : p.golden ? 'Catch the golden pollen' : p.kind === 'burst' ? 'Pop the burst puff' : p.kind && p.kind !== 'bit' ? `Catch the ${p.kind} pollen` : 'Catch the pollen'}
         onclick={(e) => { e.stopPropagation(); catchIt(p) }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        <PixelSprite grid={p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : ICONS.puff} scale={3} reveal={Math.ceil(puffShown(p) * 16) / 16} />
+        <span class="sprite" style={p.kind === 'swift' ? swiftTurn(p) : undefined}><PixelSprite grid={puffSprite(p)} scale={p.kind === 'bit' ? 2 : 3} reveal={Math.ceil(puffShown(p) * 16) / 16} /></span>
         {#if p.seed}<span class="seed-tag">{seedTag(p)}</span>{/if}
       </button>
     {/each}
+    {#if (game.shimmer ?? 0) > 0 && !game.paused}
+      <div class="shimmer-banner" transition:fade={{ duration: 200 }}>Shimmer! {Math.ceil(game.shimmer ?? 0)} s</div>
+    {/if}
     {#each pops as pop (pop.id)}
       <div class="pop" style={pop.style}>{pop.text}</div>
     {/each}
@@ -489,6 +510,38 @@
   .puff:hover {
     filter: brightness(1.15) drop-shadow(0 0 3px #fff6b0);
   }
+  .puff .sprite {
+    display: inline-block;
+  }
+  .puff.burst .sprite {
+    animation: wobble 0.5s steps(2, end) infinite;
+  }
+  @keyframes wobble {
+    50% {
+      transform: scale(1.12, 0.9);
+    }
+  }
+  .puff.shimmer {
+    animation: shimmer 1.2s steps(6, end) infinite;
+  }
+  @keyframes shimmer {
+    to {
+      filter: hue-rotate(360deg) drop-shadow(0 0 3px #fff);
+    }
+  }
+  .shimmer-banner {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    padding: 4px 10px;
+    background: #fff0fb;
+    border: 2px solid #a050c0;
+    color: #6a2080;
+    font-weight: bold;
+    pointer-events: none;
+  }
   /* A drifting seed's name, over it while you hover it: catch it or let it pass. */
   .seed-tag {
     display: none;
@@ -553,6 +606,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .puff.golden,
+    .puff.shimmer,
+    .puff.burst .sprite,
     .pollen,
     .pop {
       animation: none;
@@ -580,9 +635,6 @@
     transform: scaleX(-1);
   }
   /* Guard bees: gatherers in the hive's fighting colours. */
-  .guard span {
-    filter: hue-rotate(-28deg) saturate(1.7) brightness(0.92);
-  }
   /* A wasp: click to swat it. Its health shows in a bar under it once it takes more than one. */
   .wasp {
     position: absolute;

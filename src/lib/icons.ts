@@ -131,6 +131,43 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
+  /** A burst puff: fat and lumpy, ready to pop. */
+  burstPuff: sprite([
+    '..o.o.o..',
+    '.oyyoyyo.',
+    'oywyyyyyo',
+    'oyyyyyyyo',
+    '.yyyywyy.',
+    'oyyyyyyyo',
+    '.oyyoyyo.',
+    '..o.o.o..',
+  ], { o: '#d0901a', y: '#ffd860', w: '#fffbe0' }),
+  /** Swift pollen: a puff with a streak behind it. */
+  swiftPuff: sprite([
+    '.......oyo.',
+    'ss...ooyyyo',
+    '.ssssywyyyo',
+    'ss...ooyyyo',
+    '.......oyo.',
+  ], { o: '#e0a826', y: '#ffe680', w: '#fffbe0', s: '#fff2b0' }),
+  /** Shimmering pollen: pale, catching every colour (the field animates its hue). */
+  shimmerPuff: sprite([
+    '..o.o..',
+    '.oyyyo.',
+    'oywyyyo',
+    '.yyyyy.',
+    'oyyyyyo',
+    '.o.o.o.',
+  ], { o: '#c070e0', y: '#ffb0f0', w: '#ffffff' }),
+  /** Bitter pollen: dark and heavy. */
+  bitterPuff: sprite([
+    '..o.o..',
+    '.oyyyo.',
+    'oywyyyo',
+    '.yyyyy.',
+    'oyyyyyo',
+    '.o.o.o.',
+  ], { o: '#2a2018', y: '#6a5a30', w: '#a89860' }),
   /** A seed drifting on the wind, under its little tuft. */
   windSeed: sprite([
     '.w.w.w.',
@@ -169,6 +206,17 @@ export const ICONS: Record<string, PixelGrid> = {
     '..oSSo....',
     '...SS.....',
   ], { o: '#2b1d14', y: '#f6c430', b: '#2b1d14', k: '#3a2a1e', w: '#eef8ff', l: '#8fb8cc', S: '#f08a24' }),
+  /** A guard bee: a deep amber body, its sting out behind, and a steel helmet; no pollen sack. */
+  guard: sprite([
+    '.....ll.ll..',
+    '....lwwlwwl.',
+    '..ooooooooo.',
+    '.oyybyybKKKo',
+    'soyybyybKwKo',
+    '.oyybyybKKKo',
+    '..ooooooooo.',
+    '...o.o..o...',
+  ], { o: '#2b1d14', y: '#e08a1a', b: '#2b1d14', K: '#8a96a0', w: '#e8eef2', l: '#8fb8cc', s: '#d8d0c0' }),
   /** A wasp: a striped tail, a thin waist and a red eye, its sting to the left. */
   wasp: sprite([
     '.....ll.ll...',

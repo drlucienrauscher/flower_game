@@ -4,7 +4,7 @@
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
 import {
-  BEE_LEG_SECONDS, BEE_PATH_LENGTH, FILL_SECONDS, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
+  BEE_LEG_SECONDS, BEE_PATH_LENGTH, BITTER_WORTH, BURST_PIECES, FILL_SECONDS, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SHIMMER_SECONDS, SWIFT_SPEED, SWIFT_WORTH, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
   WILD_PUFFS_AT_ONCE, seedRestOf,
 } from './economy'
 import type { SpeciesId } from './species'
@@ -20,6 +20,7 @@ export type HiveSkillId =
   | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'strong-legs' | 'gatherer-rest'
   | 'guards' | 'guard-sting' | 'guard-armour' | 'guard-rest' | 'thick-coat'
   | 'sweet-scent' | 'wild-seeds' | 'rich-meadow' | 'golden-scent' | 'far-scent'
+  | 'burst-scent' | 'swift-scent' | 'shimmer-scent' | 'long-shimmer' | 'bitter-scent'
 
 /**
  * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
@@ -120,6 +121,16 @@ export const RICH_MEADOW = [1, 3, 9, 27, 81]
  */
 export const FAR_SCENT = [180, 120]
 export const FAR_SCENT_FAMILY = NEW_FAMILY_STEP
+/** Chance a puff (wild, or off a flower) is a burst puff, by rank of Bursting scent. */
+export const BURST_SCENT = [0, 1 / 40, 1 / 20, 1 / 10]
+/** Chance a wild puff is swift pollen, by rank of Swift scent. */
+export const SWIFT_SCENT = [0, 1 / 60, 1 / 30, 1 / 15]
+/** Chance a wild puff is shimmering pollen, by rank of Shimmering scent. */
+export const SHIMMER_SCENT = [0, 1 / 200, 1 / 100, 1 / 50]
+/** Seconds each Long shimmer cell adds to a shimmer. */
+export const LONG_SHIMMER = [5, 5]
+/** Chance a wild puff is bitter pollen, by rank of Bitter scent. */
+export const BITTER_SCENT = [0, 1 / 50, 1 / 25]
 /** Wasp stings a path bee or gatherer takes before it flees home, by rank of Thick coat. */
 export const BEE_HEALTH = [1, 2, 3, 5]
 /** Damage a guard bee's sting does to a wasp a second, by rank of Guard stings. */
@@ -340,6 +351,37 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: (n) => `Golden pollen comes more often: 1 wild puff in ${Math.round(1 / GOLDEN_SCENT[n])} is golden, not 1 in ${Math.round(1 / GOLDEN_SCENT[n - 1])}`,
   },
   {
+    id: 'burst-scent', spoke: 'scent', ring: 2, name: 'Bursting scent', maxRank: BURST_SCENT.length - 1,
+    effect: (n) => n === 1
+      ? `Now and then pollen comes as a burst puff, 1 in ${1 / BURST_SCENT[1]}, from the meadow or off a flower: click it and it pops into ${BURST_PIECES} small puffs, each worth what it was, for you, your gatherers and the hive's pull. Only a click pops it`
+      : `Burst puffs come more often: 1 puff in ${1 / BURST_SCENT[n]}, not 1 in ${1 / BURST_SCENT[n - 1]}`,
+  },
+  {
+    id: 'swift-scent', spoke: 'scent', ring: 3, name: 'Swift scent', maxRank: SWIFT_SCENT.length - 1,
+    effect: (n) => n === 1
+      ? `Swift pollen streaks in from the meadow, 1 wild puff in ${1 / SWIFT_SCENT[1]}: ${SWIFT_SPEED} times as fast as other pollen, and worth ${SWIFT_WORTH} times as much`
+      : `Swift pollen comes more often: 1 wild puff in ${1 / SWIFT_SCENT[n]}, not 1 in ${1 / SWIFT_SCENT[n - 1]}`,
+  },
+  {
+    id: 'shimmer-scent', spoke: 'scent', ring: 4, name: 'Shimmering scent', maxRank: SHIMMER_SCENT.length - 1,
+    effect: (n) => n === 1
+      ? `Shimmering pollen drifts in from the meadow, 1 wild puff in ${1 / SHIMMER_SCENT[1]}. Catch it, and for ${SHIMMER_SECONDS} seconds wild pollen blows in ${SHIMMER_FLOW} times as often, ${SHIMMER_MORE} more puffs drift at once, and flowers fill with pollen ${SHIMMER_FILL} times as fast`
+      : `Shimmering pollen comes more often: 1 wild puff in ${1 / SHIMMER_SCENT[n]}, not 1 in ${1 / SHIMMER_SCENT[n - 1]}`,
+  },
+  {
+    id: 'long-shimmer', spoke: 'scent', ring: 5, name: 'Long shimmer', maxRank: LONG_SHIMMER.length,
+    effect: (n) => {
+      const was = SHIMMER_SECONDS + LONG_SHIMMER.slice(0, n - 1).reduce((a, b) => a + b, 0)
+      return `A shimmer lasts ${LONG_SHIMMER[n - 1]} seconds longer: ${was + LONG_SHIMMER[n - 1]} seconds, not ${was}`
+    },
+  },
+  {
+    id: 'bitter-scent', spoke: 'scent', ring: 3, name: 'Bitter scent', maxRank: BITTER_SCENT.length - 1,
+    effect: (n) => n === 1
+      ? `Bitter pollen drifts in from the meadow, 1 wild puff in ${1 / BITTER_SCENT[1]}: dark, heavy and worth ${BITTER_WORTH} times as much, but catching it draws a wasp to the field. Needs the Worker bee`
+      : `Bitter pollen comes more often: 1 wild puff in ${1 / BITTER_SCENT[n]}, not 1 in ${1 / BITTER_SCENT[n - 1]}`,
+  },
+  {
     id: 'far-scent', spoke: 'scent', ring: 5, name: 'Far scent', maxRank: FAR_SCENT.length,
     effect: (n) => {
       const was = SEED_SECONDS - FAR_SCENT.slice(0, n - 1).reduce((a, b) => a + b, 0)
@@ -380,6 +422,12 @@ const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
   ['rich-meadow', [[-3, -1, 2], [-4, -1, 3], [-4, -2, 4], [-4, -3, 5]]],
   ['golden-scent', [[-2, -2, 3], [-3, -2, 4]]],
   ['far-scent', [[-4, -4, 5], [-4, -5, 6]]],
+  // The meadow's other pollen, out past Rich meadow: burst, then swift and shimmering, then bitter.
+  ['burst-scent', [[-5, -1, 2], [-6, -1, 3], [-7, -1, 4]]],
+  ['swift-scent', [[-5, -3, 3], [-6, -3, 4], [-7, -3, 5]]],
+  ['bitter-scent', [[-8, -1, 4], [-9, -1, 5]]],
+  ['shimmer-scent', [[-6, -4, 4], [-6, -5, 5], [-6, -6, 6]]],
+  ['long-shimmer', [[-7, -6, 6], [-8, -6, 7]]],
   ['worker-bee', [[0, 1, 1]]],
   // Blooms: Seeding next to the Worker bee, Tending on out, its helpers in lines off it.
   ['seeding', [[1, 1, 1]]],
@@ -416,7 +464,7 @@ const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
   ['gatherer-wings', [[-4, 3, 2], [-4, 2, 3], [-4, 1, 4]]],
   ['gatherer-rest', [[-6, 5, 4], [-7, 6, 6], [-8, 7, 7]]],
   ['gatherer-baskets', [[-6, 3, 3], [-6, 2, 4], [-6, 1, 5]]],
-  ['strong-legs', [[-6, 0, 5], [-6, -1, 6], [-6, -2, 7]]],
+  ['strong-legs', [[-7, 1, 5], [-8, 1, 6], [-9, 1, 7]]],
 ]
 export const HIVE_CELLS: HiveCell[] = LAYOUT.flatMap(([skill, spots]) =>
   spots.map(([q, r, tier], n): HiveCell => ({ id: `${skill}-${n + 1}`, skill, at: [q, r], tier })),
@@ -438,7 +486,7 @@ export const PRICE_STEP = 6
 export const PRICE_WEIGHT: Partial<Record<HiveSkillId, number>> = {
   bumblebee: 10, 'mason-bee': 10, 'carpenter-bee': 10, 'orchid-bee': 10,
   'hive-pull': 10, 'pull-strength': 10,
-  'rich-meadow': 2,
+  'rich-meadow': 2, 'swift-scent': 2, 'bitter-scent': 2, 'shimmer-scent': 3, 'long-shimmer': 3,
   guards: 10, 'guard-sting': 5, 'guard-armour': 5, 'guard-rest': 5, 'thick-coat': 5,
   gatherers: 40, 'gatherer-wings': 20, 'gatherer-baskets': 20, 'strong-legs': 20,
 }
@@ -531,6 +579,8 @@ export function skillNeeds(id: HiveSkillId): HiveSkill | null {
   const k = SPECIES_CELLS.indexOf(id)
   if (k > 0) return hiveSkill(SPECIES_CELLS[k - 1])
   const s = hiveSkill(id)
+  // Bitter pollen draws wasps, which only come for a hive's bees.
+  if (id === 'bitter-scent') return hiveSkill('worker-bee')
   return id === 'worker-bee' || WORKERLESS.includes(s.spoke) ? null : hiveSkill('worker-bee')
 }
 
@@ -620,6 +670,13 @@ export const wildPuffsAtOnce = (h: HiveStats) => WILD_PUFFS_AT_ONCE + hiveRank(h
 export const goldenChance = (h: HiveStats) => GOLDEN_SCENT[hiveRank(h.skills, 'golden-scent')]
 /** Times as much pollen a wild puff is worth, with the hive's Rich meadow. */
 export const wildWorth = (h: HiveStats) => RICH_MEADOW[hiveRank(h.skills, 'rich-meadow')]
+/** Chances a puff is of each kind, with the hive's scents (burst puffs come off flowers too). */
+export const burstChance = (h: HiveStats) => BURST_SCENT[hiveRank(h.skills, 'burst-scent')]
+export const swiftChance = (h: HiveStats) => SWIFT_SCENT[hiveRank(h.skills, 'swift-scent')]
+export const shimmerChance = (h: HiveStats) => SHIMMER_SCENT[hiveRank(h.skills, 'shimmer-scent')]
+export const bitterChance = (h: HiveStats) => BITTER_SCENT[hiveRank(h.skills, 'bitter-scent')]
+/** Seconds a shimmer lasts, with the hive's Long shimmer. */
+export const shimmerSeconds = (h: HiveStats) => SHIMMER_SECONDS + sum(LONG_SHIMMER.slice(0, hiveRank(h.skills, 'long-shimmer')))
 /** Whether the meadow's seeds drift in: only once the hive has Meadow seeds. */
 export const meadowSeeds = (h: HiveStats) => hiveRank(h.skills, 'wild-seeds') > 0
 /** Seconds between the meadow's seeds once you have two, with the hive's Far scent. */

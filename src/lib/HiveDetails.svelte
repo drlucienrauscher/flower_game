@@ -174,7 +174,7 @@
 {#if hive.guards?.length || hiveRank(hive.skills, 'thick-coat')}
   <!-- Against the wasps: the guard bees (Guard bees, stings, armour, rest) and every bee's coat. -->
   <div class="block gatherers">
-    <span class="label"><PixelSprite grid={ICONS.wasp} scale={2} />{hive.guards?.length ? `${hive.guards.length} guard bee${hive.guards.length === 1 ? '' : 's'}` : 'Against wasps'}</span>
+    <span class="label"><PixelSprite grid={ICONS.guard} scale={2} />{hive.guards?.length ? `${hive.guards.length} guard bee${hive.guards.length === 1 ? '' : 's'}` : 'Against wasps'}</span>
     <dl class="stats">
       {#if hive.guards?.length}
         <div title="Damage a guard's sting does to a wasp a second (Guard stings)"><dt>Sting</dt><dd>{guardAttack(hive)}/s</dd></div>

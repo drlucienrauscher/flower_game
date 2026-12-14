@@ -26,6 +26,8 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { beeSpot, swatWasp, waspHealth, waspThreat, type Wasp } from './game'
 import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS } from './economy'
+import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds } from './hives'
+import { BURST_PIECES, SWIFT_WORTH, SWIFT_SPEED, SHIMMER_SECONDS, SHIMMER_FILL, SHIMMER_MORE, BITTER_WORTH } from './economy'
 import { BEE_HEALTH, GUARD_HEALTH, guardRest, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, FAR_SCENT_FAMILY, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, FAR_SCENT, wildPuffSeconds, wildPuffsAtOnce, meadowSeedSeconds } from './hives'
 import {
   BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, QUICK_REST, gathererRest, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
@@ -944,7 +946,7 @@ describe('hive skills', () => {
     for (const c of HIVE_CELLS)
       if (!pull.has(c.skill) && c.id !== 'sweet-scent-1') expect(HIVE_CELLS.some((o) => pull.has(o.skill) && touching(o.at, c.at)), c.id).toBe(false)
     // Scent keeps to itself too: none of its cells touches another part of the comb (its head only Linger's first).
-    const scent = new Set(['sweet-scent', 'wild-seeds', 'rich-meadow', 'golden-scent', 'far-scent'])
+    const scent = new Set(HIVE_SKILLS.filter((x) => x.spoke === 'scent').map((x) => x.id))
     for (const c of HIVE_CELLS.filter((x) => scent.has(x.skill)))
       for (const o of HIVE_CELLS.filter((x) => !scent.has(x.skill) && x.id !== 'linger-1')) expect(touching(o.at, c.at), `${c.id} ${o.id}`).toBe(false)
   })
@@ -2084,5 +2086,77 @@ describe('wasps', () => {
     expect(rested).toBe(true)
     expect(h.guards![0].rest).toBeGreaterThan(guardRest(h) - 1)
     expect(s.wasps![0].hp).toBeLessThan(1000) // stung all the while
+  })
+})
+
+describe('pollen kinds', () => {
+  /** A puff of some kind lying still beside the middle of the field, over it and lasting a while. */
+  const lying = (id: number, kind: Puff['kind'], honey = 1, at: [number, number] = [3, 2]): Puff =>
+    ({ id, from: [...at] as [number, number], to: [...at] as [number, number], age: 1, life: 60, honey, ...(kind ? { kind } : {}) })
+
+  it('Bursting scent: a burst puff, from the meadow or off a flower, pops into bits at a click; only the bits are for the pull', () => {
+    const s = newGame()
+    const h = hive(s)
+    expect(learnHiveCell(s, h.at, 'burst-scent-1').ok).toBe(false) // out past Rich meadow
+    h.skills['burst-scent'] = 3
+    s.nextPuff = 0
+    tick(s, 0.1, Infinity, () => BURST_SCENT[3] / 2) // under its chance, over golden's
+    expect(s.puffs[0].kind).toBe('burst')
+    // The hive's whole pull leaves a burst puff alone; a click pops it.
+    h.skills = { 'hive-pull': 3, 'pull-strength': 6 }
+    s.nextPuff = Infinity
+    s.puffs = [lying(1, 'burst', 2)]
+    tick(s, 3, Infinity, noLuck)
+    expect(s.puffs.map((p) => p.id)).toEqual([1])
+    expect(catchPuff(s, 1).ok).toBe(true)
+    expect(s.honey).toBe(0)
+    expect(s.puffs).toHaveLength(BURST_PIECES)
+    expect(s.puffs.every((p) => p.kind === 'bit' && p.honey === 2)).toBe(true)
+    for (let k = 0; k < 60; k++) tick(s, 0.1, Infinity, noLuck)
+    expect(s.honey).toBe(2 * BURST_PIECES) // bits the pull can take
+  })
+
+  it('Swift scent: swift pollen crosses three times as fast and is worth ten times as much', () => {
+    const s = newGame()
+    hive(s).skills['swift-scent'] = 3
+    s.nextPuff = 0
+    tick(s, 0.1, Infinity, () => SWIFT_SCENT[3] / 2)
+    const p = s.puffs[0]
+    expect(p.kind).toBe('swift')
+    expect(p.honey).toBe(SWIFT_WORTH)
+    p.age = PUFF_SECONDS / SWIFT_SPEED / 2
+    const [x, y] = puffSpot(p)
+    expect(x).toBeCloseTo((p.from[0] + p.to[0]) / 2)
+    expect(y).toBeCloseTo((p.from[1] + p.to[1]) / 2)
+  })
+
+  it('Shimmering scent: caught, a shimmer brings more wild pollen and fills flowers faster for a while', () => {
+    const s = field({ 25: ['common-daisy', true] })
+    s.hives = [newHive(24, 'right')]
+    s.nextPuff = Infinity
+    s.puffs = [lying(1, 'shimmer')]
+    expect(catchPuff(s, 1).ok).toBe(true)
+    expect(s.shimmer).toBe(SHIMMER_SECONDS)
+    expect(shimmerSeconds({ skills: { 'long-shimmer': 2 } })).toBe(SHIMMER_SECONDS + 10)
+    s.plots[25]!.idle = 0
+    tick(s, 1, Infinity, noLuck)
+    expect(s.plots[25]!.idle).toBeCloseTo(SHIMMER_FILL)
+    s.nextPuff = 0
+    tick(s, 5, Infinity, noLuck)
+    expect(s.puffs.filter((p) => !p.seed)).toHaveLength(WILD_PUFFS_AT_ONCE + SHIMMER_MORE)
+    tick(s, SHIMMER_SECONDS, Infinity, noLuck)
+    expect(s.shimmer).toBeUndefined()
+  })
+
+  it('Bitter scent: bitter pollen is worth a lot, and catching it draws a wasp at once', () => {
+    expect(cantLearn({ skills: {} }, 'bitter-scent')).toBe('Learn Worker bee first.')
+    const s = pathField({})
+    s.nextPuff = Infinity
+    s.nextWasp = 1e9
+    s.puffs = [lying(1, 'bitter', BITTER_WORTH)]
+    expect(catchPuff(s, 1).ok).toBe(true)
+    expect(s.honey).toBe(BITTER_WORTH)
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.wasps).toHaveLength(1)
   })
 })

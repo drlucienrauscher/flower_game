@@ -132,6 +132,23 @@ export const SEED_SECONDS = 600
 export const NEW_FAMILY_CHANCE = 0.25
 export const NEW_FAMILY_STEP = 0.1
 export const NEW_FAMILY_MOST = 0.75
+/** A burst puff, clicked, pops into this many small puffs (each worth what it was), flying this far apart. */
+export const BURST_PIECES = 5
+export const BURST_SPREAD = 1.5
+/** Swift pollen drifts this many times as fast as other pollen, and is worth this many times as much. */
+export const SWIFT_SPEED = 3
+export const SWIFT_WORTH = 10
+/** Bitter pollen is worth this many times as much, but catching it draws a wasp to the field. */
+export const BITTER_WORTH = 25
+/**
+ * Shimmering pollen, caught, starts a shimmer for SHIMMER_SECONDS (Long shimmer adds more): wild
+ * pollen blows in SHIMMER_FLOW times as often, SHIMMER_MORE more at once, and flowers fill with
+ * pollen SHIMMER_FILL times as fast. Nothing is worth more: there is just more of it.
+ */
+export const SHIMMER_SECONDS = 10
+export const SHIMMER_FLOW = 3
+export const SHIMMER_MORE = 3
+export const SHIMMER_FILL = 2
 /** Chance that a wild puff is golden: worth GOLDEN_HONEY. */
 export const GOLDEN_CHANCE = 1 / 30
 /** Honey a golden puff is worth: a lot at the start, when pollen is clicked most. */

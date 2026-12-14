@@ -291,6 +291,52 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '....p......p.',
     '..........p..',
   ], { p: '#d0609a' }),
+  // Bursting scent: a puff popping, bits flying off.
+  'burst-scent': sprite([
+    'y...y...y',
+    '.y..y..y.',
+    '...ooo...',
+    'yy.oYo.yy',
+    '...ooo...',
+    '.y..y..y.',
+    'y...y...y',
+  ], { o: '#d0901a', y: '#ffd860', Y: '#fffbe0' }),
+  // Swift scent: a streaking puff.
+  'swift-scent': sprite([
+    '.......ooo.',
+    'pp....oyyyo',
+    '.ppppoyYyyo',
+    'pp....oyyyo',
+    '.......ooo.',
+  ], { o: '#d0901a', y: '#ffd860', Y: '#fffbe0', p: '#d0609a' }),
+  // Shimmering scent: a puff in every colour.
+  'shimmer-scent': sprite([
+    '...rrr...',
+    '..oyyyg..',
+    '.oyWyyyg.',
+    '.pyyyyyb.',
+    '..pyyyb..',
+    '...ppb...',
+  ], { r: '#e04a4a', o: '#f08a20', y: '#ffe680', W: '#ffffff', g: '#4caa3c', b: '#4a7ae0', p: '#a050c0' }),
+  // Long shimmer: an hourglass in shimmering colours.
+  'long-shimmer': sprite([
+    'kkkkkkk',
+    '.kpppk.',
+    '..kbk..',
+    '...k...',
+    '..kgk..',
+    '.kyyyk.',
+    'kkkkkkk',
+  ], { k: '#5a3a1e', p: '#a050c0', b: '#4a7ae0', g: '#4caa3c', y: '#ffe680' }),
+  // Bitter scent: a dark puff with a wasp's stripes.
+  'bitter-scent': sprite([
+    '..k.k..',
+    '.kddk..',
+    'kdyddk.',
+    '.dddddk',
+    'kyyyyyk',
+    '.k.k.k.',
+  ], { k: '#1e140c', d: '#5a4a28', y: '#e0b020' }),
   'strong-legs': sprite([
     '.kkk...kkk.',
     'kyyyk.kyyyk',
