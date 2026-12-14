@@ -13,7 +13,7 @@ import {
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockChance, knockWorth, shakeChance, richMult, sweetMult,
-  gathererSpeed, gathererRest, gathererCarry, beeHealth, guardCount, guardAttack, guardHealth, guardRest, GUARD_SKILLS, GUARD_SPEED, gathererCount, gathererLift, puffLife, pullStrength, pullReach, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
+  gathererSpeed, gathererRest, gathererCarry, beeHealth, guardCount, guardAttack, guardHealth, guardRest, GUARD_SKILLS, GUARD_SPEED, gathererCount, gathererLift, puffLife, pullStrength, pullReach, warmthAt, LOOP_MOST, legSeconds, pathLength, seedRest, tendingSeconds,
   burstChance, swiftChance, shimmerChance, bitterChance, shimmerSeconds, wildPuffSeconds, wildPuffsAtOnce, goldenChance, wildWorth, meadowSeeds, meadowSeedSeconds, farFamily,
   type HiveSkillId, type HiveSkillRanks,
 } from './hives'
@@ -379,7 +379,21 @@ export function needsHost(state: GameState, index: number): boolean {
 /** Speed (before watering) at which the flower on this patch grows. */
 export function plotGrowthRate(state: GameState, index: number): number {
   if (needsHost(state, index)) return 0
-  return BASE_GROWTH_RATE * (underThorns(state, index) ? 1 - THORN_SLOWDOWN : 1)
+  return BASE_GROWTH_RATE * (underThorns(state, index) ? 1 - THORN_SLOWDOWN : 1) * plotWarmth(state, index)
+}
+
+/**
+ * How much faster a patch's flower grows and fills with pollen for the first hive's warmth (Warm
+ * hive): 1 off the warm ground.
+ */
+export function plotWarmth(state: GameState, index: number): number {
+  const hive = state.hives[0]
+  if (!hive) return 1
+  const d = Math.max(
+    Math.abs(Math.floor(index / FIELD_SIDE) - Math.floor(hive.at / FIELD_SIDE)),
+    Math.abs((index % FIELD_SIDE) - (hive.at % FIELD_SIDE)),
+  )
+  return warmthAt(hive, d)
 }
 
 /** Seconds until a flower blooms at the given base rate (bee visits not counted); 0 once grown. */
@@ -1043,7 +1057,7 @@ export const onBeePaths = (state: GameState) =>
 
 /** Seconds the flower on a patch takes to fill: with the hive's Quick fill only on a bee's path. */
 export const plotFill = (state: GameState, at: number, paths = onBeePaths(state)) =>
-  flowerFill(paths.has(at) ? state.hives[0] : undefined, state.plots[at]!.species)
+  flowerFill(paths.has(at) ? state.hives[0] : undefined, state.plots[at]!.species) / plotWarmth(state, at)
 
 /** Seconds until the flower on a patch, in bloom, is full of pollen again (0 when it is full). */
 export const pollenIn = (state: GameState, at: number) => Math.max(0, plotFill(state, at) - (state.plots[at]!.idle ?? 0))

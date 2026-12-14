@@ -9,7 +9,7 @@ import {
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
-  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, plotFill, inBed, bedsOn,
+  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, plotFill, plotWarmth, plotGrowthRate, inBed, bedsOn,
   type Bee, type Puff, type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
@@ -26,7 +26,7 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { beeSpot, swatWasp, waspHealth, waspThreat, type Wasp } from './game'
 import { STUNG_SECONDS, WASP_CELLS, WASP_FIRST_SECONDS, WASP_STINGS } from './economy'
-import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds } from './hives'
+import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds, WARMTH, WARM_REACH } from './hives'
 import { BURST_PIECES, SWIFT_WORTH, SWIFT_SPEED, SHIMMER_SECONDS, SHIMMER_FILL, SHIMMER_MORE, BITTER_WORTH } from './economy'
 import { BEE_HEALTH, GUARD_HEALTH, guardRest, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, FAR_SCENT_FAMILY, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, FAR_SCENT, wildPuffSeconds, wildPuffsAtOnce, meadowSeedSeconds } from './hives'
 import {
@@ -917,7 +917,7 @@ describe('hive skills', () => {
     expect(s.honey).toBe(5)
     expect(h.bees).toHaveLength(1)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // 15 pollen
-    expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false) // grows from Baskets: not touching yet
+    expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false) // grows from More bees: not touching yet
     // Prices: a ring-1 cell's first rank is PRICE_BASE, each ring out PRICE_RING times more, each rank PRICE_RANK.
     expect(skillPrice(hiveSkill('longer-paths'), 0)).toBe(PRICE_BASE)
     expect(skillPrice(hiveSkill('longer-paths'), 1)).toBe(PRICE_BASE * PRICE_RANK)
@@ -925,30 +925,44 @@ describe('hive skills', () => {
     s.honey = 5000
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(s.honey).toBe(5000 - LONGER_PATHS_PRICE) // the first Longer paths is priced by hand, to come soon
-    expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false)
-    expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
-    expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
+    expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(true)
+    expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-ripening').ok).toBe(false) // Blooms: Tending and Quick fill first
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 24, 'tending').ok).toBe(false) // no hive there
     // The middle is the hive, no skill. Only the heads of the comb touch it: the Worker bee, which all
-    // a bee does needs, and Linger and Sweet scent, for the drifting pollen, which need none.
-    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'sweet-scent-1', 'worker-bee-1'])
+    // a bee does needs, and Linger, Sweet scent and Warm hive, the hive's own, which need none.
+    expect(HIVE_CELLS.filter((c) => touching(c.at, [0, 0])).map((c) => c.id).sort()).toEqual(['linger-1', 'sweet-scent-1', 'warm-hive-1', 'worker-bee-1'])
     expect(cantLearn({ skills: {} }, 'sweet-scent')).toBeNull()
     expect(cantLearn({ skills: {} }, 'longer-paths')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'gatherers')).toBe('Learn Worker bee first.')
     expect(cantLearn({ skills: {} }, 'linger')).toBeNull()
-    // And everything needing the Worker bee grows out of it, never from the pull's cells.
-    const pull = new Set(['linger', 'hive-pull', 'pull-strength'])
-    for (const c of HIVE_CELLS)
-      if (!pull.has(c.skill) && c.id !== 'sweet-scent-1') expect(HIVE_CELLS.some((o) => pull.has(o.skill) && touching(o.at, c.at)), c.id).toBe(false)
-    // Scent keeps to itself too: none of its cells touches another part of the comb (its head only Linger's first).
-    const scent = new Set(HIVE_SKILLS.filter((x) => x.spoke === 'scent').map((x) => x.id))
-    for (const c of HIVE_CELLS.filter((x) => scent.has(x.skill)))
-      for (const o of HIVE_CELLS.filter((x) => !scent.has(x.skill) && x.id !== 'linger-1')) expect(touching(o.at, c.at), `${c.id} ${o.id}`).toBe(false)
+    // The hive's own skills (the pull, scent, warmth: no bee needed) keep to their side of the comb:
+    // none of their cells touches anything a bee does, which all grows out of the Worker bee.
+    const own = new Set(HIVE_SKILLS.filter((x) => ['pull', 'scent', 'warmth'].includes(x.spoke)).map((x) => x.id))
+    for (const c of HIVE_CELLS.filter((x) => own.has(x.skill)))
+      for (const o of HIVE_CELLS.filter((x) => !own.has(x.skill))) expect(touching(o.at, c.at), `${c.id} ${o.id}`).toBe(false)
+    expect(cantLearnCell({ skills: {} }, 'warm-hive-1')).toBeNull()
+    // No cell sits behind a dearer one: some way out from the hive to every cell passes only cells that
+    // cost no more than it does.
+    const worst = new Map<string, number>()
+    for (const c of HIVE_CELLS) if (touching(c.at, [0, 0])) worst.set(c.id, 0)
+    for (let changed = true; changed; ) {
+      changed = false
+      for (const c of HIVE_CELLS)
+        for (const o of HIVE_CELLS) {
+          if (!worst.has(o.id) || !touching(o.at, c.at)) continue
+          const w = Math.max(worst.get(o.id)!, cellPrice(o))
+          if (w < (worst.get(c.id) ?? Infinity)) {
+            worst.set(c.id, w)
+            changed = true
+          }
+        }
+    }
+    for (const c of HIVE_CELLS) expect(worst.get(c.id), c.id).toBeLessThanOrEqual(cellPrice(c))
   })
 
   it('the comb: one cell per rank, each bought once it touches the hive or a cell the hive has', () => {
@@ -1018,6 +1032,27 @@ describe('hive skills', () => {
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // back past 25 (full again: a third) and home
     expect(s.honey).toBeCloseTo(2 * plotNectar(s)[25]) // only two fit
     expect(bee(s).bag).toBeUndefined()
+  })
+
+  it('the hive warms the patches round it: flowers there grow and fill faster, half as much further out', () => {
+    const s = pathField({ 23: ['red-tulip', true] })
+    const h = hive(s)
+    expect(plotWarmth(s, 23)).toBe(1)
+    const fill = plotFill(s, 23)
+    const rate = plotGrowthRate(s, 23)
+    h.skills['warm-hive'] = 1
+    expect(plotWarmth(s, 23)).toBe(1 + WARMTH[0])
+    expect(plotWarmth(s, 30)).toBe(1 + WARMTH[0]) // a diagonal is next door too
+    expect(plotWarmth(s, 22)).toBe(1) // the hive's own patch
+    expect(plotFill(s, 23)).toBeCloseTo(fill / (1 + WARMTH[0]))
+    expect(plotGrowthRate(s, 23)).toBeCloseTo(rate * (1 + WARMTH[0]))
+    expect(plotWarmth(s, 24)).toBe(1) // two patches out: not yet
+    h.skills['warm-reach'] = 1
+    h.skills.warmer = 2
+    expect(WARM_REACH[1]).toBe(2)
+    expect(plotWarmth(s, 24)).toBe(1 + WARMTH[2] / 2)
+    expect(plotWarmth(s, 23)).toBe(1 + WARMTH[2])
+    expect(plotWarmth(s, 25)).toBe(1)
   })
 
   it('quick fill fills flowers sooner; sweet visits and rich nectar make pollen worth more', () => {

@@ -284,6 +284,36 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     'kk.....kk',
   ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
   // Far scent: a long wisp of scent, carried far off.
+  // Warm hive: a little sun, the hive's warmth.
+  'warm-hive': sprite([
+    '...y...',
+    '.y.o.y.',
+    '..ooo..',
+    'yoOOOoy',
+    '..ooo..',
+    '.y.o.y.',
+    '...y...',
+  ], { y: '#ffd84a', o: '#f08a24', O: '#ffe680' }),
+  // Warmer: a thermometer, filled high.
+  warmer: sprite([
+    '..kkk..',
+    '..kwk..',
+    '..kwk..',
+    '..krk..',
+    '..krk..',
+    '.krrrk.',
+    '.krRrk.',
+    '..kkk..',
+  ], { k: '#5a3a1e', w: '#eef8ff', r: '#d8402a', R: '#ff9a7a' }),
+  // Warm reach: heat waves rising off the ground, spreading out.
+  'warm-reach': sprite([
+    '.o...o...o.',
+    'o...o...o..',
+    '.o...o...o.',
+    '..o...o...o',
+    '.o...o...o.',
+    'ggggggggggg',
+  ], { o: '#f08a24', g: '#6a9a3a' }),
   'far-scent': sprite([
     '..........p..',
     '.pp...pp...p.',

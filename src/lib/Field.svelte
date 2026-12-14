@@ -7,7 +7,7 @@
   import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    bedsOn, beeRoute, swatWasp, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, beeRoute, swatWasp, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff, type Wasp,
   } from './game'
   import { family, familyOf } from './species'
@@ -221,10 +221,13 @@
     {#each game.plots as flower, i (i)}
       {@const progress = flower ? growthProgress(flower) : 0}
       {@const hive = hiveOn(game, i)}
+      {@const warm = plotWarmth(game, i)}
       <div
         class="tile soil"
         class:selected={selected === i}
         class:on-path={path.includes(i)}
+        class:warm={warm > 1}
+        style={warm > 1 ? `--warm: ${Math.min(0.42, 0.16 + (warm - 1) * 0.08)}` : undefined}
         class:hive-selected={!!hive && selected === i}
         class:moving={movingFrom === i}
         role="button"
@@ -709,6 +712,14 @@
   /* The picked bee wears a white ring, so you can follow it. */
   .bee.picked span {
     filter: drop-shadow(0 0 0 #fff) drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
+  }
+  /* The hive's warmth: an amber glow on warm patches, stronger the warmer they are. */
+  .tile.warm::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, rgb(255 170 60 / var(--warm)) 0%, rgb(255 140 40 / calc(var(--warm) * 0.6)) 100%);
+    pointer-events: none;
   }
   .tile.on-path::after {
     content: '';

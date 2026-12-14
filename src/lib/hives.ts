@@ -21,12 +21,13 @@ export type HiveSkillId =
   | 'guards' | 'guard-sting' | 'guard-armour' | 'guard-rest' | 'thick-coat'
   | 'sweet-scent' | 'wild-seeds' | 'rich-meadow' | 'golden-scent' | 'far-scent'
   | 'burst-scent' | 'swift-scent' | 'shimmer-scent' | 'long-shimmer' | 'bitter-scent'
+  | 'warm-hive' | 'warmer' | 'warm-reach'
 
 /**
  * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
  * between them (diagonal spokes, which run out from the hex's corners).
  */
-export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers' | 'scent'
+export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers' | 'scent' | 'warmth'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -90,6 +91,14 @@ export const PRICE_RANK = 3
 
 /** Ranks of Loops: the widest loop goes round a 4x4 square, from the centre out to the fence. */
 export const LOOP_MOST = 3
+
+/**
+ * The hive's warmth: how much faster flowers on warm patches grow and fill with pollen (0.25 = 25%
+ * faster), by rank of Warmer (Warm hive gives the first). Patches past the first ring get half.
+ */
+export const WARMTH = [0.25, 0.5, 1, 2, 4]
+/** How far the warmth reaches, in patches out from the hive (diagonals count as one), by rank of Warm reach. */
+export const WARM_REACH = [1, 2, 3]
 
 /** How long pollen drifts before it is gone, times PUFF_SECONDS, by rank of Linger. */
 export const LINGER = [1, 1.5, 2, 3]
@@ -388,6 +397,18 @@ export const HIVE_SKILLS: HiveSkill[] = [
       return `The meadow's seeds come ${FAR_SCENT[n - 1] / 60} minutes sooner (every ${(was - FAR_SCENT[n - 1]) / 60} minutes, not ${was / 60}), and one is ${FAR_SCENT_FAMILY * 100}% likelier to be of a family you haven't found`
     },
   },
+  {
+    id: 'warm-hive', spoke: 'warmth', ring: 1, name: 'Warm hive', maxRank: 1,
+    effect: `The hive warms the 8 patches round it: flowers there grow and fill with pollen ${WARMTH[0] * 100}% faster`,
+  },
+  {
+    id: 'warmer', spoke: 'warmth', ring: 2, name: 'Warmer', maxRank: WARMTH.length - 1,
+    effect: (n) => `Flowers on warm patches grow and fill ${WARMTH[n] * 100}% faster, not ${WARMTH[n - 1] * 100}%`,
+  },
+  {
+    id: 'warm-reach', spoke: 'warmth', ring: 3, name: 'Warm reach', maxRank: WARM_REACH.length - 1,
+    effect: (n) => `The hive's warmth reaches ${WARM_REACH[n]} patches out, not ${WARM_REACH[n - 1]}. Past the first ring round the hive, patches get half of it`,
+  },
 ]
 
 /**
@@ -410,61 +431,70 @@ export interface HiveCell {
 }
 /** Each skill's cells, in order out from the hive, as [q, r, tier]. */
 const LAYOUT: [HiveSkillId, [number, number, number][]][] = [
-  // Linger, beside the hive: the drifting pollen needs no bee. Hive pull runs on out from it, Strong
-  // pull in lines off it.
+  // Every path runs out from the hive in a straight line of its cheapest cells, then branches. No cell
+  // sits behind a dearer one: each family leaves its path where nothing on the way costs more than its
+  // own first cell (the comb test checks it).
+  // The pull, straight out up-left: Linger, Hive pull, Strong pull, Hive pull; more Strong pull up-right.
   ['linger', [[0, -1, 1], [0, -2, 2], [0, -3, 3]]],
   ['hive-pull', [[0, -4, 4], [0, -7, 6], [0, -8, 8]]],
-  ['pull-strength', [[0, -5, 5], [0, -6, 5], [-1, -4, 6], [-2, -4, 6], [-1, -7, 7], [-2, -7, 7]]],
-  // The Worker bee, beside the hive. Everything a bee does grows out of it.
-  // Scent, beside the hive on the other side: the meadow's pollen and seeds need no bee either.
-  ['sweet-scent', [[-1, 0, 1], [-2, 0, 2], [-2, -1, 3]]],
-  ['wild-seeds', [[-2, 1, 1]]],
-  ['rich-meadow', [[-3, -1, 2], [-4, -1, 3], [-4, -2, 4], [-4, -3, 5]]],
-  ['golden-scent', [[-2, -2, 3], [-3, -2, 4]]],
-  ['far-scent', [[-4, -4, 5], [-4, -5, 6]]],
-  // The meadow's other pollen, out past Rich meadow: burst, then swift and shimmering, then bitter.
-  ['burst-scent', [[-5, -1, 2], [-6, -1, 3], [-7, -1, 4]]],
-  ['swift-scent', [[-5, -3, 3], [-6, -3, 4], [-7, -3, 5]]],
-  ['bitter-scent', [[-8, -1, 4], [-9, -1, 5]]],
-  ['shimmer-scent', [[-6, -4, 4], [-6, -5, 5], [-6, -6, 6]]],
-  ['long-shimmer', [[-7, -6, 6], [-8, -6, 7]]],
+  ['pull-strength', [[0, -5, 5], [0, -6, 5], [1, -8, 6], [2, -9, 6], [3, -10, 7], [4, -11, 7]]],
+  // Warmth, from the hive's top-right side: Warm hive, Warmer straight on out, Warm reach a side line.
+  ['warm-hive', [[1, -1, 2]]],
+  ['warmer', [[2, -2, 3], [3, -3, 4], [4, -4, 6], [5, -5, 7]]],
+  ['warm-reach', [[2, -3, 4], [2, -4, 6]]],
+  // Scent, straight out west: Sweet scent, Golden scent, Far scent. Meadow seeds, then Rich meadow, up-left
+  // off the first Sweet scent; Bursting scent off the second, Bitter scent on along it, Swift scent west
+  // of it, Shimmering and Long shimmer off that.
+  ['sweet-scent', [[-1, 0, 1], [-2, 0, 2], [-3, 0, 3]]],
+  ['golden-scent', [[-4, 0, 3], [-5, 0, 4]]],
+  ['far-scent', [[-6, 0, 5], [-7, 0, 6]]],
+  ['wild-seeds', [[-1, -1, 1]]],
+  ['rich-meadow', [[-1, -2, 2], [-1, -3, 3], [-1, -4, 4], [-1, -5, 5]]],
+  ['burst-scent', [[-2, -1, 2], [-2, -2, 3], [-2, -3, 4]]],
+  ['bitter-scent', [[-2, -4, 4], [-2, -5, 5]]],
+  ['swift-scent', [[-3, -2, 3], [-4, -2, 4], [-5, -2, 5]]],
+  ['shimmer-scent', [[-4, -3, 4], [-4, -4, 5], [-4, -5, 6]]],
+  ['long-shimmer', [[-4, -6, 6], [-4, -7, 7]]],
+  // The Worker bee, down-right of the hive: everything a bee does grows out of it.
   ['worker-bee', [[0, 1, 1]]],
-  // Blooms: Seeding next to the Worker bee, Tending on out, its helpers in lines off it.
+  // Blooms straight out east: Seeding, Tending, Master tending. Quick fill then Quick ripening, and Rich
+  // pollen, down-right off Tending.
   ['seeding', [[1, 1, 1]]],
-  ['tending', [[2, 0, 2], [3, -1, 3], [4, -2, 4], [5, -3, 4], [6, -4, 5], [7, -5, 5]]],
-  ['master-tending', [[8, -6, 6], [9, -7, 6], [10, -8, 7]]],
-  ['quick-fill', [[3, 0, 2], [4, 0, 3]]],
-  ['quick-ripening', [[5, -2, 3], [6, -2, 4]]],
-  ['rich-nectar', [[7, -4, 5], [8, -4, 6]]],
-  // Pollen at the flowers: off Tending, with its side lines.
-  ['knock-loose', [[3, -2, 1], [3, -3, 2], [3, -4, 3]]],
-  ['knock-worth', [[3, -5, 4], [3, -6, 5]]],
-  ['sweet-visits', [[3, -7, 5], [3, -8, 5]]],
-  ['shake-beds', [[4, -4, 2], [5, -5, 3], [6, -6, 4]]],
-  ['buzzing', [[4, -6, 3], [5, -7, 4], [6, -8, 4]]],
-  // Trips: Longer paths next to the Worker bee, Baskets and Loops off it.
+  ['tending', [[2, 1, 2], [3, 1, 3], [4, 1, 4], [5, 1, 4], [6, 1, 5], [7, 1, 5]]],
+  ['master-tending', [[8, 1, 6], [9, 1, 6], [10, 1, 7]]],
+  ['quick-fill', [[2, 2, 2], [2, 3, 3]]],
+  ['quick-ripening', [[2, 4, 3], [2, 5, 4]]],
+  ['rich-nectar', [[4, 2, 5], [4, 3, 6]]],
+  // Pollen at the flowers, straight up-right off Seeding: Knock loose, Heavy knocks, Sweet visits.
+  // Shaking beds east off the second Knock loose, Buzzing up-right off that.
+  ['knock-loose', [[2, 0, 1], [3, -1, 2], [4, -2, 3]]],
+  ['knock-worth', [[5, -3, 4], [6, -4, 5]]],
+  ['sweet-visits', [[7, -5, 5], [8, -6, 5]]],
+  ['shake-beds', [[4, -1, 2], [5, -1, 3], [6, -1, 4]]],
+  ['buzzing', [[6, -2, 3], [7, -3, 4], [8, -4, 4]]],
+  // Trips straight down-right: Longer paths, then Loops. Baskets down-left off the first Longer paths;
+  // the gatherers down-right off the second basket, their upgrades in lines off them.
   ['longer-paths', [[0, 2, 1], [0, 3, 2]]],
-  ['baskets', [[1, 2, 2], [2, 2, 3], [3, 2, 4]]],
   ['loops', [[0, 4, 3], [0, 5, 4], [0, 6, 5]]],
-  // Bees: More bees next to the Worker bee, the bee species on beyond, Quick wings off them.
+  ['baskets', [[-1, 3, 2], [-2, 4, 3], [-3, 5, 4]]],
+  ['gatherers', [[-2, 5, 1], [-2, 6, 2], [-2, 7, 3], [-2, 8, 4], [-2, 9, 5], [-1, 9, 5], [0, 9, 6], [1, 9, 6], [2, 9, 7], [3, 9, 7]]],
+  ['gatherer-wings', [[-3, 6, 2], [-4, 7, 3], [-5, 8, 4]]],
+  ['gatherer-rest', [[-1, 5, 4], [-1, 6, 6], [-1, 7, 7]]],
+  ['gatherer-baskets', [[-3, 7, 3], [-4, 8, 4], [-5, 9, 5]]],
+  ['strong-legs', [[-6, 10, 5], [-7, 11, 6], [-8, 12, 7]]],
+  // Bees straight down-left from the Worker bee: More bees, then the species on out. Quick wings and
+  // Thick coat west of More bees; the guards west of the Bumblebees, their upgrades below them.
   ['more-bees', [[-1, 2, 2], [-2, 3, 3], [-3, 4, 4]]],
   ['bumblebee', [[-4, 5, 3]]],
   ['mason-bee', [[-5, 6, 4]]],
   ['carpenter-bee', [[-6, 7, 5]]],
   ['orchid-bee', [[-7, 8, 6]]],
-  ['quick-wings', [[2, 3, 2], [2, 4, 3], [2, 5, 4]]],
-  // Guard bees: off More bees, against the wasps; Thick coat for every bee beside them.
-  ['guards', [[-2, 4, 3], [-2, 5, 4], [-2, 6, 5], [-2, 7, 6], [-2, 8, 7]]],
-  ['thick-coat', [[-3, 6, 3], [-4, 7, 4], [-5, 8, 5]]],
-  ['guard-sting', [[-3, 8, 4], [-4, 9, 5], [-5, 10, 6]]],
-  ['guard-armour', [[-1, 8, 4], [0, 8, 5], [1, 8, 6]]],
-  ['guard-rest', [[-2, 9, 5], [-2, 10, 6]]],
-  // Gatherer bees: off More bees, their upgrades in lines off them.
-  ['gatherers', [[-4, 4, 1], [-5, 4, 2], [-6, 4, 3], [-7, 4, 4], [-8, 4, 5], [-8, 5, 5], [-9, 6, 6], [-8, 3, 6], [-8, 2, 7], [-9, 5, 7]]],
-  ['gatherer-wings', [[-4, 3, 2], [-4, 2, 3], [-4, 1, 4]]],
-  ['gatherer-rest', [[-6, 5, 4], [-7, 6, 6], [-8, 7, 7]]],
-  ['gatherer-baskets', [[-6, 3, 3], [-6, 2, 4], [-6, 1, 5]]],
-  ['strong-legs', [[-7, 1, 5], [-8, 1, 6], [-9, 1, 7]]],
+  ['quick-wings', [[-2, 2, 2], [-3, 2, 3], [-4, 2, 4]]],
+  ['thick-coat', [[-3, 3, 3], [-4, 3, 4], [-5, 3, 5]]],
+  ['guards', [[-5, 5, 3], [-6, 5, 4], [-7, 5, 5], [-8, 5, 6], [-9, 5, 7]]],
+  ['guard-sting', [[-6, 6, 4], [-7, 7, 5], [-8, 8, 6]]],
+  ['guard-armour', [[-7, 6, 4], [-8, 6, 5], [-9, 6, 6]]],
+  ['guard-rest', [[-8, 7, 5], [-9, 7, 6]]],
 ]
 export const HIVE_CELLS: HiveCell[] = LAYOUT.flatMap(([skill, spots]) =>
   spots.map(([q, r, tier], n): HiveCell => ({ id: `${skill}-${n + 1}`, skill, at: [q, r], tier })),
@@ -566,8 +596,8 @@ const priceRing = (s: HiveSkill) =>
 export const skillPrice = (s: HiveSkill, rank: number) =>
   FIXED_PRICES[s.id] ?? Math.round(PRICE_BASE * PRICE_RING ** (priceRing(s) - 1) * PRICE_RANK ** rank)
 
-/** The one spoke that needs no Worker bee: the hive's own pull on drifting pollen. */
-const WORKERLESS: HiveSpokeId[] = ['pull', 'scent']
+/** The spokes that need no Worker bee: the hive's own pull, scent and warmth. */
+const WORKERLESS: HiveSpokeId[] = ['pull', 'scent', 'warmth']
 /** The bee species, in the order they evolve: each needs the one before. */
 const SPECIES_CELLS: HiveSkillId[] = ['bumblebee', 'mason-bee', 'carpenter-bee', 'orchid-bee']
 
@@ -644,6 +674,14 @@ export const puffLife = (h: HiveStats) => PUFF_LIFE * LINGER[hiveRank(h.skills, 
 /** How hard the hive pulls (nothing until Hive pull is learned), and how far, in patches. */
 export const pullStrength = (h: HiveStats) => (hiveRank(h.skills, 'hive-pull') ? PULL[hiveRank(h.skills, 'pull-strength')] : 0)
 export const pullReach = (h: HiveStats) => PULL_REACH[hiveRank(h.skills, 'hive-pull')]
+/**
+ * How much faster a patch's flower grows and fills with pollen for the hive's warmth, `d` patches
+ * from it (diagonals count as one): 1 off the warm ground.
+ */
+export function warmthAt(h: HiveStats, d: number): number {
+  if (!hiveRank(h.skills, 'warm-hive') || d < 1 || d > WARM_REACH[hiveRank(h.skills, 'warm-reach')]) return 1
+  return 1 + WARMTH[hiveRank(h.skills, 'warmer')] * (d === 1 ? 1 : 0.5)
+}
 /** Gatherer bees of a hive. */
 export const gathererCount = (h: HiveStats) => hiveRank(h.skills, 'gatherers')
 /** Puffs a gatherer holds a trip. */
