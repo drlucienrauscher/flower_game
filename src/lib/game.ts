@@ -156,8 +156,8 @@ export interface Carried {
 }
 
 /**
- * A gatherer bee: it flies straight to drifting pollen, catches it, and brings it home once its
- * basket is full or there is nothing left it can lift. Positions in patches, like puffs.
+ * A gatherer bee: it flies straight to drifting pollen of any kind, catches it, and brings it home
+ * once its basket is full. Positions in patches, like puffs.
  */
 export interface Gatherer {
   x: number
@@ -1124,7 +1124,7 @@ export function puffSpot(p: Puff): [number, number] {
 /**
  * How heavy a puff is: 1 for a level-one flower's pollen (and wild pollen), one more for every
  * LEVEL_STEP times it is worth, so about its flower's level. Heavy pollen comes slowly to the hive's
- * pull, and a gatherer needs Strong legs to lift it.
+ * pull, and slows a gatherer carrying it unless it has the Strong legs for it.
  */
 export const puffWeight = (p: Puff) => Math.max(1, 1 + Math.floor(Math.log10(Math.max(1, p.honey) / 2) + 1e-9))
 
@@ -1271,16 +1271,21 @@ function intercept(p: Puff, x: number, y: number, speed: number): { at: [number,
 }
 
 /**
- * Gatherer bees fly for h seconds: out to pollen, catch it, and home once full or out of work. Each
- * heads for where its puff will be, and only chases puffs it can reach before they are gone.
+ * Gatherer bees fly for h seconds: out to pollen, catch it, and home only once full (until then one
+ * with nothing to chase waits where it is). Each heads for where its puff will be, and only chases
+ * puffs it can reach before they are gone.
  */
+/** How fast a gatherer flies, times its own speed, carrying pollen heavier than it can lift. */
+export const HEAVY_SPEED = 0.5
+
 function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home: [number, number], h: number) {
   const carry = gathererCarry(hive)
   const lift = gathererLift(hive)
-  const speed = gathererSpeed(hive)
-  const step = speed * h
-  const reachable = (p: Puff, g: Gatherer) => intercept(p, g.x, g.y, speed).t < puffEnd(p) - p.age
   for (const g of gatherers) {
+    // Carrying pollen heavier than it can lift, it flies at half speed.
+    const speed = gathererSpeed(hive) * (g.load.some((honey) => puffWeight({ honey } as Puff) > lift) ? HEAVY_SPEED : 1)
+    const step = speed * h
+    const reachable = (p: Puff) => intercept(p, g.x, g.y, speed).t < puffEnd(p) - p.age
     // Resting in the hive after a trip.
     if (g.rest !== undefined) {
       g.rest -= h
@@ -1290,14 +1295,14 @@ function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home:
     // Full: straight home.
     if (g.load.length >= carry) delete g.target
     let target = g.target !== undefined ? state.puffs.find((p) => p.id === g.target) : undefined
-    if (target && (!catchable(target) || puffWeight(target) > lift || !reachable(target, g))) target = undefined
+    if (target && (!catchable(target) || !reachable(target))) target = undefined
     if (!target && g.load.length < carry) {
-      // The richest pollen it can lift and reach in time that no other gatherer is after (of equal
+      // The richest pollen it can reach in time that no other gatherer is after (of equal
       // worth, the one it reaches soonest).
       const taken = new Set(gatherers.filter((o) => o !== g).map((o) => o.target))
       let best = { worth: -Infinity, t: Infinity }
       for (const p of state.puffs) {
-        if (!catchable(p) || taken.has(p.id) || puffWeight(p) > lift) continue
+        if (!catchable(p) || taken.has(p.id)) continue
         const { t } = intercept(p, g.x, g.y, speed)
         if (t >= puffEnd(p) - p.age) continue
         const worth = puffHoney(state, p)
@@ -1318,6 +1323,8 @@ function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home:
         continue
       }
     }
+    // Carrying some but not full, with nothing to chase: it waits out on the field for more.
+    if (!target && g.load.length && g.load.length < carry) continue
     const [tx, ty] = target ? intercept(target, g.x, g.y, speed).at : home
     const d = Math.hypot(tx - g.x, ty - g.y)
     if (d > step) {
@@ -1327,7 +1334,7 @@ function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home:
     }
     g.x = tx
     g.y = ty
-    if (!target && g.load.length) {
+    if (!target && g.load.length >= carry) {
       const honey = g.load.reduce((a, b) => a + b, 0)
       state.honey += honey
       hive.made += honey

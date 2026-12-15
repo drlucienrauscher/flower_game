@@ -91,7 +91,7 @@
       <dl class="stats">
         <div title="How fast a gatherer flies (Gatherer wings)"><dt>Speed</dt><dd>{gathererSpeed(hive)} patches/s</dd></div>
         <div title="Puffs a gatherer holds before it flies home (Gatherer baskets)"><dt>Holds</dt><dd>{gathererCarry(hive)} puff{gathererCarry(hive) === 1 ? '' : 's'}</dd></div>
-        <div title="The heaviest pollen a gatherer can lift (Strong legs): rarer flowers' pollen is heavier"><dt>Lifts</dt><dd>weight {gathererLift(hive)}</dd></div>
+        <div title="The heaviest pollen a gatherer carries at full speed (Strong legs); heavier halves its speed"><dt>Lifts</dt><dd>weight {gathererLift(hive)}</dd></div>
         <div title="How long a gatherer rests in the hive after bringing pollen home (Quick rest)"><dt>Rests</dt><dd>{gathererRest(hive)}s</dd></div>
       </dl>
     </div>

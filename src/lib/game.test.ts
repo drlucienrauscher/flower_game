@@ -9,7 +9,7 @@ import {
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
   nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
-  catchPuff, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, plotFill, plotWarmth, plotGrowthRate, inBed, bedsOn,
+  catchPuff, HEAVY_SPEED, puffSpot, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, plotFill, plotWarmth, plotGrowthRate, inBed, bedsOn,
   type Bee, type Puff, type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
@@ -28,7 +28,7 @@ import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds, WARMTH, WARM_REACH } from './
 import { BURST_PIECES, SWIFT_WORTH, SWIFT_SPEED, SHIMMER_SECONDS, SHIMMER_FILL, SHIMMER_MORE } from './economy'
 import { FIRST_GATHERER_PRICE, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, FAR_SCENT_FAMILY, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, FAR_SCENT, wildPuffSeconds, wildPuffsAtOnce, meadowSeedSeconds } from './hives'
 import {
-  BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, QUICK_REST, gathererRest, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
+  BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, QUICK_REST, gathererRest, gathererCarry, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, TENDING_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillNeeds, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, PRICE_STEP, knockWorth, cellEffect, LONGER_PATHS_PRICE, type HiveSkillId,
 } from './hives'
 import { RARITIES, rarityOf } from './rarity'
@@ -1672,33 +1672,53 @@ describe('pollen', () => {
     expect([w(1), w(2), w(19), w(20), w(200), w(2000)]).toEqual([1, 1, 1, 2, 3, 4])
   })
 
-  it('gatherer bees fly out for pollen they can lift and bring it home once their basket is full', () => {
+  it('gatherer bees fly out for any pollen and bring it home once their basket is full; heavy pollen slows them', () => {
     const s = still({ gatherers: 1 })
-    s.puffs = [
-      { id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }, // light, two patches up and across
-      { id: 501, from: [5, 3], to: [5, 3], age: 0, honey: 50, life: 60 }, // weight 2: too heavy
-    ]
+    s.puffs = [{ id: 500, from: [3, 1], to: [3, 1], age: 0, honey: 4, life: 60 }] // light, two patches up and across
     run(s, 0.5)
     const g = hive(s).gatherers!
     expect(g).toHaveLength(1)
     expect(g[0].target).toBe(500)
     expect(g[0].y).toBeLessThan(3)
     run(s, 1.5)
-    expect(s.puffs.map((p) => p.id)).toEqual([501]) // caught: one fills its basket, so it goes home
+    expect(s.puffs).toEqual([]) // caught: one fills its basket, so it goes home
     expect(s.honey).toBe(0)
     run(s, 2)
     expect(s.honey).toBe(4) // home with it
     expect(hive(s).gatherers![0].rest).toBeGreaterThan(GATHERER_REST - 2) // and resting in the hive
     expect(gathererRest(hive(s))).toBe(GATHERER_REST)
     expect(gathererRest({ skills: { 'gatherer-rest': 2 } })).toBe(GATHERER_REST - QUICK_REST[0] - QUICK_REST[1]) // each cell cuts its seconds
-    run(s, 5)
-    expect(s.puffs.map((p) => p.id)).toEqual([501]) // it can't lift the heavy one
-    expect(learnHiveSkill(s, 22, 'strong-legs').ok).toBe(false) // Gatherer baskets first
-    hive(s).skills['gatherer-baskets'] = 1
-    hive(s).skills['strong-legs'] = 1
-    run(s, 8)
-    expect(s.puffs).toHaveLength(0)
-    expect(s.honey).toBe(54) // nothing more to catch: it brings home what it has
+    // Heavy pollen (weight 2, from a richer flower) it takes too, but flies home with it at half speed.
+    const trip = (skills: Record<string, number>) => {
+      const t = still({ gatherers: 1, ...skills })
+      t.puffs = [{ id: 501, from: [5, 3], to: [5, 3], age: 0, honey: 50, life: 60 }]
+      let n = 0
+      while (t.honey === 0 && n < 400) { run(t, 0.1); n++ }
+      return n / 10
+    }
+    const slow = trip({})
+    const fast = trip({ 'strong-legs': 1 }) // Strong legs carries weight 2 at full speed
+    expect(slow).toBeLessThan(40) // brought home all the same
+    expect(slow).toBeGreaterThan(fast * 1.3)
+    expect(HEAVY_SPEED).toBe(0.5)
+  })
+
+  it('a gatherer with room in its basket keeps catching until it is full, then flies home', () => {
+    const s = still({ gatherers: 1, 'gatherer-baskets': 2 })
+    const carry = gathererCarry(hive(s))
+    expect(carry).toBe(3)
+    s.puffs = [{ id: 600, from: [3, 1], to: [3, 1], age: 0, honey: 1, life: 600 }]
+    run(s, 6)
+    expect(s.honey).toBe(0)
+    expect(hive(s).gatherers![0].load).toHaveLength(1)
+    // More drift in later, one by one: it fetches each, and only goes home with all three.
+    for (const [id, at] of [[601, [5, 5]], [602, [0, 0]]] as const) {
+      s.puffs.push({ id, from: [...at], to: [...at], age: 0, honey: 1, life: 600 })
+      run(s, 6)
+    }
+    run(s, 6)
+    expect(s.honey).toBe(3)
+    expect(hive(s).gatherers![0].load).toEqual([])
   })
 
   it('the hive pulls pollen in: its first cell only light pollen lying round the hive, in a puff\'s drift', () => {

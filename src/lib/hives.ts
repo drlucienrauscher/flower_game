@@ -277,7 +277,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'gatherers', spoke: 'gatherers', ring: 1, name: 'Gatherer bees', maxRank: 10,
-    effect: `+1 gatherer bee: it flies out to the drifting pollen it can reach soonest, catches it, and brings it home once its basket is full or nothing is left. Then it rests ${GATHERER_REST} seconds in the hive before it flies out again`,
+    effect: `+1 gatherer bee: it flies out to the richest drifting pollen it can reach, catches it, and brings it home once its basket is full. Then it rests ${GATHERER_REST} seconds in the hive before it flies out again`,
   },
   {
     id: 'gatherer-wings', spoke: 'gatherers', ring: 2, name: 'Gatherer wings', maxRank: GATHERER_SPEED.length - 1,
@@ -289,7 +289,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'strong-legs', spoke: 'gatherers', ring: 4, name: 'Strong legs', maxRank: GATHERER_LIFT.length - 1,
-    effect: (n) => `Gatherers lift heavier pollen: up to weight ${GATHERER_LIFT[n]}, not ${GATHERER_LIFT[n - 1]}. Pollen weighs more the more it is worth: rarer flowers' is heavier`,
+    effect: (n) => `Gatherers fly at full speed with heavier pollen: up to weight ${GATHERER_LIFT[n]}, not ${GATHERER_LIFT[n - 1]}. Heavier pollen halves their speed. Pollen weighs more the more it is worth`,
   },
   {
     id: 'gatherer-rest', spoke: 'gatherers', ring: 4, name: 'Quick rest', maxRank: QUICK_REST.length,
