@@ -53,22 +53,15 @@
   const middle = (i: number) => `${GAP + (i % FIELD_SIDE) * (TILE + GAP) + TILE / 2},${GAP + Math.floor(i / FIELD_SIDE) * (TILE + GAP) + TILE / 2}`
   /** A line from the hive along a path, and straight home again if it ends beside the hive. */
   const pathLine = (at: number, cells: number[], closes: boolean) => [at, ...cells, ...(closes ? [at] : [])].map(middle).join(' ')
-  /**
-   * The lines of every awake bee's path (each a little apart, so they don't cover each other), the
-   * picked bee's bright; while a path is drawn, only that one.
-   */
+  /** The line of the path being drawn, or else of the picked bee's path; none when no bee is picked. */
   const lines = $derived.by(() => {
     if (drawHive) {
       const p = pathDraft.cells
-      return [{ key: 'draft', points: pathLine(drawHive.at, p, p.length > 1 && pathCloses(drawHive, p)), picked: true, dx: 0 }]
+      return [{ key: 'draft', points: pathLine(drawHive.at, p, p.length > 1 && pathCloses(drawHive, p)) }]
     }
-    return game.hives.flatMap((hive) =>
-      hive.bees.flatMap((bee, k) => {
-        if (bee.asleep) return []
-        const picked = pickedBee.hive === hive.at && pickedBee.k === k
-        return [{ key: `${hive.at}-${k}`, points: pathLine(hive.at, pathCells(hive, bee.path), pathCloses(hive, bee.path)), picked, dx: picked ? 0 : ((k % 4) - 1.5) * 5 }]
-      }),
-    )
+    const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
+    if (!pickedHive || !bee) return []
+    return [{ key: `${pickedHive.at}-${pickedBee.k}`, points: pathLine(pickedHive.at, pathCells(pickedHive, bee.path), pathCloses(pickedHive, bee.path)) }]
   })
   /** Which bed each patch is in (its index in bedsOn), or -1: a faint outline traces each bed. */
   const bedOf = $derived.by(() => {
@@ -250,7 +243,7 @@
           <div class="bed-edge" class:t class:r={rt} class:b class:l aria-hidden="true"></div>
         {/if}
         {#if hive}
-          <div class="plant hive-tile" title="The hive: select it for its honeycomb tree and its bees">
+          <div class="plant hive-tile" title="The hive">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
           </div>
@@ -287,7 +280,7 @@
     {/each}
     <svg class="paths" aria-hidden="true" width={GAP + FIELD_SIDE * (TILE + GAP)} height={GAP + FIELD_SIDE * (TILE + GAP)}>
       {#each lines as l (l.key)}
-        <polyline points={l.points} class:picked={l.picked} transform="translate({l.dx} {l.dx})" />
+        <polyline points={l.points} />
       {/each}
     </svg>
     {#each bees as b (b.key)}
@@ -676,7 +669,7 @@
   .tile.hive-selected {
     z-index: 3;
   }
-  /* The bees' paths: thin dashed lines from the hive and back, the picked one bright and marching. */
+  /* The picked bee's path: a bright dashed line from the hive and back, marching. */
   .paths {
     position: absolute;
     left: 0;
@@ -686,12 +679,7 @@
   }
   .paths polyline {
     fill: none;
-    stroke: #fff3c466;
-    stroke-width: 3;
-    stroke-dasharray: 6 6;
     stroke-linejoin: round;
-  }
-  .paths polyline.picked {
     stroke: #ffe066;
     stroke-width: 5;
     stroke-dasharray: 10 8;

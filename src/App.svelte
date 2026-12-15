@@ -7,7 +7,9 @@
   import HiveSkillsMenu from './lib/HiveSkillsMenu.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
-  import { ICONS } from './lib/icons'
+  import BeesPanel from './lib/BeesPanel.svelte'
+  import { BEE_SPRITES, ICONS } from './lib/icons'
+  import { beeSpecies } from './lib/hives'
   import { HONEYCOMB } from './lib/skillIcons'
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, formatNumber } from './lib/economy'
@@ -33,6 +35,13 @@
   /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
+  /** The hive's bees, in their own panel at the top of the right column (the Bees button, or B). */
+  let beesOpen = $state(false)
+  const beeHive = $derived(game.hives[0]?.bees.length ? game.hives[0] : undefined)
+  function toggleBees() {
+    if (!beeHive) return
+    beesOpen = !beesOpen
+  }
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
 
@@ -64,6 +73,7 @@
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
     if (pathDraft.hive !== null) return pathClick(plotIndex)
+    beesOpen = false
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
@@ -78,7 +88,7 @@
   /** A bee was clicked on the field: select its hive and pick that bee, so its path can be chosen. */
   const togglePause = () => act((s) => setPaused(s, !s.paused))
   /**
-   * Keys: P (or Space, when nothing is focused) pauses and plays, H opens and closes the honeycomb,
+   * Keys: P (or Space, when nothing is focused) pauses and plays, H opens and closes the honeycomb, B the bees,
    * M moves the selected flower, Enter finishes a path being drawn, and Escape stops what is under
    * way (or throws away the seed in hand).
    */
@@ -93,6 +103,9 @@
     } else if (key === 'h') {
       e.preventDefault()
       toggleComb()
+    } else if (key === 'b') {
+      e.preventDefault()
+      toggleBees()
     } else if (key === 'm') {
       if (selectedPlot === null || !game.plots[selectedPlot]) return
       e.preventDefault()
@@ -103,23 +116,24 @@
     } else if (e.key === 'Escape') {
       if (pathDraft.hive !== null) stopPath()
       else if (hiveSkillsAt !== null) hiveSkillsAt = null
+      else if (beesOpen) beesOpen = false
       else if (movingFrom !== null) movingFrom = null
       else throwAwaySelectedSeed()
     }
   }
 
-  // Leaving the hive (selecting another patch, or none) lets go of its picked bee and the path it
-  // showed.
+  // Closing the Bees panel lets go of the picked bee and the path it showed (and one being drawn).
   $effect(() => {
-    if (pickedBee.hive !== null && selectedPlot !== pickedBee.hive) {
+    if (!beesOpen && (pickedBee.hive !== null || pathDraft.hive !== null)) {
       pickedBee.hive = null
       pickedBee.k = null
+      stopPath()
     }
   })
 
+  /** A bee was clicked on the field: open the Bees panel with that bee picked. */
   function pickBee(hiveAt: number, k: number) {
-    hiveSkillsAt = null
-    selectedPlot = hiveAt
+    beesOpen = true
     pickedBee.hive = hiveAt
     pickedBee.k = k
   }
@@ -182,6 +196,12 @@
         <div><span>Hive</span><strong>Comb</strong></div>
       </button>
     {/if}
+    {#if beeHive}
+      <button class="stat panel codex-button" class:open={beesOpen} title="The hive's bees (B)" onclick={toggleBees}>
+        <PixelSprite grid={BEE_SPRITES[beeSpecies(beeHive).id]} scale={4} label="Bees" />
+        <div><span>Bees</span><strong>{beeHive.bees.filter((b) => !b.asleep).length}/{beeHive.bees.length}</strong></div>
+      </button>
+    {/if}
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
@@ -227,8 +247,10 @@
   </section>
 
   <aside>
-    <!-- The selected hive or patch: at the top of the column, beside the field. -->
-    {#if selectedPlot !== null}
+    <!-- The bees, or the selected hive or patch: at the top of the column, beside the field. -->
+    {#if beesOpen && beeHive}
+      <BeesPanel hive={beeHive} onclose={() => (beesOpen = false)} />
+    {:else if selectedPlot !== null}
       {@const i = selectedPlot}
       <PlotPanel
         index={i}
