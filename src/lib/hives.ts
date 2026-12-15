@@ -318,7 +318,7 @@ export const HIVE_SKILLS: HiveSkill[] = [
   {
     id: 'burst-scent', spoke: 'scent', ring: 2, name: 'Bursting scent', maxRank: BURST_SCENT.length - 1,
     effect: (n) => n === 1
-      ? `Now and then pollen comes as a burst puff, 1 in ${1 / BURST_SCENT[1]}, from the meadow or off a flower: click it and it pops into ${BURST_PIECES} small puffs, each worth what it was, for you, your gatherers and the hive's pull. Only a click pops it`
+      ? `Now and then pollen comes as a burst puff, 1 in ${1 / BURST_SCENT[1]}, from the meadow or off a flower: click it (or a gatherer reaches it) and it pops into ${BURST_PIECES} small puffs, each worth what it was, for you, your gatherers and the hive's pull. Only a click pops it`
       : `Burst puffs come more often: 1 puff in ${1 / BURST_SCENT[n]}, not 1 in ${1 / BURST_SCENT[n - 1]}`,
   },
   {

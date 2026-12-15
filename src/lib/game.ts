@@ -83,7 +83,7 @@ export interface Puff {
   /** A rare glinting puff of wild pollen, worth GOLDEN_HONEY. */
   golden?: boolean
   /**
-   * What kind of pollen it is, if not plain: a burst puff (a click pops it into bits), swift pollen
+   * What kind of pollen it is, if not plain: a burst puff (a click or a gatherer pops it into bits), swift pollen
    * (fast), shimmering pollen (catching it starts a shimmer).
    */
   kind?: PollenKind
@@ -1177,7 +1177,7 @@ export function catchPuff(state: GameState, id: number): Outcome {
   return done(`${what}: +${formatNumber(honey)}.`)
 }
 
-/** A burst puff, clicked, pops: BURST_PIECES bits fly apart from where it was, each worth what it was. */
+/** A burst puff, clicked or reached by a gatherer, pops: BURST_PIECES bits fly apart from where it was, each worth what it was. */
 function popBurst(state: GameState, p: Puff) {
   const [x, y] = puffSpot(p)
   const inside = (v: number) => Math.max(-0.4, Math.min(FIELD_SIDE - 0.6, v))
@@ -1202,10 +1202,12 @@ function caught(state: GameState, p: Puff) {
 const patchSpot = (at: number): [number, number] => [at % FIELD_SIDE, Math.floor(at / FIELD_SIDE)]
 
 /**
- * Pollen a gatherer or the hive's pull can catch: over the field, not a seed (seeds are yours), and
- * not a burst puff (only a click pops it; its bits they can take).
+ * Pollen the hive's pull can draw in: over the field, not a seed (seeds are yours), and not a burst
+ * puff (a click or a gatherer pops it; its bits the pull takes).
  */
 const catchable = (p: Puff) => !p.seed && p.kind !== 'burst' && puffInField(p)
+/** Pollen a gatherer flies to: any over the field but seeds. A burst puff it pops. */
+const gatherable = (p: Puff) => !p.seed && puffInField(p)
 
 /** Keep a hive's gatherer bees as many as it has learned: new ones start at home. */
 function musterGatherers(hive: Hive): Gatherer[] {
@@ -1295,17 +1297,17 @@ function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home:
     // Full: straight home.
     if (g.load.length >= carry) delete g.target
     let target = g.target !== undefined ? state.puffs.find((p) => p.id === g.target) : undefined
-    if (target && (!catchable(target) || !reachable(target))) target = undefined
+    if (target && (!gatherable(target) || !reachable(target))) target = undefined
     if (!target && g.load.length < carry) {
       // The richest pollen it can reach in time that no other gatherer is after (of equal
       // worth, the one it reaches soonest).
       const taken = new Set(gatherers.filter((o) => o !== g).map((o) => o.target))
       let best = { worth: -Infinity, t: Infinity }
       for (const p of state.puffs) {
-        if (!catchable(p) || taken.has(p.id)) continue
+        if (!gatherable(p) || taken.has(p.id)) continue
         const { t } = intercept(p, g.x, g.y, speed)
         if (t >= puffEnd(p) - p.age) continue
-        const worth = puffHoney(state, p)
+        const worth = puffHoney(state, p) * (p.kind === 'burst' ? BURST_PIECES : 1)
         if (worth > best.worth || (worth === best.worth && t < best.t)) [best, target] = [{ worth, t }, p]
       }
     }
@@ -1316,6 +1318,12 @@ function flyGatherers(state: GameState, hive: Hive, gatherers: Gatherer[], home:
       if (Math.hypot(px - g.x, py - g.y) <= step) {
         g.x = px
         g.y = py
+        delete g.target
+        // A burst puff it pops (its bits are there for the taking); anything else goes in its basket.
+        if (target.kind === 'burst') {
+          popBurst(state, target)
+          continue
+        }
         g.load.push(puffHoney(state, target))
         caught(state, target)
         state.puffs.splice(state.puffs.indexOf(target), 1)

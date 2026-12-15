@@ -2187,4 +2187,20 @@ describe('a quieter garden', () => {
     expect(h.bees.map((b) => b.path)).toEqual([[17, 10, 3], [25, 18, 17], [23]])
     expect(pathCloses(h, h.bees[1].path)).toBe(true)
   })
+
+  it('a gatherer pops a burst puff, then takes its bits', () => {
+    const s = field({})
+    s.hives = [newHive(24, 'right')]
+    hive(s).skills.gatherers = 1
+    hive(s).skills['gatherer-baskets'] = 3 // room for every bit
+    s.nextPuff = Infinity
+    s.puffs = [{ id: 700, from: [4, 1], to: [4, 1], age: 1, life: 600, honey: 2, kind: 'burst' }]
+    tick(s, 0.1, Infinity, noLuck)
+    expect(hive(s).gatherers![0].target).toBe(700)
+    tick(s, 3, Infinity, noLuck)
+    expect(s.puffs.some((p) => p.kind === 'burst')).toBe(false) // popped
+    tick(s, 30, Infinity, noLuck)
+    expect(s.puffs).toEqual([]) // and its bits gathered
+    expect(s.honey).toBeGreaterThan(0)
+  })
 })
