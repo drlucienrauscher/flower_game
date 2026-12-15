@@ -341,6 +341,9 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
+    // A save from newer code (an older build served for a moment, say while git switches branches):
+    // play a blank garden but never save over it, so the newer code finds it untouched.
+    if (saved.version > newGame().version) return newGame()
     if (saved.version === 40) return saved as GameState
     if ((saved.version as number) === 39) return saved as unknown as GameState // tidyLoaded() quiets the garden
     if ((saved.version as number) === 38) return saved as unknown as GameState
@@ -442,8 +445,19 @@ function loadOrNew(): GameState {
 }
 
 export function save() {
+  if (newerSaveStored()) return
   game.savedAt = Date.now()
   localStorage.setItem(SAVE_KEY, JSON.stringify(game))
+}
+
+/** Whether the stored save is from newer code than this: it must not be overwritten. */
+function newerSaveStored(): boolean {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY)
+    return !!raw && (JSON.parse(raw) as { version: number }).version > game.version
+  } catch {
+    return false
+  }
 }
 
 export function resetGame() {
