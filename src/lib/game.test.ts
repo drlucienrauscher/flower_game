@@ -1589,6 +1589,15 @@ describe('numbers', () => {
     expect(formatDuration(270)).toBe('4m 30s')
     expect(formatDuration(3600)).toBe('1h')
     expect(formatDuration(86400 + 7200)).toBe('1d 2h')
+    const year = 365 * 86400
+    expect(formatDuration(year - 3600)).toBe('364d 23h')
+    expect(formatDuration(12 * year + 40 * 86400)).toBe('12y 40d')
+    expect(formatDuration(100 * year)).toBe('1 century')
+    expect(formatDuration(425 * year)).toBe('4.2 centuries')
+    expect(formatDuration(999 * year)).toBe('9.9 centuries')
+    expect(formatDuration(1000 * year)).toBe('1 millennium')
+    expect(formatDuration(35_700 * year)).toBe('35 millennia')
+    expect(formatDuration(2.4e6 * year)).toBe('2.40M years')
   })
 })
 

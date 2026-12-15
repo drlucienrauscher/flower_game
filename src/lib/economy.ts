@@ -4,6 +4,7 @@ import { FAMILIES, SPECIES, familyOf, species, type FamilyId, type SpeciesId, ty
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+const YEAR = 365 * DAY
 
 /*
  * The ladder: every flower has a level, from the Common Daisy at 1 up, chapter after chapter. Each
@@ -225,7 +226,7 @@ export const REMOVED_CANS: Record<string, number> = {
   tin: 60, copper: 600, brass: 4_500, silver: 18_000, gold: 150_000, crystal: 1_200_000, cloud: 9_000_000,
 }
 
-/** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h". */
+/** Compact countdown text: "9s", "4m 30s", "7h 12m", "251d 6h", "12y 40d", "4.2 centuries", "35 millennia", "101B years". */
 export function formatDuration(seconds: number): string {
   if (seconds === Infinity) return 'waiting'
   const s = Math.max(0, Math.ceil(seconds))
@@ -235,7 +236,13 @@ export function formatDuration(seconds: number): string {
   if (s < MINUTE) return `${s}s`
   if (s < HOUR) return two(Math.floor(s / MINUTE), 'm', s % MINUTE, 's')
   if (s < DAY) return two(Math.floor(s / HOUR), 'h', Math.floor((s % HOUR) / MINUTE), 'm')
-  return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
+  if (s < YEAR) return two(Math.floor(s / DAY), 'd', Math.floor((s % DAY) / HOUR), 'h')
+  const years = s / YEAR
+  if (years < 100) return two(Math.floor(years), 'y', Math.floor((s % YEAR) / DAY), 'd')
+  if (years >= 1e6) return `${formatNumber(years)} years`
+  const [n, one, many] = years < 1000 ? [years / 100, 'century', 'centuries'] : [years / 1000, 'millennium', 'millennia']
+  const short = n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)
+  return `${short} ${short === 1 ? one : many}`
 }
 
 
