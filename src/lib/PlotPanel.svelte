@@ -71,19 +71,12 @@
 <div class="panel details">
   {#if index === null}
     <h2>Field</h2>
-    <p class="hint">Click a patch of the field to look at it.</p>
-    <p class="hint">
-      Every flower grows <b>1 growth/s</b>. With the hive's Tending bees skill, every bee visit
-      to a growing flower adds more.
-    </p>
   {:else if hive}
     <HiveDetails {hive} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
     {#if seedLabel}
       <button class="primary" onclick={onplant}><PixelSprite grid={ICONS.seed} scale={2} />Plant {seedLabel}</button>
-    {:else}
-      <p class="hint">Pick a seed from your bag, then click this patch to plant it.</p>
     {/if}
   {:else}
     <div class="head">
@@ -101,7 +94,7 @@
     {#if progress < 1}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
       {#if needsHost(game, index!)}
-        <p class="sub warn">Not growing: an orchid sprout needs something right beside it to cling to: a grown flower of another family, or a hive.</p>
+        <p class="sub warn">Not growing: nothing beside it to cling to.</p>
       {:else}
         <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
       {/if}
@@ -115,8 +108,6 @@
         <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended: every bee visit adds <b class="bonus">{formatDuration(tending)}</b> of growth</p>
       {:else if flower.tended}
         <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended by bees while it grew</p>
-      {:else}
-        <p class="hint">Learn Tending bees in the hive's skills, and bees speed up growing flowers on their paths.</p>
       {/if}
       <div class="actions">
         {@render moveButton()}
@@ -160,7 +151,7 @@
       {#if (game.beds ?? []).includes(fam.id)}
         <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       {:else}
-        <div class="shape-row"><span class="hint">{fam.name}: {fam.theme}. Their bed shape is still unknown: set them out until they stand in it.</span></div>
+        <div class="shape-row"><span class="hint">{fam.name}: {fam.theme}</span></div>
       {/if}
       <div class="actions">
         {@render moveButton()}

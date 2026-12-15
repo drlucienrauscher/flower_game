@@ -572,7 +572,7 @@ const PAST_SEEDING = ['tending', 'quick-fill', 'quick-ripening', 'master-tending
 export function toSeedingCell(state: GameState): number {
   let given = 0
   for (const h of state.hives) {
-    if (PAST_SEEDING.some((id) => h.skills[id]) && !h.skills.seeding) {
+    if (PAST_SEEDING.some((id) => (h.skills as Record<string, number>)[id]) && !h.skills.seeding) {
       h.skills.seeding = 1
       given++
     }
@@ -618,4 +618,68 @@ export function toBreakChapter(state: GameState): { state: GameState; had: boole
   next.codex = [...new Set(next.codex)]
   ;(next as { version: number }).version = 39
   return { state: next, had }
+}
+
+/** Pollen paid for each cell of the skills taken out in version 40 (wasps and guards, Bitter scent, Quick seeding). */
+const QUIET_REFUNDS: Record<string, number[]> = {
+  'bitter-scent': [10_800, 64_800], 'thick-coat': [4_500, 27_000, 162_000],
+  guards: [9_000, 54_000, 324_000, 1_944_000, 11_664_000], 'guard-sting': [27_000, 162_000, 972_000],
+  'guard-armour': [27_000, 162_000, 972_000], 'guard-rest': [162_000, 972_000], 'quick-ripening': [900, 5_400],
+}
+/** A version 39 Baskets rank (holding 2, 4, 8) as the version 40 rank that holds as much (2, 4, 8). */
+const BASKET_RANKS = [0, 1, 3, 6]
+
+/**
+ * Version 40 is a quieter garden. Wasps and guard bees are gone, with Bitter scent and Quick seeding:
+ * their cells are paid back. You hold one seed at a time: others in the bag are planted on free
+ * patches, or lost if there is no room. Baskets come in smaller steps, so a hive keeps what its
+ * bees could carry. Beds take the Flower beds cell now: a hive that had found a bed gets it free.
+ * Returns the pollen paid back and the seeds planted and lost.
+ */
+export function toQuietGarden(state: GameState): { refund: number; planted: number; lost: number } {
+  let refund = 0
+  const old = state as GameState & { wasps?: unknown; nextWasp?: unknown; bitterWasps?: unknown; waspsComing?: unknown }
+  delete old.wasps
+  delete old.nextWasp
+  delete old.bitterWasps
+  delete old.waspsComing
+  for (const h of state.hives) {
+    const skills = h.skills as Record<string, number>
+    for (const [id, prices] of Object.entries(QUIET_REFUNDS)) {
+      refund += prices.slice(0, skills[id] ?? 0).reduce((a, b) => a + b, 0)
+      delete skills[id]
+    }
+    const gone = Object.keys(QUIET_REFUNDS)
+    const basketsWas = skills.baskets ?? 0
+    let cells = (h.cells ?? []).filter((id) => !gone.some((g) => id.startsWith(`${g}-`)))
+    if (basketsWas) {
+      skills.baskets = BASKET_RANKS[basketsWas] ?? basketsWas
+      cells = [...cells.filter((id) => !id.startsWith('baskets-')), ...Array.from({ length: skills.baskets }, (_, k) => `baskets-${k + 1}`)]
+    }
+    if (state.beds?.length && !skills['flower-beds']) {
+      skills['flower-beds'] = 1
+      cells.push('flower-beds-1')
+    }
+    if (h.cells) h.cells = cells
+    delete (h as Hive & { guards?: unknown }).guards
+    for (const b of h.bees) {
+      delete (b as Bee & { wounds?: unknown }).wounds
+      delete (b as Bee & { hiding?: unknown }).hiding
+    }
+    for (const g of h.gatherers ?? []) delete (g as { wounds?: unknown }).wounds
+  }
+  state.honey += refund
+  let planted = 0
+  let lost = 0
+  for (const seed of state.seeds.slice(SEED_BAG_SIZE)) {
+    const at = state.plots.findIndex((f, i) => f === null && !isTaken(state, i))
+    if (at < 0) lost++
+    else {
+      state.plots[at] = { id: seed.id, species: seed.species, growth: 0, ...(seed.parents ? { parents: seed.parents } : {}) }
+      planted++
+    }
+  }
+  state.seeds = state.seeds.slice(0, SEED_BAG_SIZE)
+  ;(state as { version: number }).version = 40
+  return { refund, planted, lost }
 }

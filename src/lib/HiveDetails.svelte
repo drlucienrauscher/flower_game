@@ -4,7 +4,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
-  import { beeHealth, beeSpecies, gathererCarry, gathererLift, gathererRest, gathererSpeed, guardAttack, guardHealth, guardRest, hiveRank, nextBeeSpecies, GUARD_SPEED } from './hives'
+  import { beeSpecies, gathererCarry, gathererLift, gathererRest, gathererSpeed, hiveRank, nextBeeSpecies } from './hives'
   import { HONEYCOMB } from './skillIcons'
   import { family, type FamilyId } from './species'
   import {
@@ -64,7 +64,6 @@
   /** What a bee is up to, in a few words. */
   function doing(bee: Bee): string {
     if (bee.asleep) return 'Asleep in the hive'
-    if (bee.hiding !== undefined) return `Stung by a wasp: hiding in the hive for ${Math.ceil(bee.hiding)} more seconds`
     const to = beeTarget(hive, bee)
     const where = to === hive.at ? 'home' : `patch ${pathCells(hive, bee.path).indexOf(to) + 1} of its path`
     const n = bee.bag?.length ?? 0
@@ -95,23 +94,15 @@
 
 <div class="block species">
   <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
-  {#if next}
-    <p class="sub hint">They evolve into {next.name}s in the Honeycomb, past More bees.</p>
-  {:else}
-    <p class="sub hint">The last bees there are.</p>
-  {/if}
 </div>
 
-{#if !hasBee}
-  <p class="sub hint">The hive has no bee yet. Catch the pollen drifting in and spend it in the Honeycomb: Meadow seeds, left of the hive, brings seeds to plant, and Sweet scent behind it draws in more pollen. A Worker bee, below the hive, takes the pollen of flowers in bloom.</p>
-{:else}
-  <p class="sub hint">Pick a bee to see its path on the field, choose where it flies, or let it sleep so it keeps out of a puzzle.</p>
+{#if hasBee}
   <ul class="bees">
     {#each hive.bees as bee, k (k)}
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
           <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bee {k + 1}
-          <span class="carry">{bee.asleep ? 'asleep' : bee.hiding !== undefined ? 'stung: hiding' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
+          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
         </button>
       </li>
     {/each}
@@ -171,21 +162,6 @@
   </div>
 {/if}
 
-{#if hive.guards?.length || hiveRank(hive.skills, 'thick-coat')}
-  <!-- Against the wasps: the guard bees (Guard bees, stings, armour, rest) and every bee's coat. -->
-  <div class="block gatherers">
-    <span class="label"><PixelSprite grid={ICONS.guard} scale={2} />{hive.guards?.length ? `${hive.guards.length} guard bee${hive.guards.length === 1 ? '' : 's'}` : 'Against wasps'}</span>
-    <dl class="stats">
-      {#if hive.guards?.length}
-        <div title="Damage a guard's sting does to a wasp a second (Guard stings)"><dt>Sting</dt><dd>{guardAttack(hive)}/s</dd></div>
-        <div title="Wasp stings a guard takes before it goes home to rest (Guard armour)"><dt>Health</dt><dd>{guardHealth(hive)}</dd></div>
-        <div title="How long a guard rests in the hive once a wasp stings it down (Guard rest)"><dt>Rests</dt><dd>{guardRest(hive)}s</dd></div>
-        <div title="How fast a guard flies"><dt>Speed</dt><dd>{GUARD_SPEED} patches/s</dd></div>
-      {/if}
-      <div title="Wasp stings your bees and gatherers take before they flee home (Thick coat)"><dt>Bees' coat</dt><dd>{beeHealth(hive)} sting{beeHealth(hive) === 1 ? '' : 's'}</dd></div>
-    </dl>
-  </div>
-{/if}
 
 <style>
   .head {

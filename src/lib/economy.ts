@@ -62,12 +62,10 @@ export const BEE_LEG_SECONDS = 3
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
 /**
- * Seconds a first-tier flower rests after letting a seed go before a bee's pollen can make it seed
- * again; each tier up rests SEED_REST_STEP times as long (Quick seeding makes it shorter). It stays
- * in bloom all the while.
+ * Seconds a flower rests after letting a seed go before a bee's pollen can make it seed again, the
+ * same for every flower, so trying pairings stays quick. It stays in bloom all the while.
  */
-export const SEED_REST_SECONDS = 30
-export const SEED_REST_STEP = 3
+export const SEED_REST_SECONDS = 10
 /**
  * Tulips break like water flowing: a grown tulip touching a broken one breaks this many seconds
  * later, and passes it on the same way (see game.ts, spreadBreaks).
@@ -90,11 +88,12 @@ export const PUFF_SECONDS = 18
 export const PUFF_LIFE = 7
 /**
  * Wild pollen blows in a puff every this many seconds while fewer than WILD_PUFFS_AT_ONCE drift over
- * the field (a puff is gone once caught, or blown away after PUFF_SECONDS). So catching puffs
- * quickly brings more.
+ * the field (a puff is gone once caught, or blown away after PUFF_SECONDS). Paced to the first
+ * gatherer bee: its trip out to a puff and home, and its rest, take about as long, so it catches all
+ * of it. Sweet scent brings more as the gatherers grow.
  */
-export const WILD_PUFF_SECONDS = 2
-export const WILD_PUFFS_AT_ONCE = 3
+export const WILD_PUFF_SECONDS = 5
+export const WILD_PUFFS_AT_ONCE = 2
 /** Honey a puff of wild pollen makes, caught by you or a bee. */
 export const WILD_PUFF_HONEY = 1
 /**
@@ -140,8 +139,6 @@ export const BURST_SPREAD = 1.5
 /** Swift pollen drifts this many times as fast as other pollen, and is worth this many times as much. */
 export const SWIFT_SPEED = 3
 export const SWIFT_WORTH = 10
-/** Bitter pollen is worth this many times as much, but catching it draws a wasp to the field. */
-export const BITTER_WORTH = 25
 /**
  * Shimmering pollen, caught, starts a shimmer for SHIMMER_SECONDS (Long shimmer adds more): wild
  * pollen blows in SHIMMER_FLOW times as often, SHIMMER_MORE more at once, and flowers fill with
@@ -158,39 +155,14 @@ export const GOLDEN_HONEY = 5
 /** Pollen drifting within this many patches of the hive (pulled in) or a gatherer bee is caught. */
 export const CATCH_REACH = 0.3
 
-// Wasps. They come once the hive has its Worker bee, in from the field's edge, and chase your bees
-// out on the field (path bees and gatherers). A bee stung as often as its health (BEE_HEALTH, in
-// hives.ts) drops its pollen and flees home for STUNG_SECONDS. Click a wasp to swat it; guard bees
-// fight them for you.
-/** Seconds after the first Worker bee before the first wasp is sighted (it comes WASP_WARN_SECONDS later). */
-export const WASP_FIRST_SECONDS = 15
-/** Seconds a warning shows at the field's edge, where a wasp will fly in, before it comes. */
-export const WASP_WARN_SECONDS = 5
-/** Seconds between wasps at first; the more the comb has grown, the sooner they come (WASP_LEAST_SECONDS at most often). */
-export const WASP_SECONDS = 90
-export const WASP_LEAST_SECONDS = 40
-/** How fast a wasp flies, in patches a second: slow enough to swat, faster than a path bee; gatherers outfly it. */
-export const WASP_SPEED = 0.6
-/** Bees a wasp stings before it leaves the field, and seconds it stays at most. */
-export const WASP_STINGS = 3
-export const WASP_STAY = 60
-/** Seconds between a wasp's stings. */
-export const WASP_STING_SECONDS = 1.5
-/** How close (in patches) a wasp or guard must be to sting. */
-export const STING_REACH = 0.35
-/** Cells of the comb (guard cells aside) for each doubling of a wasp's health; one more wasp at a time every twice as many. */
-export const WASP_CELLS = 8
-export const MOST_WASPS = 4
-/** Seconds a bee stung down stays home before it flies again (every species alike). */
-export const STUNG_SECONDS = 60
 /**
  * Most pollen drifting at once: past this, the oldest fade away early. A full field is the point
  * (lots to catch); this only keeps the game quick.
  */
 export const MOST_PUFFS = 150
 
-/** Most seeds the bag can hold. Plant or throw away seeds to make room. */
-export const SEED_BAG_SIZE = 5
+/** Seeds you can hold: one. A caught seed is planted (or thrown away) before you can catch another. */
+export const SEED_BAG_SIZE = 1
 /** A new garden has no honey: its bees make all of it, from flowers on their paths. */
 export const STARTING_HONEY = 0
 /** Bees fly for at most this much offline time; growth always uses the full real time away. */
@@ -213,8 +185,8 @@ export function honeyPerSecond(id: SpeciesId): number {
 }
 
 /** Growth points a flower needs to bloom: LEVEL_STEP times more per level. */
-/** Seconds a flower rests after letting a seed go, before Quick seeding: longer the higher its tier. */
-export const seedRestOf = (id: SpeciesId) => SEED_REST_SECONDS * SEED_REST_STEP ** (species(id).tier - 1)
+/** Seconds a flower rests after letting a seed go: the same for every flower. */
+export const seedRestOf = (_id: SpeciesId) => SEED_REST_SECONDS
 
 export function growthNeeded(id: SpeciesId): number {
   return GROWTH_BASE * levelScale(id)

@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
-import { toBreakChapter, withMeadowSeeds,
+import { toBreakChapter, toQuietGarden, withMeadowSeeds,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -53,6 +53,8 @@ let bedsChanged = false
 let breaksChanged = false
 /** Set when a version 38 save with tulips was loaded: the tulip chapter was rebuilt round the break. */
 let tulipsChanged = false
+/** What the quieter garden (version 40) paid back and planted, to tell once loaded. */
+let quietChanged: { refund: number; planted: number; lost: number } | null = null
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -87,9 +89,23 @@ function tidyLoaded(loaded: GameState): GameState {
 }
 
 function tidyOld(loaded: GameState): GameState {
-  if (loaded.version === 39) return loaded
+  if (loaded.version === 40) return loaded
+  const state = toQuietGarden_(toBreak(loaded))
+  return state
+}
+
+/** Version 39: the tulip chapter. */
+function toBreak(loaded: GameState): GameState {
+  if ((loaded.version as number) === 39) return loaded
   const { state, had } = toBreakChapter(tidyOlder(loaded))
   if (had || state.codex.some((id) => familyOf(id) === 'tulip')) tulipsChanged = true
+  return state
+}
+
+/** Version 40: no wasps, one seed in hand, Flower beds a cell. */
+function toQuietGarden_(state: GameState): GameState {
+  const out = toQuietGarden(state)
+  if (out.refund || out.planted || out.lost) quietChanged = out
   return state
 }
 
@@ -325,7 +341,9 @@ function loadOrNew(): GameState {
   if (!raw) return newGame()
   try {
     const saved = JSON.parse(raw) as GameState | { version: number }
-    if (saved.version === 38) return saved as GameState
+    if (saved.version === 40) return saved as GameState
+    if ((saved.version as number) === 39) return saved as unknown as GameState // tidyLoaded() quiets the garden
+    if ((saved.version as number) === 38) return saved as unknown as GameState
     if ((saved.version as number) === 37) return saved as unknown as GameState // tidyLoaded() tells of the flowing break
     if ((saved.version as number) === 36) return saved as unknown as GameState // tidyLoaded() tells of the new beds
     if ((saved.version as number) === 35) return saved as unknown as GameState // tidyLoaded() adds Seeding where needed
@@ -502,6 +520,11 @@ export function startLoop(): () => void {
   if (bedsChanged) {
     notify('Flower beds are now tetris shapes of four, never turned: daisies an L, tulips a T, roses an S, lilies a row of four, orchids a J. Each bed makes five times the pollen. See a family\'s shape in the codex.', false)
     bedsChanged = false
+  }
+  if (quietChanged) {
+    const { refund, planted, lost } = quietChanged
+    notify(`Wasps and guard bees are gone${refund ? `: ${formatNumber(refund)} pollen paid back for their cells` : ''}. You hold one seed at a time now${planted ? `; ${planted} seed${planted === 1 ? ' was' : 's were'} planted for you` : ''}${lost ? `, ${lost} lost for want of room` : ''}.`, false)
+    quietChanged = null
   }
   if (tulipsChanged) {
     notify('The tulip chapter was rebuilt round the break. The Red Tulip is the only wild tulip now; Yellow and Parrot Tulips became Red ones. Every other tulip comes from the break: where it starts, how far it travels and where its flames meet. It also flows twice as fast. See the tulips in the codex for the new riddles.', false)

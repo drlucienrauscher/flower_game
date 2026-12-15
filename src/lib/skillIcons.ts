@@ -123,7 +123,15 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '...ooo...',
   ], { y: '#f6c430', Y: '#fff2a0', o: '#c08010', w: '#ffffff' }),
   seeding: ICONS.seed,
-  'quick-ripening': ICONS.windSeed,
+  // Flower beds: four flowers in a bed's L, on soil.
+  'flower-beds': sprite([
+    '.kkk.....',
+    'kspsk....',
+    'kssskkk..',
+    'kspspspk.',
+    'kssssssk.',
+    '.kkkkkk..',
+  ], { k: '#5a3a1e', s: '#8a5a32', p: '#f06a8a' }),
   'master-tending': sprite([
     '..y...y..',
     '.ywy.ywy.',
@@ -185,62 +193,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..kkkkkk....',
   ], { k: '#5a3a1e', y: '#f6e08a' }),
   'gatherer-baskets': ICONS.gathererFull,
-  // Guard bees: a shield with a stripe of the hive's gold.
-  guards: sprite([
-    'kkkkkkkkk',
-    'kyyyyyyyk',
-    'kyYyyyyyk',
-    'kkkkkkkkk',
-    'kyyyyyyyk',
-    '.kyyyyyk.',
-    '..kyyyk..',
-    '...kyk...',
-    '....k....',
-  ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
-  // Guard stings: a sting, point down.
-  'guard-sting': sprite([
-    '..kkk..',
-    '.kyyyk.',
-    '.kyYyk.',
-    '.kyyyk.',
-    '..kyk..',
-    '..kyk..',
-    '...k...',
-    '...k...',
-  ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
-  // Guard armour: a helmet.
-  'guard-armour': sprite([
-    '...kkkkk...',
-    '..kssssSk..',
-    '.kssssssSk.',
-    '.ksssssssk.',
-    'kkkkkkkkkkk',
-    'k.k.....k.k',
-    'k.k.....k.k',
-  ], { k: '#3a2a1e', s: '#a8b0b8', S: '#e8eef2' }),
-  // Guard rest: a sleepy moon on the guards' silver.
-  'guard-rest': sprite([
-    '..kkkk......',
-    '.kssk.......',
-    'ksskk...kkkk',
-    'ksk.......k.',
-    'ksk......k..',
-    'ksk.....kkkk',
-    'kssk........',
-    '.kssskk.....',
-    '..kkkkk.....',
-  ], { k: '#3a2a1e', s: '#c8d0d8' }),
-  // Thick coat: a heart, for a bee's health.
-  'thick-coat': sprite([
-    '.kk...kk.',
-    'krrk.krrk',
-    'krRrkrrrk',
-    'krrrrrrrk',
-    '.krrrrrk.',
-    '..krrrk..',
-    '...krk...',
-    '....k....',
-  ], { k: '#5a1e1e', r: '#e0504a', R: '#ffb0a0' }),
   // Sweet scent: three wisps of scent rising from the hive.
   'sweet-scent': sprite([
     '.p...p...p.',
@@ -358,15 +310,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '.kyyyk.',
     'kkkkkkk',
   ], { k: '#5a3a1e', p: '#a050c0', b: '#4a7ae0', g: '#4caa3c', y: '#ffe680' }),
-  // Bitter scent: a dark puff with a wasp's stripes.
-  'bitter-scent': sprite([
-    '..k.k..',
-    '.kddk..',
-    'kdyddk.',
-    '.dddddk',
-    'kyyyyyk',
-    '.k.k.k.',
-  ], { k: '#1e140c', d: '#5a4a28', y: '#e0b020' }),
   'strong-legs': sprite([
     '.kkk...kkk.',
     'kyyyk.kyyyk',

@@ -8,15 +8,15 @@
 
 <script lang="ts">
   // The hive's honeycomb, opened over the field: a comb of cells round the hive in the middle (no
-  // skill itself), in six regions. Each cell is one rank of a skill, bought once with pollen; a cell
-  // can be bought once it touches the hive or a cell the hive has. Hovering a cell shows what it does.
+  // skill itself), in parts with room between. Each cell is one rank of a skill, bought once with pollen; a cell
+  // can be bought once the cell it grows from is (a line joins them). Hovering a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
   import Flower from './Flower.svelte'
   import { ICONS } from './icons'
   import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
   import { formatNumber } from './economy'
   import {
-    HIVE_CELLS, cantLearnCell, cellEffect, cellPrice, cellsOf, hiveSkill, ownedCells,
+    HIVE_CELLS, cantLearnCell, cellEffect, cellPrice, cellsOf, hiveCell, hiveSkill, ownedCells,
     type HiveCell,
   } from './hives'
   import { learnHiveCell, type Hive } from './game'
@@ -192,13 +192,8 @@
     if (game.honey < price) return `${formatNumber(price - game.honey)} more pollen to catch.`
     return 'Click to learn it.'
   }
-
-  function onkey(e: KeyboardEvent) {
-    if (e.key === 'Escape') onclose()
-  }
 </script>
 
-<svelte:window onkeydown={onkey} />
 
 <div class="menu panel" role="dialog" aria-label="The hive's honeycomb" style="--outer: {toClip(OUTER)}; --inner: {toClip(INNER)}">
   <div class="top">
@@ -207,7 +202,7 @@
     <button class="small" onclick={onclose} aria-label="Close the honeycomb">Close</button>
   </div>
   <div class="combs">
-    <span class="none">Click a cell to learn it with pollen. Drag to look around; scroll or pinch to zoom.</span>
+    <span class="none"></span>
     <span class="zoom">
       <button class="small" onclick={() => zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">−</button>
       <button class="small" onclick={() => zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">+</button>
@@ -239,6 +234,12 @@
         </pattern>
       </defs>
       <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
+      <!-- Each cell joined to the one it grows from: across a gap, the line shows the way. -->
+      {#each HIVE_CELLS as c (c.id)}
+        {@const [x1, y1] = c.from === 'hive' ? origin : spot(hiveCell(c.from)!)}
+        {@const [x2, y2] = spot(c)}
+        <line class="link" class:learned={have.has(c.id)} class:open={!have.has(c.id) && (c.from === 'hive' || have.has(c.from))} {x1} {y1} {x2} {y2} />
+      {/each}
     </svg>
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
     <div class="cell root learned maxed" title="The hive: its comb grows out from it" style="left: {origin[0] - CELL_W / 2}px; top: {origin[1] - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px">
@@ -384,6 +385,20 @@
     inset: 0;
     overflow: visible;
     pointer-events: none;
+  }
+  /* The line from a cell to the one it grows from: wax, gold once learned, bright once it can be. */
+  .comb .link {
+    stroke: #c9b48c;
+    stroke-width: 6;
+    stroke-dasharray: 6 4;
+  }
+  .comb .link.open {
+    stroke: #e8b830;
+    stroke-dasharray: none;
+  }
+  .comb .link.learned {
+    stroke: #8a5a10;
+    stroke-dasharray: none;
   }
   .comb polygon {
     fill: none;

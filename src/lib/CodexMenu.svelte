@@ -68,7 +68,6 @@
         {#if knownFamily(fam.id)}
           <strong>{fam.name}: {fam.theme}</strong>
           <span class="hint">{fam.mechanic}</span>
-          {#if !bedFound}<span class="hint">Its bed shape is still unknown: set its flowers out until they stand in the shape they like.</span>{/if}
         {:else}
           <strong>An undiscovered family</strong>
           <span class="hint">Find one of its flowers to learn its ways.</span>
@@ -116,11 +115,6 @@
           <strong>Undiscovered <RarityBadge rarity={rarityOf(pickedSpecies.id)} /></strong>
           <em class="poem">{pickedSpecies.clue}</em>
         </div>
-      {:else}
-        <p class="hint">
-          Grow flowers to fill your codex. Click a slot to read about it,
-          or for a riddle if you haven't found it yet.
-        </p>
       {/if}
     </div>
   </div>

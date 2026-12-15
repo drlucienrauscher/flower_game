@@ -159,15 +159,6 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#c070e0', y: '#ffb0f0', w: '#ffffff' }),
-  /** Bitter pollen: dark and heavy. */
-  bitterPuff: sprite([
-    '..o.o..',
-    '.oyyyo.',
-    'oywyyyo',
-    '.yyyyy.',
-    'oyyyyyo',
-    '.o.o.o.',
-  ], { o: '#2a2018', y: '#6a5a30', w: '#a89860' }),
   /** A seed drifting on the wind, under its little tuft. */
   windSeed: sprite([
     '.w.w.w.',
@@ -209,47 +200,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '..fOOOOOf...',
     '...O..O.....',
   ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
-  /** A guard bee: a deep amber body, its sting out behind, and a steel helmet; no pollen sack. */
-  guard: sprite([
-    '....ll..ll....',
-    '...lwwllwwl...',
-    '...lwWllwWl...',
-    '..fOOOOOOOOOO.',
-    '.fOHHBBHHBOGMO',
-    'fOHyFbbyFbOMeO',
-    'sOyyybbyybOMMO',
-    'fOYyYbbYybOMMO',
-    '.fOYYbbYYbOOO.',
-    '..fOOOOOOOf...',
-    '...O..O..O....',
-  ], { O: '#2b1d14', f: '#6a3a18', H: '#ffc060', F: '#ffe0a0', y: '#e08a1a', Y: '#a85a10', b: '#2b1d14', B: '#4a3424', e: '#1a1410', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4', M: '#8a96a0', G: '#d0d8e0' }),
-  /** A warning sign at the field's edge, where a wasp is about to fly in: a yellow triangle with a "!". */
-  waspWarning: sprite([
-    '.....OO.....',
-    '....OYYO....',
-    '....OYYO....',
-    '...OYOOYO...',
-    '...OYOOYO...',
-    '..OYYOOYYO..',
-    '..OYYOOYYO..',
-    '.OYYYYYYYYO.',
-    '.OYYYOOYYYO.',
-    'OYYYYOOYYYYO',
-    'OSSSSSSSSSSO',
-    '.OOOOOOOOOO.',
-  ], { O: '#2b1d14', Y: '#ffd040', S: '#c88a10' }),
-  /** A wasp: a striped tail, a thin waist and a red eye, its sting to the left. */
-  wasp: sprite([
-    '......ll.ll...',
-    '.....lwwlwwl.O',
-    '.....lWWlWWlO.',
-    '..OOOOO.fOOOO.',
-    '.OHHOHHOODHHHO',
-    'syyOyyOOdOyrrO',
-    '.OYYOYYOODYYYO',
-    '..OOOOO.OOOOO.',
-    '...O..O..O.O..',
-  ], { O: '#2b1d14', H: '#ffe060', y: '#f2c01a', Y: '#c88a10', d: '#2b1d14', D: '#4a3424', f: '#6a4a30', r: '#c0301e', s: '#2b1d14', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
   /** A gatherer bee with pollen in its sack. */
   gathererFull: sprite([
     '...ll.ll....',

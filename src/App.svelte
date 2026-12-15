@@ -8,10 +8,11 @@
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import CodexMenu from './lib/CodexMenu.svelte'
   import { ICONS } from './lib/icons'
+  import { HONEYCOMB } from './lib/skillIcons'
   import { SPECIES } from './lib/species'
   import { FIELD_SIDE, formatNumber } from './lib/economy'
   import {
-    bagFull, bagSize, moveFlower, isMature, plant, discardSeed,
+    moveFlower, plant, discardSeed,
     hiveOn,
     honeyPerMinute, setPaused,
     CENTRE,
@@ -26,7 +27,8 @@
   const FIELD_WIDTH = FIELD_SIDE * 106 + 6 + 32
   let gardenWidth = $state(FIELD_WIDTH)
   const fieldZoom = $derived(Math.min(1, gardenWidth / FIELD_WIDTH))
-  let selectedSeed = $state<number | null>(null)
+  /** The seed in hand, caught and waiting to be planted: the next empty patch clicked gets it. */
+  const selectedSeed = $derived(game.seeds[0]?.id ?? null)
   let selectedPlot = $state<number | null>(CENTRE)
   /** Patch of the hive whose skill menu is open over the field, if any. */
   let hiveSkillsAt = $state<number | null>(null)
@@ -38,13 +40,18 @@
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
   const planting = $derived(selectedSeed !== null)
   let codexOpen = $state(false)
-  /** The seed bag shows once you have caught your first seed. */
-  const bagShown = $derived(game.seeds.length > 0 || game.plots.some((f) => f) || game.codex.length > 0)
-  const hasBee = $derived(game.hives.some((h) => h.bees.length > 0))
 
   function plantAt(plotIndex: number) {
     if (selectedSeed === null) return
-    if (act((s) => plant(s, selectedSeed!, plotIndex))) selectedSeed = null
+    act((s) => plant(s, selectedSeed!, plotIndex))
+  }
+
+  /** Open or close the hive's honeycomb (the button, or H). */
+  function toggleComb() {
+    const hive = game.hives[0]
+    if (!hive) return
+    movingFrom = null
+    hiveSkillsAt = hiveSkillsAt === null ? hive.at : null
   }
 
   /**
@@ -66,14 +73,29 @@
 
   /** A bee was clicked on the field: select its hive and pick that bee, so its path can be chosen. */
   const togglePause = () => act((s) => setPaused(s, !s.paused))
-  /** P (or Space, when nothing is focused) pauses and plays. */
+  /**
+   * Keys: P (or Space, when nothing is focused) pauses and plays, H opens and closes the honeycomb,
+   * M moves the selected flower, and Escape throws away the seed in hand.
+   */
   function onkey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const free = e.target === document.body
-    if (e.key === 'p' || e.key === 'P' || (e.key === ' ' && free)) {
-      if (!free && (e.target as HTMLElement).closest('input, textarea')) return
+    if (!free && (e.target as HTMLElement).closest('input, textarea')) return
+    const key = e.key.toLowerCase()
+    if (key === 'p' || (e.key === ' ' && free)) {
       e.preventDefault()
       togglePause()
+    } else if (key === 'h') {
+      e.preventDefault()
+      toggleComb()
+    } else if (key === 'm') {
+      if (selectedPlot === null || !game.plots[selectedPlot]) return
+      e.preventDefault()
+      toggleMove(selectedPlot)
+    } else if (e.key === 'Escape') {
+      if (hiveSkillsAt !== null) hiveSkillsAt = null
+      else if (movingFrom !== null) movingFrom = null
+      else throwAwaySelectedSeed()
     }
   }
 
@@ -96,18 +118,11 @@
   function toggleMove(plotIndex: number) {
     hiveSkillsAt = null
     movingFrom = movingFrom === plotIndex ? null : plotIndex
-    selectedSeed = null
-  }
-
-  /** Pick a seed to plant (clicking the picked one again un-picks it). */
-  function pickSeed(id: number) {
-    selectedSeed = selectedSeed !== id ? id : null
-    movingFrom = null
   }
 
   function throwAwaySelectedSeed() {
     if (selectedSeed === null) return
-    if (act((s) => discardSeed(s, selectedSeed!))) selectedSeed = null
+    act((s) => discardSeed(s, selectedSeed!))
   }
 
   /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
@@ -115,7 +130,6 @@
 
   function reset() {
     confirmingReset = false
-    selectedSeed = null
     movingFrom = null
     selectedPlot = CENTRE
     pickedBee.hive = null
@@ -152,6 +166,12 @@
         <small class="rate">{rate > 0 && rate < 10 ? rate.toFixed(1) : formatNumber(Math.round(rate))}/min</small>
       </div>
     </div>
+    {#if game.hives[0]}
+      <button class="stat panel codex-button" class:open={hiveSkillsAt !== null} title="The hive's honeycomb (H)" onclick={toggleComb}>
+        <PixelSprite grid={HONEYCOMB} scale={4} label="Honeycomb" />
+        <div><span>Hive</span><strong>Comb</strong></div>
+      </button>
+    {/if}
     <button class="stat panel codex-button" title="Open the codex" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div><span>Codex</span><strong>{game.codex.length}/{SPECIES.length}</strong></div>
@@ -161,29 +181,20 @@
 
 <main>
   <section class="garden-area">
-    <div class="breed-bar panel">
-      {#if game.paused && movingFrom === null}
-        <span class="hint grow paused-hint">
-          Paused: the garden stands still and drifting pollen is hidden. Move flowers, change your bees' paths and buy skills, then press Play.
-        </span>
-        <button class="primary" onclick={togglePause}>Play</button>
-      {:else if movingFrom !== null}
-        <span class="hint">
-          Click a patch to move this flower there; picking another flower swaps them. Growth is kept.
-        </span>
-        <button onclick={() => (movingFrom = null)}>Cancel</button>
-      {:else}
-        <span class="hint grow">
-          {selectedSeed !== null
-            ? 'Click an empty patch of soil to plant your seed.'
-            : !bagShown
-              ? 'Pollen drifts in from the meadow: click a puff to take it to the hive. Then select the hive: its Meadow seeds brings seeds, and Sweet scent draws in more pollen. Catch a seed and plant it on any patch.'
-              : !hasBee
-                ? 'A flower in bloom fills with pollen, then glows: only a bee can take it. Catch the pollen drifting in from the meadow, then select the hive and buy a Worker bee with it.'
-                : 'Select the hive for its skills and its bees. A flower glows once it is full of pollen, and keeps it until a bee comes: only flowers on a bee\'s path give pollen. With Knock loose, bees shake some free as puffs to catch. Bees carry the last flower\'s pollen to the next: once the hive learns Seeding, a flower of the same family they pollinate lets a seed drift off. Catch it! Pollen buys the skills in the hive\'s honeycomb.'}
-        </span>
-      {/if}
-    </div>
+    {#if game.paused || movingFrom !== null || seedLabel}
+      <div class="breed-bar panel">
+        {#if movingFrom !== null}
+          <span class="hint grow">Moving: pick a patch.</span>
+          <button onclick={() => (movingFrom = null)}>Cancel</button>
+        {:else if seedLabel}
+          <span class="hint grow"><PixelSprite grid={ICONS.seed} scale={2} /> {seedLabel}</span>
+          <button onclick={throwAwaySelectedSeed} title="Throw it away (Esc)">Throw away</button>
+        {:else}
+          <span class="hint grow paused-hint">Paused</span>
+          <button class="primary" onclick={togglePause}>Play</button>
+        {/if}
+      </div>
+    {/if}
 
     <div class="garden" bind:clientWidth={gardenWidth}>
       <div class="field-holder">
@@ -218,31 +229,6 @@
         }}
       />
     {/if}
-    {#if bagShown}
-    <section class="panel">
-      <h2><PixelSprite grid={ICONS.seed} scale={3} />Seed bag <small class:full={bagFull(game)}>({game.seeds.length}/{bagSize(game)})</small></h2>
-      {#if game.seeds.length === 0}
-        <p class="hint">No seeds. Catch the seeds drifting in from the meadow, or off flowers your bees pollinate.</p>
-      {:else if bagFull(game)}
-        <p class="hint short">Your seed bag is full. Plant or throw away a seed to make room for new ones.</p>
-      {/if}
-      <ul class="seeds">
-        {#each game.seeds as seed (seed.id)}
-          <li>
-            <button class="seed" class:primary={selectedSeed === seed.id} onclick={() => pickSeed(seed.id)}>
-              <PixelSprite grid={ICONS.seed} scale={2} /><span>{seed.label}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if selectedSeed !== null}
-        {@const seed = game.seeds.find((s) => s.id === selectedSeed)}
-        {#if seed}
-          <button class="small" onclick={throwAwaySelectedSeed} title="Seeds are not sold: this throws it away">Throw away</button>
-        {/if}
-      {/if}
-    </section>
-    {/if}
 
     <section class="panel">
       <h2>Log</h2>
@@ -267,10 +253,6 @@
 </footer>
 
 <style>
-  .short,
-  small.full {
-    color: var(--bad);
-  }
   header {
     display: flex;
     align-items: center;
@@ -375,22 +357,6 @@
     display: flex;
     flex-direction: column;
     gap: calc(5 * var(--p));
-  }
-  .seeds {
-    list-style: none;
-    padding: var(--p);
-    margin: 0 0 calc(2 * var(--p));
-    display: flex;
-    flex-direction: column;
-    gap: calc(2 * var(--p));
-    max-height: 280px;
-    overflow-y: auto;
-  }
-  .seed {
-    width: calc(100% - 2 * var(--p));
-    justify-content: flex-start;
-    text-align: left;
-    font-size: 0.8rem;
   }
   .log {
     list-style: none;

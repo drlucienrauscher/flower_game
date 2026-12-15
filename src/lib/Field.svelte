@@ -7,8 +7,8 @@
   import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    bedsOn, beeRoute, swatWasp, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
-    plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff, type Wasp,
+    bedsOn, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff,
   } from './game'
   import { family, familyOf } from './species'
   import { act, game, pickedBee } from './store.svelte'
@@ -62,7 +62,7 @@
   const bees = $derived(
     game.hives.flatMap((hive) =>
       hive.bees.flatMap((bee, k) => {
-        if (bee.asleep || bee.hiding !== undefined) return []
+        if (bee.asleep) return []
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
@@ -103,25 +103,11 @@
   )
 
   /** Where a puff is drawn, snapped to the 3px art grid (its 7x6 sprite centred on its spot). */
-  /** Guard bees out of the hive, drawn like gatherers. */
-  const guards = $derived(
-    game.hives.flatMap((hive) =>
-      (hive.guards ?? []).flatMap((g, k) => {
-        const [hx, hy] = [hive.at % FIELD_SIDE, Math.floor(hive.at / FIELD_SIDE)]
-        if (g.rest !== undefined || Math.hypot(g.x - hx, g.y - hy) < 0.05) return []
-        const aim = game.wasps?.find((w) => w.id === g.target)
-        return [{ key: `${hive.at}-d${k}`, left: (aim ? aim.x : hx) < g.x - 0.01, style: spotStyle(g.x, g.y, 15, 18) }]
-      }),
-    ),
-  )
-  /** Wasps on their way, each shown as a warning where it will fly in (none while paused). */
-  const waspWarnings = $derived(game.paused ? [] : (game.waspsComing ?? []))
   /** Where something at (x, y) patches is drawn, its middle offset by (dx, dy) pixels, on the pixel grid. */
   function spotStyle(x: number, y: number, dx: number, dy: number): string {
     const snap = (v: number) => Math.round(v / 3) * 3
     return `left: ${snap(GAP + x * (TILE + GAP) + TILE / 2 - dx)}px; top: ${snap(GAP + y * (TILE + GAP) + TILE / 2 - dy)}px`
   }
-  /** Swat a wasp: gone at no health left. */
   /**
    * What a drifting seed is, shown as you hover it: its name once it is in the codex (a bred seed,
    * its parents), else its family if you have met that family, else nothing more.
@@ -134,12 +120,6 @@
     return game.codex.some((x) => familyOf(x) === fam) ? `Unknown ${family(fam).one} seed` : 'Unknown seed'
   }
 
-  function swat(w: Wasp) {
-    const style = spotStyle(w.x, w.y, 10, 9)
-    const out = swatWasp(game, w.id)
-    if (!out.ok) return act(() => out)
-    popUp(style, game.wasps?.some((x) => x.id === w.id) ? `${Math.ceil(w.hp)}` : 'Swat!')
-  }
 
   function puffStyle(p: Puff): string {
     const [x, y] = puffSpot(p)
@@ -165,13 +145,13 @@
       return
     }
     if (game.hives[0]) seenMade.set(game.hives[0].at, game.hives[0].made) // popped here, not at the hive
-    popUp(style, p.seed ? '+1 seed' : kind === 'burst' ? 'Pop!' : `+${formatNumber(game.honey - before)}${kind === 'bitter' ? ' ...a wasp!' : kind === 'shimmer' ? ' Shimmer!' : ''}`)
+    popUp(style, p.seed ? '+1 seed' : kind === 'burst' ? 'Pop!' : `+${formatNumber(game.honey - before)}${kind === 'shimmer' ? ' Shimmer!' : ''}`)
   }
 
   /** A puff's sprite: its kind's. */
   const puffSprite = (p: Puff) =>
     p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : p.kind === 'burst' ? ICONS.burstPuff : p.kind === 'swift' ? ICONS.swiftPuff
-    : p.kind === 'shimmer' ? ICONS.shimmerPuff : p.kind === 'bitter' ? ICONS.bitterPuff : ICONS.puff
+    : p.kind === 'shimmer' ? ICONS.shimmerPuff : ICONS.puff
   /** Swift pollen points the way it streaks. */
   const swiftTurn = (p: Puff) => `transform: rotate(${Math.round((Math.atan2(p.to[1] - p.from[1], p.to[0] - p.from[0]) * 180) / Math.PI)}deg)`
   const puffTitle = (p: Puff) =>
@@ -179,7 +159,6 @@
     : p.kind === 'burst' ? 'A burst puff: click to pop it, then catch the bits'
     : p.kind === 'swift' ? 'Swift pollen: quick! Click to catch it'
     : p.kind === 'shimmer' ? 'Shimmering pollen: catch it and the meadow shimmers'
-    : p.kind === 'bitter' ? `Bitter pollen, weight ${puffWeight(p)}: worth a lot, but catching it draws a wasp`
     : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`
 
   // Pollen the bees bring home (path bees, gatherers, the hive's pull) pops up above the hive:
@@ -301,37 +280,6 @@
       <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee" transition:fade={{ duration: 250 }}>
         <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
       </div>
-    {/each}
-    {#each guards as g (g.key)}
-      <div class="gatherer guard" class:left={g.left} style={g.style} title="A guard bee" transition:fade={{ duration: 250 }}>
-        <span><PixelSprite grid={ICONS.guard} scale={3} /></span>
-      </div>
-    {/each}
-    {#each waspWarnings as c, k (k)}
-      <!-- A wasp on its way: a warning on the field's edge where it will fly in. -->
-      <div
-        class="wasp-warning"
-        style={spotStyle(Math.min(FIELD_SIDE - 0.62, Math.max(-0.38, c.x)), Math.min(FIELD_SIDE - 0.62, Math.max(-0.38, c.y)), 24, 24)}
-        title="A wasp is coming in here: {Math.ceil(c.in)}s"
-        transition:fade={{ duration: 200 }}
-      >
-        <PixelSprite grid={ICONS.waspWarning} scale={4} />
-      </div>
-    {/each}
-    {#each game.wasps ?? [] as w (w.id)}
-      <button
-        class="wasp"
-        class:left={w.left}
-        style={spotStyle(w.x, w.y, 20, 15)}
-        title="A wasp: click to swat it ({Math.ceil(w.hp)} to go)"
-        aria-label="Swat the wasp"
-        onclick={(e) => { e.stopPropagation(); swat(w) }}
-        onkeydown={(e) => e.stopPropagation()}
-        transition:fade={{ duration: 200 }}
-      >
-        <span class="body"><PixelSprite grid={ICONS.wasp} scale={3} /></span>
-        {#if w.most > 1}<span class="hp" aria-hidden="true"><span style="width: {(100 * Math.max(0, w.hp)) / w.most}%"></span></span>{/if}
-      </button>
     {/each}
     {#each game.paused ? [] : game.puffs as p (p.id)}
       <button
@@ -651,60 +599,6 @@
     transform: scaleX(-1);
   }
   /* Guard bees: gatherers in the hive's fighting colours. */
-  /* Where a wasp will fly in, a few seconds before it does: a sign on the field's edge, blinking. */
-  .wasp-warning {
-    position: absolute;
-    z-index: 7;
-    line-height: 0;
-    pointer-events: auto;
-    animation: warn 0.6s steps(1, end) infinite;
-    filter: drop-shadow(0 0 4px #ff6a3a);
-  }
-  @keyframes warn {
-    50% {
-      opacity: 0.5;
-    }
-  }
-  /* A wasp: click to swat it. Its health shows in a bar under it once it takes more than one. */
-  .wasp {
-    position: absolute;
-    z-index: 6;
-    padding: 6px;
-    margin: -6px 0 0 -6px;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    min-width: 0;
-    line-height: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    cursor: var(--cursor-swat);
-    pointer-events: auto;
-  }
-  .wasp:hover .body {
-    filter: drop-shadow(0 0 3px #ff8a70);
-  }
-  .wasp .body {
-    display: block;
-    animation: buzz 0.25s steps(1, end) infinite;
-  }
-  .wasp.left .body {
-    transform: scaleX(-1);
-  }
-  .wasp .hp {
-    display: block;
-    width: 36px;
-    height: 6px;
-    background: #2b1d14;
-    border: 2px solid #2b1d14;
-  }
-  .wasp .hp span {
-    display: block;
-    height: 100%;
-    background: #e0504a;
-  }
   /* Paused: everything on the field stops moving (a bee in flight lands on its next stop). */
   .field.paused :global(*) {
     animation-play-state: paused !important;

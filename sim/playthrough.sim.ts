@@ -59,14 +59,14 @@ const SLOPE = [43, 44, 45, 46, 47]
 
 /** Skills the bot buys with pollen, in this order, as soon as each is affordable. */
 const WISHLIST: HiveSkillId[] = process.env.SIM_TEND === '0' ? [
-  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'warm-hive', 'sweet-scent', 'linger',
-  'tending', 'quick-fill', 'tending', 'quick-ripening', 'warmer', 'tending', 'sweet-scent', 'linger', 'quick-ripening',
+  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'gatherers', 'warm-hive', 'sweet-scent', 'linger',
+  'tending', 'quick-fill', 'tending', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
   'warm-reach', 'warmer', 'tending', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
 ] : [
   // Bees to tend the riddles' flowers, and paths long enough to reach them.
-  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'tending', 'more-bees', 'longer-paths',
+  'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'gatherers', 'tending', 'longer-paths', 'more-bees',
   'warm-hive', 'more-bees', 'tending', 'loops', 'sweet-scent', 'linger', 'quick-fill', 'more-bees', 'loops',
-  'tending', 'quick-ripening', 'loops', 'warmer', 'tending', 'sweet-scent', 'linger', 'quick-ripening',
+  'tending', 'loops', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
   'warm-reach', 'warmer', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
 ]
 
@@ -106,23 +106,13 @@ function play(seed: number) {
 
   /** One second of play: the game runs, and the player catches everything that drifts over the field. */
   function second() {
-    // Flowers only let seeds go while the bag has room: keep a space free, throwing away what the step doesn't want.
-    while (G.bagFull(s)) {
-      const junk = s.seeds.find((x) => !wanted(x))
-      if (!junk) break
-      G.discardSeed(s, junk.id)
-    }
+    // You hold one seed at a time: throw away one the step doesn't want, so the next can be caught.
+    const junk = () => { for (const x of s.seeds.filter((x) => !wanted(x))) G.discardSeed(s, x.id) }
+    junk()
     G.tick(s, 1, Infinity, rng)
-    for (const w of [...(s.wasps ?? [])]) G.swatWasp(s, w.id)
     for (const p of [...s.puffs]) {
       if (!G.puffInField(p)) continue
-      if (p.seed && G.bagFull(s)) {
-        // Make room by throwing away a seed the step doesn't want, if there is one.
-        const junk = s.seeds.find((x) => !wanted(x))
-        if (!junk) continue
-        G.discardSeed(s, junk.id)
-      }
-      if (G.catchPuff(s, p.id).ok && p.seed) caught++
+      if (G.catchPuff(s, p.id).ok && p.seed) { caught++; junk() }
     }
     buy()
     t++
