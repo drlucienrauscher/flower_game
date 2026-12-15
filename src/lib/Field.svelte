@@ -809,8 +809,8 @@
     transform: scaleX(-1);
   }
   /* Guard bees: gatherers in the hive's fighting colours. */
-  /* Paused: everything on the field stops moving (a bee in flight lands on its next stop). */
-  .field.paused :global(*) {
+  /* Paused: everything on the field but the light stops moving (a bee in flight lands on its next stop). */
+  .field.paused :global(*:not(.motes line)) {
     animation-play-state: paused !important;
   }
   .gatherer span {

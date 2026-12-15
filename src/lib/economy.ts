@@ -22,7 +22,7 @@ export const LEVEL_STEP = 30
  */
 export const flowerLevel = (id: SpeciesId) => LEVELS[id]
 /** Levels each chapter after the daisies climbs. */
-const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, iris: 1.5, lily: 1.5, orchid: 1.5 }
+const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, iris: 2.45, lily: 1.5, orchid: 1.5 }
 const LEVELS = (() => {
   const out = {} as Record<SpeciesId, number>
   let top = 0

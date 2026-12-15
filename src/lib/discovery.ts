@@ -12,6 +12,9 @@ function either(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
 }
 
+/** The colours of a beam: "white", "blue", "red, yellow and blue". */
+const hues = (colours: string[]) => (colours.length ? either(colours).replace(' or ', ' and ') : 'white')
+
 function when(c: Condition): string {
   switch (c.kind) {
     case 'crowd': {
@@ -42,15 +45,16 @@ function when(c: Condition): string {
       return `at the peak of a mountain of ${plural(species(c.species).name)}: 3 on the patches below it, 5 below those, and a ${species(c.sky).name} on either side of it`
     case 'surrounded':
       return `with one each of ${either(c.species.map((s) => species(s).name)).replace(' or ', ' and ')} on the 8 patches around it, corners too`
-    case 'light': {
-      const list = either(c.colours).replace(' or ', ' and ')
-      if (c.cross) return list ? `where two beams cross, each of ${list} light` : 'where two beams of light cross'
-      return `in ${list} light`
+    case 'light':
+      return 'in sunlight'
+    case 'beam':
+      return c.colours.length > 1 ? `in a single beam of ${hues(c.colours)} light` : `in ${hues(c.colours)} light`
+    case 'cross': {
+      const [a, b] = c.beams.map(hues)
+      return a === b ? `where two beams cross, both ${a}` : `where a ${a} beam and a ${b} beam cross`
     }
-    case 'stripes':
-      return `in the dark between a ${c.colours[0]} beam and a ${c.colours[1]} one, running past it on opposite sides`
-    case 'halo':
-      return `in the dark, with light on all 8 patches around it and a ${either(c.colours).replace(' or ', ' and a ').replace(', ', ', a ')} flower among them`
+    case 'facing':
+      return `where two beams meet from opposite sides, both ${hues(c.colours)}`
     case 'ring':
       return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }

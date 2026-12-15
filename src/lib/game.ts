@@ -11,7 +11,7 @@ import {
   PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, THORN_POLLEN, ROSES, ROSE_HOLD, FIGHT_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
-import { beamsOf, rays, turnsOf, type Ray, type Way } from './light'
+import { rays, turnsOf, type Ray } from './light'
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockChance, knockWorth, sweetMult,
@@ -415,6 +415,12 @@ export function plotTimeToBloom(state: GameState, index: number): number {
   return state.plots[index] ? growthStats(state, index).bloom : 0
 }
 
+/**
+ * How far short of grown a growth spurt stops: a share of the growth, as a late flower needs so much
+ * that a small number taken off it would be lost in rounding.
+ */
+const almostGrown = (id: SpeciesId) => Math.max(1e-6, growthNeeded(id) * 1e-14)
+
 /** Grow a flower for dt seconds at a base rate (it must not reach maturity). */
 function grow(f: Flower, dt: number, rate: number) {
   f.growth += rate * dt
@@ -474,13 +480,7 @@ function surroundings(state: GameState, index: number): Surroundings {
     return r >= 0 && r < FIELD_SIDE && c >= 0 && c < FIELD_SIDE ? side(r, c) : undefined
   }
   const parents = state.plots[index]?.parents
-  const light = () => {
-    const all = beamsOf(sunlight(state))
-    return {
-      seen: (dr: number, dc: number, side: Way) =>
-        (look(dr, dc) !== undefined && all.find((b) => b.at === (row + dr) * FIELD_SIDE + col + dc && b.side === side)?.colours) || null,
-    }
-  }
+  const light = () => sunlight(state).filter((r) => r.at === index)
   return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
@@ -507,7 +507,9 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
       spurtGrowth(flower, Math.min(flower.spurt, dt), boost * rates[i])
       flower.spurt -= dt
     }
-    const timeLeft = timeToBloom(flower, rates[i])
+    // As good as grown, it blooms now: a late flower's last bit of plain growing would be lost in rounding.
+    const ready = rates[i] > 0 && growthNeeded(flower.species) - flower.growth <= 2 * almostGrown(flower.species)
+    const timeLeft = ready ? Math.min(dt, timeToBloom(flower, rates[i])) : timeToBloom(flower, rates[i])
     if (dt < timeLeft) {
       grow(flower, dt, rates[i])
       return Infinity
@@ -1356,7 +1358,7 @@ function tend(state: GameState, hive: Hive, at: number, later: number) {
  * growing, sports and all.
  */
 function spurtGrowth(f: Flower, seconds: number, rate: number) {
-  if (seconds > 0) f.growth = Math.min(f.growth + seconds * rate, Math.max(f.growth, growthNeeded(f.species) - 1e-6))
+  if (seconds > 0) f.growth = Math.min(f.growth + seconds * rate, Math.max(f.growth, growthNeeded(f.species) - almostGrown(f.species)))
 }
 
 /** Dewdrops form on growing flowers (Morning dew), one each: it waits there until it is clicked. */

@@ -8,7 +8,7 @@
 //   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
-import { TINTS, type Colour, type Way } from './light'
+import type { Colour, LightOn } from './light'
 
 export type Rng = () => number
 
@@ -76,17 +76,9 @@ export type SpeciesId =
   | 'red-tulip' | 'rembrandt-tulip' | 'zomerschoon' | 'bizarre-tulip' | 'viceroy-tulip' | 'semper-augustus'
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
   | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
+  | 'netted-iris' | 'copper-iris' | 'siberian-iris' | 'mourning-iris' | 'spanish-iris'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
-
-/** What the irises need to know of the light where one blooms (see light.ts). */
-export interface LightAt {
-  /**
-   * The light seen on one side (up, right, down, left) of a patch relative to it: its colours (none:
-   * white), or null where there is no light. What runs along one line is one beam, whichever way it goes.
-   */
-  seen: (dr: number, dc: number, side: Way) => Colour[] | null
-}
 
 export type Tier = 1 | 2 | 3 | 4 | 5
 
@@ -114,15 +106,17 @@ export type Condition =
   | { kind: 'mountain'; species: SpeciesId; sky: SpeciesId }
   /** One of each of these species on the 8 patches around it, corners too, in any order. */
   | { kind: 'surrounded'; species: SpeciesId[] }
+  /** Any light falls on it. */
+  | { kind: 'light' }
+  /** One beam falls on it with all of these colours in it: colours spread over several beams do not count. */
+  | { kind: 'beam'; colours: Colour[] }
   /**
-   * Light of these colours falls on it, however it comes; with `cross`, two beams cross on it, so
-   * that it is lit from all four sides, and each has all of these colours.
+   * Two beams cross on it, at right angles: one has all of the first colours and the other all of the
+   * second. No colours means white. Beams meeting from opposite sides do not cross: that is `facing`.
    */
-  | { kind: 'light'; colours: Colour[]; cross?: boolean }
-  /** In the dark between two beams running past it on opposite sides, one with each of these colours. */
-  | { kind: 'stripes'; colours: [Colour, Colour] }
-  /** In the dark, with light on all 8 patches around it, through a flower of each of these colours there. */
-  | { kind: 'halo'; colours: Colour[] }
+  | { kind: 'cross'; beams: [Colour[], Colour[]] }
+  /** Beams meet on it from two opposite sides, each with all of these colours. No colours means white. */
+  | { kind: 'facing'; colours: Colour[] }
 
 export interface Sport {
   to: SpeciesId
@@ -287,42 +281,72 @@ export const SPECIES: Species[] = [
     id: 'yellow-flag', family: 'iris', name: 'Yellow Flag', tier: 1,
     lore: 'Gold sails along the water. They say King Clovis, trapped against a river by a greater army, saw yellow flags blooming far out from the bank, knew the water ran shallow there, and led his men across; the golden flower on the shields of France may be this one.',
     clue: 'On the bright edge of the river she raises a sail,\nand the sun itself leans to follow her trail.',
-    sports: [{ to: 'blue-flag', when: { kind: 'light', colours: ['blue'] }, bred: ['yellow-flag', 'yellow-flag'] }],
+    sports: [{ to: 'japanese-iris', when: { kind: 'light' }, bred: ['yellow-flag', 'yellow-flag'] }],
+  },
+  {
+    id: 'japanese-iris', family: 'iris', name: 'Japanese Iris', tier: 2,
+    lore: 'Blooms as broad as a dinner plate, spread flat on the air like silk on still water. One samurai, Matsudaira Shōō, gave sixty years of his life to them and left behind hundreds of kinds the world had never seen.',
+    clue: 'Still water, wide petals, a pale early ray:\nshe opens the moment it comes her way.',
+    sports: [{ to: 'dutch-iris', when: { kind: 'beam', colours: ['blue'] }, bred: ['japanese-iris', 'japanese-iris'] }],
+  },
+  {
+    id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 2,
+    lore: 'Deep sapphire, with a single flame of gold on every petal. Its wild forebears set the hills of Spain and North Africa alight, until growers in Holland braided them into one flower.',
+    clue: 'She slept in the lowlands till morning came through\nlike the light in a window of sapphire blue.',
+    sports: [{ to: 'blue-flag', when: { kind: 'cross', beams: [[], []] }, bred: ['dutch-iris', 'dutch-iris'] }],
   },
   {
     id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 2,
     lore: 'Rivers of violet run down its petals to a shore of gold. It carries the name of Iris, goddess of the rainbow, who ran between heaven and earth along an arch of colours.',
-    clue: 'She slept in the marsh till the morning came through\nlike the light in a window of sapphire blue.',
-    sports: [{ to: 'bearded-iris', when: { kind: 'light', colours: ['red', 'blue'] }, bred: ['blue-flag', 'blue-flag'] }],
+    clue: 'Two roads of white morning run over the fen:\nshe stands where they meet and go parting again.',
+    sports: [{ to: 'netted-iris', when: { kind: 'facing', colours: [] }, bred: ['blue-flag', 'blue-flag'] }],
   },
   {
-    id: 'bearded-iris', family: 'iris', name: 'Bearded Iris', tier: 2,
+    id: 'netted-iris', family: 'iris', name: 'Netted Iris', tier: 3,
+    lore: 'It breaks through the snow of the Caucasus while winter still reigns, a violet flame with a streak of gold. Its bulb sleeps wrapped in a net as fine as lace.',
+    clue: 'Light from the heavens and light from the snow:\nshe wakes in between them, in one double glow.',
+    sports: [{ to: 'bearded-iris', when: { kind: 'cross', beams: [['red'], ['blue']] }, bred: ['netted-iris', 'netted-iris'] }],
+  },
+  {
+    id: 'bearded-iris', family: 'iris', name: 'Bearded Iris', tier: 3,
     lore: 'A runway of soft gold fire leads the bees down into its heart. Tens of thousands of kinds have been raised, in almost every colour of the rainbow but one: in all these centuries nobody has ever seen a truly red iris.',
-    clue: 'The ember on one cheek, the sea on the other:\nthe two lights that made him have never met one another.',
-    sports: [{ to: 'dutch-iris', when: { kind: 'stripes', colours: ['blue', 'yellow'] }, bred: ['bearded-iris', 'bearded-iris'] }],
+    clue: 'The road of the ember cuts the road of the sea,\nand an old king keeps watch where the crossroads must be.',
+    sports: [{ to: 'copper-iris', when: { kind: 'beam', colours: ['red', 'yellow'] }, bred: ['bearded-iris', 'bearded-iris'] }],
   },
   {
-    id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 3,
-    lore: 'Deep sapphire, with a single flame of gold on every petal. Its wild forebears set the hills of Spain and North Africa alight, until growers in Holland braided them into one flower.',
-    clue: 'The fields of the north lie in ribbons of light:\nbetween the blue and the gold one she keeps her own night.',
-    sports: [{ to: 'japanese-iris', when: { kind: 'light', colours: ['red', 'blue'], cross: true }, bred: ['dutch-iris', 'dutch-iris'] }],
-  },
-  {
-    id: 'japanese-iris', family: 'iris', name: 'Japanese Iris', tier: 3,
-    lore: 'Blooms as broad as a dinner plate, spread flat on the air like silk on still water. One samurai, Matsudaira Shōō, gave sixty years of his life to them and left behind hundreds of kinds the world had never seen.',
-    clue: 'Four violet mornings break in one hour:\nno side is the shadow side of this flower.',
-    sports: [{ to: 'black-iris', when: { kind: 'halo', colours: ['red', 'yellow', 'blue'] }, bred: ['japanese-iris', 'japanese-iris'] }],
+    id: 'copper-iris', family: 'iris', name: 'Copper Iris', tier: 3,
+    lore: 'A flame in the swamps of the Mississippi, the colour of a new penny. Hummingbirds hang before it like jewels in the air, and Audubon painted it glowing beneath his warblers.',
+    clue: 'Ember and honey, poured into one stream:\nhe drinks a whole sunset out of one gleam.',
+    sports: [{ to: 'black-iris', when: { kind: 'beam', colours: ['red', 'yellow', 'blue'] }, bred: ['copper-iris', 'copper-iris'] }],
   },
   {
     id: 'black-iris', family: 'iris', name: 'Black Iris', tier: 4,
     lore: 'Petals like a night without stars, blooming at the edge of the desert. Wild bees sleep inside them; at sunrise the dark petals drink in the heat, and the bees wake warm and fly before all others. It is the flower of Jordan.',
-    clue: 'Ruby and gold and blue, the day circles round him,\nand all of its lights never once have found him.',
-    sports: [{ to: 'florentine-iris', when: { kind: 'light', colours: ['red', 'yellow', 'blue'], cross: true }, bred: ['black-iris', 'black-iris'] }],
+    clue: 'Ruby and honey and sea in one ray:\nhe drinks the whole rainbow and gives none away.',
+    sports: [{ to: 'spanish-iris', when: { kind: 'cross', beams: [['yellow', 'blue'], ['yellow', 'blue']] }, bred: ['black-iris', 'black-iris'] }],
+  },
+  {
+    id: 'spanish-iris', family: 'iris', name: 'Spanish Iris', tier: 4,
+    lore: 'Blue as the strait and gold as the sand, it burns on the sun-scorched hills of Andalusia. Every Dutch iris in the world carries its blood: blooms by the million, born of one wild flower.',
+    clue: 'Two rivers run over her, each gold and blue:\nshe stands at the ford where the one cuts right through.',
+    sports: [{ to: 'siberian-iris', when: { kind: 'facing', colours: ['red', 'blue'] }, bred: ['spanish-iris', 'spanish-iris'] }],
+  },
+  {
+    id: 'siberian-iris', family: 'iris', name: 'Siberian Iris', tier: 4,
+    lore: 'It shrugs off winters of forty below and rises each spring in a thicket of green swords, every one crowned with a violet butterfly. A clump of it can outlive the hand that planted it.',
+    clue: 'Dusk in the east of her, dusk in the west:\nthe ember and sea turn to violet at her breast.',
+    sports: [{ to: 'florentine-iris', when: { kind: 'cross', beams: [['red', 'yellow', 'blue'], ['red', 'yellow', 'blue']] }, bred: ['siberian-iris', 'siberian-iris'] }],
   },
   {
     id: 'florentine-iris', family: 'iris', name: 'Florentine Iris', tier: 5,
     lore: 'White as marble at dawn, it flew on the banners of Florence. Its root lies in the dark for years until it smells of violets: one of the most precious scents on earth, and the treasure of perfumers since the Medici.',
     clue: 'From all the four winds every colour comes home,\nand where they all cross she stands white as the foam.',
+    sports: [{ to: 'mourning-iris', when: { kind: 'facing', colours: ['red', 'yellow', 'blue'] }, bred: ['florentine-iris', 'florentine-iris'] }],
+  },
+  {
+    id: 'mourning-iris', family: 'iris', name: 'Mourning Iris', tier: 5,
+    lore: 'Huge and silver, veined with black like a letter written in the dark. It came from Constantinople to Vienna in 1573, and in all the centuries since, nobody has surely found it growing wild.',
+    clue: 'A rainbow comes riding from each end of the sky:\nin the place where they meet, she lets both of them by.',
   },
   // Lilies: purity.
   {
@@ -469,18 +493,14 @@ export interface Surroundings {
   field?: { row: number; col: number; size: number; look: (dr: number, dc: number) => Neighbor | null | undefined }
   /** A bee with Tending bees visited it while it grew. */
   tended: boolean
-  /** The sunlight on it and around it. */
-  light?: () => LightAt
+  /** The beams of light falling on it. */
+  light?: () => LightOn[]
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
 
-/** The light on a patch: its colours on each side there is any. */
-const lightOn = (light: LightAt, dr: number, dc: number): Colour[][] =>
-  ([0, 1, 2, 3] as const).flatMap((side) => {
-    const seen = light.seen(dr, dc, side)
-    return seen ? [seen] : []
-  })
+/** Whether a beam has all of these colours in it; for none, whether it is white. */
+const hasColours = (b: LightOn, want: Colour[]) => (want.length ? want.every((x) => b.colours.includes(x)) : !b.colours.length)
 
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
   switch (c.kind) {
@@ -552,36 +572,19 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
         }
       return left.length === 0
     }
-    case 'light': {
-      const beams = s.light ? lightOn(s.light(), 0, 0) : []
-      const all = (beam: Colour[]) => c.colours.every((x) => beam.includes(x))
-      return c.cross ? beams.length === 4 && beams.every(all) : beams.length > 0 && all(beams.flat())
+    case 'light':
+      return !!s.light?.().length
+    case 'beam':
+      return !!s.light?.().some((b) => hasColours(b, c.colours))
+    case 'cross': {
+      const all = s.light?.() ?? []
+      const [p, q] = c.beams
+      const crossing = (a: LightOn, b: LightOn) => a.way % 2 !== b.way % 2 // one runs along the row, the other along the column
+      return all.some((a) => hasColours(a, p) && all.some((b) => crossing(a, b) && hasColours(b, q)))
     }
-    case 'stripes': {
-      const light = s.light?.()
-      if (!light || lightOn(light, 0, 0).length) return false
-      /** The colours of a beam running past on a patch, in and out by these two sides. */
-      const past = (dr: number, dc: number, a: Way, b: Way) => {
-        const [x, y] = [light.seen(dr, dc, a), light.seen(dr, dc, b)]
-        return x && y ? [...x, ...y] : []
-      }
-      const [p, q] = c.colours
-      const pair = (x: Colour[], y: Colour[]) => (x.includes(p) && y.includes(q)) || (x.includes(q) && y.includes(p))
-      return pair(past(0, -1, 0, 2), past(0, 1, 0, 2)) || pair(past(-1, 0, 1, 3), past(1, 0, 1, 3))
-    }
-    case 'halo': {
-      const light = s.light?.()
-      if (!light || lightOn(light, 0, 0).length) return false
-      const found = new Set<Colour>()
-      for (let dr = -1; dr <= 1; dr++)
-        for (let dc = -1; dc <= 1; dc++) {
-          if (!dr && !dc) continue
-          if (!lightOn(light, dr, dc).length) return false
-          const n = s.field?.look(dr, dc)
-          const tint = n?.grown ? TINTS[n.species] : undefined
-          if (tint) found.add(tint)
-        }
-      return c.colours.every((x) => found.has(x))
+    case 'facing': {
+      const all = s.light?.() ?? []
+      return all.some((a) => hasColours(a, c.colours) && all.some((b) => b.way === (a.way + 2) % 4 && hasColours(b, c.colours)))
     }
     case 'ring': {
       // One of each of these on its four sides, in any order.

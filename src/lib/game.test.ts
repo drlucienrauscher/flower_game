@@ -6,7 +6,7 @@ import {
 } from './species'
 import { HEADS } from './flowerHeads'
 import { sunlight, turnIris } from './game'
-import { beamsOf } from './light'
+import { beamsOf, type Colour } from './light'
 import {
   bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, seeDiscovery, isMature, newGame, plant, hiveOn, isTaken,
@@ -1391,7 +1391,7 @@ describe('hive skills', () => {
     expect(flowerLevel('common-daisy')).toBe(1)
     expect(flowerLevel('crown-daisy')).toBe(5)
     expect(flowerLevel('semper-augustus')).toBeCloseTo(7)
-    expect(flowerLevel('ghost-orchid')).toBeCloseTo(13)
+    expect(flowerLevel('ghost-orchid')).toBeCloseTo(13.95)
     // The tending clusters together have a rank per entry, each dearer than the last.
     expect(TENDING_CLUSTERS.reduce((n, c) => n + hiveSkill(c.id).maxRank, 0)).toBe(SPURTS.length)
     const prices = TENDING_CLUSTERS.flatMap((c) => c.steps.map(([, p]) => p))
@@ -3127,12 +3127,17 @@ describe('the sunbeam of the irises', () => {
   type Board = { from: SpeciesId; to: SpeciesId; at: number; flowers: [number, SpeciesId, number?][] }
   /** One garden that solves each iris. */
   const BOARDS: Board[] = [
-    { from: 'yellow-flag', to: 'blue-flag', at: 39, flowers: [[11, 'yellow-flag', 0], [25, 'blue-daisy']] },
-    { from: 'blue-flag', to: 'bearded-iris', at: 31, flowers: [[30, 'yellow-flag', 0], [34, 'blue-daisy'], [37, 'red-tulip'], [44, 'blue-flag'], [45, 'yellow-flag', 0]] },
-    { from: 'bearded-iris', to: 'dutch-iris', at: 25, flowers: [[14, 'yellow-flag', 0], [19, 'blue-daisy'], [28, 'yellow-flag', 1], [29, 'golden-marguerite']] },
-    { from: 'dutch-iris', to: 'japanese-iris', at: 29, flowers: [[1, 'bearded-iris', 2], [8, 'red-tulip'], [28, 'yellow-flag', 0], [32, 'blue-daisy'], [35, 'blue-flag'], [36, 'blue-flag']] },
-    { from: 'japanese-iris', to: 'black-iris', at: 11, flowers: [[3, 'yellow-flag', 0], [10, 'red-tulip'], [12, 'blue-daisy'], [17, 'yellow-flag', 1], [18, 'golden-marguerite'], [19, 'yellow-flag', 0]] },
-    { from: 'black-iris', to: 'florentine-iris', at: 8, flowers: [[1, 'yellow-flag', 0], [2, 'blue-flag'], [5, 'blue-daisy'], [9, 'blue-flag'], [12, 'bearded-iris', 3], [15, 'red-tulip'], [23, 'golden-marguerite'], [36, 'yellow-flag', 1], [37, 'blue-flag']] },
+    { from: 'yellow-flag', to: 'japanese-iris', at: 39, flowers: [[11, 'yellow-flag', 0]] },
+    { from: 'japanese-iris', to: 'dutch-iris', at: 39, flowers: [[11, 'yellow-flag', 0], [25, 'blue-daisy']] },
+    { from: 'dutch-iris', to: 'blue-flag', at: 11, flowers: [[8, 'yellow-flag', 0], [36, 'yellow-flag', 1], [39, 'yellow-flag', 0]] },
+    { from: 'blue-flag', to: 'netted-iris', at: 31, flowers: [[25, 'yellow-flag', 0], [30, 'yellow-flag', 0], [33, 'yellow-flag', 1], [37, 'yellow-flag', 1], [39, 'blue-flag'], [40, 'yellow-flag', 0]] },
+    { from: 'netted-iris', to: 'bearded-iris', at: 11, flowers: [[8, 'yellow-flag', 0], [12, 'red-tulip'], [36, 'yellow-flag', 1], [37, 'blue-daisy'], [39, 'yellow-flag', 0]] },
+    { from: 'bearded-iris', to: 'copper-iris', at: 29, flowers: [[1, 'yellow-flag', 0], [2, 'bearded-iris', 3], [5, 'red-tulip'], [36, 'golden-marguerite'], [43, 'yellow-flag', 1], [44, 'yellow-flag', 0]] },
+    { from: 'copper-iris', to: 'black-iris', at: 25, flowers: [[4, 'yellow-flag', 0], [5, 'red-tulip'], [16, 'yellow-flag', 0], [18, 'bearded-iris', 2], [19, 'yellow-flag', 1], [23, 'golden-marguerite'], [26, 'blue-daisy'], [37, 'yellow-flag', 1], [39, 'blue-flag'], [40, 'yellow-flag', 0]] },
+    { from: 'black-iris', to: 'spanish-iris', at: 32, flowers: [[4, 'yellow-flag', 0], [5, 'blue-daisy'], [18, 'bearded-iris', 2], [19, 'yellow-flag', 1], [26, 'golden-marguerite'], [31, 'yellow-flag', 0], [33, 'yellow-flag', 0], [38, 'yellow-flag', 1], [39, 'yellow-flag', 0]] },
+    { from: 'spanish-iris', to: 'siberian-iris', at: 39, flowers: [[0, 'blue-flag'], [2, 'blue-flag'], [4, 'bearded-iris', 3], [14, 'yellow-flag', 1], [15, 'blue-daisy'], [18, 'blue-flag'], [20, 'red-tulip'], [44, 'yellow-flag', 1], [46, 'yellow-flag', 0]] },
+    { from: 'siberian-iris', to: 'florentine-iris', at: 37, flowers: [[14, 'yellow-flag', 0], [15, 'blue-flag'], [16, 'bearded-iris', 3], [20, 'golden-marguerite'], [21, 'blue-daisy'], [30, 'red-tulip'], [35, 'blue-flag'], [36, 'blue-flag'], [42, 'yellow-flag', 1], [44, 'yellow-flag', 0]] },
+    { from: 'florentine-iris', to: 'mourning-iris', at: 1, flowers: [[0, 'yellow-flag', 0], [2, 'blue-flag'], [3, 'red-tulip'], [4, 'bearded-iris', 2], [5, 'blue-daisy'], [14, 'blue-flag'], [18, 'blue-flag'], [28, 'yellow-flag', 1], [30, 'blue-flag'], [31, 'golden-marguerite'], [32, 'yellow-flag', 0]] },
   ]
   function lay(flowers: Board['flowers']): GameState {
     const s = field(Object.fromEntries(flowers.map(([i, id]) => [i, [id, true] as [SpeciesId, boolean]])))
@@ -3142,8 +3147,8 @@ describe('the sunbeam of the irises', () => {
   }
   /** Plant a seed bred from two of `from`, nearly grown, and let it bloom. */
   function bloom(s: GameState, at: number, from: SpeciesId, parents: [SpeciesId, SpeciesId] | null = [from, from]) {
-    s.plots[at] = { id: s.nextId++, species: from, growth: growthNeeded(from) * (1 - 1e-9), ...(parents ? { parents } : {}) }
-    tick(s, 1 + growthNeeded(from) * 1e-8, Infinity, noLuck)
+    s.plots[at] = { id: s.nextId++, species: from, growth: growthNeeded(from) * (1 - 1e-12), ...(parents ? { parents } : {}) }
+    tick(s, 1 + growthNeeded(from) * 1e-11, Infinity, noLuck)
     return s.plots[at]!.species
   }
 
@@ -3198,14 +3203,51 @@ describe('the sunbeam of the irises', () => {
     }
   })
 
-  it('a Dutch Iris needs its dark: light on it, and it stays a Bearded Iris', () => {
-    const { at, flowers } = BOARDS.find((b) => b.to === 'dutch-iris')!
-    expect(bloom(lay([...flowers, [18, 'blue-flag']]), at, 'bearded-iris')).toBe('bearded-iris')
+  it('a growth spurt blooms even the latest flowers, sports and all', () => {
+    for (const { from, to, at, flowers } of BOARDS) {
+      const s = lay(flowers)
+      s.hives = [newHive(CENTRE, 'right')]
+      for (const c of TENDING_CLUSTERS) s.hives[0].skills[c.id] = c.steps.length
+      s.plots[at] = { id: 99, species: from, growth: growthNeeded(from) * (1 - 1e-9), parents: [from, from], spurt: 5 }
+      for (let k = 0; k < 120; k++) tick(s, 1 / 60, Infinity, noLuck)
+      expect(s.plots[at]!.species, to).toBe(to)
+      expect(s.codex).toContain(to)
+    }
   })
 
-  it('the Black Iris\'s ring may be open at a corner or closed by a fourth mirror there; one on its side throws light into the middle', () => {
-    const { at, flowers } = BOARDS.find((b) => b.to === 'black-iris')!
-    expect(bloom(lay([...flowers, [5, 'yellow-flag']]), at, 'japanese-iris')).toBe('black-iris')
-    expect(bloom(lay([...flowers, [4, 'yellow-flag']]), at, 'japanese-iris')).toBe('japanese-iris')
+  it('wants each beam as its riddle says: crossing, mixed, or from opposite sides', () => {
+    const as = (id: SpeciesId, ...beams: [0 | 1 | 2 | 3, Colour[]][]) =>
+      bloomAs(id, { neighbors: [], tended: false, parents: [id, id], light: () => beams.map(([way, colours]) => ({ way, colours })) })
+    expect(as('dutch-iris', [3, []], [0, []])).toBe('blue-flag')
+    expect(as('dutch-iris', [3, []], [1, []])).toBe('dutch-iris') // meeting, not crossing
+    expect(as('dutch-iris', [3, []], [0, ['blue']])).toBe('dutch-iris')
+    expect(as('blue-flag', [3, []], [1, []])).toBe('netted-iris')
+    expect(as('blue-flag', [3, []], [0, []])).toBe('blue-flag')
+    expect(as('netted-iris', [3, ['red']], [0, ['blue']])).toBe('bearded-iris')
+    expect(as('netted-iris', [3, ['red']], [1, ['blue']])).toBe('netted-iris') // from opposite sides: no crossing
+    expect(as('netted-iris', [0, ['red', 'blue']], [2, ['red', 'blue']])).toBe('netted-iris')
+    expect(as('bearded-iris', [3, ['red', 'yellow']])).toBe('copper-iris')
+    expect(as('bearded-iris', [3, ['red']], [1, ['yellow']])).toBe('bearded-iris') // two beams, not one
+    expect(as('copper-iris', [3, ['red', 'yellow', 'blue']])).toBe('black-iris')
+    expect(as('copper-iris', [3, ['red', 'blue']], [0, ['yellow']])).toBe('copper-iris') // all three, but not in one beam
+    expect(as('black-iris', [0, ['yellow', 'blue']], [3, ['yellow', 'blue']])).toBe('spanish-iris')
+    expect(as('black-iris', [0, ['yellow', 'blue']], [2, ['yellow', 'blue']])).toBe('black-iris') // from opposite sides
+    expect(as('black-iris', [0, ['yellow']], [3, ['blue']])).toBe('black-iris') // one colour each
+    expect(as('spanish-iris', [0, ['red', 'blue']], [2, ['red', 'blue']])).toBe('siberian-iris')
+    expect(as('spanish-iris', [0, ['red']], [2, ['blue']])).toBe('spanish-iris')
+  })
+
+  it('light running into a Bearded Iris\'s arrow stops there', () => {
+    const s = lay([[8, 'bearded-iris', 1], [9, 'yellow-flag', 0], [1, 'yellow-flag', 0]])
+    expect(sunlight(s).find((r) => r.at === 8)?.out).toEqual([1]) // from above, out to the right
+    s.plots[8]!.turn = 0
+    expect(sunlight(s).find((r) => r.at === 8)?.out).toEqual([])
+  })
+
+  it('the sunlight coming in stays white to the first flower that changes it, whatever runs back against it', () => {
+    // A Bearded Iris sends the light straight back through the Blue Daisy, out along its own row.
+    const s = lay([[8, 'yellow-flag', 0], [12, 'blue-daisy'], [15, 'bearded-iris', 0]])
+    const at = (i: number, side: number) => beamsOf(sunlight(s)).find((b) => b.at === i && b.side === side)?.colours
+    expect([at(13, 1), at(13, 3), at(12, 1), at(12, 3)]).toEqual([[], [], [], ['blue']])
   })
 })
