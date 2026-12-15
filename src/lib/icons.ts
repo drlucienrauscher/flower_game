@@ -458,3 +458,53 @@ export const BEE_SPRITES: Record<BeeSpeciesId, PixelGrid> = {
   'carpenter-bee': ICONS.carpenterBee,
   'orchid-bee': ICONS.orchidBee,
 }
+
+/** A gatherer of one species, its legs bare and with its sack of pollen. */
+const gathererOf = (body: string[], colours: Record<string, string>) => ({
+  empty: sprite([...body, '...O..O.....'], colours),
+  full: sprite([...body, '..OSZSSO....', '..OSSSXO....', '...OXXO.....'], { ...colours, S: '#f08a24', Z: '#ffe680', X: '#c0601a' }),
+})
+/** Gatherer bees by the species of the hive's bees: smaller than its worker bees, in the same colours. */
+export const GATHERER_SPRITES: Record<BeeSpeciesId, { empty: PixelGrid; full: PixelGrid }> = {
+  honeybee: { empty: ICONS.gatherer, full: ICONS.gathererFull },
+  'bumblebee': gathererOf([
+    '...ll.ll....',
+    '..lwwlwWl...',
+    '.ffOOOOOff..',
+    'fOQQBBHBOkk.',
+    'fOrQbbFbOkKk',
+    'fOrrbbybOkek',
+    '.fORbbYbOkk.',
+    '..fOOOOOf...',
+  ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4', Q: '#ffd0a0', r: '#f08a3c', R: '#c0602a' }),
+  'mason-bee': gathererOf([
+    '...ll.ll....',
+    '..lwwlwWl...',
+    '..fOOOOOf...',
+    '.fOHFHHHOkk.',
+    'fOHyFyyFOkKk',
+    'sOyyyFyyOkek',
+    '.fOYYYYYOkk.',
+    '..fOOOOOf...',
+  ], { O: '#141c2b', f: '#2a3448', H: '#8ab0e0', F: '#b8d4f4', y: '#3a5a8a', Y: '#22385a', k: '#1c2438', K: '#3a4a68', e: '#eef8ff', s: '#3a4a68', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  'carpenter-bee': gathererOf([
+    '..lll.lll...',
+    '..lddlddl...',
+    '..fOOOOOf...',
+    '.fOHHqqqOkk.',
+    'fOHqFqqqOkKk',
+    'sOqqqqqqOkek',
+    '.fOYYYYYOkk.',
+    '..fOOOOOf...',
+  ], { O: '#0c0a10', f: '#2a2030', H: '#8a7ab0', F: '#b8a8e0', q: '#2a2238', Y: '#1a1424', k: '#3a3048', K: '#5a4a70', e: '#eef8ff', s: '#2a2238', l: '#5a5a7a', d: '#9a9ab8', W: '#b8b8d0' }),
+  'orchid-bee': gathererOf([
+    '...ll.ll....',
+    '..lwwlwWl...',
+    '..fOOOOOf...',
+    '.fOHFHHZOkk.',
+    'fOHgFgGzOkKk',
+    'sOggGggzOkek',
+    '.fOYYYYZOkk.',
+    '..fOOOOOf...',
+  ], { O: '#0e2a18', f: '#1e4a30', H: '#7ae0a8', F: '#c8ffd8', g: '#2aa86a', G: '#a8f0c0', Y: '#147a48', z: '#e8c040', Z: '#fff080', k: '#123a22', K: '#2a5a3a', e: '#eef8ff', s: '#2a5a3a', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+}

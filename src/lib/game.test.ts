@@ -26,7 +26,7 @@ import {
 import { FAMILY_SHAPE, SHAPE_BONUS } from './shapes'
 import { BURST_SCENT, SWIFT_SCENT, shimmerSeconds, WARMTH, WARM_REACH, SPURTS_TO_BLOOM, TENDING_CLUSTERS, DEW_SECONDS, DEW_WORTH, spurtBoost, hiveRank, SEED_WIND, SEED_MIX, GATHERER_CARRY } from './hives'
 import { THORN_POLLEN, BURST_PIECES, SWIFT_WORTH, SWIFT_SPEED, SHIMMER_SECONDS, SHIMMER_FILL, SHIMMER_MORE } from './economy'
-import { LAST_BLOOM, FIRST_GATHERER_PRICE, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, wildPuffSeconds, wildPuffsAtOnce } from './hives'
+import { LUSH_MEADOW, GUST_SECONDS, GUST_PUFFS, GUST_LEAD, BIG_BASKETS, WIDE_SWEEP, wildWorth, LAST_BLOOM, FIRST_GATHERER_PRICE, MEADOW_SEEDS_PRICE, SWEET_SCENT_PRICE, RICH_MEADOW, GOLDEN_SCENT, SWEET_SCENT, wildPuffSeconds, wildPuffsAtOnce } from './hives'
 import {
   BASKETS, BEE_SPECIES, BUZZ, PULL, PULL_REACH, LINGER, pullStrength, puffLife, GATHERER_SPEED, GATHERER_REST, GATHERER_WAIT, GATHERER_FULL, QUICK_REST, gathererRest, gathererCarry, KNOCK_CHANCE, KNOCK_WORTH, beeSpecies, HIVE_SKILLS, PRICE_BASE, PRICE_RANK, PRICE_RING, QUICK_FILL, SPURTS, SPURT_LENGTHS, SPURT_SECONDS, WORKER_BEE_PRICE, SEEDING_PRICE, hiveSkill, combMult,
   skillPrice, skillNeeds, RUMBLE_WORTH, SEED_BURST, SEED_BURST_PIECES, cantLearn, cantLearnCell, cellsOf, hiveCell, HIVE_CELLS, ownedCells, touching, cellPrice, TIER_PRICES, knockWorth, cellEffect, LONGER_PATHS_PRICE, type HiveSkillId,
@@ -2436,6 +2436,79 @@ describe('pacing', () => {
     const golden = s.puffs.find((p) => p.golden)!
     expect(golden.honey).toBe(GOLDEN_HONEY * RICH_MEADOW[2])
     expect(puffHoney(s, golden)).toBe(GOLDEN_HONEY * RICH_MEADOW[2])
+  })
+
+  it('free pollen keeps up with the flowers: the meadow and the gatherers have cells all the way up', () => {
+    const worth = (n: number, m = 0) => wildWorth({ skills: { 'rich-meadow': n, 'lush-meadow': m } })
+    const climb = [...RICH_MEADOW.keys()].map((n) => worth(n)).concat(LUSH_MEADOW.map((_, m) => worth(RICH_MEADOW.length - 1, m + 1)))
+    for (let i = 1; i < climb.length; i++) expect(climb[i]).toBeGreaterThan(climb[i - 1])
+    const carry = (n: number, m = 0) => gathererCarry({ skills: { 'gatherer-baskets': n, 'big-baskets': m } })
+    const holds = [...GATHERER_CARRY.keys()].map((n) => carry(n)).concat(BIG_BASKETS.map((_, m) => carry(GATHERER_CARRY.length - 1, m + 1)))
+    for (let i = 1; i < holds.length; i++) expect(holds[i]).toBeGreaterThan(holds[i - 1])
+    // Whatever the last cells up to a price make of wild pollen, golden too, the baskets of that price hold.
+    const best = (skill: HiveSkillId, price: number) => cellsOf(skill).filter((c) => cellPrice(c) <= price).length
+    for (const c of [...cellsOf('rich-meadow'), ...cellsOf('lush-meadow')]) {
+      const p = cellPrice(c)
+      expect(GOLDEN_HONEY * worth(best('rich-meadow', p), best('lush-meadow', p)), c.id).toBeLessThanOrEqual(carry(best('gatherer-baskets', p), best('big-baskets', p)))
+    }
+    // And the last of them cost as much as the dearest tending cells.
+    for (const id of ['lush-meadow', 'big-baskets'] as const) expect(cellPrice(cellsOf(id).at(-1)!)).toBeGreaterThanOrEqual(1e19)
+  })
+
+  it('Meadow gusts: a flurry of wild pollen every so often, on top of what drifts, and only one after a long time away', () => {
+    const s = newGame()
+    const h = hive(s)
+    s.nextPuff = s.nextSeed = Infinity
+    tick(s, 200, Infinity, noLuck)
+    expect(s.nextGust).toBeUndefined() // none without the cell
+    h.skills.gusts = 1
+    h.skills['rich-meadow'] = 2
+    tick(s, GUST_SECONDS[0] - 1, Infinity, noLuck)
+    expect(s.puffs).toHaveLength(0)
+    tick(s, 2, Infinity, noLuck)
+    expect(s.puffs).toHaveLength(GUST_PUFFS)
+    expect(s.puffs.every((p) => p.gust && p.honey === RICH_MEADOW[2])).toBe(true)
+    expect(new Set(s.puffs.map((p) => p.from.join(','))).size).toBeGreaterThanOrEqual(1)
+    // The usual wild pollen blows in beside it.
+    s.nextPuff = 0
+    tick(s, 0.1, Infinity, noLuck)
+    expect(s.puffs.filter((p) => !p.gust)).toHaveLength(1)
+    tick(s, 36000, Infinity, noLuck)
+    expect(s.puffs.filter((p) => p.gust).length).toBeLessThanOrEqual(GUST_PUFFS)
+    expect(s.nextGust).toBeGreaterThan(0)
+    // A quicker gust bought in between comes as soon as it would have.
+    s.nextGust = 80
+    h.skills.gusts = 5
+    tick(s, 1, Infinity, noLuck)
+    expect(s.nextGust).toBeCloseTo(GUST_SECONDS[4] - 1)
+  })
+
+  it('a gust is yours to chase first: gatherers leave it alone for a few seconds', () => {
+    const s = newGame()
+    s.nextPuff = s.nextSeed = Infinity
+    Object.assign(hive(s).skills, { gusts: 1, gatherers: 7, 'gatherer-baskets': 3, 'gatherer-wings': 3 })
+    s.nextGust = 0.05
+    const left = () => s.puffs.filter((p) => p.gust).length
+    for (let t = 0; t < GUST_LEAD - 0.2; t += 0.1) tick(s, 0.1, 0, noLuck)
+    expect(left()).toBe(GUST_PUFFS)
+    for (let t = 0; t < 2; t += 0.1) tick(s, 0.1, 0, noLuck)
+    expect(left()).toBeLessThan(GUST_PUFFS / 2)
+  })
+
+  it('Wide sweep: a gatherer takes the pollen round its catch too, as much as it can carry', () => {
+    const run = (sweep: number) => {
+      const s = field({})
+      s.hives = [newHive(24, 'right')]
+      s.nextPuff = s.nextSeed = Infinity
+      Object.assign(hive(s).skills, { gatherers: 1, 'wide-sweep': sweep })
+      const at = (id: number, x: number, honey: number) => ({ id, from: [x, 1] as [number, number], to: [x, 1] as [number, number], age: 1, life: 600, honey })
+      s.puffs = [at(1, 3, 4), at(2, 3 + WIDE_SWEEP[4] - 0.05, 3), at(3, 3 - WIDE_SWEEP[4] + 0.05, 5), at(4, 6, 1)]
+      for (let t = 0; t < 10 && !hive(s).gatherers?.[0].load.length; t += 0.1) tick(s, 0.1, 0, noLuck)
+      return { load: hive(s).gatherers![0].load[0], left: s.puffs.map((p) => p.id) }
+    }
+    expect(run(0).left).toHaveLength(3)
+    // It catches the richest (5, at 2), and sweeps up the 4 beside it; the 3 lies out of reach.
+    expect(run(4)).toEqual({ load: 9, left: [2, 4] })
   })
 
   it('the first things the jar buys are Meadow seeds and the Worker bee, both on the hive, then the first seed comes soon', () => {

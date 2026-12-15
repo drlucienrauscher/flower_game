@@ -5,7 +5,7 @@
   import HiveSprite from './HiveSprite.svelte'
   import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import { BEE_SPRITES, ICONS } from './icons'
+  import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
   import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
   import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
@@ -122,7 +122,7 @@
         const snap = (v: number) => Math.round(v / 3) * 3
         return [{
           key: `${hive.at}-g${k}`,
-          full: g.load.length > 0,
+          sprite: GATHERER_SPRITES[beeSpecies(hive).id][g.load.length > 0 ? 'full' : 'empty'],
           left: toX < g.x - 0.01,
           style: `left: ${snap(GAP + g.x * (TILE + GAP) + TILE / 2 - 15)}px; top: ${snap(GAP + g.y * (TILE + GAP) + TILE / 2 - 18)}px`,
         }]
@@ -361,7 +361,7 @@
     {/each}
     {#each gatherers as g (g.key)}
       <div class="gatherer" class:left={g.left} style={g.style} title="A gatherer bee" transition:fade={{ duration: 250 }}>
-        <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
+        <span><PixelSprite grid={g.sprite} scale={3} /></span>
       </div>
     {/each}
     {#if !busy && !game.paused}

@@ -4,7 +4,7 @@
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
 import { GROWTH_BASE,
-  BEE_LEG_SECONDS, BEE_PATH_LENGTH, PATH_MOST, BURST_PIECES, FILL_SECONDS, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SHIMMER_SECONDS, SWIFT_SPEED, SWIFT_WORTH, GOLDEN_CHANCE, LEVEL_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
+  BEE_LEG_SECONDS, BEE_PATH_LENGTH, PATH_MOST, BURST_PIECES, FILL_SECONDS, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SHIMMER_SECONDS, SWIFT_SPEED, SWIFT_WORTH, GOLDEN_CHANCE, GOLDEN_HONEY, LEVEL_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
   WILD_PUFFS_AT_ONCE, seedRestOf,
   formatNumber,
 } from './economy'
@@ -18,8 +18,8 @@ export type HiveSkillId =
   | 'seeding' | 'tending' | 'long-spurt' | 'quick-fill' | 'nursing' | 'master-tending' | 'royal-tending' | 'golden-tending'
   | 'knock-loose' | 'knock-worth' | 'buzzing' | 'sweet-visits'
   | 'linger' | 'hive-pull' | 'pull-strength'
-  | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'gatherer-rest'
-  | 'sweet-scent' | 'wild-seeds' | 'rich-meadow' | 'golden-scent'
+  | 'gatherers' | 'gatherer-wings' | 'gatherer-baskets' | 'gatherer-rest' | 'wide-sweep' | 'big-baskets'
+  | 'sweet-scent' | 'wild-seeds' | 'rich-meadow' | 'lush-meadow' | 'gusts' | 'golden-scent'
   | 'burst-scent' | 'swift-scent' | 'shimmer-scent' | 'long-shimmer'
   | 'warm-hive' | 'warmer' | 'warm-reach' | 'dew' | 'heavy-dew'
   | 'rumble' | 'rumble-reach' | 'rumble-worth' | 'seed-wind' | 'seed-mix' | 'seed-burst' | 'last-bloom' | 'make-room'
@@ -102,7 +102,7 @@ export const BASKETS = [1, 2, 3, 4, 5, 6, 8, 10, 12]
 /** Chance a bee knocks some pollen loose as it takes a flower's, by rank of Knock loose: a puff on top. */
 export const KNOCK_CHANCE = [0, 0.25, 0.5, 0.75]
 /** What a knocked-loose puff is worth, as a share of the flower's pollen, by rank of Heavy knocks. */
-export const KNOCK_WORTH = [0.5, 1, 2]
+export const KNOCK_WORTH = [0.5, 0.75, 1]
 /** Each rank of Quick fill makes a flower's pollen fill in this share of the time. */
 export const QUICK_FILL = 0.6
 /** Share of a filling flower's wait a bee's visit cuts, by rank of Buzzing. */
@@ -163,8 +163,21 @@ export const PULL = [0.13, 0.17, 0.22, 0.28, 0.37, 0.49, 0.64]
 export const SWEET_SCENT = [1, 1, 0.5]
 /** Chance a wild puff is golden, by rank of Golden scent. */
 export const GOLDEN_SCENT = [GOLDEN_CHANCE, 1 / 15, 1 / 8]
-/** Times as much pollen a wild puff (golden too) is worth, by rank of Rich meadow. */
-export const RICH_MEADOW = [1, 3, 9, 27, 81]
+/**
+ * What a wild puff is worth (a golden one five times it), by rank of Rich meadow, then of Lush meadow
+ * (rank 1 first): it climbs with the flowers, each cell priced like the worker bees' of its time, so
+ * the meadow keeps mattering beside them (sim/shares.sim.ts measures it).
+ */
+export const RICH_MEADOW = [1, 20, 200, 4e3, 2.5e4, 6e5, 8e6]
+export const LUSH_MEADOW = [6e7, 7e8, 1e10, 2e11, 5e13, 2e15, 1e18]
+const RICH_MEADOW_PRICES = [2e3, 3e4, 5e5, 1e7, 1e8, 1e9]
+const LUSH_MEADOW_PRICES = [1e10, 8e10, 5e12, 8e13, 5e15, 5e17, 3e19]
+/** Seconds between gusts from the meadow, by rank of Meadow gusts (rank 1 first), and the puffs each blows in. */
+export const GUST_SECONDS = [90, 60, 45, 30, 20]
+export const GUST_PUFFS = 10
+/** Seconds a gust's puffs are yours alone to chase, before the gatherers go after them (they blow in for the first one or two). */
+export const GUST_LEAD = 4.5
+const GUST_PRICES = [1e6, 5e7, 5e9, 1e12, 5e14]
 /** Chance a puff (wild, or off a flower) is a burst puff, by rank of Bursting scent. */
 export const BURST_SCENT = [0, 1 / 40, 1 / 20, 1 / 10]
 /** Chance a wild puff is swift pollen, by rank of Swift scent. */
@@ -177,7 +190,13 @@ export const LONG_SHIMMER = [5, 5]
  * Pollen a gatherer bee gathers before it flies home, by rank of Gatherer baskets: enough, when a cell
  * comes within reach, for all that your flowers let drift by then (it can't lift a puff worth more).
  */
-export const GATHERER_CARRY = [10, 100, 1e3, 2e4, 5e5, 1e7, 1e8, 2e9, 5e10]
+export const GATHERER_CARRY = [10, 100, 1e3, 2e4, 5e5, 1e7, 1.5e9, 2e10, 1.5e11]
+/** The same by rank of Big baskets (rank 1 first), which carries on from them. */
+export const BIG_BASKETS = [1e13, 3e15, 5e16, 4e17, 8e19]
+const BIG_BASKET_PRICES = [8e13, 2e15, 5e16, 1e18, 3e19]
+/** How far round the pollen it catches a gatherer sweeps up more, in patches, by rank of Wide sweep. */
+export const WIDE_SWEEP = [0, 0.4, 0.6, 0.8, 1]
+const WIDE_SWEEP_PRICES = [3e5, 3e7, 2e10, 1e14]
 /** Patches a second a gatherer bee flies, by rank of Gatherer wings: slow at first. */
 export const GATHERER_SPEED = [1.75, 2.75, 4, 6]
 /**
@@ -321,6 +340,14 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: (n) => `A gatherer carries ${formatNumber(GATHERER_CARRY[n])} pollen a trip`,
   },
   {
+    id: 'big-baskets', spoke: 'gatherers', ring: 5, name: 'Big baskets', maxRank: BIG_BASKETS.length,
+    effect: (n) => `A gatherer carries ${formatNumber(BIG_BASKETS[n - 1])} pollen a trip`,
+  },
+  {
+    id: 'wide-sweep', spoke: 'gatherers', ring: 3, name: 'Wide sweep', maxRank: WIDE_SWEEP.length - 1,
+    effect: (n) => `A gatherer catching pollen sweeps up all it can still carry within ${WIDE_SWEEP[n]} patches of it`,
+  },
+  {
     id: 'gatherer-rest', spoke: 'gatherers', ring: 4, name: 'Quick rest', maxRank: QUICK_REST.length,
     effect: (n) => `Gatherers rest ${GATHERER_REST - QUICK_REST.slice(0, n).reduce((a, b) => a + b, 0)} seconds in the hive after bringing pollen home`,
   },
@@ -337,7 +364,15 @@ export const HIVE_SKILLS: HiveSkill[] = [
   },
   {
     id: 'rich-meadow', spoke: 'scent', ring: 2, name: 'Rich meadow', maxRank: RICH_MEADOW.length - 1,
-    effect: (n) => `Wild pollen is worth ${RICH_MEADOW[n]} a puff (golden more too)`,
+    effect: (n) => `Wild pollen is worth ${formatNumber(RICH_MEADOW[n])} a puff, golden pollen ${formatNumber(RICH_MEADOW[n] * GOLDEN_HONEY)}`,
+  },
+  {
+    id: 'lush-meadow', spoke: 'scent', ring: 3, name: 'Lush meadow', maxRank: LUSH_MEADOW.length,
+    effect: (n) => `Wild pollen is worth ${formatNumber(LUSH_MEADOW[n - 1])} a puff, golden pollen ${formatNumber(LUSH_MEADOW[n - 1] * GOLDEN_HONEY)}`,
+  },
+  {
+    id: 'gusts', spoke: 'scent', ring: 4, name: 'Meadow gusts', maxRank: GUST_SECONDS.length,
+    effect: (n) => `Every ${formatGap(GUST_SECONDS[n - 1])} a gust blows ${GUST_PUFFS} puffs of wild pollen over the field`,
   },
   {
     id: 'golden-scent', spoke: 'scent', ring: 3, name: 'Golden scent', maxRank: GOLDEN_SCENT.length - 1,
@@ -481,7 +516,9 @@ const LAYOUT: [HiveSkillId, string, [number, number, number][], [number, number]
   ['make-room', 'last-bloom-1', [[-7, -3, 3], [-8, -3, 4]], [[-5, -1], [-6, -1], [-6, -3]]],
   ['sweet-scent', 'hive', [[0, -2, 1], [1, -3, 2], [2, -4, 3]]],
   ['linger', 'sweet-scent-1', [[0, -6, 1], [-1, -6, 2], [0, -7, 3]]],
-  ['rich-meadow', 'sweet-scent-1', [[-5, -6, 2], [-6, -6, 3], [-7, -5, 4], [-6, -5, 5]], [[0, -5], [-5, -5]]],
+  ['rich-meadow', 'sweet-scent-1', [[-5, -6, 2], [-4, -7, 3], [-5, -7, 3], [-6, -7, 4], [-6, -6, 5], [-7, -6, 5]], [[0, -5], [-5, -5]]],
+  ['lush-meadow', 'rich-meadow-6', [[-10, -6, 5], [-11, -6, 6], [-12, -6, 6], [-13, -6, 7], [-12, -7, 7], [-11, -7, 7], [-10, -7, 7]]],
+  ['gusts', 'swift-scent-1', [[-12, -9, 4], [-13, -9, 4], [-14, -9, 5], [-13, -10, 6], [-12, -10, 7]], [[-8, -8], [-12, -8]]],
   ['golden-scent', 'sweet-scent-1', [[-2, -9, 3], [-3, -9, 4]], [[0, -5], [-2, -5]]],
   ['swift-scent', 'golden-scent-1', [[-7, -9, 3], [-8, -9, 4], [-7, -10, 5]], [[-2, -10], [-6, -10]]],
   ['burst-scent', 'sweet-scent-1', [[3, -9, 3], [4, -9, 3], [4, -10, 4]], [[0, -5], [3, -8]]],
@@ -510,6 +547,8 @@ const LAYOUT: [HiveSkillId, string, [number, number, number][], [number, number]
   ['gatherer-rest', 'gatherers-1', [[-9, 1, 2], [-10, 1, 3], [-11, 2, 4]], [[-5, 1]]],
   ['gatherer-wings', 'gatherers-1', [[-11, 4, 3], [-12, 4, 4], [-12, 5, 5]], [[-7, 4]]],
   ['gatherer-baskets', 'gatherers-1', [[-12, 7, 2], [-13, 7, 2], [-14, 7, 3], [-15, 8, 4], [-14, 8, 4], [-13, 8, 5], [-13, 9, 6], [-14, 9, 6]], [[-10, 7]]],
+  ['wide-sweep', 'gatherer-wings-1', [[-16, 4, 3], [-17, 4, 4], [-17, 5, 6], [-16, 5, 7]], [[-11, 3], [-15, 3]]],
+  ['big-baskets', 'gatherer-baskets-8', [[-19, 9, 7], [-20, 9, 7], [-21, 9, 7], [-21, 10, 7], [-20, 10, 7]]],
   ['seeding', 'worker-bee-1', [[3, 1, 1]], [[2, 2]]],
   ['tending', 'seeding-1', [[3, 4, 2], [4, 4, 2], [5, 4, 3], [5, 5, 3], [4, 5, 3]]],
   ['nursing', 'tending-5', [[4, 8, 4], [5, 8, 4], [5, 9, 4], [4, 9, 5]]],
@@ -547,7 +586,7 @@ export const TIER_PRICES = [25, 2e3, 1e5, 1e7, 2e9, 5e11, 1e14]
 export const PRICE_WEIGHT: Partial<Record<HiveSkillId, number>> = {
   bumblebee: 10, 'mason-bee': 10, 'carpenter-bee': 10, 'orchid-bee': 10,
   'hive-pull': 10, 'pull-strength': 10,
-  'rich-meadow': 2, 'swift-scent': 2, 'shimmer-scent': 3, 'long-shimmer': 3,
+  'swift-scent': 2, 'shimmer-scent': 3, 'long-shimmer': 3,
   gatherers: 2, 'gatherer-wings': 2, 'gatherer-rest': 2,
 }
 /**
@@ -572,6 +611,7 @@ const CELL_PRICES: Record<string, number> = {
   ...Object.fromEntries(SEED_WIND_PRICES.map((p, n) => [`seed-wind-${n + 1}`, p])),
   ...Object.fromEntries(SEED_MIX_PRICES.map((p, n) => [`seed-mix-${n + 1}`, p])),
   ...Object.fromEntries(MORE_BEES_PRICES.map((p, k) => [`more-bees-${k + 1}`, p])),
+  ...Object.fromEntries(([['rich-meadow', RICH_MEADOW_PRICES], ['lush-meadow', LUSH_MEADOW_PRICES], ['gusts', GUST_PRICES], ['wide-sweep', WIDE_SWEEP_PRICES], ['big-baskets', BIG_BASKET_PRICES]] as const).flatMap(([id, prices]) => prices.map((p, n) => [`${id}-${n + 1}`, p]))),
   ...Object.fromEntries(GATHERER_BASKET_PRICES.map((p, n) => [`gatherer-baskets-${n + 1}`, p])),
   ...Object.fromEntries(TENDING_CLUSTERS.flatMap((c) => c.steps.map(([, p], n) => [`${c.id}-${n + 1}`, p]))),
   'longer-paths-1': LONGER_PATHS_PRICE, 'baskets-1': FIRST_BASKET_PRICE, 'sweet-scent-1': SWEET_SCENT_PRICE, 'wild-seeds-1': MEADOW_SEEDS_PRICE,
@@ -741,7 +781,9 @@ export function warmthAt(h: HiveStats, d: number): number {
 /** Gatherer bees of a hive. */
 export const gathererCount = (h: HiveStats) => hiveRank(h.skills, 'gatherers')
 /** Pollen a gatherer holds before it flies home. */
-export const gathererCarry = (h: HiveStats) => GATHERER_CARRY[hiveRank(h.skills, 'gatherer-baskets')]
+export const gathererCarry = (h: HiveStats) => BIG_BASKETS[hiveRank(h.skills, 'big-baskets') - 1] ?? GATHERER_CARRY[hiveRank(h.skills, 'gatherer-baskets')]
+/** Patches round its catch a gatherer sweeps up more pollen in (Wide sweep). */
+export const gathererSweep = (h: HiveStats) => WIDE_SWEEP[hiveRank(h.skills, 'wide-sweep')]
 /** Patches a second a hive's gatherer bees fly. */
 const round1 = (x: number) => Math.round(x * 10) / 10
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -752,7 +794,9 @@ export const wildPuffsAtOnce = (h: HiveStats) => WILD_PUFFS_AT_ONCE + hiveRank(h
 /** Chance a wild puff is golden, with the hive's Golden scent. */
 export const goldenChance = (h: HiveStats) => GOLDEN_SCENT[hiveRank(h.skills, 'golden-scent')]
 /** Times as much pollen a wild puff is worth, with the hive's Rich meadow. */
-export const wildWorth = (h: HiveStats) => RICH_MEADOW[hiveRank(h.skills, 'rich-meadow')]
+export const wildWorth = (h: HiveStats) => LUSH_MEADOW[hiveRank(h.skills, 'lush-meadow') - 1] ?? RICH_MEADOW[hiveRank(h.skills, 'rich-meadow')]
+/** Seconds from one gust of wild pollen to the next (Infinity without Meadow gusts). */
+export const gustSeconds = (h: HiveStats) => GUST_SECONDS[hiveRank(h.skills, 'gusts') - 1] ?? Infinity
 /** Chances a puff is of each kind, with the hive's scents (burst puffs come off flowers too). */
 export const burstChance = (h: HiveStats) => BURST_SCENT[hiveRank(h.skills, 'burst-scent')]
 export const swiftChance = (h: HiveStats) => SWIFT_SCENT[hiveRank(h.skills, 'swift-scent')]

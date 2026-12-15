@@ -255,6 +255,55 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..kyyyyyk..',
     '...kkkkk...',
   ], { k: '#2e4a1e', g: '#5aa040', G: '#8ad060', y: '#f6c430' }),
+  // Lush meadow: tall grass with a flower in seed, heavy with pollen.
+  'lush-meadow': sprite([
+    '...kyk.....',
+    '..kyYyk.k..',
+    '...kyk.kyk.',
+    '.k..g.kyYyk',
+    'kgk.g..kyk.',
+    'kGk.gk..g..',
+    'kgGkgGk.gk.',
+    '.kGgggGkgGk',
+    '..kGgGggGk.',
+    '...kkkkkk..',
+  ], { k: '#2e4a1e', g: '#5aa040', G: '#8ad060', y: '#f6c430', Y: '#fff2a0' }),
+  // Meadow gusts: wind curling by, pollen flying on it.
+  gusts: sprite([
+    '.....www...',
+    '....w...w.y',
+    '........w..',
+    'wwwwwwww...',
+    '..y......y.',
+    'wwwwwwwwww.',
+    '..........w',
+    '.y..wwwwww.',
+    '......w....',
+  ], { w: '#7fa8c0', y: '#f6b820' }),
+  // Wide sweep: a ring thrown wide round pollen.
+  'wide-sweep': sprite([
+    '...k.k.k...',
+    '.k.......k.',
+    '...y...y...',
+    'k....y....k',
+    '..y.yYy.y..',
+    'k....y....k',
+    '...y...y...',
+    '.k.......k.',
+    '...k.k.k...',
+  ], { k: '#5a3a1e', y: '#f0a020', Y: '#fff2a0' }),
+  // Big baskets: a woven basket heaped with pollen.
+  'big-baskets': sprite([
+    '....yYy....',
+    '..yYyyyYy..',
+    '.yyyYyyyyy.',
+    'kkkkkkkkkkk',
+    'kbBbBbBbBbk',
+    '.kBbBbBbBk.',
+    '.kbBbBbBbk.',
+    '..kBbBbBk..',
+    '..kkkkkkk..',
+  ], { k: '#4a2e14', b: '#b07a44', B: '#d8a868', y: '#f6b820', Y: '#fff2a0' }),
   // Golden scent: a glint of golden pollen.
   'golden-scent': sprite([
     '....k....',

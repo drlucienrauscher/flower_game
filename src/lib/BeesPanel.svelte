@@ -2,9 +2,9 @@
   // The hive's bees, opened from the top bar (or by clicking a bee on the field): their species,
   // what they can do, every bee (pick one to see and draw its path), and the gatherers.
   import PixelSprite from './PixelSprite.svelte'
-  import { BEE_SPRITES, ICONS } from './icons'
+  import { BEE_SPRITES, GATHERER_SPRITES } from './icons'
   import { formatNumber } from './economy'
-  import { basketSize, beeSpecies, gathererCarry, gathererRest, gathererSpeed, legSeconds, spurtBoost, spurtSeconds, spurtText } from './hives'
+  import { basketSize, beeSpecies, gathererCarry, gathererRest, gathererSpeed, gathererSweep, legSeconds, spurtBoost, spurtSeconds, spurtText } from './hives'
   import {
     beeHoneyPerMinute, beeTarget, carriedPollen, recentPollen, tooHeavy, hiveHoneyPerMinute, pathCells, pathMax, pathName,
     plotNectar, setBeeAsleep, speciesName, type Bee, type Hive,
@@ -46,8 +46,8 @@
   <div class="head">
     <div class="portrait"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /></div>
     <div class="grow">
-      <h2>Bees</h2>
-      <div class="growth">{awake}/{hive.bees.length} awake · {perMin(rate)} pollen a minute</div>
+      <h2 title={kind.about}>{kind.name}s</h2>
+      <div class="growth">{awake}/{hive.bees.length} workers awake · {perMin(rate)} pollen a minute</div>
     </div>
     <button class="small" onclick={onclose} title="Close (B)">Close</button>
   </div>
@@ -56,15 +56,15 @@
     <div class="block" title="Pollen brought home in the last 60 seconds">
       <span class="label">Last 60 seconds</span>
       <div class="versus">
-        <span><PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />{kind.name}s <b>{perMin(byBees)}</b> <small>{Math.round(share)}%</small></span>
-        <span><PixelSprite grid={ICONS.gatherer} scale={2} />Gatherers <b>{perMin(byGatherers)}</b> <small>{byBees + byGatherers > 0 ? 100 - Math.round(share) : 0}%</small></span>
+        <span><PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Workers <b>{perMin(byBees)}</b> <small>{Math.round(share)}%</small></span>
+        <span><PixelSprite grid={GATHERER_SPRITES[kind.id].empty} scale={2} />Gatherers <b>{perMin(byGatherers)}</b> <small>{byBees + byGatherers > 0 ? 100 - Math.round(share) : 0}%</small></span>
       </div>
       <div class="split" class:none={byBees + byGatherers === 0}><span style="width: {share}%"></span></div>
     </div>
   {/if}
 
   <div class="block species">
-    <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
+    <span class="label"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />{hive.bees.length} worker bee{hive.bees.length === 1 ? '' : 's'}</span>
     <dl class="stats">
       <div title="Patches a path can take (Longer paths)"><dt>Path</dt><dd>{pathMax(hive)} patch{pathMax(hive) === 1 ? '' : 'es'}</dd></div>
       <div title="Seconds from one patch to the next (Quick wings)"><dt>Leg</dt><dd>{legSeconds(hive).toFixed(1)}s</dd></div>
@@ -110,10 +110,13 @@
 
   {#if hive.gatherers?.length}
     <div class="block gatherers">
-      <span class="label"><PixelSprite grid={ICONS.gatherer} scale={2} />{hive.gatherers.length} gatherer bee{hive.gatherers.length === 1 ? '' : 's'}</span>
+      <span class="label"><PixelSprite grid={GATHERER_SPRITES[kind.id].empty} scale={2} />{hive.gatherers.length} gatherer bee{hive.gatherers.length === 1 ? '' : 's'}</span>
       <dl class="stats">
         <div title="How fast a gatherer flies (Gatherer wings)"><dt>Speed</dt><dd>{gathererSpeed(hive)} patches/s</dd></div>
         <div title="Pollen a gatherer gathers before it flies home (Gatherer baskets)"><dt>Holds</dt><dd>{formatNumber(gathererCarry(hive))} pollen</dd></div>
+        {#if gathererSweep(hive)}
+          <div title="How far round its catch a gatherer sweeps up more pollen (Wide sweep)"><dt>Sweeps</dt><dd>{gathererSweep(hive)} patches</dd></div>
+        {/if}
         <div title="Puffs drifting now that are worth more than a gatherer can carry (Gatherer baskets)"><dt>Too heavy</dt><dd class:warn={heavy > 0}>{heavy} puff{heavy === 1 ? '' : 's'}</dd></div>
         <div title="How long a gatherer rests in the hive after bringing pollen home (Quick rest)"><dt>Rests</dt><dd>{gathererRest(hive)}s</dd></div>
       </dl>
@@ -162,20 +165,12 @@
     gap: var(--p);
     margin: var(--p) 0;
   }
-  .kind {
-    display: flex;
-    align-items: center;
-    gap: calc(2 * var(--p));
-    font-size: 0.85rem;
-  }
-  .kind small {
-    color: var(--muted);
-  }
   .block {
     display: flex;
     flex-direction: column;
     gap: var(--p);
   }
+  .species .label,
   .gatherers .label {
     display: flex;
     align-items: center;
