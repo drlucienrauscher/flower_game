@@ -4,7 +4,7 @@
 import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, flowerLevel, growthNeeded } from './economy'
 import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, TENDING_RANKS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
 import type { SpeciesId } from './species'
-import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, speciesName, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, shapedPath, speciesName, type ShapedPath, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
 /** A hive of versions 26 to 32: skill points (honeycombs) bought with pollen went into its tree. */
 type PointedHive = Hive & { points: number }
@@ -109,6 +109,7 @@ export function toWiderField(state: OldState) {
   state.unlocked = unlocked
   for (const h of state.hives) {
     h.at = widerIndex(h.at)
+    for (const b of (h as unknown as Hive).bees ?? []) if (Array.isArray(b.path)) b.path = b.path.map(widerIndex)
     resetBees(h as unknown as Hive)
   }
 }
@@ -424,7 +425,7 @@ export function toBeePaths(state: GameState): number {
     const specs = oldPathSpecs(hive)
     for (const bee of hive.bees) {
       const n = bee.path as unknown
-      if (typeof n === 'number') bee.path = { shape: 'line', way: specs[n % specs.length].way }
+      if (typeof n === 'number') (bee as { path: unknown }).path = { shape: 'line', way: specs[n % specs.length].way } satisfies ShapedPath
     }
     const skills = hive.skills as Record<string, number>
     for (const id of PATH_SKILLS) {
@@ -682,4 +683,32 @@ export function toQuietGarden(state: GameState): { refund: number; planted: numb
   state.seeds = state.seeds.slice(0, SEED_BAG_SIZE)
   ;(state as { version: number }).version = 40
   return { refund, planted, lost }
+}
+
+/**
+ * Version 40 to 41: bees fly paths the player draws patch by patch. Loops folds into Longer paths
+ * (its cells sat right after Longer paths' second, and become its next ranks), and each bee's line
+ * or loop becomes the same patches drawn, cut to as many as its path now takes.
+ */
+export function toDrawnPaths(state: GameState) {
+  for (const h of state.hives) {
+    const skills = h.skills as Record<string, number>
+    const loops = skills.loops ?? 0
+    const lines = pathLength(h) // before the merge: how far a line flew
+    if (loops) {
+      skills['longer-paths'] = (skills['longer-paths'] ?? 0) + loops
+      if (h.cells) h.cells = h.cells.map((id) => (id.startsWith('loops-') ? `longer-paths-${2 + Number(id.slice(6))}` : id))
+    }
+    delete skills.loops
+    const most = pathLength(h)
+    for (const bee of h.bees) {
+      const was = bee.path as unknown
+      if (Array.isArray(was)) continue
+      const p = was as ShapedPath
+      const size = p.shape === 'line' ? Math.min(p.size ?? lines, lines) : Math.max(1, Math.min(p.size ?? loops, loops))
+      bee.path = shapedPath(h.at, p.shape === 'loop' && !loops ? { shape: 'line', way: p.way } : p, size).slice(0, most)
+      bee.stop = 0
+    }
+  }
+  ;(state as { version: number }).version = 41
 }

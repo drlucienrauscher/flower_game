@@ -4,7 +4,7 @@ import {
   type SpeciesId, type Surroundings,
 } from './species'
 import {
-  bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathMax, pathName, CENTRE, inBloom, timeToBloom,
+  bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, isMature, newGame, plant, hiveOn, isTaken,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, plotTimeToBloom, bagSize,
@@ -13,7 +13,7 @@ import {
   type Bee, type Puff, type Flower, type GameState, type Hive, type Facing,
 } from './game'
 import {
-  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toBreakChapter, toQuietGarden, toWiderField, widerIndex,
+  placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toBreakChapter, toQuietGarden, toDrawnPaths, toWiderField, widerIndex,
   type OldState,
 } from './legacy'
 import {
@@ -78,6 +78,7 @@ function field(cells: Record<number, SpeciesId | [SpeciesId, boolean]>): GameSta
   const s = garden()
   s.codex = SPECIES.map((x) => x.id)
   s.hives = [newHive(0, 'up')]
+  s.hives[0].bees[0].path = [] // it stays home, out of the way
   for (const [i, v] of Object.entries(cells)) {
     const [id, grown] = Array.isArray(v) ? v : [v, false]
     // A grown flower starts full of pollen, so a bee's first visit takes it.
@@ -115,6 +116,7 @@ const flowerSeeds = (s: GameState) => s.puffs.filter((p) => p.seed && p.at !== u
 function twoPatchHive(at: number, facing: Facing): Hive {
   const h = newHive(at, facing)
   h.skills = { ...h.skills, 'longer-paths': 1, seeding: 1 }
+  h.bees[0].path = shapedPath(at, { shape: 'line', way: facing }, 2)
   return h
 }
 
@@ -457,7 +459,7 @@ describe('game', () => {
     expect(s.hives).toEqual([expect.objectContaining({ at: CENTRE, facing: 'right', made: 0 })])
     expect(CENTRE).toBe(24) // the middle of the 7x7 field: three patches to the edge on every side
     expect(hivePaths(s.hives[0])).toEqual([]) // no bee, no path
-    expect(pathMax(s.hives[0], 'line')).toBe(1) // one patch out at first; Longer paths reach further
+    expect(pathMax(s.hives[0])).toBe(1) // one patch out at first; Longer paths reach further
     expect(s.seeds).toEqual([])
     expect(s.hives[0].bees).toEqual([]) // no bee until Worker bee
     s.seeds.push({ id: 9, species: 'common-daisy', label: 'x' }, { id: 10, species: 'common-daisy', label: 'x' })
@@ -616,23 +618,22 @@ describe('game', () => {
     expect(s.plots[25]).toBeNull()
   })
 
-  it('the bee flies the two patches the hive faces, back the same way, and home', () => {
+  it('the bee flies its path out, back the same way, and home; ending beside the hive, it flies straight in', () => {
     const s = garden()
     const h = hive(s)
     expect(h.at).toBe(23)
     expect(hivePaths(h)).toEqual([[24, 25]])
     expect(beeRoute(h, h.bees[0])).toEqual([24, 25, 24, 23])
-    h.bees[0].path.way = 'down' // (the rules work for a hive anywhere; the game's one hive stays in the centre)
-    expect(hivePaths(h)).toEqual([[30, 37]])
-    h.at = 22
-    h.bees[0].path.way = 'left'
-    expect(hivePaths(h)).toEqual([[21]]) // cut short by the fence
-    h.at = 21
-    expect(hivePaths(h)).toEqual([[]]) // facing the fence
-    expect(beeRoute(h, h.bees[0])).toEqual([21])
-    h.at = 26
-    h.bees[0].path.way = 'right'
-    expect(hivePaths(h)).toEqual([[27]]) // cut short by the fence, never wrapping to the next row
+    expect(pathCloses(h, h.bees[0].path)).toBe(false)
+    // Right, up, left: beside the hive again (above it), so straight home, round a loop.
+    h.skills['longer-paths'] = 2
+    h.bees[0].path = [24, 17, 16]
+    expect(beeRoute(h, h.bees[0])).toEqual([24, 17, 16, 23])
+    expect(pathName(h, h.bees[0].path)).toBe('3 patches, loop')
+    // A path longer than the hive's paths take is flown only as far as they reach.
+    h.skills['longer-paths'] = 1
+    expect(pathCells(h, h.bees[0].path)).toEqual([24, 17])
+    expect(beeRoute(h, h.bees[0])).toEqual([24, 17, 24, 23])
   })
 
   it('carries the last flower\'s pollen: patch 2 is pollinated and lets a seed go, and both stay in bloom', () => {
@@ -931,7 +932,6 @@ describe('hive skills', () => {
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(false)
     expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(false) // grows from the second Longer paths
     expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(true)
-    expect(learnHiveSkill(s, 22, 'longer-paths').ok).toBe(false) // at its highest rank
     expect(learnHiveSkill(s, 22, 'more-bees').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'quick-wings').ok).toBe(true)
     expect(learnHiveSkill(s, 22, 'baskets').ok).toBe(true)
@@ -1026,6 +1026,7 @@ describe('hive skills', () => {
     h.skills = { 'worker-bee': 1, 'longer-paths': 1, seeding: 1, baskets: 1 }
     expect(BASKETS[1]).toBe(2)
     resetBees(h)
+    h.bees[0].path = [25, 26]
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, noLuck) // 25, then 26
     expect(seedOff(s, 26)).toBeDefined() // a basket of two still crosses neighbours
     expect(bee(s).bag!.map((p) => p.from)).toEqual([25, 26])
@@ -1108,65 +1109,45 @@ describe('hive skills', () => {
     expect(t.beds).toEqual(['rose'])
   })
 
-  it('each bee flies a line any way it is pointed, any length the hive has; the longest grows with Longer paths', () => {
+  it('each bee flies the path drawn for it: patch by patch, side by side, out from the hive, as many as its paths take', () => {
     const s = field({ 25: ['dog-rose', true], 23: ['red-rose', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
     h.skills = { 'worker-bee': 1, baskets: 3 }
     s.honey = 5000
-    expect(hivePaths(h)).toEqual([[25]]) // one patch at first
+    expect(hivePaths(h)).toEqual([[25]]) // a new bee flies one patch out, the hive's way
+    expect(nextPathSteps(s, h, [])).toEqual([17, 31, 23, 25]) // the patches beside the hive
+    expect(nextPathSteps(s, h, [23])).toEqual([]) // one patch at first
     expect(teach(s, 24, 'longer-paths').ok).toBe(true)
-    expect(hivePaths(h)).toEqual([[25, 26]])
-    expect(setBeePath(s, 24, 0, { shape: 'line', way: 'left' }).ok).toBe(true) // turned for free
+    expect(hivePaths(h)).toEqual([[25]]) // a drawn path stays as it was
+    expect(nextPathSteps(s, h, [23])).toEqual([16, 30, 22]) // beside the last one, never the hive
+    expect(setBeePath(s, 24, 0, [23, 22]).ok).toBe(true)
     expect(bee(s)).toMatchObject({ stop: 0 })
     expect(bee(s).bag).toBeUndefined()
     expect(beeRoute(h, bee(s))).toEqual([23, 22, 23, 24])
-    expect(pathName(h, bee(s).path)).toBe('left, 2 long')
-    expect(setBeePath(s, 24, 0, { shape: 'line', way: 'left' }).ok).toBe(false) // already on it
-    expect(setBeePath(s, 24, 0, { shape: 'line', way: 'left', size: 3 }).ok).toBe(false) // further than it can fly
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'up' }).ok).toBe(false) // no Loops yet
-    expect(setBeePath(s, 24, 1, { shape: 'line', way: 'up' }).ok).toBe(false) // no second bee
-    expect(setBeePath(s, 25, 0, { shape: 'line', way: 'up' }).ok).toBe(false) // no hive there
-    // A short line stays short; the longest grows when the hive learns more.
-    expect(setBeePath(s, 24, 0, { shape: 'line', way: 'up', size: 1 }).ok).toBe(true)
-    expect(hivePaths(h)).toEqual([[17]])
-    expect(setBeePath(s, 24, 0, { shape: 'line', way: 'down', size: 2 }).ok).toBe(true)
-    expect(bee(s).path.size).toBeUndefined() // the longest
-    expect(teach(s, 24, 'longer-paths').ok).toBe(true)
-    expect(hivePaths(h)).toEqual([[31, 38, 45]]) // out to the fence, and the bee kept its way
+    expect(pathName(h, bee(s).path)).toBe('2 patches')
+    expect(setBeePath(s, 24, 0, [23, 22]).ok).toBe(false) // already on it
+    expect(setBeePath(s, 24, 0, [23, 22, 21]).ok).toBe(false) // more than its paths take
+    expect(setBeePath(s, 24, 0, [22, 21]).ok).toBe(false) // not out from the hive
+    expect(setBeePath(s, 24, 0, [23, 17]).ok).toBe(false) // corner to corner
+    expect(setBeePath(s, 24, 0, [23, 23]).ok).toBe(false) // no patch twice
+    expect(setBeePath(s, 24, 0, []).ok).toBe(false)
+    expect(setBeePath(s, 24, 1, [17]).ok).toBe(false) // no second bee
+    expect(setBeePath(s, 25, 0, [17]).ok).toBe(false) // no hive there
   })
 
-  it('loops go round a square from the hive and in again, either way round, and only one way for pollen', () => {
+  it('a loop takes pollen round one way only: the bee flies straight home from beside the hive', () => {
     const s = field({ 17: ['red-rose', true], 18: ['white-rose', true] })
     s.hives = [newHive(24, 'right')]
     const h = hive(s)
     h.skills.seeding = 1
-    s.honey = 1e6
-    expect(teach(s, 24, 'loops').ok).toBe(true)
-    // Up, then right (clockwise), down, and back in from the right.
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'up' }).ok).toBe(true)
+    h.skills['longer-paths'] = 2
+    // Up, right, down: beside the hive again, then straight in.
+    expect(setBeePath(s, 24, 0, [17, 18, 25]).ok).toBe(true)
     expect(beeRoute(h, bee(s))).toEqual([17, 18, 25, 24])
-    expect(pathName(h, bee(s).path)).toBe('loop up, then right, 2×2')
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'up', turn: -1 }).ok).toBe(true) // anticlockwise
-    expect(beeRoute(h, bee(s))).toEqual([17, 16, 23, 24])
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'right', turn: -1 }).ok).toBe(true)
-    expect(beeRoute(h, bee(s))).toEqual([25, 18, 17, 24]) // the clockwise loop up, the other way round
-    // Wider loops: 7 patches round a 3x3 square, then 11 round a 4x4, out to the fence.
-    teach(s, 24, 'loops')
-    expect(pathCells(h, bee(s).path)).toHaveLength(7)
-    teach(s, 24, 'loops')
-    expect(pathCells(h, bee(s).path)).toEqual([25, 26, 27, 20, 13, 6, 5, 4, 3, 10, 17])
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'right', turn: -1, size: 1 }).ok).toBe(true) // the small one still
-    expect(pathCells(h, bee(s).path)).toEqual([25, 18, 17])
-    // Pollen goes round with the bee: clockwise from 17, the white (18) gets the red's pollen.
-    expect(setBeePath(s, 24, 0, { shape: 'loop', way: 'up', size: 1 }).ok).toBe(true)
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, luck)
     expect(seedOff(s, 18)).toMatchObject({ parents: ['white-rose', 'red-rose'] })
     expect(seedOff(s, 17)).toBeUndefined()
-    // Taking Loops back turns a looping bee into a line the same way.
-    h.skills = { 'worker-bee': 1 }
-    resetBees(h)
-    expect(bee(s).path).toEqual({ shape: 'line', way: 'up' })
   })
 
   it('one ladder: each level grows LEVEL_STEP times slower and makes LEVEL_STEP times the pollen; each Tending rank keeps pace', () => {
@@ -1250,8 +1231,8 @@ describe('hive skills', () => {
     s.honey = 10_000
     teach(s, 24, 'more-bees')
     s.honey = 0
-    expect(h.bees.map((b) => b.path.way)).toEqual(['right', 'down']) // a new bee flies the next way round
-    expect(setBeePath(s, 24, 1, { shape: 'line', way: 'left' }).ok).toBe(true)
+    expect(h.bees.map((b) => b.path)).toEqual([[25], [31]]) // a new bee flies the next way round
+    expect(setBeePath(s, 24, 1, [23]).ok).toBe(true)
     tick(s, BEE_LEG_SECONDS, Infinity, noLuck)
     expect(h.bees.map(carry)).toEqual(['dog-rose', 'red-tulip'])
     tick(s, 3 * BEE_LEG_SECONDS, Infinity, noLuck) // two trips each, home with pollen; the second finds the flower refilling
@@ -1436,9 +1417,10 @@ describe('bees', () => {
       expect(hiveSkill(b.id as HiveSkillId).ring).toBe(k + 3) // further out the spoke, dearer
       for (const stat of ['speed', 'tending', 'honey', 'bees', 'reach'] as const) expect(b[stat]).toBeGreaterThanOrEqual(a[stat])
     }
-    // The Mason bee reaches one patch further down every straight line.
+    // The Mason bee's paths take one patch more.
+    const most = pathMax(h)
     h.skills['mason-bee'] = 1
-    expect(hivePaths(h)[0]).toEqual([23, 24, 25])
+    expect(pathMax(h)).toBe(most + 1)
   })
 
   it('the bag holds SEED_BAG_SIZE seeds, whatever the hive learns', () => {
@@ -1953,7 +1935,7 @@ describe('old saves', () => {
     const h = t.hives[0]
     expect(h.skills).toMatchObject({ 'longer-paths': 1, tending: 3, 'bigger-bag': 2 }) // (version 31 takes them back for the comb)
     expect(h).toMatchObject({ made: 0 })
-    expect(pathMax(h, 'line')).toBe(2)
+    expect(pathMax(h)).toBe(2)
   })
 
   it('pour their coins and every hive\'s honey into the jar, and Haggler becomes Sweet shapes', () => {
@@ -2164,5 +2146,25 @@ describe('a quieter garden', () => {
     expect(h.guards).toBeUndefined()
     expect('wasps' in s).toBe(false)
     expect(s.seeds).toHaveLength(1)
+  })
+
+  it('old saves: lines and loops become drawn paths, and Loops becomes Longer paths', () => {
+    const s = field({})
+    s.hives = [newHive(24, 'right')]
+    const h = hive(s)
+    h.skills = { 'worker-bee': 1, 'longer-paths': 2, 'more-bees': 2, loops: 1 } as typeof h.skills
+    h.cells = ['worker-bee-1', 'longer-paths-1', 'longer-paths-2', 'loops-1', 'more-bees-1', 'more-bees-2']
+    resetBees(h)
+    const old = (p: ShapedPath) => p as unknown as number[]
+    h.bees[0].path = old({ shape: 'line', way: 'up' }) // as long as lines went: 3
+    h.bees[1].path = old({ shape: 'loop', way: 'right', turn: -1 }) // round a 2x2 square
+    h.bees[2].path = old({ shape: 'line', way: 'left', size: 1 })
+    ;(s as { version: number }).version = 40
+    toDrawnPaths(s)
+    expect(s.version).toBe(41)
+    expect(h.skills).toEqual({ 'worker-bee': 1, 'longer-paths': 3, 'more-bees': 2 })
+    expect(h.cells).toEqual(['worker-bee-1', 'longer-paths-1', 'longer-paths-2', 'longer-paths-3', 'more-bees-1', 'more-bees-2'])
+    expect(h.bees.map((b) => b.path)).toEqual([[17, 10, 3], [25, 18, 17], [23]])
+    expect(pathCloses(h, h.bees[1].path)).toBe(true)
   })
 })

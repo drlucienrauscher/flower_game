@@ -61,6 +61,8 @@ const BASE_HONEY_RATE = 0.2
 export const BEE_LEG_SECONDS = 3
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
+/** The most patches a path takes with every rank of Longer paths (the Mason bee adds one more). */
+export const PATH_MOST = 8
 /**
  * Seconds a flower rests after letting a seed go before a bee's pollen can make it seed again, the
  * same for every flower, so trying pairings stays quick. It stays in bloom all the while.

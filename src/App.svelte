@@ -13,11 +13,11 @@
   import { FIELD_SIDE, formatNumber } from './lib/economy'
   import {
     moveFlower, plant, discardSeed,
-    hiveOn,
+    hiveOn, pathMax,
     honeyPerMinute, setPaused,
     CENTRE,
   } from './lib/game'
-  import { act, game, notices, pickedBee, resetGame, startLoop } from './lib/store.svelte'
+  import { act, finishPath, game, notices, pathClick, pathDraft, pickedBee, resetGame, startLoop, stopPath } from './lib/store.svelte'
 
   onMount(startLoop)
 
@@ -35,6 +35,9 @@
   const skillsHive = $derived(hiveSkillsAt !== null ? hiveOn(game, hiveSkillsAt) : undefined)
   /** Patch whose flower is being moved; the next patch clicked is where it goes. */
   let movingFrom = $state<number | null>(null)
+
+  /** The hive whose bee's path is being drawn, if any. */
+  const drawingHive = $derived(pathDraft.hive !== null ? hiveOn(game, pathDraft.hive) : undefined)
 
   /** What the next click on empty soil plants: the picked seed. */
   const seedLabel = $derived(game.seeds.find((s) => s.id === selectedSeed)?.label ?? null)
@@ -60,6 +63,7 @@
    */
   function clickPlot(plotIndex: number) {
     hiveSkillsAt = null
+    if (pathDraft.hive !== null) return pathClick(plotIndex)
     if (movingFrom !== null) {
       const from = movingFrom
       movingFrom = null
@@ -75,7 +79,8 @@
   const togglePause = () => act((s) => setPaused(s, !s.paused))
   /**
    * Keys: P (or Space, when nothing is focused) pauses and plays, H opens and closes the honeycomb,
-   * M moves the selected flower, and Escape throws away the seed in hand.
+   * M moves the selected flower, Enter finishes a path being drawn, and Escape stops what is under
+   * way (or throws away the seed in hand).
    */
   function onkey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -92,8 +97,12 @@
       if (selectedPlot === null || !game.plots[selectedPlot]) return
       e.preventDefault()
       toggleMove(selectedPlot)
+    } else if (e.key === 'Enter' && pathDraft.hive !== null) {
+      e.preventDefault()
+      finishPath()
     } else if (e.key === 'Escape') {
-      if (hiveSkillsAt !== null) hiveSkillsAt = null
+      if (pathDraft.hive !== null) stopPath()
+      else if (hiveSkillsAt !== null) hiveSkillsAt = null
       else if (movingFrom !== null) movingFrom = null
       else throwAwaySelectedSeed()
     }
@@ -130,6 +139,7 @@
 
   function reset() {
     confirmingReset = false
+    stopPath()
     movingFrom = null
     selectedPlot = CENTRE
     pickedBee.hive = null
@@ -181,9 +191,13 @@
 
 <main>
   <section class="garden-area">
-    {#if game.paused || movingFrom !== null || seedLabel}
+    {#if game.paused || movingFrom !== null || seedLabel || drawingHive}
       <div class="breed-bar panel">
-        {#if movingFrom !== null}
+        {#if drawingHive}
+          <span class="hint grow">Bee {pathDraft.k! + 1}: {pathDraft.cells.length}/{pathMax(drawingHive)}</span>
+          <button onclick={stopPath} title="Keep its old path (Esc)">Cancel</button>
+          <button class="primary" disabled={!pathDraft.cells.length} onclick={finishPath} title="Fly this path (Enter)">Done</button>
+        {:else if movingFrom !== null}
           <span class="hint grow">Moving: pick a patch.</span>
           <button onclick={() => (movingFrom = null)}>Cancel</button>
         {:else if seedLabel}

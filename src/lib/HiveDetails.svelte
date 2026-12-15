@@ -8,10 +8,10 @@
   import { HONEYCOMB } from './skillIcons'
   import { family, type FamilyId } from './species'
   import {
-    beeHoneyPerMinute, beeTarget, hiveHoneyPerMinute, pathCells, pathMax, pathName, pathSize,
-    plotNectar, setBeeAsleep, setBeePath, speciesName, type Bee, type BeePath, type Facing, type Hive,
+    beeHoneyPerMinute, beeTarget, hiveHoneyPerMinute, pathCells, pathName,
+    plotNectar, setBeeAsleep, speciesName, type Bee, type Hive,
   } from './game'
-  import { act, game, hiveView, pickedBee } from './store.svelte'
+  import { act, game, hiveView, pathDraft, pickedBee, startPath } from './store.svelte'
 
   let {
     hive,
@@ -27,18 +27,6 @@
   /** Which tab of the hive panel shows: the hive itself, or its bees (shared with the field's arrows). */
   const view = hiveView
 
-  const WAYS: { way: Facing; arrow: string }[] = [
-    { way: 'up', arrow: '↑' }, { way: 'right', arrow: '→' }, { way: 'down', arrow: '↓' }, { way: 'left', arrow: '←' },
-  ]
-  const loopsMax = $derived(pathMax(hive, 'loop'))
-  /** Send a bee along its path changed by `change`. */
-  const steer = (k: number, change: Partial<BeePath>) => {
-    const was = hive.bees[k].path
-    const next = { ...was, ...change }
-    // A new shape starts at its longest; a size picked as the longest stays "the longest".
-    if (change.shape && change.shape !== was.shape) delete next.size
-    act((s) => setBeePath(s, hive.at, k, next))
-  }
   const nectar = $derived(plotNectar(game))
   const rate = $derived(hiveHoneyPerMinute(game, hive, nectar))
   const kind = $derived(beeSpecies(hive))
@@ -110,37 +98,11 @@
   {#if picked !== null && hive.bees[picked]}
     {@const bee = hive.bees[picked]}
     {@const k = picked}
-    {@const size = pathSize(hive, bee.path)}
-    {@const most = pathMax(hive, bee.path.shape)}
     <div class="block bee-detail">
       <span class="label">Bee {k + 1}</span>
       <p class="sub">{doing(bee)}.</p>
       <div class="steer">
-        {#if loopsMax}
-          <div class="row" role="group" aria-label="Shape of bee {k + 1}'s path">
-            <button class="small" class:primary={bee.path.shape === 'line'} onclick={() => bee.path.shape !== 'line' && steer(k, { shape: 'line' })}>Line</button>
-            <button class="small" class:primary={bee.path.shape === 'loop'} onclick={() => bee.path.shape !== 'loop' && steer(k, { shape: 'loop', turn: 1 })}>Loop</button>
-          </div>
-        {/if}
-        <div class="row" role="group" aria-label="Which way bee {k + 1} flies out">
-          {#each WAYS as w (w.way)}
-            <button class="small arrow" class:primary={bee.path.way === w.way} title="Fly out {w.way}" onclick={() => bee.path.way !== w.way && steer(k, { way: w.way })}>{w.arrow}</button>
-          {/each}
-          {#if bee.path.shape === 'loop'}
-            <button class="small" title="Go round the other way: the pollen goes round with the bee" onclick={() => steer(k, { turn: bee.path.turn === -1 ? 1 : -1 })}>
-              {bee.path.turn === -1 ? '↺ anticlockwise' : '↻ clockwise'}
-            </button>
-          {/if}
-        </div>
-        {#if most > 1}
-          <div class="row" role="group" aria-label="How far bee {k + 1} flies">
-            {#each Array.from({ length: most }, (_, n) => n + 1) as n (n)}
-              <button class="small" class:primary={size === n} onclick={() => size !== n && steer(k, { size: n })}>
-                {bee.path.shape === 'line' ? n : `${n + 1}×${n + 1}`}
-              </button>
-            {/each}
-          </div>
-        {/if}
+        <button class="small" class:primary={pathDraft.hive === hive.at && pathDraft.k === k} onclick={() => startPath(hive.at, k)}>Draw path</button>
       </div>
       <button class="small" onclick={() => act((s) => setBeeAsleep(s, hive.at, k, !bee.asleep))}>
         {bee.asleep ? 'Wake it' : 'Put it to sleep'}
@@ -186,14 +148,6 @@
     flex-direction: column;
     gap: var(--p);
     margin: var(--p) 0;
-  }
-  .steer .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--p);
-  }
-  .arrow {
-    min-width: 2.2em;
   }
   .kind {
     display: flex;

@@ -44,7 +44,7 @@ function mulberry32(seed: number) {
 //   42 43 44 45 46 47 48
 const HIVE = 24
 const BENCH = [25, 26]
-const BENCH_PATH: G.BeePath = { shape: 'line', way: 'right', size: 2 }
+const BENCH_PATH: G.BeePath = G.shapedPath(HIVE, { shape: 'line', way: 'right' }, 2)
 const PARK = [11, 12, 13, 18, 19, 20, 27, 33, 34, 4, 5, 41]
 const RING = 9 // Oxeye, Painted Daisy and Crown Daisy grow here, their rings round it
 const CORNER = 0 // Golden Marguerite: alone in the corner (1 and 7 stay empty)
@@ -65,8 +65,8 @@ const WISHLIST: HiveSkillId[] = process.env.SIM_TEND === '0' ? [
 ] : [
   // Bees to tend the riddles' flowers, and paths long enough to reach them.
   'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'gatherers', 'tending', 'longer-paths', 'more-bees',
-  'warm-hive', 'more-bees', 'tending', 'loops', 'sweet-scent', 'linger', 'quick-fill', 'more-bees', 'loops',
-  'tending', 'loops', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
+  'warm-hive', 'more-bees', 'tending', 'longer-paths', 'sweet-scent', 'linger', 'quick-fill', 'more-bees', 'longer-paths',
+  'tending', 'longer-paths', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
   'warm-reach', 'warmer', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
 ]
 
@@ -119,13 +119,14 @@ function play(seed: number) {
     waits[waitingOn]++
   }
 
-  /** Every path a bee of the hive could fly now. */
+  /** Every path a bee of the hive could be drawn now: each bend of each length, patch by patch. */
   function allPaths(): G.BeePath[] {
     const out: G.BeePath[] = []
-    for (const way of ['up', 'down', 'left', 'right'] as const) {
-      for (let size = 1; size <= G.pathMax(h, 'line'); size++) out.push({ shape: 'line', way, size })
-      if (hiveRank(h.skills, 'loops')) for (const turn of [1, -1] as const) for (let size = 1; size <= G.pathMax(h, 'loop'); size++) out.push({ shape: 'loop', way, turn, size })
+    const grow = (p: number[]) => {
+      if (p.length) out.push(p)
+      for (const c of G.nextPathSteps(s, h, p)) grow([...p, c])
     }
+    grow([])
     return out
   }
 

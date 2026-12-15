@@ -7,11 +7,11 @@
   import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, legSeconds } from './hives'
   import {
-    bedsOn, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, pathCells, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff,
   } from './game'
   import { family, familyOf } from './species'
-  import { act, game, pickedBee } from './store.svelte'
+  import { act, game, pathDraft, pickedBee } from './store.svelte'
 
   let {
     selected,
@@ -29,8 +29,11 @@
     onbee: (hive: number, k: number) => void
   } = $props()
 
-  /** In a mode (planting, moving), bees let clicks through to the patches below. */
-  const busy = $derived(plantMode || movingFrom !== null)
+  /** A path being drawn: its hive, and the patches its next step may take. */
+  const drawHive = $derived(pathDraft.hive !== null ? hiveOn(game, pathDraft.hive) : undefined)
+  const steps = $derived(drawHive ? nextPathSteps(game, drawHive, pathDraft.cells) : [])
+  /** In a mode (planting, moving, drawing a path), bees let clicks through to the patches below. */
+  const busy = $derived(plantMode || movingFrom !== null || !!drawHive)
 
   /** A hive is being moved: it needs an empty patch. */
   const movingStand = $derived(movingFrom !== null && isTaken(game, movingFrom))
@@ -46,6 +49,27 @@
     return pathCells(pickedHive, bee.path)
   })
   const multipliers = $derived(honeyMultipliers(game))
+  /** The middle of a patch, in pixels across the field. */
+  const middle = (i: number) => `${GAP + (i % FIELD_SIDE) * (TILE + GAP) + TILE / 2},${GAP + Math.floor(i / FIELD_SIDE) * (TILE + GAP) + TILE / 2}`
+  /** A line from the hive along a path, and straight home again if it ends beside the hive. */
+  const pathLine = (at: number, cells: number[], closes: boolean) => [at, ...cells, ...(closes ? [at] : [])].map(middle).join(' ')
+  /**
+   * The lines of every awake bee's path (each a little apart, so they don't cover each other), the
+   * picked bee's bright; while a path is drawn, only that one.
+   */
+  const lines = $derived.by(() => {
+    if (drawHive) {
+      const p = pathDraft.cells
+      return [{ key: 'draft', points: pathLine(drawHive.at, p, p.length > 1 && pathCloses(drawHive, p)), picked: true, dx: 0 }]
+    }
+    return game.hives.flatMap((hive) =>
+      hive.bees.flatMap((bee, k) => {
+        if (bee.asleep) return []
+        const picked = pickedBee.hive === hive.at && pickedBee.k === k
+        return [{ key: `${hive.at}-${k}`, points: pathLine(hive.at, pathCells(hive, bee.path), pathCloses(hive, bee.path)), picked, dx: picked ? 0 : ((k % 4) - 1.5) * 5 }]
+      }),
+    )
+  })
   /** Which bed each patch is in (its index in bedsOn), or -1: a faint outline traces each bed. */
   const bedOf = $derived.by(() => {
     const of = game.plots.map(() => -1)
@@ -190,7 +214,8 @@
   })
 
   function onkey(e: KeyboardEvent, i: number) {
-    if (e.key === 'Enter' || e.key === ' ') {
+    // While a path is drawn, Enter finishes it (the app's keys), so only Space picks the patch.
+    if (e.key === ' ' || (e.key === 'Enter' && !drawHive)) {
       e.preventDefault()
       onselect(i)
     }
@@ -206,7 +231,9 @@
       <div
         class="tile soil"
         class:selected={selected === i}
-        class:on-path={path.includes(i)}
+        class:on-path={!drawHive && path.includes(i)}
+        class:step={steps.includes(i)}
+        class:drawn={pathDraft.cells.includes(i)}
         class:warm={warm > 1}
         style={warm > 1 ? `--warm: ${Math.min(0.42, 0.16 + (warm - 1) * 0.08)}` : undefined}
         class:hive-selected={!!hive && selected === i}
@@ -226,10 +253,6 @@
           <div class="plant hive-tile" title="The hive: select it for its honeycomb tree and its bees">
             <div class="shadow"></div>
             <PixelSprite grid={ICONS.hive} scale={3} />
-            <!-- The way the picked bee flies out: only once a bee is picked. -->
-            {#if pickedBee.hive === i && pickedBee.k !== null && hive.bees[pickedBee.k]}
-              <span class="facing {hive.bees[pickedBee.k].path.way}"><PixelSprite grid={ICONS.arrow} scale={3} /></span>
-            {/if}
           </div>
         {:else if flower}
           <!-- A tulip the break is reaching: flames creep up it as its break comes. -->
@@ -254,11 +277,19 @@
         {:else if plantMode && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
+        {#if drawHive && pathDraft.cells.includes(i)}
+          <div class="chip step-number">{pathDraft.cells.indexOf(i) + 1}</div>
+        {/if}
         {#if isTarget(i)}
           <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
         {/if}
       </div>
     {/each}
+    <svg class="paths" aria-hidden="true" width={GAP + FIELD_SIDE * (TILE + GAP)} height={GAP + FIELD_SIDE * (TILE + GAP)}>
+      {#each lines as l (l.key)}
+        <polyline points={l.points} class:picked={l.picked} transform="translate({l.dx} {l.dx})" />
+      {/each}
+    </svg>
     {#each bees as b (b.key)}
       <button
         class="bee"
@@ -432,19 +463,6 @@
   .bed-edge.r { border-right-width: 3px; }
   .bed-edge.b { border-bottom-width: 3px; }
   .bed-edge.l { border-left-width: 3px; }
-  .chip.honey {
-    bottom: 6px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #8a5a08e0;
-    color: #ffe7a0;
-  }
-  .chip.boost {
-    top: 6px;
-    left: 6px;
-    background: #1f5f8ae0;
-    color: #c8ecff;
-  }
   .bar {
     width: 30px;
     height: 6px;
@@ -658,56 +676,53 @@
   .tile.hive-selected {
     z-index: 3;
   }
-  /* Arrow on the hive's edge pointing along the bee's path (the sprite points right). */
-  .facing {
+  /* The bees' paths: thin dashed lines from the hive and back, the picked one bright and marching. */
+  .paths {
     position: absolute;
-    display: flex;
-    line-height: 0;
-    animation: nudge 0.9s ease-in-out infinite alternate;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    pointer-events: none;
   }
-  .facing.right {
-    right: -34px;
-    top: 50%;
-    --turn: 0deg;
-    --dx: 3px;
-    --dy: 0px;
+  .paths polyline {
+    fill: none;
+    stroke: #fff3c466;
+    stroke-width: 3;
+    stroke-dasharray: 6 6;
+    stroke-linejoin: round;
   }
-  .facing.left {
-    left: -34px;
-    top: 50%;
-    --turn: 180deg;
-    --dx: -3px;
-    --dy: 0px;
+  .paths polyline.picked {
+    stroke: #ffe066;
+    stroke-width: 5;
+    stroke-dasharray: 10 8;
+    animation: march 0.8s linear infinite;
   }
-  .facing.down {
-    bottom: -34px;
-    left: 50%;
-    --turn: 90deg;
-    --dx: 0px;
-    --dy: 3px;
-  }
-  .facing.up {
-    top: -34px;
-    left: 50%;
-    --turn: -90deg;
-    --dx: 0px;
-    --dy: -3px;
-  }
-  .facing.right,
-  .facing.left {
-    margin-top: -12px;
-  }
-  .facing.down,
-  .facing.up {
-    margin-left: -12px;
-  }
-  @keyframes nudge {
-    from {
-      transform: rotate(var(--turn));
-    }
+  @keyframes march {
     to {
-      transform: translate(var(--dx), var(--dy)) rotate(var(--turn));
+      stroke-dashoffset: -18;
     }
+  }
+  /* While a path is drawn: the patches its next step may take glow, and drawn ones are numbered. */
+  .tile.step::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #fff6;
+    border: 3px solid #ffe066;
+    pointer-events: none;
+  }
+  .tile.drawn::after {
+    content: '';
+    position: absolute;
+    inset: 8px;
+    border: 3px solid #ffe066;
+    pointer-events: none;
+  }
+  .chip.step-number {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 3;
   }
   .bee span {
     display: block;

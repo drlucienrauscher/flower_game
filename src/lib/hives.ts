@@ -4,14 +4,14 @@
 // catch the pollen drifting over the field. The rules that use all this live in game.ts.
 
 import {
-  BEE_LEG_SECONDS, BEE_PATH_LENGTH, BURST_PIECES, FILL_SECONDS, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SHIMMER_SECONDS, SWIFT_SPEED, SWIFT_WORTH, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
+  BEE_LEG_SECONDS, BEE_PATH_LENGTH, PATH_MOST, BURST_PIECES, FILL_SECONDS, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SHIMMER_SECONDS, SWIFT_SPEED, SWIFT_WORTH, GOLDEN_CHANCE, LEVEL_STEP, NEW_FAMILY_STEP, PUFF_LIFE, SEED_SECONDS, WILD_PUFF_SECONDS,
   WILD_PUFFS_AT_ONCE, seedRestOf,
 } from './economy'
 import type { SpeciesId } from './species'
 
 export type HiveSkillId =
   | 'worker-bee'
-  | 'longer-paths' | 'loops'
+  | 'longer-paths'
   | 'more-bees' | 'quick-wings' | 'bumblebee' | 'mason-bee' | 'carpenter-bee' | 'orchid-bee'
   | 'baskets'
   | 'seeding' | 'tending' | 'quick-fill' | 'master-tending' | 'flower-beds'
@@ -26,7 +26,7 @@ export type HiveSkillId =
  * The spokes of the tree, out from the hive in the middle: one per side of the hex, and more
  * between them (diagonal spokes, which run out from the hex's corners).
  */
-export type HiveSpokeId = 'lines' | 'loops' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers' | 'scent' | 'warmth'
+export type HiveSpokeId = 'lines' | 'wings' | 'baskets' | 'pollen' | 'blooms' | 'pull' | 'gatherers' | 'scent' | 'warmth'
 
 export interface HiveSkill {
   id: HiveSkillId
@@ -87,9 +87,6 @@ const FIXED_PRICES: Partial<Record<HiveSkillId, number>> = { 'worker-bee': WORKE
 export const PRICE_BASE = 25
 export const PRICE_RING = 4
 export const PRICE_RANK = 3
-
-/** Ranks of Loops: the widest loop goes round a 4x4 square, from the centre out to the fence. */
-export const LOOP_MOST = 3
 
 /**
  * The hive's warmth: how much faster flowers on warm patches grow and fill with pollen (0.25 = 25%
@@ -159,7 +156,6 @@ export const LEAST_REST = 0.5
 export const HIVE_SPOKES: { id: HiveSpokeId; name: string; dir: [number, number]; diagonal?: true }[] = [
   { id: 'pull', name: 'Pull', dir: [1, -2], diagonal: true },
   { id: 'lines', name: 'Lines', dir: [1, -1] },
-  { id: 'loops', name: 'Loops', dir: [1, 0] },
   { id: 'wings', name: 'Bees', dir: [0, 1] },
   { id: 'gatherers', name: 'Gatherers', dir: [-1, 2], diagonal: true },
   { id: 'baskets', name: 'Baskets', dir: [-1, 1] },
@@ -176,7 +172,7 @@ const BEE_SPECIES_NAMES: Record<BeeSpeciesId, string> = {
 const BEE_SPECIES_ABOUT: Record<BeeSpeciesId, string> = {
   honeybee: 'Where every garden starts.',
   bumblebee: 'Big and fuzzy: tends growing flowers twice as hard, and brings home 25% more pollen.',
-  'mason-bee': 'Flies one patch further down every straight line, a little faster, with 50% more pollen.',
+  'mason-bee': 'One more patch on every path, a little faster, with 50% more pollen.',
   'carpenter-bee': 'A strong builder: one more bee, and twice the pollen.',
   'orchid-bee': 'Shining and swift, at home among orchids: three times the pollen.',
 }
@@ -187,14 +183,8 @@ export const HIVE_SKILLS: HiveSkill[] = [
     effect: "The hive's first bee: it flies its path, takes the pollen of the flowers on it home, and carries one flower's pollen to the next. The spokes for its paths, baskets, blooms and pollen need it",
   },
   {
-    id: 'longer-paths', spoke: 'lines', ring: 1, name: 'Longer paths', maxRank: 2,
-    effect: 'A bee flying a straight line can go one patch further out from the hive (and back)',
-  },
-  {
-    id: 'loops', spoke: 'loops', ring: 1, name: 'Loops', maxRank: LOOP_MOST,
-    effect: (n) => n === 1
-      ? 'A bee can fly a loop: out of the hive, round a square of 3 patches and back in, either way round'
-      : `Loops reach further out: round ${4 * n - 1} patches${n === LOOP_MOST ? ', out to the fence' : ''}`,
+    id: 'longer-paths', spoke: 'lines', ring: 1, name: 'Longer paths', maxRank: PATH_MOST - BEE_PATH_LENGTH,
+    effect: (n) => `A bee's path takes ${BEE_PATH_LENGTH + n} patches, not ${BEE_PATH_LENGTH + n - 1}`,
   },
   {
     id: 'more-bees', spoke: 'wings', ring: 2, name: 'More bees', maxRank: 3,
@@ -426,8 +416,7 @@ const LAYOUT: [HiveSkillId, string, [number, number, number][]][] = [
   ['flower-beds', 'tending-4', [[7, 3, 4]]],
   ['rich-nectar', 'flower-beds-1', [[7, 5, 5], [7, 6, 6]]],
   ['shake-beds', 'flower-beds-1', [[9, 3, 4], [10, 3, 4], [11, 3, 5]]],
-  ['longer-paths', 'worker-bee-1', [[0, 2, 1], [0, 3, 1]]],
-  ['loops', 'longer-paths-2', [[0, 5, 2], [0, 6, 2], [0, 7, 3]]],
+  ['longer-paths', 'worker-bee-1', [[0, 2, 1], [0, 3, 1], [0, 5, 2], [0, 6, 2], [0, 7, 3], [0, 9, 3], [0, 10, 4]]],
   ['baskets', 'longer-paths-1', [[2, 2, 1], [2, 3, 2], [2, 4, 2], [2, 6, 3], [2, 7, 3], [2, 8, 4], [2, 10, 4], [2, 11, 5]]],
   ['gatherers', 'worker-bee-1', [[-2, 3, 1], [-3, 3, 2], [-4, 3, 3], [-6, 3, 3], [-7, 3, 3], [-8, 3, 4], [-10, 3, 4], [-11, 3, 5], [-12, 3, 5], [-13, 3, 6]]],
   ['gatherer-rest', 'gatherers-2', [[-5, 5, 2], [-6, 6, 3], [-7, 7, 4]]],
@@ -602,10 +591,7 @@ export const richMult = (h: HiveStats) => 1 + hiveRank(h.skills, 'rich-nectar')
 /** Bees of a hive: none until Worker bee, then one more per rank of More bees and from the species. */
 export const beeCount = (h: HiveStats) =>
   hiveRank(h.skills, 'worker-bee') && hiveRank(h.skills, 'worker-bee') + hiveRank(h.skills, 'more-bees') + beeSpecies(h).bees
-/**
- * Patches a straight line reaches: one at first, up to three (the edge, from the centre) with
- * Longer paths and the Mason bee's reach.
- */
+/** Patches a bee's path takes: one at first, more with Longer paths and the Mason bee's reach. */
 export const pathLength = (h: HiveStats) => BEE_PATH_LENGTH + hiveRank(h.skills, 'longer-paths') + beeSpecies(h).reach
 /** Seconds of growth a visit from a hive's bees gives a growing flower. */
 export const tendingSeconds = (h: HiveStats) =>

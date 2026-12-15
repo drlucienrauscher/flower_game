@@ -1,8 +1,8 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, newGame, newHive, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
-import { toBreakChapter, toQuietGarden, withMeadowSeeds,
+import { toBreakChapter, toDrawnPaths, toQuietGarden, withMeadowSeeds,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -55,6 +55,7 @@ let breaksChanged = false
 let tulipsChanged = false
 /** What the quieter garden (version 40) paid back and planted, to tell once loaded. */
 let quietChanged: { refund: number; planted: number; lost: number } | null = null
+let pathsDrawn = false
 
 /**
  * The page's one copy of the running game. While code is edited on the dev server, a reload can race
@@ -68,6 +69,8 @@ interface PageState {
   pickedBee: { hive: number | null; k: number | null }
   /** The hive panel's open tab: the field shows the hive's path arrows only on Bees. */
   hiveView: { tab: 'hive' | 'bees' }
+  /** A bee's path being drawn on the field, if any. */
+  pathDraft?: PathDraft
   notices: Notice[]
   discoveries: QueuedDiscovery[]
   stopLoop: (() => void) | null
@@ -89,9 +92,17 @@ function tidyLoaded(loaded: GameState): GameState {
 }
 
 function tidyOld(loaded: GameState): GameState {
-  if (loaded.version === 40) return loaded
-  const state = toQuietGarden_(toBreak(loaded))
+  if (loaded.version === 41) return loaded
+  const state = toQuiet(loaded)
+  toDrawnPaths(state)
+  if (state.hives.some((h) => h.bees.length)) pathsDrawn = true
   return state
+}
+
+/** Version 40: no wasps, one seed in hand. */
+function toQuiet(loaded: GameState): GameState {
+  if ((loaded.version as number) === 40) return loaded
+  return toQuietGarden_(toBreak(loaded))
 }
 
 /** Version 39: the tulip chapter. */
@@ -234,6 +245,50 @@ export const pickedBee = page.pickedBee
 /** Which tab of the hive panel is open (shared with the field). UI only, not saved. */
 export const hiveView = (page.hiveView ??= newHiveView())
 
+/** A path being drawn for bee k of the hive on `hive` (null when none is): its patches so far. */
+interface PathDraft { hive: number | null; k: number | null; cells: number[] }
+/** The path being drawn on the field. UI only, not saved. */
+export const pathDraft = (page.pathDraft ??= newPathDraft())
+function newPathDraft(): PathDraft {
+  const draft = $state<PathDraft>({ hive: null, k: null, cells: [] })
+  return draft
+}
+
+/** Start drawing a new path for bee k of the hive on `hive`, from the hive. */
+export function startPath(hive: number, k: number) {
+  pathDraft.hive = hive
+  pathDraft.k = k
+  pathDraft.cells = []
+}
+
+/** Stop drawing, keeping the bee's old path. */
+export function stopPath() {
+  pathDraft.hive = null
+  pathDraft.k = null
+  pathDraft.cells = []
+}
+
+/**
+ * A patch clicked while drawing: a next step is added; a patch already drawn takes it and the
+ * ones after it away again.
+ */
+export function pathClick(i: number) {
+  const hive = pathDraft.hive !== null ? hiveOn(game, pathDraft.hive) : undefined
+  if (!hive) return
+  const at = pathDraft.cells.indexOf(i)
+  if (at >= 0) pathDraft.cells = pathDraft.cells.slice(0, at)
+  else if (nextPathSteps(game, hive, pathDraft.cells).includes(i)) pathDraft.cells = [...pathDraft.cells, i]
+}
+
+/** Send the bee along the drawn path and stop drawing. */
+export function finishPath() {
+  const { hive: at, k, cells } = pathDraft
+  const bee = at !== null && k !== null ? hiveOn(game, at)?.bees[k] : undefined
+  if (!bee || !cells.length) return
+  const same = bee.path.length === cells.length && bee.path.every((c, n) => c === cells[n])
+  if (same || act((s) => setBeePath(s, at!, k!, cells))) stopPath()
+}
+
 function newHiveView() {
   const view = $state<{ tab: 'hive' | 'bees' }>({ tab: 'bees' })
   return view
@@ -344,7 +399,8 @@ function loadOrNew(): GameState {
     // A save from newer code (an older build served for a moment, say while git switches branches):
     // play a blank garden but never save over it, so the newer code finds it untouched.
     if (saved.version > newGame().version) return newGame()
-    if (saved.version === 40) return saved as GameState
+    if (saved.version === 41) return saved as GameState
+    if ((saved.version as number) === 40) return saved as unknown as GameState // tidyLoaded() draws the paths
     if ((saved.version as number) === 39) return saved as unknown as GameState // tidyLoaded() quiets the garden
     if ((saved.version as number) === 38) return saved as unknown as GameState
     if ((saved.version as number) === 37) return saved as unknown as GameState // tidyLoaded() tells of the flowing break
@@ -539,6 +595,10 @@ export function startLoop(): () => void {
     const { refund, planted, lost } = quietChanged
     notify(`Wasps and guard bees are gone${refund ? `: ${formatNumber(refund)} pollen paid back for their cells` : ''}. You hold one seed at a time now${planted ? `; ${planted} seed${planted === 1 ? ' was' : 's were'} planted for you` : ''}${lost ? `, ${lost} lost for want of room` : ''}.`, false)
     quietChanged = null
+  }
+  if (pathsDrawn) {
+    notify('You draw each bee\'s path now: pick a bee, then Draw path. Loops became Longer paths.', false)
+    pathsDrawn = false
   }
   if (tulipsChanged) {
     notify('The tulip chapter was rebuilt round the break. The Red Tulip is the only wild tulip now; Yellow and Parrot Tulips became Red ones. Every other tulip comes from the break: where it starts, how far it travels and where its flames meet. It also flows twice as fast. See the tulips in the codex for the new riddles.', false)
