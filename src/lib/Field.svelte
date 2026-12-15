@@ -3,13 +3,14 @@
   import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
   import HiveSprite from './HiveSprite.svelte'
+  import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
   import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
-  import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
   import {
-    bedsOn, firesReaching, tooHeavy, dewReady, takeDew, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
   import { family, familyOf } from './species'
@@ -76,6 +77,14 @@
     const [r, c] = [Math.floor(i / FIELD_SIDE), i % FIELD_SIDE]
     const other = (rr: number, cc: number) => rr < 0 || cc < 0 || rr >= FIELD_SIDE || cc >= FIELD_SIDE || bedOf[rr * FIELD_SIDE + cc] !== bedOf[i]
     return [other(r - 1, c), other(r, c + 1), other(r + 1, c), other(r, c - 1)]
+  }
+  /** Roses in bloom side by side, which fight: each pair once, as its two patches. */
+  const duels = $derived(game.plots.flatMap((_, i) => foesOf(game, i).filter((n) => n > i).map((n) => [i, n] as const)))
+  /** Where the briars between two fighting roses are drawn: on the line between their patches. */
+  function briarStyle(a: number, b: number): string {
+    const x = ((a % FIELD_SIDE) + (b % FIELD_SIDE)) / 2
+    const y = (Math.floor(a / FIELD_SIDE) + Math.floor(b / FIELD_SIDE)) / 2
+    return `${spotStyle(x, y, 21, 9)}; --turn: ${b - a === 1 ? 0 : 90}deg`
   }
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
   const bees = $derived(
@@ -280,6 +289,9 @@
           {@const [t, rt, b, l] = bedSides(i)}
           <div class="bed-edge" class:t class:r={rt} class:b class:l aria-hidden="true"></div>
         {/if}
+        {#if game.ground?.[i]}
+          <div class="ground" aria-hidden="true"><PixelSprite grid={game.ground[i] === 'crown' ? ICONS.crownGround : ICONS.fallen} scale={3} /></div>
+        {/if}
         {#if hive}
           <div class="plant hive-tile" title="The hive">
             <div class="shadow"></div>
@@ -289,6 +301,8 @@
           <div
             class="plant"
             class:spurt={flower.spurt !== undefined && progress < 1}
+            class:siege={flower.siege !== undefined}
+            style={flower.siege !== undefined ? `--blue: ${Math.round((1 - flower.siege / ROSE_HOLD) * 8)}` : undefined}
             title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
           >
             <div class="shadow"></div>
@@ -299,6 +313,9 @@
           </div>
           {#if inBloom(flower) && pollenReady(flower, 0, plotFill(game, i, paths))}
             <div class="pollen" title="Full of pollen: it waits for a bee to take it home"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
+          {/if}
+          {#if progress >= 1 && familyOf(flower.species) === 'rose'}
+            <RosePetals {flower} fighting={foesOf(game, i).length > 0} />
           {/if}
           {#if progress < 1}
             <div class="chip growing">
@@ -322,6 +339,9 @@
         <polyline points={l.points} />
       {/each}
     </svg>
+    {#each duels as [a, b] (`${a}-${b}`)}
+      <div class="briar" style={briarStyle(a, b)} aria-hidden="true" transition:fade={{ duration: 250 }}><PixelSprite grid={ICONS.briar} scale={3} /></div>
+    {/each}
     {#each bees as b (b.key)}
       <button
         class="bee"
@@ -467,6 +487,33 @@
     .flames {
       animation: none;
     }
+  }
+  /* Petals on the ground where a rose fell. */
+  .ground {
+    position: absolute;
+    bottom: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    line-height: 0;
+    pointer-events: none;
+  }
+  /* Briars between two roses that fight, shaking at each other. */
+  .briar {
+    position: absolute;
+    z-index: 3;
+    line-height: 0;
+    pointer-events: none;
+    transform: rotate(var(--turn));
+    animation: briar 0.7s steps(2, end) infinite;
+  }
+  @keyframes briar {
+    50% {
+      transform: rotate(var(--turn)) translateX(3px);
+    }
+  }
+  /* A wild rose holding out among the four others: a blue light gathers round it. */
+  .plant.siege {
+    filter: drop-shadow(0 0 calc(var(--blue) * 1px) #4a9aff) drop-shadow(0 0 calc(var(--blue) * 1px) #4a9aff);
   }
   .shadow {
     position: absolute;

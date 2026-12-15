@@ -43,7 +43,7 @@ export const FAMILIES: Family[] = [
     name: 'Roses',
     one: 'Rose',
     theme: 'Love and thorns',
-    mechanic: 'Valuable but slow. Thorns: other flowers growing beside a grown rose grow 25% slower.',
+    mechanic: 'Roses in bloom fight: each bites the roses beside it, a petal at a time, until one falls. Other flowers beside a rose grow slower and give less pollen.',
   },
   {
     id: 'iris',
@@ -231,40 +231,36 @@ export const SPECIES: Species[] = [
     lore: '"Forever majestic": the most coveted tulip that ever bloomed. One bulb could buy a grand house on an Amsterdam canal, and today not one is left.',
     clue: 'Once broken, it fetched a viceroy\'s price;\nthen a stranger\'s fire came, and it burned twice.',
   },
-  // Roses: love and thorns.
+  // Roses: love and thorns. Every rose after the first comes out of a fight (game.ts, fightRoses).
   {
     id: 'dog-rose', family: 'rose', name: 'Dog Rose', tier: 1,
-    lore: 'The wild rose of hedgerows, simple and thorny.',
-    clue: 'A singer in black drops it where it sings:\nthe hedgerow\'s thorn on borrowed wings.',
-    sports: [
-      { to: 'red-rose', when: { kind: 'beside', families: ['rose'] } },
-      { to: 'white-rose', when: { kind: 'beside', families: ['daisy'] } },
-    ],
+    lore: 'One of them has climbed the wall of Hildesheim Cathedral for centuries. In 1945 bombs burned it to the ground, and from the ashes it grew and bloomed again.',
+    clue: 'It waits for the last of the fires to burn low:\nthe hedgerow\'s wild child, with its thorns in a row.',
   },
   {
     id: 'red-rose', family: 'rose', name: 'Red Rose', tier: 2,
-    lore: 'Love. And the emblem of the House of Lancaster.',
-    clue: 'A rose that grows where a rose has grown\nblushes red, and is not alone.',
+    lore: 'The Greeks told that all roses were white, until Aphrodite ran barefoot through the thorns to her dying love, and her blood turned them red for ever.',
+    clue: 'Two of the wild ones grew up side by side.\nOne wears the red now; the other one died.',
   },
   {
     id: 'white-rose', family: 'rose', name: 'White Rose', tier: 2,
-    lore: 'Innocence. And the emblem of the House of York.',
-    clue: 'Raised in the gaze of an innocent eye,\nthe wild rose pales as it grows nearby.',
+    lore: 'The white rose of York: under it a king won his crown in a snowstorm, in the bloodiest battle England ever saw.',
+    clue: 'One petal left, and the thorns at its side:\nsmall wings made it whole, and it paled, and never died.',
   },
   {
     id: 'tudor-rose', family: 'rose', name: 'Tudor Rose', tier: 3,
-    lore: 'Lancaster and York joined: the end of the Wars of the Roses.',
-    clue: 'Lancaster\'s red and York\'s own white,\nwed at last, they end the fight.',
+    lore: 'Thirty years of war between two roses ended in one wedding, and the red and the white were laid together into a single flower: the crown\'s own, to this day.',
+    clue: 'Between the two houses a wild rose lay slain;\nfrom that very ground their own child rose to reign.',
   },
   {
     id: 'black-baccara', family: 'rose', name: 'Black Baccara', tier: 4,
-    lore: 'A red so deep it looks black.',
-    clue: 'Red upon red, and redder still,\ndeepens to night against your will.',
+    lore: 'No rose is truly black, but this one comes closest: petals like velvet, so deep a red that they swallow the light.',
+    clue: 'Four wild ones around it, and nowhere to run:\nthe red one drank darkness, and then there was one.',
   },
   {
     id: 'blue-rose', family: 'rose', name: 'Blue Rose', tier: 5,
-    lore: 'Roses cannot make blue. It stands for the impossible.',
-    clue: 'The darkest rose and the joined one, wed:\nthe impossible blooms where hope is fed.',
+    lore: 'No rose on Earth carries blue in its blood. For centuries poets sent their heroes to the ends of the world to find one, and none ever came back with it.',
+    clue: 'Red, white, the crown and the black at its throat:\nstill the wild one stands, held up by one golden note.',
   },
   // Irises: lineage. A placeholder chapter: names and lore only, no sports or crosses yet.
   {
@@ -403,9 +399,6 @@ export const needsRich = (h: Hybrid) => bedsFrom(familyOf(h.result))
 
 /** Crosses that give a new species, always (from BED_CHAPTER on only when the pollen is rich). Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
-  { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
-  { a: 'red-rose', b: 'red-rose', result: 'black-baccara' },
-  { a: 'tudor-rose', b: 'black-baccara', result: 'blue-rose' },
   { a: 'stargazer-lily', b: 'easter-lily', result: 'regal-lily' },
   { a: 'ladys-slipper', b: 'vanilla-orchid', result: 'darwins-orchid' },
 ]
@@ -549,8 +542,16 @@ function bredFrom(sport: Sport, s: Pick<Surroundings, 'parents'>): boolean {
   return (a === x && b === y) || (a === y && b === x)
 }
 
-/** True when a seed (its species and, if bred, its parents) could bloom as `to`, grown in the right place. */
+/** The rose each rose comes out of a fight from (the Tudor Rose is bred: isTudorSeed). */
+const ROSE_FROM: Partial<Record<SpeciesId, SpeciesId>> = {
+  'red-rose': 'dog-rose', 'white-rose': 'dog-rose', 'black-baccara': 'red-rose', 'blue-rose': 'dog-rose',
+}
+/** True for a seed bred from a Red and a White Rose: planted where those two brought down a Dog Rose, it is a Tudor Rose. */
+export const isTudorSeed = (parents?: [SpeciesId, SpeciesId]) => !!parents && parents.includes('red-rose') && parents.includes('white-rose')
+
+/** True when a seed (its species and, if bred, its parents) could become `to`, grown in the right place. */
 export const canBecome = (id: SpeciesId, parents: [SpeciesId, SpeciesId] | undefined, to: SpeciesId) =>
+  ROSE_FROM[to] === id || (to === 'tudor-rose' && isTudorSeed(parents)) ||
   (species(id).sports ?? []).some((sport) => sport.to === to && bredFrom(sport, { parents }))
 
 /**

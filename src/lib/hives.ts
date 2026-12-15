@@ -71,9 +71,10 @@ export const TENDING_CLUSTERS: { id: HiveSkillId; steps: [level: number, price: 
   { id: 'nursing', steps: [[4, 3e6], [4.5, 1.2e7], [5, 8e7], [5 + 1 / 3, 2.5e8]] },
   // The other tulips, up to the Viceroy.
   { id: 'master-tending', steps: [[5 + 2 / 3, 8e8], [6, 2.5e9], [6 + 1 / 3, 7.5e9], [6 + 2 / 3, 2.5e10]] },
-  // Semper Augustus, then one for about every two flowers, until those chapters are worked out.
-  { id: 'royal-tending', steps: [[7, 7e10], [7.75, 1e12], [8.5, 1.2e13], [9.25, 1.5e14], [10, 2e15]] },
-  { id: 'golden-tending', steps: [[10.75, 2.5e16], [11.5, 3e17], [12.25, 4e18], [13, 5e19]] },
+  // Semper Augustus; the Dog Rose and the White Rose, the two that grow from seed over and over (the other
+  // roses come out of fights); the Blue Rose; then one for about every two flowers, until those chapters are worked out.
+  { id: 'royal-tending', steps: [[7, 7e10], [7.25, 2.5e11], [7.75, 1.5e12], [8.5, 1.5e13], [9.25, 1.5e14]] },
+  { id: 'golden-tending', steps: [[10, 2e15], [11, 5e16], [12, 1.5e18], [13, 5e19]] },
 ]
 /** Seconds of growth spurts a flower takes to bloom with the tending cell meant for it, off the warm ground. */
 export const SPURTS_TO_BLOOM = 60

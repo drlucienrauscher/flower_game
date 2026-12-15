@@ -6,11 +6,11 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
+    THORN_SLOWDOWN, THORN_POLLEN, ROSES, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
     bagFull, hiveOn, speciesName, flowerName, growthProgress,
-    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen,
+    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, allPetals, petalsLeft, foesOf,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth, formatRate } from './format'
@@ -158,6 +158,22 @@
         {@const more = Math.round((stats.worth / stats.baseWorth - 1) * 100)}
         {@const less = Math.round((1 - stats.fill / stats.baseFill) * 100)}
         <dl class="stats">
+          {#if allPetals(flower)}
+            <div title="Petals it has left: the roses beside it bite them off, and a bee's visit gives one back">
+              <dt>Petals</dt>
+              <dd>{petalsLeft(flower)} / {allPetals(flower)}</dd>
+            </div>
+            <div title="Time between its bites: each takes a petal off every rose in bloom beside it">
+              <dt>Bites every</dt>
+              <dd>{ROSES[flower.species]!.bite}s{#if foesOf(game, index!).length && flower.bite !== undefined}<small>next in {Math.ceil(flower.bite)}s</small>{/if}</dd>
+            </div>
+          {/if}
+          {#if underThorns(game, index!)}
+            <div title="A rose beside it: less pollen">
+              <dt>Thorns</dt>
+              <dd><span class="malus">−{THORN_POLLEN * 100}%</span> pollen</dd>
+            </div>
+          {/if}
           <div title="Pollen a bee takes from it, and how much more that is than its kind gives on its own (bee kind, bed, sweet pollen)">
             <dt>Pollen a visit</dt>
             <dd>{formatNumber(stats.worth)}{#if more > 0}<small><b class="bonus">+{more}%</b> from {formatNumber(stats.baseWorth)}</small>{/if}</dd>
@@ -212,6 +228,10 @@
 </div>
 
 <style>
+  .malus {
+    color: #b03020;
+    font-weight: bold;
+  }
   button.danger {
     background: var(--bad);
     color: #fff;

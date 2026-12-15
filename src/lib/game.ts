@@ -1,14 +1,14 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
 import {
-  bedsFrom,
+  bedsFrom, isTudorSeed,
   FAMILIES, SPECIES, bloomAs, breed as breedSpecies, canBecome, family, familyOf, isBroken, species, type FamilyId, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
 import {
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   BREAK_SECONDS, BIZARRE_ROAD, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, fillTimes, FIRST_SEED_SECONDS, flowerLevel, NECTAR_SECONDS, NEW_FAMILY_CHANCE, 
-  PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
+  PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, THORN_POLLEN, ROSES, ROSE_HOLD, FIGHT_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
@@ -61,6 +61,20 @@ export interface Flower {
    * start breaks it again.
    */
   flame?: { from: number; road: number; seen?: number[] }
+  /** A rose: petals it has left, once it lost any (missing = all of them). See fightRoses. */
+  petals?: number
+  /** A rose beside another in bloom: seconds until it bites. */
+  bite?: number
+  /** A rose in bloom: the lower, the longer it has been open. Of two that bite at once, the first open bites first. */
+  opened?: number
+  /** A Dog Rose that was down to its last petal. */
+  low?: boolean
+  /** A Red Rose that four Dog Roses ringed: the ids of those it still has to bring down. */
+  duel?: number[]
+  /** A Dog Rose ringed by the four other roses: seconds it still has to hold out. */
+  siege?: number
+  /** Grown from a Red × White seed on the ground where those two brought down a Dog Rose: it blooms as a Tudor Rose. */
+  crown?: boolean
 }
 
 /**
@@ -224,6 +238,8 @@ export interface GameState {
   nextRumble?: number
   /** How many times the hive has rumbled: the field gives a little shake each time it goes up. */
   rumbles?: number
+  /** Patches where a rose fell, until something is planted there: `crown` where a Red and a White Rose brought down a Dog Rose. */
+  ground?: Record<number, 'fallen' | 'crown'>
   /** Families whose bed shape the player has found, by growing their flowers in it once. */
   beds?: FamilyId[]
   /** The beds standing on the field, kept so a flower stays in its bed until that bed breaks. */
@@ -336,7 +352,7 @@ export function orthogonalNeighbors(index: number): number[] {
   return out
 }
 
-/** True when a grown rose stands beside a non-rose on this patch, slowing it down. */
+/** True when a grown rose stands beside a non-rose on this patch: it grows slower and gives less pollen. */
 export function underThorns(state: GameState, index: number): boolean {
   const f = state.plots[index]
   if (!f || familyOf(f.species) === 'rose') return false
@@ -417,7 +433,7 @@ export const bedsOn = (state: GameState): Bed[] => findBedsOn(bedFamilies(state)
 /** Honey one bee visit collects from every patch right now, shape bonuses included (0 unless in bloom). */
 export function plotNectar(state: GameState): number[] {
   const mult = honeyMultipliers(state)
-  return state.plots.map((f, i) => (inBloom(f) ? honeyPerSecond(f.species) * mult[i] * NECTAR_SECONDS : 0))
+  return state.plots.map((f, i) => (inBloom(f) ? honeyPerSecond(f.species) * mult[i] * NECTAR_SECONDS * (underThorns(state, i) ? 1 - THORN_POLLEN : 1) : 0))
 }
 
 /** What stands around a patch right now. */
@@ -480,6 +496,8 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
     // you have never seen blooms as itself, so you always meet a flower before its varieties (a
     // bird's Dog Rose can't turn white before you've had one, a tended Moth Orchid stays one).
     if (!flower.regrowing && state.codex.includes(flower.species)) flower.species = bloomAs(flower.species, surroundings(state, i))
+    if (flower.crown) flower.species = 'tudor-rose'
+    delete flower.crown
     flower.growth = growthNeeded(flower.species)
     delete flower.tended
     delete flower.spurt
@@ -490,6 +508,7 @@ export function tick(state: GameState, dt: number, maxProducing = Infinity, rng:
   }
   formDew(state, dt)
   spreadBreaks(state, dt, discoveries)
+  fightRoses(state, dt, rng, discoveries)
   findBeds(state)
   for (const f of state.plots) {
     if (f?.resting === undefined) continue
@@ -602,6 +621,111 @@ function spreadBreaks(state: GameState, dt: number, discoveries: Discovery[]) {
       const found = recordBloom(state, f.species)
       if (found) discoveries.push(found)
     })
+  }
+}
+
+/** A rose in bloom: it bites, and is bitten. */
+const fights = (f: Flower | null): f is Flower => isMature(f) && !!ROSES[f.species]
+/** The roses in bloom beside a rose in bloom, which it fights. */
+export const foesOf = (state: GameState, at: number): number[] =>
+  fights(state.plots[at]) ? orthogonalNeighbors(at).filter((n) => fights(state.plots[n])) : []
+/** Petals a rose has in all, and left; 0 for other flowers. */
+export const allPetals = (f: Flower) => ROSES[f.species]?.petals ?? 0
+export const petalsLeft = (f: Flower) => f.petals ?? allPetals(f)
+
+/** A bee's visit gives a wounded rose a petal back. */
+function heal(f: Flower) {
+  if (f.petals !== undefined && ++f.petals >= allPetals(f)) delete f.petals
+}
+
+/** A rose comes out of a fight as another, wounds and all unless `whole`. */
+function turnRose(state: GameState, f: Flower, id: SpeciesId, whole: boolean, discoveries: Discovery[]) {
+  f.species = id
+  f.growth = growthNeeded(id)
+  if (whole || (f.petals ?? Infinity) >= allPetals(f)) delete f.petals
+  delete f.low
+  delete f.duel
+  delete f.siege
+  delete f.bite
+  const found = recordBloom(state, id)
+  if (found) discoveries.push(found)
+}
+
+/** The four a Dog Rose has to hold out against to turn blue. */
+const SIEGE: SpeciesId[] = ['red-rose', 'white-rose', 'tudor-rose', 'black-baccara']
+
+/** What a rose's neighbours make of it now: whom it fights, and whether it is ringed. */
+function rouse(state: GameState, at: number, discoveries: Discovery[]) {
+  const f = state.plots[at]!
+  f.opened ??= state.nextId++
+  const foes = foesOf(state, at).map((n) => state.plots[n]!)
+  // Healed from its last petal: white. (Not while ringed on all sides: it fights another fight there.)
+  if (f.species === 'dog-rose' && f.low && f.petals === undefined && foes.length < 4) turnRose(state, f, 'white-rose', true, discoveries)
+  if (!foes.length) delete f.bite
+  else f.bite ??= ROSES[f.species]!.bite
+  // A Red Rose ringed by four Dog Roses has to bring down those four: one that gets away ends it.
+  if (f.duel?.some((id) => !foes.some((x) => x.id === id))) delete f.duel
+  if (f.species === 'red-rose' && !f.duel && foes.length === 4 && foes.every((x) => x.species === 'dog-rose')) f.duel = foes.map((x) => x.id)
+  if (f.species === 'dog-rose' && SIEGE.every((id) => foes.some((x) => x.species === id))) f.siege ??= ROSE_HOLD
+  else delete f.siege
+}
+
+/** The rose on a patch loses its last petal to the one on `by`. */
+function fall(state: GameState, at: number, by: number, rng: Rng, discoveries: Discovery[]) {
+  const f = state.plots[at]!
+  const winner = state.plots[by]!
+  const worth = pollenWorth(state, at)
+  // Between a Red and a White Rose, on two opposite sides.
+  const [row, col] = [Math.floor(at / FIELD_SIDE), at % FIELD_SIDE]
+  const on = (r: number, c: number) => (r >= 0 && c >= 0 && r < FIELD_SIDE && c < FIELD_SIDE && fights(state.plots[r * FIELD_SIDE + c]) ? state.plots[r * FIELD_SIDE + c]!.species : undefined)
+  const between = [[on(row - 1, col), on(row + 1, col)], [on(row, col - 1), on(row, col + 1)]]
+    .some((pair) => pair.includes('red-rose') && pair.includes('white-rose'))
+  state.plots[at] = null
+  state.ground = { ...state.ground, [at]: f.species === 'dog-rose' && between ? 'crown' : 'fallen' }
+  if (worth > 0) scatter(state, patchSpot(at), worth / BURST_PIECES, BURST_PIECES, 0, f.id)
+  if (winner.species === 'dog-rose') turnRose(state, winner, 'red-rose', false, discoveries)
+  else if (winner.duel?.includes(f.id)) {
+    winner.duel = winner.duel.filter((id) => id !== f.id)
+    if (!winner.duel.length) turnRose(state, winner, 'black-baccara', true, discoveries)
+  }
+}
+
+/**
+ * Roses in bloom side by side fight, over dt seconds, exactly: each bites every so often (ROSES),
+ * taking a petal off every rose beside it, and one with none left falls. What comes out of it:
+ * - a Dog Rose that brings down another rose turns red;
+ * - one healed by bees from its last petal to its first turns white;
+ * - a Red Rose that brings down the four Dog Roses ringing it turns black;
+ * - a Dog Rose ringed by one of each other rose, still standing after ROSE_HOLD seconds, turns blue.
+ */
+function fightRoses(state: GameState, dt: number, rng: Rng, discoveries: Discovery[]) {
+  if (dt > FIGHT_STEP) return
+  let left = dt
+  for (;;) {
+    const roses = state.plots.flatMap((f, i) => (fights(f) ? [i] : []))
+    for (const i of roses) rouse(state, i, discoveries)
+    const next = Math.min(...roses.map((i) => Math.min(state.plots[i]!.bite ?? Infinity, state.plots[i]!.siege ?? Infinity)))
+    const step = Math.min(next, left)
+    for (const i of roses) {
+      const f = state.plots[i]!
+      if (f.bite !== undefined) f.bite -= step
+      if (f.siege !== undefined) f.siege -= step
+    }
+    left -= step
+    if (next > step || next === Infinity) return
+    for (const i of roses) if ((state.plots[i]!.siege ?? 1) <= 1e-9) turnRose(state, state.plots[i]!, 'blue-rose', true, discoveries)
+    const biting = roses.filter((i) => (state.plots[i]!.bite ?? 1) <= 1e-9).sort((a, b) => state.plots[a]!.opened! - state.plots[b]!.opened!)
+    for (const i of biting) {
+      const f = state.plots[i]
+      if (!f) continue // brought down by one that bit first
+      delete f.bite
+      for (const n of foesOf(state, i)) {
+        const foe = state.plots[n]!
+        foe.petals = petalsLeft(foe) - 1
+        if (foe.petals <= 0) fall(state, n, i, rng, discoveries)
+        else if (foe.petals === 1 && foe.species === 'dog-rose') foe.low = true
+      }
+    }
   }
 }
 
@@ -757,7 +881,13 @@ export function plant(state: GameState, seedId: number, plotIndex: number): Outc
   if (isHive(state, plotIndex)) return fail('A hive stands there.')
   if (state.plots[plotIndex] !== null) return fail('That plot is occupied.')
   const [seed] = state.seeds.splice(seedIdx, 1)
-  state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0, ...(seed.parents ? { parents: seed.parents } : {}) }
+  const crown = state.ground?.[plotIndex] === 'crown' && isTudorSeed(seed.parents)
+  state.plots[plotIndex] = { id: seed.id, species: seed.species, growth: 0, ...(seed.parents ? { parents: seed.parents } : {}), ...(crown ? { crown } : {}) }
+  if (state.ground) {
+    const { [plotIndex]: _, ...rest } = state.ground
+    if (Object.keys(rest).length) state.ground = rest
+    else delete state.ground
+  }
   return done(`Planted ${seed.label}.`)
 }
 
@@ -1091,6 +1221,7 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
   }
   const f = state.plots[at]
   if (f && !isMature(f)) tend(state, hive, at, later)
+  if (f && fights(f)) heal(f)
   if (!inBloom(f)) return
   // Its pollen can only be taken once it has filled (see pollenReady). Taken `elapsed` seconds into
   // the step: fillFlowers() adds the whole step afterwards.

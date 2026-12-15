@@ -2,7 +2,7 @@
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
 import { FAMILIES, HYBRIDS, needsRich, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
-import { BIZARRE_ROAD, BREAK_SECONDS } from './economy'
+import { BIZARRE_ROAD, BREAK_SECONDS, ROSE_HOLD } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
 const plural = (name: string) => (name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
@@ -83,6 +83,12 @@ export function howFound(id: SpeciesId): string[] {
   if (id === 'bizarre-tulip') lines.push(`A tulip the break reaches ${BIZARRE_ROAD} tulips from where it began becomes a Bizarre Tulip, and a Bizarre's break makes Bizarres. A broken tulip you move starts its road over.`)
   if (id === 'viceroy-tulip') lines.push('A tulip that a Bizarre Tulip and a red-flamed tulip both touch when its break comes becomes a Viceroy.')
   if (id === 'semper-augustus') lines.push('A Viceroy breaks a second time, into Semper Augustus, when the fire of another break reaches it: one that began somewhere none of the fires that made it did.')
+  // Roses come out of fights (game.ts, fightRoses).
+  if (id === 'red-rose') lines.push('A Dog Rose that brings down another rose turns red.')
+  if (id === 'white-rose') lines.push('A Dog Rose bitten down to its last petal turns white once bees have healed it all the way back.')
+  if (id === 'tudor-rose') lines.push('Plant a seed bred from a Red Rose and a White Rose on the ground where a Red Rose on one side and a White Rose on the other brought down a Dog Rose.')
+  if (id === 'black-baccara') lines.push('A Red Rose ringed by four Dog Roses turns black once it has brought down all four.')
+  if (id === 'blue-rose') lines.push(`A Dog Rose with a Red Rose, a White Rose, a Tudor Rose and a Black Baccara on its four sides turns blue if it holds out for ${ROSE_HOLD} seconds.`)
   // Wild seeds: every family's Common species drifts in from the meadow.
   if (species(id).tier === 1) {
     const k = FAMILIES.findIndex((f) => f.id === familyOf(id))
