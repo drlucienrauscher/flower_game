@@ -36,8 +36,8 @@
   /** What a bee is up to, in a few words. */
   function doing(bee: Bee): string {
     if (bee.asleep) return 'Asleep in the hive'
-    const to = beeTarget(hive, bee)
-    const where = to === hive.at ? 'home' : `patch ${pathCells(hive, bee.path).indexOf(to) + 1} of its path`
+    const to = beeTarget(game, hive, bee)
+    const where = to === hive.at ? 'home' : `patch ${pathCells(game, hive, bee.path).indexOf(to) + 1} of its path`
     return `Flying to ${where}${bee.dust ? `, dusted with ${bee.dust.rich ? 'rich ' : ''}${speciesName(bee.dust.species)} pollen` : ''}`
   }
 </script>
@@ -81,7 +81,7 @@
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
           <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bee {k + 1}
-          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(recentPollen(game, bee))}/min`}</span>
+          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(game, hive, bee.path)} · ${perMin(recentPollen(game, bee))}/min`}</span>
         </button>
       </li>
     {/each}

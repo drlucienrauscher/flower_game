@@ -10,11 +10,11 @@
   import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
   import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
-  import {
-    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeRoute, beeTarget, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+  import { type Hive,
+    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeFlight, doorsOn, pathSteps, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
-  import { family, familyOf } from './species'
+  import { type SpeciesId, family, familyOf } from './species'
   import { GLOWS, type Colour } from './light'
   import { act, game, pathDraft, pickedBee } from './store.svelte'
 
@@ -51,22 +51,37 @@
   const path = $derived.by(() => {
     const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
     if (!pickedHive || !bee) return []
-    return pathCells(pickedHive, bee.path)
+    return pathCells(game, pickedHive, bee.path)
   })
   const multipliers = $derived(honeyMultipliers(game))
   /** The middle of a patch, in pixels across the field. */
   const middle = (i: number) => `${GAP + (i % FIELD_SIDE) * (TILE + GAP) + TILE / 2},${GAP + Math.floor(i / FIELD_SIDE) * (TILE + GAP) + TILE / 2}`
-  /** A line from the hive along a path, and straight home again if it ends beside the hive. */
-  const pathLine = (at: number, cells: number[], closes: boolean) => [at, ...cells, ...(closes ? [at] : [])].map(middle).join(' ')
+  /** The lilies that are doors, each patch to its twin's. */
+  const doors = $derived(doorsOn(game))
+  /** The glow of each kind's door. */
+  const DOOR_GLOWS: Partial<Record<SpeciesId, string>> = {
+    'madonna-lily': '#ffffff', 'easter-lily': '#ffe27a', 'tiger-lily': '#ff8a2b',
+    'stargazer-lily': '#ff5fa8', 'regal-lily': '#b27bff', 'golden-rayed-lily': '#ffc400',
+  }
+  /** The lines of a path: from the hive, broken off at each door and on from its twin, and home again if it ends beside the hive. */
+  function pathLines(key: string, hive: Hive, p: number[]) {
+    const lines = [[hive.at]]
+    for (const { at, out } of pathSteps(game, hive, p)) {
+      lines[lines.length - 1].push(at)
+      if (out !== at) lines.push([out])
+    }
+    if (pathCloses(game, hive, p)) lines[lines.length - 1].push(hive.at)
+    return lines.filter((l) => l.length > 1).map((l, k) => ({ key: `${key}-${k}`, points: l.map(middle).join(' ') }))
+  }
+  /** The steps of the path being drawn. */
+  const drafted = $derived(drawHive ? pathSteps(game, drawHive, pathDraft.cells) : [])
+  const stepOf = (i: number) => drafted.findIndex((x) => x.at === i || x.out === i)
   /** The line of the path being drawn, or else of the picked bee's path; none when no bee is picked. */
   const lines = $derived.by(() => {
-    if (drawHive) {
-      const p = pathDraft.cells
-      return [{ key: 'draft', points: pathLine(drawHive.at, p, p.length > 1 && pathCloses(drawHive, p)) }]
-    }
+    if (drawHive) return pathLines('draft', drawHive, pathDraft.cells)
     const bee = pickedHive && pickedBee.k !== null ? pickedHive.bees[pickedBee.k] : undefined
     if (!pickedHive || !bee) return []
-    return [{ key: `${pickedHive.at}-${pickedBee.k}`, points: pathLine(pickedHive.at, pathCells(pickedHive, bee.path), pathCloses(pickedHive, bee.path)) }]
+    return pathLines(`${pickedHive.at}-${pickedBee.k}`, pickedHive, bee.path)
   })
   /** Which bed each patch is in (its index in bedsOn), or -1: a faint outline traces each bed. */
   const bedOf = $derived.by(() => {
@@ -97,10 +112,10 @@
     game.hives.flatMap((hive) =>
       hive.bees.flatMap((bee, k) => {
         if (bee.asleep) return []
-        const route = beeRoute(hive, bee)
-        const target = beeTarget(hive, bee)
-        const from = route[(bee.stop - 1 + route.length) % route.length]
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(hive, bee, dye)[bee.stop % route.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        const flight = beeFlight(game, hive, bee)
+        const { at: target, hop } = flight[bee.stop % flight.length]
+        const from = flight[(bee.stop - 1 + flight.length) % flight.length].at
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, hop, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(game, hive, bee, dye)[bee.stop % flight.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
@@ -281,7 +296,8 @@
         class:selected={selected === i}
         class:on-path={!drawHive && path.includes(i)}
         class:step={steps.includes(i)}
-        class:drawn={pathDraft.cells.includes(i)}
+        class:drawn={stepOf(i) >= 0}
+        class:twin={selected !== null && doors.get(selected) === i}
         class:hive-selected={!!hive && selected === i}
         class:moving={movingFrom === i}
         role="button"
@@ -311,6 +327,7 @@
             style={flower.siege !== undefined ? `--blue: ${Math.round((1 - flower.siege / ROSE_HOLD) * 8)}` : undefined}
             title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
           >
+            {#if doors.has(i)}<div class="door" style="--glow: {DOOR_GLOWS[flower.species]}" aria-hidden="true"></div>{/if}
             <div class="shadow"></div>
             <!-- A tulip the break is reaching: the fire of the broken tulips beside it climbs round it as its break comes. -->
             {#if flower.breaking !== undefined}{@render flames('back', i, flower.breaking)}{/if}
@@ -332,8 +349,8 @@
         {:else if plantMode && !isTaken(game, i)}
           <div class="plant-hint"><PixelSprite grid={ICONS.seed} scale={3} />Plant</div>
         {/if}
-        {#if drawHive && pathDraft.cells.includes(i)}
-          <div class="chip step-number">{pathDraft.cells.indexOf(i) + 1}</div>
+        {#if stepOf(i) >= 0}
+          <div class="chip step-number">{stepOf(i) + 1}</div>
         {/if}
         {#if isTarget(i)}
           <div class="chip target">{flower ? 'Swap' : 'Move'}</div>
@@ -355,6 +372,7 @@
         class:carrying={b.carrying}
         class:rich={b.rich}
         class:left={b.left}
+        class:hop={b.hop}
         class:picked={pickedBee.hive === b.hive && pickedBee.k === b.k}
         class:clickable={!busy}
         style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s{b.glow ? `; filter: ${b.glow}` : ''}"
@@ -804,6 +822,41 @@
     transition:
       left var(--leg) linear,
       top var(--leg) linear;
+  }
+  /* Through a lily: it vanishes into one and comes out of its twin. */
+  .bee.hop {
+    transition: none;
+    animation: emerge 0.5s ease-out;
+  }
+  @keyframes emerge {
+    0% {
+      scale: 0;
+    }
+  }
+  /* A lily that is a door glows in its kind's colour, like its twin. */
+  .door {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 92px;
+    height: 92px;
+    translate: -50% -50%;
+    background: radial-gradient(circle, transparent 38%, var(--glow) 56%, transparent 70%);
+    opacity: 0.95;
+    animation: door 2.4s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes door {
+    to {
+      opacity: 0.5;
+    }
+  }
+  .tile.twin::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 3px dashed #fff;
+    pointer-events: none;
   }
   .gatherer {
     position: absolute;

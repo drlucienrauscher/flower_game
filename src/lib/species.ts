@@ -12,7 +12,7 @@ import type { Colour, LightOn } from './light'
 
 export type Rng = () => number
 
-export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'iris' | 'lily' | 'orchid'
+export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'iris' | 'orchid'
 
 export interface Family {
   id: FamilyId
@@ -48,18 +48,18 @@ export const FAMILIES: Family[] = [
     mechanic: 'Roses in bloom fight: each bites the roses beside it, a petal at a time, until one falls. Other flowers beside a rose grow slower and give less pollen.',
   },
   {
+    id: 'lily',
+    name: 'Lilies',
+    one: 'Lily',
+    theme: 'Doors',
+    mechanic: 'Two lilies of the same kind are one place: a bee that flies into one comes out of the other. Of more than two in bloom, the two oldest are the door.',
+  },
+  {
     id: 'iris',
     name: 'Irises',
     one: 'Iris',
     theme: 'Light',
     mechanic: 'A sunbeam falls in from the right, in the row of the Yellow Flag nearest the top right corner. Yellow Flags in bloom bend it, and can be turned.',
-  },
-  {
-    id: 'lily',
-    name: 'Lilies',
-    one: 'Lily',
-    theme: 'Purity',
-    mechanic: 'Staining pollen: a bee that touches a lily keeps its pollen past other flowers, until it reaches the next lily or home.',
   },
   {
     id: 'orchid',
@@ -120,6 +120,13 @@ export type Condition =
   | { kind: 'facing'; colours: Colour[] }
   /** For each of these colours, a bee of its own visits it wearing that colour and no other (see beeColours). */
   | { kind: 'bees'; colours: Colour[] }
+  /**
+   * How bees fly to it through lilies, each in a single flight from home and back:
+   * door: straight out of a lily; straight: without ever turning; corners: it stands in a corner and
+   * the same bee visits the opposite one; court: four bees from its four sides, each out of a lily of
+   * another kind; tour: after visiting all four corners.
+   */
+  | { kind: 'flight'; how: 'door' | 'straight' | 'corners' | 'court' | 'tour' }
 
 export interface Sport {
   to: SpeciesId
@@ -279,6 +286,43 @@ export const SPECIES: Species[] = [
     lore: 'No rose on Earth carries blue in its blood. For centuries poets sent their heroes to the ends of the world to find one, and none ever came back with it.',
     clue: 'Red, white, the crown and the black at its throat:\nstill the wild one stands, held up by one golden note.',
   },
+  // Lilies: doors. Two of a kind are one place to a bee (game.ts, doorsOn). Each blooms from a seed of
+  // two of the lily before it, by how bees fly to it.
+  {
+    id: 'madonna-lily', family: 'lily', name: 'Madonna Lily', tier: 1,
+    lore: 'Painted white on palace walls in Crete more than 3,500 years ago, and placed in the hands of angels ever since. A single stem can fill a whole summer night with its scent.',
+    clue: 'A trumpet of white where the meadow winds blow,\nand deep in her throat waits a place bees can go.',
+    sports: [{ to: 'easter-lily', when: { kind: 'flight', how: 'door' }, bred: ['madonna-lily', 'madonna-lily'] }],
+  },
+  {
+    id: 'easter-lily', family: 'lily', name: 'Easter Lily', tier: 2,
+    lore: 'A pure white trumpet as long as a hand, wild on the sea cliffs of Japan\'s southern islands. In spring whole headlands turn white above the blue ocean.',
+    clue: 'Her guest comes straight out of a trumpet\'s white throat,\ngold on her forehead and gold on her coat.',
+    sports: [{ to: 'tiger-lily', when: { kind: 'flight', how: 'straight' }, bred: ['easter-lily', 'easter-lily'] }],
+  },
+  {
+    id: 'tiger-lily', family: 'lily', name: 'Tiger Lily', tier: 2,
+    lore: 'Petals of burning orange, splashed with night and curled right back on themselves. It stands as tall as a person and strings shining black pearls along its stem, each one a new lily.',
+    clue: 'He loves but the guest who will never once bend:\nshe flies from her home, and she\'s home at the end.',
+    sports: [{ to: 'stargazer-lily', when: { kind: 'flight', how: 'corners' }, bred: ['tiger-lily', 'tiger-lily'] }],
+  },
+  {
+    id: 'stargazer-lily', family: 'lily', name: 'Stargazer Lily', tier: 3,
+    lore: 'Its ancestors hung their heads towards the ground. This one looked up: a crimson star edged in white, opening straight into the sky, with a scent that fills a house.',
+    clue: 'One corner holds her; the farthest by far\nsends her its guest, like the light of a star.',
+    sports: [{ to: 'regal-lily', when: { kind: 'flight', how: 'court' }, bred: ['stargazer-lily', 'stargazer-lily'] }],
+  },
+  {
+    id: 'regal-lily', family: 'lily', name: 'Regal Lily', tier: 3,
+    lore: 'Hidden in a single wild river gorge in China, where it turned whole cliffs into gardens of white and gold. A landslide crushed its finder\'s leg, and still the bulbs came home.',
+    clue: 'Four guests from four sides come to bow at his throne,\neach through a trumpet that\'s hers all alone.',
+    sports: [{ to: 'golden-rayed-lily', when: { kind: 'flight', how: 'tour' }, bred: ['regal-lily', 'regal-lily'] }],
+  },
+  {
+    id: 'golden-rayed-lily', family: 'lily', name: 'Golden-rayed Lily', tier: 4,
+    lore: 'The Queen of Lilies: white blooms as wide as a dinner plate, every petal split by a ray of gold. It grows wild on the slopes of Japan\'s volcanoes, where the ground itself was once fire.',
+    clue: 'One guest, in one flight, all four corners has seen\nbefore she bows low to the gold-rayed queen.',
+  },
   // Irises: light. Each blooms from a seed of two of the iris before it, in the right light (light.ts).
   {
     id: 'yellow-flag', family: 'iris', name: 'Yellow Flag', tier: 1,
@@ -369,40 +413,6 @@ export const SPECIES: Species[] = [
     lore: 'Huge and silver, veined with black like a letter written in the dark. It came from Constantinople to Vienna in 1573, and in all the centuries since, nobody has surely found it growing wild.',
     clue: 'A rainbow comes riding from each end of the sky:\nin the place where they meet, she lets both of them by.',
   },
-  // Lilies: purity.
-  {
-    id: 'madonna-lily', family: 'lily', name: 'Madonna Lily', tier: 1,
-    lore: 'Grown for three thousand years; painted into every Annunciation.',
-    clue: 'A wanderer crested, masked and bold,\nbrings it for hips the roses hold.',
-    sports: [{ to: 'easter-lily', when: { kind: 'beside', species: ['white-rose'] } }],
-  },
-  {
-    id: 'tiger-lily', family: 'lily', name: 'Tiger Lily', tier: 1,
-    lore: 'Orange and black-spotted, it nods its head like a big cat stalking.',
-    clue: 'Striped not, but spotted, orange and fierce,\nthe wanderer brings it from far-off piers.',
-    sports: [{ to: 'stargazer-lily', when: { kind: 'alone' }, bred: ['tiger-lily', 'madonna-lily'] }],
-  },
-  {
-    id: 'stargazer-lily', family: 'lily', name: 'Stargazer Lily', tier: 2,
-    lore: 'Bred in 1978 by Leslie Woodriff; unlike other lilies it faces the sky.',
-    clue: 'Born of the spotted cat and the Virgin\'s flower,\nalone it looks up at the starry hour.',
-  },
-  {
-    id: 'easter-lily', family: 'lily', name: 'Easter Lily', tier: 2,
-    lore: 'A white trumpet forced to bloom for spring feasts.',
-    clue: 'Pure beside pure, York\'s own near:\nthe Virgin\'s lily rings out clear.',
-  },
-  {
-    id: 'regal-lily', family: 'lily', name: 'Regal Lily', tier: 3,
-    lore: 'Ernest Wilson carried its bulbs out of China in 1910 with a leg broken by a landslide: his "lily limp".',
-    clue: 'The one that looks up, the one that rings:\nrichly wed, they crown their kings.',
-    sports: [{ to: 'golden-rayed-lily', when: { kind: 'crowd', family: 'lily', min: 3 } }],
-  },
-  {
-    id: 'golden-rayed-lily', family: 'lily', name: 'Golden-rayed Lily', tier: 4,
-    lore: 'The Queen of Lilies, from the mountains of Japan, its petals rayed with gold.',
-    clue: 'Where the regal stands amid its court,\na queen is crowned of the golden sort.',
-  },
   // Orchids: obsession.
   {
     id: 'moth-orchid', family: 'orchid', name: 'Moth Orchid', tier: 1,
@@ -449,7 +459,7 @@ export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.fam
 
 /** Species that grow wild: the starting daisy is one. */
 export const WILD_SPECIES: SpeciesId[] = [
-  'common-daisy', 'red-tulip', 'dog-rose', 'yellow-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
+  'common-daisy', 'red-tulip', 'dog-rose', 'madonna-lily', 'yellow-flag', 'moth-orchid', 'bee-orchid',
 ]
 
 export interface Hybrid {
@@ -468,7 +478,6 @@ export const needsRich = (h: Hybrid) => bedsFrom(familyOf(h.result))
 
 /** Crosses that give a new species, always (from BED_CHAPTER on only when the pollen is rich). Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
-  { a: 'stargazer-lily', b: 'easter-lily', result: 'regal-lily' },
   { a: 'ladys-slipper', b: 'vanilla-orchid', result: 'darwins-orchid' },
 ]
 
@@ -504,6 +513,12 @@ export interface Neighbor {
   grown: boolean
 }
 
+/** A stop of a bee's flight; `hop` when the bee came there from the last one through a lily (see doorsOn). */
+export interface Stop {
+  at: number
+  hop: boolean
+}
+
 /** What stands around a flower when it blooms. */
 export interface Surroundings {
   /** Flowers right beside it (growing or grown). */
@@ -518,12 +533,18 @@ export interface Surroundings {
   light?: () => LightOn[]
   /** For each bee that visits it, the colours it wears at every visit of a trip. */
   bees?: () => Colour[][][]
+  /** The whole flight of each bee that visits it, from `home` back to it. */
+  flights?: () => { home: number; stops: Stop[] }[]
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
 
 /** Whether a beam has all of these colours in it; for none, whether it is white. */
 const hasColours = (b: LightOn, want: Colour[]) => (want.length ? want.every((x) => b.colours.includes(x)) : !b.colours.length)
+
+/** Whether each of these wants finds one of `all` to itself. */
+const eachItsOwn = <W, T>(wants: W[], all: T[], fits: (w: W, t: T) => boolean): boolean =>
+  !wants.length || all.some((t, k) => fits(wants[0], t) && eachItsOwn(wants.slice(1), all.filter((_, j) => j !== k), fits))
 
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
   switch (c.kind) {
@@ -611,11 +632,31 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
     }
     case 'bees': {
       const all = s.bees?.() ?? []
-      const wears = (visits: Colour[][], colour: Colour) => visits.some((v) => v.length === 1 && v[0] === colour)
-      // A different bee for every colour.
-      const fill = (want: Colour[], bees: Colour[][][]): boolean =>
-        !want.length || bees.some((b, k) => wears(b, want[0]) && fill(want.slice(1), bees.filter((_, j) => j !== k)))
-      return fill(c.colours, all)
+      return eachItsOwn(c.colours, all, (colour, visits) => visits.some((v) => v.length === 1 && v[0] === colour))
+    }
+    case 'flight': {
+      const [f, all] = [s.field, s.flights?.() ?? []]
+      if (!f) return false
+      const [here, n] = [f.row * f.size + f.col, f.size]
+      const corners = [0, n - 1, n * (n - 1), n * n - 1]
+      /** Which stops are visits to it, with one before them. */
+      const arrivals = (stops: Stop[]) => stops.flatMap((x, k) => (x.at === here && k > 0 ? [k] : []))
+      switch (c.how) {
+        case 'door':
+          return all.some(({ stops }) => arrivals(stops).some((k) => stops[k - 1].hop))
+        case 'straight':
+          return all.some(({ home, stops }) => new Set(stops.flatMap((x, k) => (x.hop ? [] : [x.at - (stops[k - 1]?.at ?? home)]))).size === 1)
+        case 'corners':
+          return corners.includes(here) && all.some(({ stops }) => stops.some((x) => x.at === n * n - 1 - here))
+        case 'court': {
+          const kinds = new Set((s.sides ?? []).map((x) => (x && familyOf(x.species) === 'lily' ? x.species : null)))
+          if (kinds.size !== 4 || kinds.has(null)) return false
+          return eachItsOwn([here - n, here + 1, here + n, here - 1], all, (side, { stops }) =>
+            arrivals(stops).some((k) => stops[k - 1].hop && stops[k - 1].at === side))
+        }
+        case 'tour':
+          return all.some(({ stops }) => arrivals(stops).some((k) => corners.every((x) => stops.slice(0, k).some((y) => y.at === x))))
+      }
     }
     case 'ring': {
       // One of each of these on its four sides, in any order.

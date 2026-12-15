@@ -22,7 +22,7 @@ export const LEVEL_STEP = 30
  */
 export const flowerLevel = (id: SpeciesId) => LEVELS[id]
 /** Levels each chapter after the daisies climbs. */
-const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, iris: 3.07, lily: 1.5, orchid: 1.5 }
+const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, lily: 1.5, iris: 3.07, orchid: 1.5 }
 const LEVELS = (() => {
   const out = {} as Record<SpeciesId, number>
   let top = 0
@@ -48,13 +48,13 @@ export const GROWTH_BASE = 6
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
-/** How each family bends a flower's worth: daisies are cheap; roses, irises, lilies and orchids ever dearer. */
+/** How each family bends a flower's worth: daisies are cheap; roses, lilies, irises and orchids ever dearer. */
 const FAMILY_FACTORS: Record<FamilyId, { value: number }> = {
   daisy: { value: 0.6 },
   tulip: { value: 1.5 },
   rose: { value: 2 },
-  iris: { value: 2.5 },
-  lily: { value: 3 },
+  lily: { value: 2.5 },
+  iris: { value: 3 },
   orchid: { value: 4.5 },
 }
 
@@ -92,6 +92,8 @@ const BASE_HONEY_RATE = 0.2
  */
 /** Seconds a bee takes to fly from one patch of its path to the next. */
 export const BEE_LEG_SECONDS = 3
+/** Seconds a bee takes from one lily to its twin (at most a leg). */
+export const DOOR_SECONDS = 0.5
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
 /** The most patches a path takes with every rank of Longer paths (the Mason bee adds one more). */

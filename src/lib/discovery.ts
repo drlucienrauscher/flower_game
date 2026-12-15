@@ -57,6 +57,14 @@ function when(c: Condition): string {
       return `where two beams meet from opposite sides, both ${hues(c.colours)}`
     case 'bees':
       return `visited by ${either(c.colours.map((x) => `a ${x} bee`)).replace(' or ', ' and ')}, coloured by the light they fly through`
+    case 'flight':
+      return {
+        door: 'as a bee visits it straight out of a lily',
+        straight: 'on the path of a bee that flies out and home again without ever turning',
+        corners: 'in a corner of the field, on the path of a bee that visits the opposite corner too',
+        court: 'between four lilies of different kinds, with a bee coming to it out of each',
+        tour: 'visited by a bee that has touched all four corners of the field in the same flight',
+      }[c.how]
     case 'ring':
       return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }

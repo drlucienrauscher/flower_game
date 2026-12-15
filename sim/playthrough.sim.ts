@@ -141,7 +141,7 @@ function play(seed: number) {
   function tendBees() {
     if (process.env.SIM_TEND === '0') return
     const growing = new Set(s.plots.flatMap((f, i) => (f && !G.isMature(f) ? [i] : [])))
-    const paths = allPaths().map((p) => ({ p, cells: G.pathCells(h, p) })).filter((x) => !x.cells.some((c) => BENCH.includes(c)))
+    const paths = allPaths().map((p) => ({ p, cells: G.pathCells(s, h, p) })).filter((x) => !x.cells.some((c) => BENCH.includes(c)))
     for (let k = 1; k < h.bees.length; k++) {
       const best = paths.map((x) => ({ ...x, n: x.cells.filter((c) => growing.has(c)).length })).sort((a, b) => b.n - a.n || a.cells.length - b.cells.length)[0]
       if (!best || best.n === 0) continue

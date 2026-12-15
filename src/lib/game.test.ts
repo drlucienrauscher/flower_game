@@ -8,7 +8,7 @@ import { HEADS } from './flowerHeads'
 import { beeColours, dyeAt, sunlight, turnIris } from './game'
 import { beamsOf, type Colour } from './light'
 import {
-  bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
+  bagFull, puffHoney, setBeePath, beeRoute, beeFlight, beeTarget, doorsOn, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, seeDiscovery, isMature, newGame, plant, hiveOn, isTaken,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, pullWorth, startOver, forgetLostBeds, plotTimeToBloom, bagSize,
@@ -334,8 +334,8 @@ describe('hybrids', () => {
 
   it('a cross with rich pollen always gives the hybrid, in either order', () => {
     for (const roll of [0, 0.5, 0.999]) {
-      expect(breed('stargazer-lily', 'easter-lily', rich, () => roll)).toBe('regal-lily')
-      expect(breed('easter-lily', 'stargazer-lily', rich, () => roll)).toBe('regal-lily')
+      expect(breed('ladys-slipper', 'vanilla-orchid', rich, () => roll)).toBe('darwins-orchid')
+      expect(breed('vanilla-orchid', 'ladys-slipper', rich, () => roll)).toBe('darwins-orchid')
     }
     expect(findHybrid('rembrandt-tulip', 'red-tulip')).toBeUndefined()
   })
@@ -387,8 +387,6 @@ describe('sports', () => {
       expect(bloomAs('gerbera', { ...around([n('common-daisy'), n('common-daisy'), n('golden-marguerite'), n('gerbera')]), ...two('gerbera') })).toBe('gerbera')
       expect(bloomAs('gerbera', { ...around(clan.slice(0, 3)), ...two('gerbera') })).toBe('gerbera')
       expect(bloomAs('gerbera', around(clan))).toBe('gerbera')
-      expect(bloomAs('tiger-lily', around([]))).toBe('tiger-lily') // bred sports elsewhere too: the Stargazer
-      expect(bloomAs('tiger-lily', { ...around([]), parents: ['tiger-lily', 'madonna-lily'] })).toBe('stargazer-lily')
   })
 
   it('a seed remembers its parents from the flower it drifts off to the patch it is planted in', () => {
@@ -519,7 +517,7 @@ describe('game', () => {
     expect(s.honey).toBe(0) // the bees make all of it
     expect(s.hives).toEqual([expect.objectContaining({ at: CENTRE, facing: 'right', made: 0 })])
     expect(CENTRE).toBe(24) // the middle of the 7x7 field: three patches to the edge on every side
-    expect(hivePaths(s.hives[0])).toEqual([]) // no bee, no path
+    expect(hivePaths(s, s.hives[0])).toEqual([]) // no bee, no path
     expect(pathMax(s.hives[0])).toBe(1) // one patch out at first; Longer paths reach further
     expect(s.seeds).toEqual([])
     expect(s.hives[0].bees).toEqual([]) // no bee until Worker bee
@@ -574,7 +572,7 @@ describe('game', () => {
     expect(s.plots[25]).toMatchObject({ id: 70, growth: 3 }) // beside the hive, as before
     expect(s.plots[8]).toMatchObject({ id: 71 }) // the old corner, one ring in
     expect(s.unlocked.flatMap((u, i) => (u ? [i] : []))).toEqual([8, 24, 25])
-    expect(hivePaths(s.hives[0] as unknown as Hive)).toEqual([[25]])
+    expect(hivePaths(s as unknown as GameState, s.hives[0] as unknown as Hive)).toEqual([[25]])
     toWiderField(s) // only once
     expect(s.plots).toHaveLength(49)
   })
@@ -750,18 +748,18 @@ describe('game', () => {
     const s = garden()
     const h = hive(s)
     expect(h.at).toBe(23)
-    expect(hivePaths(h)).toEqual([[24, 25]])
-    expect(beeRoute(h, h.bees[0])).toEqual([24, 25, 24, 23])
-    expect(pathCloses(h, h.bees[0].path)).toBe(false)
+    expect(hivePaths(s, h)).toEqual([[24, 25]])
+    expect(beeRoute(s, h, h.bees[0])).toEqual([24, 25, 24, 23])
+    expect(pathCloses(s, h, h.bees[0].path)).toBe(false)
     // Right, up, left: beside the hive again (above it), so straight home, round a loop.
     h.skills['longer-paths'] = 2
     h.bees[0].path = [24, 17, 16]
-    expect(beeRoute(h, h.bees[0])).toEqual([24, 17, 16, 23])
-    expect(pathName(h, h.bees[0].path)).toBe('3 patches, loop')
+    expect(beeRoute(s, h, h.bees[0])).toEqual([24, 17, 16, 23])
+    expect(pathName(s, h, h.bees[0].path)).toBe('3 patches, loop')
     // A path longer than the hive's paths take is flown only as far as they reach.
     h.skills['longer-paths'] = 1
-    expect(pathCells(h, h.bees[0].path)).toEqual([24, 17])
-    expect(beeRoute(h, h.bees[0])).toEqual([24, 17, 24, 23])
+    expect(pathCells(s, h, h.bees[0].path)).toEqual([24, 17])
+    expect(beeRoute(s, h, h.bees[0])).toEqual([24, 17, 24, 23])
   })
 
   it('carries the last flower\'s pollen: patch 2 is pollinated and lets a seed go, and both stay in bloom', () => {
@@ -980,19 +978,6 @@ describe('family mechanics', () => {
     expect(r.plots[24]!.growth).toBeCloseTo(10)
 
   })
-
-  it('staining pollen: a bee keeps lily pollen past flowers of other families', () => {
-    const s = pathField({ 23: ['madonna-lily', true], 24: ['dog-rose', true] })
-    leg(s)
-    expect(carry(bee(s))).toBe('madonna-lily')
-    leg(s)
-    expect(carry(bee(s))).toBe('madonna-lily') // the rose did not replace it
-    const t = pathField({ 23: ['red-tulip', true], 24: ['dog-rose', true] })
-    leg(t)
-    leg(t)
-    expect(carry(bee(t))).toBe('dog-rose') // other pollen is replaced as usual
-  })
-
 })
 
 describe('honey', () => {
@@ -1351,17 +1336,17 @@ describe('hive skills', () => {
     const h = hive(s)
     h.skills = { 'worker-bee': 1, baskets: 3 }
     s.honey = 5000
-    expect(hivePaths(h)).toEqual([[25]]) // a new bee flies one patch out, the hive's way
+    expect(hivePaths(s, h)).toEqual([[25]]) // a new bee flies one patch out, the hive's way
     expect(nextPathSteps(s, h, [])).toEqual([17, 31, 23, 25]) // the patches beside the hive
     expect(nextPathSteps(s, h, [23])).toEqual([]) // one patch at first
     expect(teach(s, 24, 'longer-paths').ok).toBe(true)
-    expect(hivePaths(h)).toEqual([[25]]) // a drawn path stays as it was
+    expect(hivePaths(s, h)).toEqual([[25]]) // a drawn path stays as it was
     expect(nextPathSteps(s, h, [23])).toEqual([16, 30, 22]) // beside the last one, never the hive
     expect(setBeePath(s, 24, 0, [23, 22]).ok).toBe(true)
     expect(bee(s)).toMatchObject({ stop: 0 })
     expect(bee(s).bag).toBeUndefined()
-    expect(beeRoute(h, bee(s))).toEqual([23, 22, 23, 24])
-    expect(pathName(h, bee(s).path)).toBe('2 patches')
+    expect(beeRoute(s, h, bee(s))).toEqual([23, 22, 23, 24])
+    expect(pathName(s, h, bee(s).path)).toBe('2 patches')
     expect(setBeePath(s, 24, 0, [23, 22]).ok).toBe(false) // already on it
     expect(setBeePath(s, 24, 0, [23, 22, 21]).ok).toBe(false) // more than its paths take
     expect(setBeePath(s, 24, 0, [22, 21]).ok).toBe(false) // not out from the hive
@@ -1380,7 +1365,7 @@ describe('hive skills', () => {
     h.skills['longer-paths'] = 2
     // Up, right, down: beside the hive again, then straight in.
     expect(setBeePath(s, 24, 0, [17, 18, 25]).ok).toBe(true)
-    expect(beeRoute(h, bee(s))).toEqual([17, 18, 25, 24])
+    expect(beeRoute(s, h, bee(s))).toEqual([17, 18, 25, 24])
     tick(s, 2 * BEE_LEG_SECONDS, Infinity, luck)
     expect(seedOff(s, 18)).toMatchObject({ parents: ['white-rose', 'red-rose'] })
     expect(seedOff(s, 17)).toBeUndefined()
@@ -1497,7 +1482,7 @@ describe('hive skills', () => {
     s.plots[24] = { id: 90, species: 'common-daisy', growth: 1, boost: { power: 5 }, watered: true } as GameState['plots'][number]
     expect(toGrowingPaths(s)).toBe(150_000)
     expect(s.hives[0].skills).toEqual({ comb: 1, 'longer-paths': 1 })
-    expect(hivePaths(s.hives[0] as unknown as Hive)).toEqual([[24, 25]])
+    expect(hivePaths(s as unknown as GameState, s.hives[0] as unknown as Hive)).toEqual([[24, 25]])
     expect(s.can).toBeUndefined()
     expect(s.honey).toBe(150_005)
     expect(s.plots[24]).toEqual({ id: 90, species: 'common-daisy', growth: 1, tended: true }) // a watered sprout still turns Gerbera
@@ -2379,7 +2364,7 @@ describe('old saves', () => {
     expect(s.version).toBe(27)
     expect('storage' in s).toBe(false)
     const at = s.plots.findIndex((f) => f?.id === 70)
-    expect(hivePaths(s.hives[0]).flat()).not.toContain(at)
+    expect(hivePaths(s, s.hives[0]).flat()).not.toContain(at)
     expect([0, 6, 42, 48]).toContain(at) // a far corner
     // With no free patch, a stored flower becomes a seed, even past the bag's size.
     const t = garden() as GameState & { storage?: Flower[] }
@@ -2685,7 +2670,7 @@ describe('how a species is found', () => {
     expect(howFound('black-baccara')).toEqual([
       'A Red Rose ringed by four Dog Roses turns black once it has brought down all four.',
     ])
-    expect(howFound('regal-lily')[0]).toBe('Cross Stargazer Lily with Easter Lily.')
+    expect(howFound('regal-lily')).toEqual(['Every Stargazer Lily, grown from a seed bred from two Stargazer Lilies, that blooms between four lilies of different kinds, with a bee coming to it out of each.'])
     expect(howFound('darwins-orchid')[0]).toMatch(/, with rich pollen from a bed\.$/)
     expect(howFound('dog-rose')).toEqual(['Its seeds start to drift in from the meadow once you have found every flower of the tulip family.'])
     expect(howFound('rembrandt-tulip')).toEqual([
@@ -2763,15 +2748,15 @@ describe('a quieter garden', () => {
   it('beds form only from the orchid chapter on', () => {
     const bed: Record<number, [SpeciesId, boolean]> = { 23: ['dog-rose', true], 24: ['dog-rose', true], 29: ['dog-rose', true], 30: ['dog-rose', true] }
     const s = field(bed)
-    s.codex = SPECIES.filter((x) => !['iris', 'lily', 'orchid'].includes(x.family)).map((x) => x.id) // the irises to find
-    expect(currentChapter(s)).toBe('iris')
+    s.codex = SPECIES.filter((x) => !['iris', 'lily', 'orchid'].includes(x.family)).map((x) => x.id) // the lilies to find
+    expect(currentChapter(s)).toBe('lily')
     expect(bedsOpen(s)).toBe(false)
     expect(bedsOn(s)).toEqual([])
     expect(plotNectar(s)[23]).toBeCloseTo(honeyPerSecond('dog-rose') * NECTAR_SECONDS)
-    s.codex.push(...speciesIn('iris').map((x) => x.id))
-    expect(currentChapter(s)).toBe('lily')
-    expect(bedsOn(s)).toEqual([])
     s.codex.push(...speciesIn('lily').map((x) => x.id))
+    expect(currentChapter(s)).toBe('iris')
+    expect(bedsOn(s)).toEqual([])
+    s.codex.push(...speciesIn('iris').map((x) => x.id))
     expect(currentChapter(s)).toBe(BED_CHAPTER)
     expect(bedsOn(s)).toHaveLength(1)
     expect(plotNectar(s)[23]).toBeCloseTo(5 * honeyPerSecond('dog-rose') * NECTAR_SECONDS)
@@ -2848,7 +2833,7 @@ describe('a quieter garden', () => {
     expect(h.skills).toEqual({ 'worker-bee': 1, 'longer-paths': 3, 'more-bees': 2 })
     expect(h.cells).toEqual(['worker-bee-1', 'longer-paths-1', 'longer-paths-2', 'longer-paths-3', 'more-bees-1', 'more-bees-2'])
     expect(h.bees.map((b) => b.path)).toEqual([[17, 10, 3], [25, 18, 17], [23]])
-    expect(pathCloses(h, h.bees[1].path)).toBe(true)
+    expect(pathCloses(s, h, h.bees[1].path)).toBe(true)
   })
 
   it('a new flower waits for its pop-up to be clicked away, also one that bloomed while the game was closed', () => {
@@ -3131,6 +3116,11 @@ describe('the sunbeam of the irises', () => {
   type Board = { from: SpeciesId; to: SpeciesId; at: number; flowers: [number, SpeciesId, number?][]; bees?: number[][] }
   /** One garden that solves each iris. */
   const BOARDS: Board[] = [
+    { from: 'madonna-lily', to: 'easter-lily', at: 0, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily']], bees: [[17, 0]] },
+    { from: 'easter-lily', to: 'tiger-lily', at: 22, flowers: [[21, 'easter-lily'], [27, 'easter-lily']], bees: [[25, 26, 27, 22, 23]] },
+    { from: 'tiger-lily', to: 'stargazer-lily', at: 48, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [7, 'easter-lily'], [47, 'easter-lily']], bees: [[17, 0, 7, 48]] },
+    { from: 'stargazer-lily', to: 'regal-lily', at: 8, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [9, 'easter-lily'], [25, 'easter-lily'], [15, 'tiger-lily'], [31, 'tiger-lily'], [7, 'stargazer-lily'], [23, 'stargazer-lily']], bees: [[17, 8], [25, 8], [31, 8], [23, 8]] },
+    { from: 'regal-lily', to: 'golden-rayed-lily', at: 43, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [0, 'easter-lily'], [6, 'easter-lily'], [13, 'tiger-lily'], [47, 'tiger-lily'], [42, 'stargazer-lily'], [48, 'stargazer-lily']], bees: [[17, 0, 13, 48, 43]] },
     { from: 'yellow-flag', to: 'japanese-iris', at: 39, flowers: [[11, 'yellow-flag', 0]] },
     { from: 'japanese-iris', to: 'dutch-iris', at: 39, flowers: [[11, 'yellow-flag', 0], [25, 'blue-daisy']] },
     { from: 'dutch-iris', to: 'gladwyn-iris', at: 10, flowers: [[14, 'yellow-flag', 0], [19, 'red-tulip']], bees: [[17, 10]] },
@@ -3161,7 +3151,7 @@ describe('the sunbeam of the irises', () => {
   /** Plant a seed bred from two of `from`, nearly grown, and let it bloom. */
   function bloom(s: GameState, at: number, from: SpeciesId, parents: [SpeciesId, SpeciesId] | null = [from, from]) {
     s.plots[at] = { id: s.nextId++, species: from, growth: growthNeeded(from) * (1 - 1e-12), ...(parents ? { parents } : {}) }
-    tick(s, 1 + growthNeeded(from) * 1e-11, Infinity, noLuck)
+    tick(s, 1 + growthNeeded(from) * 1e-11, 1, noLuck)
     return s.plots[at]!.species
   }
 
@@ -3251,10 +3241,55 @@ describe('the sunbeam of the irises', () => {
     expect(as('spanish-iris', [0, ['red']], [2, ['blue']])).toBe('spanish-iris')
   })
 
+  it('two lilies of a kind are one place to a bee', () => {
+    const s = lay([[17, 'madonna-lily'], [1, 'madonna-lily']], [[17, 10, 3]])
+    const h = s.hives[0]
+    const b = h.bees[0]
+    expect(beeRoute(s, h, b)).toEqual([17, 1, 17, 24]) // the door cuts its old path: 10 is not beside where it comes out
+    expect(nextPathSteps(s, h, [17]).sort((x, y) => x - y)).toEqual([0, 2, 8])
+    expect(setBeePath(s, 24, 0, [17, 10]).ok).toBe(false)
+    expect(setBeePath(s, 24, 0, [17, 0, 7]).ok).toBe(true)
+    expect(beeFlight(s, h, b).map((x) => x.at)).toEqual([17, 1, 0, 7, 0, 1, 17, 24]) // and back through it
+    expect(beeFlight(s, h, b).map((x) => x.hop)).toEqual([false, true, false, false, false, false, true, false])
+    expect(pathName(s, h, b.path)).toBe('3 patches') // a door takes one step
+    const seen: number[] = []
+    for (let k = 0; k < 64; k++) {
+      tick(s, 0.1, Infinity, noLuck)
+      const at = beeTarget(s, h, b)
+      if (seen.at(-1) !== at) seen.push(at)
+    }
+    expect(seen).toEqual([17, 1, 0]) // two legs, and hardly any time in between
+    s.plots[1] = null
+    expect(beeRoute(s, h, b)).toEqual([17, 24]) // no twin, no door
+    // Of three, the two oldest; a growing one is no door.
+    s.plots[40] = { id: 900, species: 'madonna-lily', growth: growthNeeded('madonna-lily') }
+    s.plots[41] = { id: 901, species: 'madonna-lily', growth: growthNeeded('madonna-lily') }
+    expect([...doorsOn(s)]).toEqual([[17, 40], [40, 17]])
+    s.plots[40]!.growth = 1
+    expect(doorsOn(s).get(17)).toBe(41)
+    // Out on one side and home on the other: a loop.
+    const r = lay([[21, 'easter-lily'], [27, 'easter-lily']], [[25, 26, 27, 22, 23]])
+    expect(beeRoute(r, r.hives[0], r.hives[0].bees[0])).toEqual([25, 26, 27, 21, 22, 23, 24])
+  })
+
+  it('no long path alone does what a lily wants', () => {
+    const far = (p: number[]) => {
+      const s = lay([], [p])
+      s.hives[0].skills['longer-paths'] = 11
+      return s
+    }
+    expect(bloom(far([17, 10, 3, 2, 1, 0]), 0, 'madonna-lily')).toBe('madonna-lily')
+    expect(bloom(far([25, 26, 27, 20, 19, 18, 17]), 26, 'easter-lily')).toBe('easter-lily')
+    expect(bloom(far([17, 10, 3, 2, 1, 0]), 0, 'tiger-lily')).toBe('tiger-lily')
+    // Four kinds round it, but two bees share a side.
+    const court = BOARDS.find((b) => b.to === 'regal-lily')!
+    expect(bloom(lay(court.flowers, [[17, 8], [25, 8], [31, 8], [17, 8]]), 8, 'stargazer-lily')).toBe('stargazer-lily')
+  })
+
   it('a bee takes the colour of the light it flies through, until other light or home', () => {
     const s = lay([[14, 'yellow-flag', 0], [17, 'golden-marguerite'], [19, 'red-tulip']], [[25, 18, 17, 16, 9]])
     const h = s.hives[0]
-    const worn = () => beeColours(h, h.bees[0], dyeAt(s)).map((c) => c.join())
+    const worn = () => beeColours(s, h, h.bees[0], dyeAt(s)).map((c) => c.join())
     // Out over red then yellow light, back over them the other way round, and clean again from home.
     expect(worn()).toEqual(['', '', 'red', 'red', 'yellow', 'yellow', 'yellow', 'yellow', 'red', 'red'])
     expect(dyeAt(s).get(17)).toBeUndefined() // the Golden Marguerite changes the light: no colour to take there

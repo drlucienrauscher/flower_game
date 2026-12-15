@@ -1,11 +1,11 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
-import {
+import { type Stop,
   bedsFrom, isTudorSeed,
   FAMILIES, SPECIES, bloomAs, breed as breedSpecies, canBecome, family, familyOf, isBroken, species, type FamilyId, type Rng, type SpeciesId,
   type Surroundings,
 } from './species'
-import {
+import { DOOR_SECONDS,
   BASE_GROWTH_RATE, CATCH_REACH, MOST_PUFFS, SEED_BAG_SIZE, FIELD_CELLS, FIELD_SIDE, GOLDEN_CHANCE, GOLDEN_HONEY,
   BREAK_SECONDS, BIZARRE_ROAD, BURST_PIECES, BURST_SPREAD, SHIMMER_FILL, SHIMMER_FLOW, SHIMMER_MORE, SWIFT_SPEED, SWIFT_WORTH, FILL_SECONDS, fillTimes, FIRST_SEED_SECONDS, flowerLevel, NECTAR_SECONDS, NEW_FAMILY_CHANCE, 
   PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, THORN_POLLEN, ROSES, ROSE_HOLD, FIGHT_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
@@ -475,9 +475,9 @@ export function dyeAt(state: GameState): Map<number, Colour[]> {
  * coloured light it flew through since it left home. It visits a flower before that patch's own
  * light colours it. Worked out from the garden as it stands, so nothing is remembered.
  */
-export function beeColours(hive: Hive, bee: Bee, dye: Map<number, Colour[]>): Colour[][] {
+export function beeColours(state: GameState, hive: Hive, bee: Bee, dye: Map<number, Colour[]>): Colour[][] {
   let worn: Colour[] = []
-  return beeRoute(hive, bee).map((at) => {
+  return beeRoute(state, hive, bee).map((at) => {
     const arriving = worn
     worn = dye.get(at) ?? worn
     return arriving
@@ -488,8 +488,8 @@ export function beeColours(hive: Hive, bee: Bee, dye: Map<number, Colour[]>): Co
 function beeColoursAt(state: GameState, index: number): Colour[][][] {
   const dye = dyeAt(state)
   return state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep).map((bee) => {
-    const route = beeRoute(hive, bee)
-    return beeColours(hive, bee, dye).filter((_, k) => route[k] === index)
+    const route = beeRoute(state, hive, bee)
+    return beeColours(state, hive, bee, dye).filter((_, k) => route[k] === index)
   })).filter((visits) => visits.length)
 }
 
@@ -521,7 +521,9 @@ function surroundings(state: GameState, index: number): Surroundings {
   const parents = state.plots[index]?.parents
   const light = () => sunlight(state).filter((r) => r.at === index)
   const bees = () => beeColoursAt(state, index)
-  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, bees, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+  const flights = () => state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep)
+    .map((bee) => ({ home: hive.at, stops: beeFlight(state, hive, bee) }))).filter((x) => x.stops.some((y) => y.at === index))
+  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, bees, flights, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
 /**
@@ -1049,25 +1051,66 @@ export function besidePatch(a: number, b: number): boolean {
   return Math.abs(Math.floor(a / FIELD_SIDE) - Math.floor(b / FIELD_SIDE)) + Math.abs((a % FIELD_SIDE) - (b % FIELD_SIDE)) === 1
 }
 
-/** The patches a bee visits on its path, in order (as many as the hive's paths take). */
-export const pathCells = (hive: Hive, p: BeePath): number[] => p.slice(0, pathMax(hive))
+/**
+ * The doors open on the field: each patch of a pair of lilies to its twin's. Two lilies of a kind in
+ * bloom are one place to a bee; of more, the two oldest.
+ */
+export function doorsOn(state: GameState): Map<number, number> {
+  const kinds = new Map<SpeciesId, number[]>()
+  state.plots.forEach((f, i) => {
+    if (f && familyOf(f.species) === 'lily' && isMature(f)) kinds.set(f.species, [...(kinds.get(f.species) ?? []), i])
+  })
+  const out = new Map<number, number>()
+  for (const at of kinds.values()) {
+    if (at.length < 2) continue
+    const [a, b] = at.sort((x, y) => state.plots[x]!.id - state.plots[y]!.id)
+    out.set(a, b).set(b, a)
+  }
+  return out
+}
+
+/**
+ * The steps a bee's path takes as the garden stands: the patch it flies to, and the one it goes on
+ * from, the twin's if that is a lily with a door (see doorsOn). As many as the hive's paths take;
+ * where a door opening or closing has cut the path, the bee turns round.
+ */
+export function pathSteps(state: GameState, hive: Hive, p: BeePath): { at: number; out: number }[] {
+  const doors = doorsOn(state)
+  const used = new Set([hive.at])
+  const steps: { at: number; out: number }[] = []
+  let from = hive.at
+  for (const at of p.slice(0, pathMax(hive))) {
+    if (used.has(at) || !besidePatch(from, at)) break
+    const out = doors.get(at) ?? at
+    used.add(at).add(out)
+    steps.push({ at, out })
+    from = out
+  }
+  return steps
+}
+
+/** The patches a bee visits on its way out, in order, both ends of every door among them. */
+export const pathCells = (state: GameState, hive: Hive, p: BeePath): number[] =>
+  pathSteps(state, hive, p).flatMap(({ at, out }) => (at === out ? [at] : [at, out]))
 
 /** Whether a path ends beside the hive, so the bee flies straight home round a loop. */
-export function pathCloses(hive: Hive, p: BeePath): boolean {
-  const cells = pathCells(hive, p)
+export function pathCloses(state: GameState, hive: Hive, p: BeePath): boolean {
+  const cells = pathCells(state, hive, p)
   return cells.length > 1 && besidePatch(cells[cells.length - 1], hive.at)
 }
 
 /** A path's name, as the player sees it: "3 patches" or "4 patches, loop". */
-export function pathName(hive: Hive, p: BeePath): string {
-  const n = pathCells(hive, p).length
-  return `${n} patch${n === 1 ? '' : 'es'}${pathCloses(hive, p) ? ', loop' : ''}`
+export function pathName(state: GameState, hive: Hive, p: BeePath): string {
+  const n = pathSteps(state, hive, p).length
+  return `${n} patch${n === 1 ? '' : 'es'}${pathCloses(state, hive, p) ? ', loop' : ''}`
 }
 
-/** The patches the next step of a path being drawn may take: beside its last (or the hive), new, no hive. */
+/** The patches the next step of a path being drawn may take: beside where its last comes out (or the hive), new, no hive. */
 export function nextPathSteps(state: GameState, hive: Hive, draft: BeePath): number[] {
-  if (draft.length >= pathMax(hive)) return []
-  return orthogonalNeighbors(draft.length ? draft[draft.length - 1] : hive.at).filter((i) => !hiveOn(state, i) && !draft.includes(i))
+  const steps = pathSteps(state, hive, draft)
+  if (draft.length >= pathMax(hive) || steps.length < draft.length) return []
+  return orthogonalNeighbors(steps.length ? steps[steps.length - 1].out : hive.at)
+    .filter((i) => !hiveOn(state, i) && !steps.some((x) => x.at === i || x.out === i))
 }
 
 /**
@@ -1101,14 +1144,28 @@ export function shapedPath(at: number, p: ShapedPath, n: number): number[] {
 }
 
 /** The patches of each of a hive's bees' paths, in bee order. */
-export function hivePaths(hive: Hive): number[][] {
-  return hive.bees.map((bee) => pathCells(hive, bee.path))
+export function hivePaths(state: GameState, hive: Hive): number[][] {
+  return hive.bees.map((bee) => pathCells(state, hive, bee.path))
 }
 
-/** Where a bee flies, stop by stop: out along its path, then straight home if it closes, else back the way it came. */
-export function beeRoute(hive: Hive, bee: Bee): number[] {
-  const path = pathCells(hive, bee.path)
-  return pathCloses(hive, bee.path) ? [...path, hive.at] : [...path, ...path.slice(0, -1).reverse(), hive.at]
+/** A bee's flight, stop by stop: out along its path, then straight home if it closes, else back the way it came. */
+export function beeFlight(state: GameState, hive: Hive, bee: Bee): Stop[] {
+  const out: Stop[] = pathSteps(state, hive, bee.path)
+    .flatMap(({ at, out }) => [{ at, hop: false }, ...(at === out ? [] : [{ at: out, hop: true }])])
+  const back = pathCloses(state, hive, bee.path) ? [] : out.slice(0, -1).map(({ at }, k) => ({ at, hop: out[k + 1].hop })).reverse()
+  return [...out, ...back, { at: hive.at, hop: false }]
+}
+
+/** The patches of a bee's flight, in order (see beeFlight). */
+export const beeRoute = (state: GameState, hive: Hive, bee: Bee): number[] => beeFlight(state, hive, bee).map((x) => x.at)
+
+/** Seconds a bee takes to a stop of its flight: a leg, or next to nothing through a lily. */
+const stopSeconds = (hive: Hive, stop: Stop) => (stop.hop ? Math.min(DOOR_SECONDS, legSeconds(hive)) : legSeconds(hive))
+
+/** When a bee reaches each stop of a flight, in seconds from home; the last is the whole trip. */
+function stopTimes(hive: Hive, flight: Stop[]): number[] {
+  let t = 0
+  return flight.map((x) => (t += stopSeconds(hive, x)))
 }
 
 /**
@@ -1120,9 +1177,10 @@ export function beeRoute(hive: Hive, bee: Bee): number[] {
  */
 export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar = plotNectar(state)): number {
   if (bee.asleep) return 0
-  const route = beeRoute(hive, bee)
-  const leg = legSeconds(hive)
-  const trip = route.length * leg
+  const flight = beeFlight(state, hive, bee)
+  const route = flight.map((x) => x.at)
+  const times = stopTimes(hive, flight)
+  const trip = times[times.length - 1]
   // Fly some trips (the route ends at home): each flower full again since its last visit gives its
   // pollen, and the basket keeps the newest. After a few to settle, a trip brings home the average.
   const taken = new Map<number, number>()
@@ -1137,7 +1195,7 @@ export function beeHoneyPerMinute(state: GameState, hive: Hive, bee: Bee, nectar
     const bag: number[] = []
     route.forEach((at, k) => {
       if (at === hive.at || !nectar[at]) return
-      const now = t * trip + (k + 1) * leg
+      const now = t * trip + times[k]
       const last = taken.get(at)
       if (last !== undefined && now - last < fills[k] - 1e-9) return
       taken.set(at, now)
@@ -1161,8 +1219,8 @@ export function honeyPerMinute(state: GameState): number {
 }
 
 /** The patch a bee is flying to right now. */
-export function beeTarget(hive: Hive, bee: Bee): number {
-  const route = beeRoute(hive, bee)
+export function beeTarget(state: GameState, hive: Hive, bee: Bee): number {
+  const route = beeRoute(state, hive, bee)
   return route[bee.stop % route.length]
 }
 
@@ -1206,7 +1264,7 @@ export function setBeePath(state: GameState, at: number, k: number, cells: BeePa
   bee.stop = 0
   bee.left = legSeconds(hive)
   dropPollen(bee)
-  return done(`Bee ${k + 1} now flies ${pathName(hive, bee.path)}.`)
+  return done(`Bee ${k + 1} now flies ${pathName(state, hive, bee.path)}.`)
 }
 
 /**
@@ -1307,8 +1365,6 @@ function beeArrives(state: GameState, hive: Hive, bee: Bee, at: number, later: n
     pollinate(state, hive, f, at, bee.dust, later, rng)
     delete bee.dust
   }
-  // Lily pollen stains: a bee carrying it keeps it past flowers of other families, and takes none of theirs.
-  if (staining(bee, f.species)) return
   // It only takes pollen a flower has: none while it is filling.
   if (!ready) return
   const worth = pollenWorth(state, at)
@@ -1439,7 +1495,7 @@ export const gardenFill = (state: GameState, id: SpeciesId) => flowerFill(state.
 
 /** Patches some awake bee flies over: Quick fill only speeds flowers there. */
 export const onBeePaths = (state: GameState) =>
-  new Set(state.hives.flatMap((h) => h.bees.filter((b) => !b.asleep).flatMap((b) => beeRoute(h, b))))
+  new Set(state.hives.flatMap((h) => h.bees.filter((b) => !b.asleep).flatMap((b) => beeRoute(state, h, b))))
 
 /** Seconds the flower on a patch takes to fill: with the hive's Quick fill only on a bee's path. */
 export const plotFill = (state: GameState, at: number, paths = onBeePaths(state)) =>
@@ -1473,16 +1529,16 @@ function beeVisits(state: GameState, at: number) {
   let visits = 0 // a second
   let rest = 1 // share of the time no bee's spurt runs
   for (const hive of state.hives) {
-    const leg = legSeconds(hive)
     for (const bee of hive.bees) {
       if (bee.asleep) continue
-      const route = beeRoute(hive, bee)
-      const stops = route.flatMap((x, k) => (x === at ? [k] : []))
+      const flight = beeFlight(state, hive, bee)
+      const times = stopTimes(hive, flight)
+      const stops = flight.flatMap((x, k) => (x.at === at ? [times[k]] : []))
       if (!stops.length) continue
-      const trip = route.length * leg
+      const trip = times[times.length - 1]
       visits += stops.length / trip
       // Each visit's spurt runs its time, or until the next visit starts it afresh.
-      const spurting = stops.reduce((sum, k, n) => sum + Math.min(spurtSeconds(hive), ((stops[n + 1] ?? stops[0] + route.length) - k) * leg), 0)
+      const spurting = stops.reduce((sum, t, n) => sum + Math.min(spurtSeconds(hive), (stops[n + 1] ?? stops[0] + trip) - t), 0)
       rest *= 1 - spurting / trip
     }
   }
@@ -2008,17 +2064,14 @@ function fillFlowers(state: GameState, dt: number, grownAt: number[], rng: Rng) 
   })
 }
 
-/** Lily pollen stains: a bee carrying it keeps it past flowers of other families, taking none of theirs. */
-const staining = (bee: Bee, next: SpeciesId) =>
-  familyOf(next) !== 'lily' && !!bee.dust && familyOf(bee.dust.species) === 'lily'
-
 /**
  * Fly every bee of every hive for dt seconds, arrival by arrival in time order (so bees sharing
  * patches see each other's work, and offline time counts too). Each bee keeps flying the path the
  * player gave it (setBeePath()).
  */
 function flyBees(state: GameState, dt: number, rng: Rng) {
-  const bees = state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep).map((bee) => ({ hive, bee })))
+  // Nothing blooms or moves while they fly, so every flight stays as it is.
+  const bees = state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep).map((bee) => ({ hive, bee, flight: beeFlight(state, hive, bee) })))
   let time = dt
   for (let n = 0; n < 1_000_000 && bees.length; n++) {
     const next = bees.reduce((a, b) => (b.bee.left < a.bee.left ? b : a))
@@ -2026,15 +2079,11 @@ function flyBees(state: GameState, dt: number, rng: Rng) {
     if (wait > time) break
     time -= wait
     for (const { bee } of bees) bee.left -= wait
-    const { hive, bee } = next
-    const route = beeRoute(hive, bee)
-    const at = route[bee.stop % route.length]
+    const { hive, bee, flight } = next
+    const { at } = flight[bee.stop % flight.length]
     beeArrives(state, hive, bee, at, time, rng, dt - time)
-    bee.stop = (bee.stop + 1) % route.length
-    if (at === hive.at) {
-      bee.stop = 0
-    }
-    bee.left = legSeconds(hive)
+    bee.stop = at === hive.at ? 0 : (bee.stop + 1) % flight.length
+    bee.left = stopSeconds(hive, flight[bee.stop])
   }
   for (const { bee } of bees) bee.left = Math.max(0, bee.left - time)
 }

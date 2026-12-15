@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, pathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
 import { toBreakChapter, toDrawnPaths, toQuietGarden, toSteppedFlowers, toTendingClusters, toChapterLadder, withMeadowSeeds, withoutGoneSkills,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
@@ -289,7 +289,7 @@ export function stopPath() {
 export function pathClick(i: number) {
   const hive = pathDraft.hive !== null ? hiveOn(game, pathDraft.hive) : undefined
   if (!hive) return
-  const at = pathDraft.cells.indexOf(i)
+  const at = pathSteps(game, hive, pathDraft.cells).findIndex((x) => x.at === i || x.out === i)
   if (at >= 0) pathDraft.cells = pathDraft.cells.slice(0, at)
   else if (nextPathSteps(game, hive, pathDraft.cells).includes(i)) pathDraft.cells = [...pathDraft.cells, i]
 }
