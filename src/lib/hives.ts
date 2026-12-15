@@ -74,7 +74,7 @@ export const TENDING_CLUSTERS: { id: HiveSkillId; steps: [level: number, price: 
   // Semper Augustus; the Dog Rose and the White Rose, the two that grow from seed over and over (the other
   // roses come out of fights); the Blue Rose; then one for about every two flowers, until those chapters are worked out.
   { id: 'royal-tending', steps: [[7, 7e10], [7.25, 2.5e11], [7.75, 1.5e12], [8.5, 1.5e13], [9.25, 1.5e14]] },
-  { id: 'golden-tending', steps: [[10.2, 3e15], [11.4, 1.5e17], [12.6, 8e18], [13.95, 7e20]] },
+  { id: 'golden-tending', steps: [[10.2, 3e15], [11.5, 2.5e17], [13, 4e19], [14.57, 8e21]] },
 ]
 /** Seconds of growth spurts a flower takes to bloom with the tending cell meant for it, off the warm ground. */
 export const SPURTS_TO_BLOOM = 60

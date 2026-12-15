@@ -3,12 +3,11 @@
   // Beyond the field's edge it fades in and out.
   import { FIELD_SIDE } from './economy'
   import { sunlight } from './game'
-  import { beamsOf, STEP, type Colour, type Way } from './light'
+  import { beamsOf, HUES, STEP, type Colour, type Way } from './light'
   import { game } from './store.svelte'
 
   let { tile, gap }: { tile: number; gap: number } = $props()
 
-  const HUES: Record<Colour | 'white', string> = { white: '#fffefa', red: '#ff4a6a', yellow: '#fbd468', blue: '#9cc4ea' }
   /** The light's layers, from its faint edge to its brighter middle: how wide, and how strong (white light more, or the grass turns it green). */
   const LAYERS = [{ wide: 36, strength: 0.16, white: 0.24 }, { wide: 27, strength: 0.2, white: 0.32 }, { wide: 18, strength: 0.24, white: 0.44 }]
   /** How far light reaches past the field's edge, fading all the way. */

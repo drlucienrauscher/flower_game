@@ -8,6 +8,11 @@ import type { SpeciesId } from './species'
 export type Colour = 'red' | 'yellow' | 'blue'
 export const COLOURS: Colour[] = ['red', 'yellow', 'blue']
 
+/** How each colour of light is drawn. */
+export const HUES: Record<Colour | 'white', string> = { white: '#fffefa', red: '#ff4a6a', yellow: '#fbd468', blue: '#9cc4ea' }
+/** The glow of a bee that flew through it: stronger, as it is small. */
+export const GLOWS: Record<Colour, string> = { red: '#ff1f4b', yellow: '#ffe838', blue: '#35a0ff' }
+
 /** The flowers that colour the light passing through them. */
 export const TINTS: Partial<Record<SpeciesId, Colour>> = {
   'red-tulip': 'red', 'red-rose': 'red',

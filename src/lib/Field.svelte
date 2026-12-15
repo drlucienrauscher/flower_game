@@ -11,10 +11,11 @@
   import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
   import {
-    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeRoute, beeTarget, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
   import { family, familyOf } from './species'
+  import { GLOWS, type Colour } from './light'
   import { act, game, pathDraft, pickedBee } from './store.svelte'
 
   let {
@@ -87,6 +88,10 @@
     const y = (Math.floor(a / FIELD_SIDE) + Math.floor(b / FIELD_SIDE)) / 2
     return `${spotStyle(x, y, 21, 9)}; --turn: ${b - a === 1 ? 0 : 90}deg`
   }
+  /** A bee that flew through coloured light glows in it (see beeColours). */
+  const dye = $derived(dyeAt(game))
+  const glowOf = (colours: Colour[]) =>
+    colours.map((c) => `drop-shadow(0 0 2px ${GLOWS[c]}) drop-shadow(0 0 4px ${GLOWS[c]}) drop-shadow(0 0 9px ${GLOWS[c]})`).join(' ')
   /** Every bee, drawn over the patch it is flying to, facing left when that lies left of its last stop. */
   const bees = $derived(
     game.hives.flatMap((hive) =>
@@ -95,7 +100,7 @@
         const route = beeRoute(hive, bee)
         const target = beeTarget(hive, bee)
         const from = route[(bee.stop - 1 + route.length) % route.length]
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(hive, bee, dye)[bee.stop % route.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
@@ -352,7 +357,7 @@
         class:left={b.left}
         class:picked={pickedBee.hive === b.hive && pickedBee.k === b.k}
         class:clickable={!busy}
-        style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s"
+        style="{beeSpot(b.target, b.k)}; --leg: {b.leg}s{b.glow ? `; filter: ${b.glow}` : ''}"
         title="Bee {b.k + 1}: click to see its path"
         aria-label="Bee {b.k + 1} of a hive: see its path"
         tabindex={busy ? -1 : 0}

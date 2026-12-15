@@ -77,6 +77,7 @@ export type SpeciesId =
   | 'dog-rose' | 'red-rose' | 'white-rose' | 'tudor-rose' | 'black-baccara' | 'blue-rose'
   | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
   | 'netted-iris' | 'copper-iris' | 'siberian-iris' | 'mourning-iris' | 'spanish-iris'
+  | 'gladwyn-iris' | 'hungarian-iris' | 'peacock-iris'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
 
@@ -117,6 +118,8 @@ export type Condition =
   | { kind: 'cross'; beams: [Colour[], Colour[]] }
   /** Beams meet on it from two opposite sides, each with all of these colours. No colours means white. */
   | { kind: 'facing'; colours: Colour[] }
+  /** For each of these colours, a bee of its own visits it wearing that colour and no other (see beeColours). */
+  | { kind: 'bees'; colours: Colour[] }
 
 export interface Sport {
   to: SpeciesId
@@ -293,10 +296,28 @@ export const SPECIES: Species[] = [
     id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 2,
     lore: 'Deep sapphire, with a single flame of gold on every petal. Its wild forebears set the hills of Spain and North Africa alight, until growers in Holland braided them into one flower.',
     clue: 'She slept in the lowlands till morning came through\nlike the light in a window of sapphire blue.',
-    sports: [{ to: 'blue-flag', when: { kind: 'cross', beams: [[], []] }, bred: ['dutch-iris', 'dutch-iris'] }],
+    sports: [{ to: 'gladwyn-iris', when: { kind: 'bees', colours: ['red'] }, bred: ['dutch-iris', 'dutch-iris'] }],
   },
   {
-    id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 2,
+    id: 'gladwyn-iris', family: 'iris', name: 'Gladwyn Iris', tier: 2,
+    lore: 'When winter has emptied the woods, its pods split open and pour out seeds of blazing scarlet. They glow through frost and snow for months, like embers in a dead fire.',
+    clue: 'A guest with an ember still caught in her fur\ncomes in from the glow, and he wakens for her.',
+    sports: [{ to: 'hungarian-iris', when: { kind: 'bees', colours: ['red', 'yellow'] }, bred: ['gladwyn-iris', 'gladwyn-iris'] }],
+  },
+  {
+    id: 'hungarian-iris', family: 'iris', name: 'Hungarian Iris', tier: 2,
+    lore: 'Golden sails over wine-dark veins, blazing on the steppe since before there were gardens. Almost every bronze, copper and crimson iris ever bred carries its fire.',
+    clue: 'One guest brings her ember, another brings gold:\nshe blooms on the plain when both tales have been told.',
+    sports: [{ to: 'peacock-iris', when: { kind: 'bees', colours: ['red', 'yellow', 'blue'] }, bred: ['hungarian-iris', 'hungarian-iris'] }],
+  },
+  {
+    id: 'peacock-iris', family: 'iris', name: 'Peacock Iris', tier: 3,
+    lore: 'Every petal carries a peacock\'s eye, a blue that shifts to green as you move. It grows wild only at the very tip of Africa, on the last scraps of flowering veld below the mountains of the Cape.',
+    clue: 'Three guests come in ember, in gold and in sea:\nhe paints his great eye from the robes of all three.',
+    sports: [{ to: 'blue-flag', when: { kind: 'cross', beams: [[], []] }, bred: ['peacock-iris', 'peacock-iris'] }],
+  },
+  {
+    id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 3,
     lore: 'Rivers of violet run down its petals to a shore of gold. It carries the name of Iris, goddess of the rainbow, who ran between heaven and earth along an arch of colours.',
     clue: 'Two roads of white morning run over the fen:\nshe stands where they meet and go parting again.',
     sports: [{ to: 'netted-iris', when: { kind: 'facing', colours: [] }, bred: ['blue-flag', 'blue-flag'] }],
@@ -438,7 +459,7 @@ export interface Hybrid {
 }
 
 /** The chapter that brings flower beds: none form before it, and from it on hybrids need a bed's rich pollen. */
-export const BED_CHAPTER: FamilyId = 'lily'
+export const BED_CHAPTER: FamilyId = 'orchid'
 const chapterOf = (f: FamilyId) => FAMILIES.findIndex((x) => x.id === f)
 /** Whether beds form while this chapter is played. */
 export const bedsFrom = (f: FamilyId) => chapterOf(f) >= chapterOf(BED_CHAPTER)
@@ -495,6 +516,8 @@ export interface Surroundings {
   tended: boolean
   /** The beams of light falling on it. */
   light?: () => LightOn[]
+  /** For each bee that visits it, the colours it wears at every visit of a trip. */
+  bees?: () => Colour[][][]
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
@@ -585,6 +608,14 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
     case 'facing': {
       const all = s.light?.() ?? []
       return all.some((a) => hasColours(a, c.colours) && all.some((b) => b.way === (a.way + 2) % 4 && hasColours(b, c.colours)))
+    }
+    case 'bees': {
+      const all = s.bees?.() ?? []
+      const wears = (visits: Colour[][], colour: Colour) => visits.some((v) => v.length === 1 && v[0] === colour)
+      // A different bee for every colour.
+      const fill = (want: Colour[], bees: Colour[][][]): boolean =>
+        !want.length || bees.some((b, k) => wears(b, want[0]) && fill(want.slice(1), bees.filter((_, j) => j !== k)))
+      return fill(c.colours, all)
     }
     case 'ring': {
       // One of each of these on its four sides, in any order.

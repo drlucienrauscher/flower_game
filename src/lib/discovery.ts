@@ -55,6 +55,8 @@ function when(c: Condition): string {
     }
     case 'facing':
       return `where two beams meet from opposite sides, both ${hues(c.colours)}`
+    case 'bees':
+      return `visited by ${either(c.colours.map((x) => `a ${x} bee`)).replace(' or ', ' and ')}, coloured by the light they fly through`
     case 'ring':
       return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }

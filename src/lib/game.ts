@@ -11,7 +11,7 @@ import {
   PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, THORN_POLLEN, ROSES, ROSE_HOLD, FIGHT_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
-import { rays, turnsOf, type Ray } from './light'
+import { COLOURS, rays, turnsOf, type Colour, type Ray } from './light'
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockChance, knockWorth, sweetMult,
@@ -454,6 +454,45 @@ export function plotNectar(state: GameState): number[] {
 export const sunlight = (state: GameState): Ray[] =>
   rays(state.plots.map((f, i) => (isHive(state, i) ? 'wall' : f && isMature(f) ? f : null)), FIELD_SIDE)
 
+/**
+ * The colours a bee takes on at each lit patch: those of the light passing through. A patch where a
+ * flower changes the light's colour gives none, and neither does white light.
+ */
+export function dyeAt(state: GameState): Map<number, Colour[]> {
+  const light = sunlight(state)
+  const changed = new Set(light.filter((r) => r.out.length && r.outColours.join() !== r.colours.join()).map((r) => r.at))
+  const out = new Map<number, Colour[]>()
+  for (const r of light) {
+    if (changed.has(r.at) || !r.colours.length) continue
+    const here = [...(out.get(r.at) ?? []), ...r.colours]
+    out.set(r.at, COLOURS.filter((c) => here.includes(c)))
+  }
+  return out
+}
+
+/**
+ * The colours a bee wears as it arrives at each stop of its route (see beeRoute): those of the last
+ * coloured light it flew through since it left home. It visits a flower before that patch's own
+ * light colours it. Worked out from the garden as it stands, so nothing is remembered.
+ */
+export function beeColours(hive: Hive, bee: Bee, dye: Map<number, Colour[]>): Colour[][] {
+  let worn: Colour[] = []
+  return beeRoute(hive, bee).map((at) => {
+    const arriving = worn
+    worn = dye.get(at) ?? worn
+    return arriving
+  })
+}
+
+/** For each bee that flies over a patch, every set of colours it brings there as its path and the light are now. */
+function beeColoursAt(state: GameState, index: number): Colour[][][] {
+  const dye = dyeAt(state)
+  return state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep).map((bee) => {
+    const route = beeRoute(hive, bee)
+    return beeColours(hive, bee, dye).filter((_, k) => route[k] === index)
+  })).filter((visits) => visits.length)
+}
+
 /** Turn an iris in bloom that bends or joins the light to its next way. True if it turned. */
 export function turnIris(state: GameState, index: number): boolean {
   const f = state.plots[index]
@@ -481,7 +520,8 @@ function surroundings(state: GameState, index: number): Surroundings {
   }
   const parents = state.plots[index]?.parents
   const light = () => sunlight(state).filter((r) => r.at === index)
-  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+  const bees = () => beeColoursAt(state, index)
+  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, bees, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
 /**
