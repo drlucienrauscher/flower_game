@@ -5,6 +5,7 @@
   import HiveSprite from './HiveSprite.svelte'
   import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
+  import Sunbeams from './Sunbeams.svelte'
   import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
   import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
   import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
@@ -334,6 +335,7 @@
         {/if}
       </div>
     {/each}
+    <Sunbeams tile={TILE} gap={GAP} />
     <svg class="paths" aria-hidden="true" width={GAP + FIELD_SIDE * (TILE + GAP)} height={GAP + FIELD_SIDE * (TILE + GAP)}>
       {#each lines as l (l.key)}
         <polyline points={l.points} />
@@ -446,9 +448,14 @@
       inset 0 -3px 0 0 #2a521f99,
       inset -3px 0 0 0 #2a521f99;
   }
-  .tile:hover,
-  .tile:focus-visible {
-    filter: brightness(1.08);
+  /* A light veil, not a filter: a filter would put the flower under the sunbeams. */
+  .tile:hover::after,
+  .tile:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 255, 220, 0.1);
+    pointer-events: none;
   }
   .tile.selected {
     box-shadow:
@@ -489,6 +496,12 @@
     }
   }
   /* Petals on the ground where a rose fell. */
+  /* Flowers and what hangs on them stand over the sunbeams. */
+  .plant,
+  .chip,
+  .pollen {
+    z-index: 1;
+  }
   .ground {
     position: absolute;
     bottom: 9px;

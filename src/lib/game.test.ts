@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  FAMILIES, canBecome, HYBRIDS, PLACEHOLDER_FAMILIES, SPECIES, WILD_SPECIES, bloomAs, breed, familyOf, findHybrid, species, speciesIn,
+  FAMILIES, canBecome, HYBRIDS, SPECIES, WILD_SPECIES, bloomAs, breed, familyOf, findHybrid, species, speciesIn,
   type SpeciesId, type Surroundings,
   type FamilyId, BED_CHAPTER,
 } from './species'
 import { HEADS } from './flowerHeads'
+import { sunlight, turnIris } from './game'
+import { beamsOf } from './light'
 import {
   bagFull, puffHoney, setBeePath, beeRoute, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, seeDiscovery, isMature, newGame, plant, hiveOn, isTaken,
@@ -175,8 +177,7 @@ describe('species data', () => {
     }
     for (const id of ['zomerschoon', 'bizarre-tulip', 'viceroy-tulip', 'semper-augustus'] as const) reachable.add(id) // by the flowing break (breakInto)
     for (const id of ['red-rose', 'white-rose', 'tudor-rose', 'black-baccara', 'blue-rose'] as const) reachable.add(id) // by fighting (fightRoses)
-    // A placeholder chapter (irises) has its flowers named, but no way to them yet.
-    expect([...reachable].sort()).toEqual(SPECIES.filter((s) => !PLACEHOLDER_FAMILIES.includes(s.family) || WILD_SPECIES.includes(s.id)).map((s) => s.id).sort())
+    expect([...reachable].sort()).toEqual(SPECIES.map((s) => s.id).sort())
   })
 
   it('every species has lore and a clue, and names are unique', () => {
@@ -3119,5 +3120,92 @@ describe('a quieter garden', () => {
     expect(seedWorth(seed())).toBeCloseTo(worth) // what its two flowers' pollen is, on average
     for (const p of s.puffs) expect(p.honey).toBeCloseTo((worth * SEED_BURST[0]) / SEED_BURST_PIECES)
     expect(s.puffs.every((p) => p.kind === 'bit')).toBe(true)
+  })
+})
+
+describe('the sunbeam of the irises', () => {
+  type Board = { from: SpeciesId; to: SpeciesId; at: number; flowers: [number, SpeciesId, number?][] }
+  /** One garden that solves each iris. */
+  const BOARDS: Board[] = [
+    { from: 'yellow-flag', to: 'blue-flag', at: 39, flowers: [[11, 'yellow-flag', 0], [25, 'blue-daisy']] },
+    { from: 'blue-flag', to: 'bearded-iris', at: 31, flowers: [[30, 'yellow-flag', 0], [34, 'blue-daisy'], [37, 'red-tulip'], [44, 'blue-flag'], [45, 'yellow-flag', 0]] },
+    { from: 'bearded-iris', to: 'dutch-iris', at: 25, flowers: [[14, 'yellow-flag', 0], [19, 'blue-daisy'], [28, 'yellow-flag', 1], [29, 'golden-marguerite']] },
+    { from: 'dutch-iris', to: 'japanese-iris', at: 29, flowers: [[1, 'bearded-iris', 2], [8, 'red-tulip'], [28, 'yellow-flag', 0], [32, 'blue-daisy'], [35, 'blue-flag'], [36, 'blue-flag']] },
+    { from: 'japanese-iris', to: 'black-iris', at: 11, flowers: [[3, 'yellow-flag', 0], [10, 'red-tulip'], [12, 'blue-daisy'], [17, 'yellow-flag', 1], [18, 'golden-marguerite'], [19, 'yellow-flag', 0]] },
+    { from: 'black-iris', to: 'florentine-iris', at: 8, flowers: [[1, 'yellow-flag', 0], [2, 'blue-flag'], [5, 'blue-daisy'], [9, 'blue-flag'], [12, 'bearded-iris', 3], [15, 'red-tulip'], [23, 'golden-marguerite'], [36, 'yellow-flag', 1], [37, 'blue-flag']] },
+  ]
+  function lay(flowers: Board['flowers']): GameState {
+    const s = field(Object.fromEntries(flowers.map(([i, id]) => [i, [id, true] as [SpeciesId, boolean]])))
+    s.hives[0].at = CENTRE
+    for (const [i, , turn] of flowers) if (turn) s.plots[i]!.turn = turn
+    return s
+  }
+  /** Plant a seed bred from two of `from`, nearly grown, and let it bloom. */
+  function bloom(s: GameState, at: number, from: SpeciesId, parents: [SpeciesId, SpeciesId] | null = [from, from]) {
+    s.plots[at] = { id: s.nextId++, species: from, growth: growthNeeded(from) * (1 - 1e-9), ...(parents ? { parents } : {}) }
+    tick(s, 1 + growthNeeded(from) * 1e-8, Infinity, noLuck)
+    return s.plots[at]!.species
+  }
+
+  it('enters from the right, in the row of the Yellow Flag nearest the top right corner', () => {
+    expect(sunlight(lay([[8, 'blue-flag']]))).toEqual([])
+    const s = lay([[44, 'yellow-flag'], [12, 'yellow-flag']])
+    expect(sunlight(s).some((r) => r.at === 13 && r.way === 3)).toBe(true)
+    s.plots[12]!.growth = 0 // only in bloom
+    expect(sunlight(s).some((r) => r.at === 48 && r.way === 3)).toBe(true)
+    expect(sunlight(s).some((r) => r.at === 13)).toBe(false)
+  })
+
+  it('a Yellow Flag bends it, one way or the other; the hive stops it', () => {
+    const s = lay([[3, 'yellow-flag']])
+    expect(sunlight(s).map((r) => r.at).sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 10, 17]) // down to the hive
+    expect(turnIris(s, 3)).toBe(true)
+    expect(sunlight(s).map((r) => r.at).sort((a, b) => a - b)).toEqual([3, 4, 5, 6]) // up, off the field
+    expect(turnIris(s, 4)).toBe(false)
+    s.plots[4] = { id: 99, species: 'blue-flag', growth: growthNeeded('blue-flag') }
+    expect(turnIris(s, 4)).toBe(false)
+  })
+
+  it('a Blue Flag splits it to both sides, flowers colour it, and a Bearded Iris joins what reaches it', () => {
+    const split = sunlight(lay([[19, 'blue-flag'], [16, 'yellow-flag']])).find((r) => r.at === 19)!
+    expect(split.out).toEqual([0, 2])
+    const s = lay([[19, 'red-tulip'], [18, 'blue-daisy'], [16, 'yellow-flag']])
+    expect(sunlight(s).find((r) => r.at === 17)!.colours).toEqual(['blue']) // the last colour it went through
+    const joined = lay([[9, 'yellow-flag'], [10, 'golden-marguerite'], [11, 'blue-flag'], [13, 'blue-daisy'], [37, 'bearded-iris'], [39, 'yellow-flag']])
+    expect(sunlight(joined).some((r) => r.at === 37 && r.outColours.join() === 'yellow,blue')).toBe(true)
+  })
+
+  it('light along the same line is one beam, each colour once, and the same on both sides of a patch\'s edge', () => {
+    for (const { flowers } of BOARDS) {
+      const beams = beamsOf(sunlight(lay(flowers)))
+      const on = new Map(beams.map((b) => [`${b.at}-${b.side}`, b.colours.join()]))
+      expect(on.size).toBe(beams.length)
+      for (const b of beams) {
+        expect(new Set(b.colours).size).toBe(b.colours.length)
+        const next = on.get(`${b.at + [-FIELD_SIDE, 1, FIELD_SIDE, -1][b.side]}-${(b.side + 2) % 4}`)
+        const col = b.at % FIELD_SIDE
+        const fence = (b.side === 1 && col === FIELD_SIDE - 1) || (b.side === 3 && col === 0)
+        if (next !== undefined && !fence) expect(next).toBe(b.colours.join())
+      }
+    }
+  })
+
+  it('every iris blooms from a seed of two of the one before it, in its light', () => {
+    for (const { from, to, at, flowers } of BOARDS) {
+      expect(bloom(lay(flowers), at, from), to).toBe(to)
+      expect(bloom(lay(flowers), at, from, null), to).toBe(from) // not from any other seed
+      for (const [k] of flowers.entries()) expect(bloom(lay(flowers.filter((_, j) => j !== k)), at, from), `${to} without ${flowers[k]}`).toBe(from)
+    }
+  })
+
+  it('a Dutch Iris needs its dark: light on it, and it stays a Bearded Iris', () => {
+    const { at, flowers } = BOARDS.find((b) => b.to === 'dutch-iris')!
+    expect(bloom(lay([...flowers, [18, 'blue-flag']]), at, 'bearded-iris')).toBe('bearded-iris')
+  })
+
+  it('the Black Iris\'s ring may be open at a corner or closed by a fourth mirror there; one on its side throws light into the middle', () => {
+    const { at, flowers } = BOARDS.find((b) => b.to === 'black-iris')!
+    expect(bloom(lay([...flowers, [5, 'yellow-flag']]), at, 'japanese-iris')).toBe('black-iris')
+    expect(bloom(lay([...flowers, [4, 'yellow-flag']]), at, 'japanese-iris')).toBe('japanese-iris')
   })
 })

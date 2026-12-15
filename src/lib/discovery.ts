@@ -1,7 +1,7 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
-import { FAMILIES, HYBRIDS, needsRich, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
+import { FAMILIES, HYBRIDS, needsRich, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
 import { BIZARRE_ROAD, BREAK_SECONDS, ROSE_HOLD } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
@@ -42,6 +42,15 @@ function when(c: Condition): string {
       return `at the peak of a mountain of ${plural(species(c.species).name)}: 3 on the patches below it, 5 below those, and a ${species(c.sky).name} on either side of it`
     case 'surrounded':
       return `with one each of ${either(c.species.map((s) => species(s).name)).replace(' or ', ' and ')} on the 8 patches around it, corners too`
+    case 'light': {
+      const list = either(c.colours).replace(' or ', ' and ')
+      if (c.cross) return list ? `where two beams cross, each of ${list} light` : 'where two beams of light cross'
+      return `in ${list} light`
+    }
+    case 'stripes':
+      return `in the dark between a ${c.colours[0]} beam and a ${c.colours[1]} one, running past it on opposite sides`
+    case 'halo':
+      return `in the dark, with light on all 8 patches around it and a ${either(c.colours).replace(' or ', ' and a ').replace(', ', ', a ')} flower among them`
     case 'ring':
       return `with one ${either(c.species.map((s) => species(s).name)).replace(/ or ([^,]*)$/, ' and one $1').replace(/, /g, ', one ')} right beside it`
   }
@@ -50,8 +59,6 @@ function when(c: Condition): string {
 /** Plain sentences saying how a species is found. */
 export function howFound(id: SpeciesId): string[] {
   const lines: string[] = []
-  if (PLACEHOLDER_FAMILIES.includes(familyOf(id)) && !species(id).sports && !HYBRIDS.some((h) => h.result === id) && species(id).tier > 1)
-    return [`Not in the game yet: the ${family(familyOf(id)).name.toLowerCase()} chapter is still being built.`]
   // Sports: group the species that turn into this one under the same condition.
   const sports = new Map<string, { from: string[]; text: string }>()
   for (const s of SPECIES) {

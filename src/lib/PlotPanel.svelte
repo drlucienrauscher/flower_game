@@ -10,10 +10,12 @@
   } from './economy'
   import {
     bagFull, hiveOn, speciesName, flowerName, growthProgress,
-    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, allPetals, petalsLeft, foesOf,
+    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, allPetals, petalsLeft, foesOf, turnIris,
   } from './game'
   import { act, game } from './store.svelte'
   import { formatGrowth, formatRate } from './format'
+  import { turnsOf } from './light'
+  import TurnIcon from './TurnIcon.svelte'
   import ShapeIcon from './ShapeIcon.svelte'
   import HiveDetails from './HiveDetails.svelte'
   import RarityBadge from './RarityBadge.svelte'
@@ -84,6 +86,9 @@
   {:else}
     <div class="head">
       <div class="portrait"><Flower species={flower.species} {progress} scale={3} /></div>
+      {#if progress >= 1 && turnsOf(flower.species)}
+        <div class="portrait turned"><TurnIcon species={flower.species} turn={flower.turn ?? 0} /></div>
+      {/if}
       <div class="title">
         <h2>{progress < 1 && !flower.regrowing ? `${fam.one} sprout` : flowerName(flower)}</h2>
         {#if progress < 1}
@@ -97,6 +102,9 @@
     <!-- Right under the name, above all that comes and goes with the flower's state, so the buttons never move. -->
     <div class="actions">
       {@render moveButton()}
+      {#if progress >= 1 && turnsOf(flower.species)}
+        <button class="small" onclick={() => turnIris(game, index!)} title={flower.species === 'yellow-flag' ? 'Turn its mirror' : 'Turn the way it sends its light'}>Turn</button>
+      {/if}
       {#if digging === flower.id}
         {@const worth = pullWorth(game, index!)}
         <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title={worth ? 'It bursts into this much pollen, to catch (Last bloom)' : 'Gone for good'}>{worth ? `Pull it up: ${formatNumber(worth)} pollen` : 'Pull it up for good'}</button>
@@ -271,6 +279,13 @@
     background: var(--paper-light);
     box-shadow: 0 0 0 var(--p) var(--paper-shade);
     padding: var(--p);
+  }
+  .turned {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 calc(2 * var(--p));
+    margin-left: calc(-1 * var(--p));
   }
   .growth {
     font-size: 0.85rem;

@@ -11,6 +11,7 @@ import {
   PUFF_SECONDS, PUFF_LIFE, MEADOW_SEED_LIFE, WIND_SECONDS, WIND_SHARE, STARTING_HONEY, THORN_SLOWDOWN, THORN_POLLEN, ROSES, ROSE_HOLD, FIGHT_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
   formatDuration, formatNumber, growthNeeded, honeyPerSecond,
 } from './economy'
+import { beamsOf, rays, turnsOf, type Ray, type Way } from './light'
 import { findBedsOn, shapeMultipliers, type Bed } from './shapes'
 import {
   basketSize, beeCount, beeSpecies, cantLearn, cantLearnCell, cellPrice, cellsOf, combMult, hiveCell, ownedCells, buzzShare, fillSeconds, hiveRank, hiveSkill, knockChance, knockWorth, sweetMult,
@@ -46,6 +47,8 @@ export interface Flower {
   idle?: number
   /** A bee came by while it filled (Sweet visits): its next pollen taken is worth sweetMult times. */
   sweet?: boolean
+  /** An iris that bends or joins the sunbeam: how often it has been turned (see light.ts). */
+  turn?: number
   /** Growing back after giving a seed (old saves only): it blooms as the same species again, without sporting. */
   regrowing?: boolean
   /** The two species its seed was bred from; missing for a pure seed (some sports need them). */
@@ -441,6 +444,19 @@ export function plotNectar(state: GameState): number[] {
 }
 
 /** What stands around a patch right now. */
+/** The sunlight on the field: every ray of it, through the flowers in bloom. */
+export const sunlight = (state: GameState): Ray[] =>
+  rays(state.plots.map((f, i) => (isHive(state, i) ? 'wall' : f && isMature(f) ? f : null)), FIELD_SIDE)
+
+/** Turn an iris in bloom that bends or joins the light to its next way. True if it turned. */
+export function turnIris(state: GameState, index: number): boolean {
+  const f = state.plots[index]
+  const ways = f && isMature(f) ? turnsOf(f.species) : 0
+  if (!f || !ways) return false
+  f.turn = ((f.turn ?? 0) + 1) % ways
+  return true
+}
+
 function surroundings(state: GameState, index: number): Surroundings {
   const neighbors = orthogonalNeighbors(index)
     .map((n) => state.plots[n])
@@ -458,7 +474,14 @@ function surroundings(state: GameState, index: number): Surroundings {
     return r >= 0 && r < FIELD_SIDE && c >= 0 && c < FIELD_SIDE ? side(r, c) : undefined
   }
   const parents = state.plots[index]?.parents
-  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+  const light = () => {
+    const all = beamsOf(sunlight(state))
+    return {
+      seen: (dr: number, dc: number, side: Way) =>
+        (look(dr, dc) !== undefined && all.find((b) => b.at === (row + dr) * FIELD_SIDE + col + dc && b.side === side)?.colours) || null,
+    }
+  }
+  return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
 }
 
 /**

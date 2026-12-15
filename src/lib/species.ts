@@ -8,6 +8,8 @@
 //   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
+import { TINTS, type Colour, type Way } from './light'
+
 export type Rng = () => number
 
 export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'iris' | 'lily' | 'orchid'
@@ -49,8 +51,8 @@ export const FAMILIES: Family[] = [
     id: 'iris',
     name: 'Irises',
     one: 'Iris',
-    theme: 'Lineage',
-    mechanic: 'A placeholder: this chapter is still being built. It will be about breeding: bringing the right pollen to the right flower, by the order of the bees\' paths and by beds.',
+    theme: 'Light',
+    mechanic: 'A sunbeam falls in from the right, in the row of the Yellow Flag nearest the top right corner. Yellow Flags in bloom bend it, and can be turned.',
   },
   {
     id: 'lily',
@@ -76,6 +78,15 @@ export type SpeciesId =
   | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
+
+/** What the irises need to know of the light where one blooms (see light.ts). */
+export interface LightAt {
+  /**
+   * The light seen on one side (up, right, down, left) of a patch relative to it: its colours (none:
+   * white), or null where there is no light. What runs along one line is one beam, whichever way it goes.
+   */
+  seen: (dr: number, dc: number, side: Way) => Colour[] | null
+}
 
 export type Tier = 1 | 2 | 3 | 4 | 5
 
@@ -103,6 +114,15 @@ export type Condition =
   | { kind: 'mountain'; species: SpeciesId; sky: SpeciesId }
   /** One of each of these species on the 8 patches around it, corners too, in any order. */
   | { kind: 'surrounded'; species: SpeciesId[] }
+  /**
+   * Light of these colours falls on it, however it comes; with `cross`, two beams cross on it, so
+   * that it is lit from all four sides, and each has all of these colours.
+   */
+  | { kind: 'light'; colours: Colour[]; cross?: boolean }
+  /** In the dark between two beams running past it on opposite sides, one with each of these colours. */
+  | { kind: 'stripes'; colours: [Colour, Colour] }
+  /** In the dark, with light on all 8 patches around it, through a flower of each of these colours there. */
+  | { kind: 'halo'; colours: Colour[] }
 
 export interface Sport {
   to: SpeciesId
@@ -262,41 +282,47 @@ export const SPECIES: Species[] = [
     lore: 'No rose on Earth carries blue in its blood. For centuries poets sent their heroes to the ends of the world to find one, and none ever came back with it.',
     clue: 'Red, white, the crown and the black at its throat:\nstill the wild one stands, held up by one golden note.',
   },
-  // Irises: lineage. A placeholder chapter: names and lore only, no sports or crosses yet.
+  // Irises: light. Each blooms from a seed of two of the iris before it, in the right light (light.ts).
   {
     id: 'yellow-flag', family: 'iris', name: 'Yellow Flag', tier: 1,
-    lore: 'The wild iris of riverbanks and ditches; its seeds float off downstream.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    lore: 'Gold sails along the water. They say King Clovis, trapped against a river by a greater army, saw yellow flags blooming far out from the bank, knew the water ran shallow there, and led his men across; the golden flower on the shields of France may be this one.',
+    clue: 'On the bright edge of the river she raises a sail,\nand the sun itself leans to follow her trail.',
+    sports: [{ to: 'blue-flag', when: { kind: 'light', colours: ['blue'] }, bred: ['yellow-flag', 'yellow-flag'] }],
   },
   {
-    id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 1,
-    lore: 'The wild iris of North America\'s marshes and wet meadows.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    id: 'blue-flag', family: 'iris', name: 'Blue Flag', tier: 2,
+    lore: 'Rivers of violet run down its petals to a shore of gold. It carries the name of Iris, goddess of the rainbow, who ran between heaven and earth along an arch of colours.',
+    clue: 'She slept in the marsh till the morning came through\nlike the light in a window of sapphire blue.',
+    sports: [{ to: 'bearded-iris', when: { kind: 'light', colours: ['red', 'blue'] }, bred: ['blue-flag', 'blue-flag'] }],
   },
   {
     id: 'bearded-iris', family: 'iris', name: 'Bearded Iris', tier: 2,
-    lore: 'Named for the fuzzy beard on each falling petal: a landing strip that guides the bee inside.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    lore: 'A runway of soft gold fire leads the bees down into its heart. Tens of thousands of kinds have been raised, in almost every colour of the rainbow but one: in all these centuries nobody has ever seen a truly red iris.',
+    clue: 'The ember on one cheek, the sea on the other:\nthe two lights that made him have never met one another.',
+    sports: [{ to: 'dutch-iris', when: { kind: 'stripes', colours: ['blue', 'yellow'] }, bred: ['bearded-iris', 'bearded-iris'] }],
   },
   {
-    id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 2,
-    lore: 'Bred by Dutch growers from Spanish irises around 1900, and sold by the million as a cut flower.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    id: 'dutch-iris', family: 'iris', name: 'Dutch Iris', tier: 3,
+    lore: 'Deep sapphire, with a single flame of gold on every petal. Its wild forebears set the hills of Spain and North Africa alight, until growers in Holland braided them into one flower.',
+    clue: 'The fields of the north lie in ribbons of light:\nbetween the blue and the gold one she keeps her own night.',
+    sports: [{ to: 'japanese-iris', when: { kind: 'light', colours: ['red', 'blue'], cross: true }, bred: ['dutch-iris', 'dutch-iris'] }],
   },
   {
     id: 'japanese-iris', family: 'iris', name: 'Japanese Iris', tier: 3,
-    lore: 'Bred in Japan for centuries, its blooms flat and wide, and visited in June like the cherry blossom in spring.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    lore: 'Blooms as broad as a dinner plate, spread flat on the air like silk on still water. One samurai, Matsudaira Shōō, gave sixty years of his life to them and left behind hundreds of kinds the world had never seen.',
+    clue: 'Four violet mornings break in one hour:\nno side is the shadow side of this flower.',
+    sports: [{ to: 'black-iris', when: { kind: 'halo', colours: ['red', 'yellow', 'blue'] }, bred: ['japanese-iris', 'japanese-iris'] }],
   },
   {
     id: 'black-iris', family: 'iris', name: 'Black Iris', tier: 4,
-    lore: 'The national flower of Jordan, a purple so deep it reads as black.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    lore: 'Petals like a night without stars, blooming at the edge of the desert. Wild bees sleep inside them; at sunrise the dark petals drink in the heat, and the bees wake warm and fly before all others. It is the flower of Jordan.',
+    clue: 'Ruby and gold and blue, the day circles round him,\nand all of its lights never once have found him.',
+    sports: [{ to: 'florentine-iris', when: { kind: 'light', colours: ['red', 'yellow', 'blue'], cross: true }, bred: ['black-iris', 'black-iris'] }],
   },
   {
     id: 'florentine-iris', family: 'iris', name: 'Florentine Iris', tier: 5,
-    lore: 'Its dried root, orris, smells of violets; Florence put the flower on its arms as the fleur-de-lis.',
-    clue: 'Its riddle is still to be written:\nthis chapter is a placeholder.',
+    lore: 'White as marble at dawn, it flew on the banners of Florence. Its root lies in the dark for years until it smells of violets: one of the most precious scents on earth, and the treasure of perfumers since the Medici.',
+    clue: 'From all the four winds every colour comes home,\nand where they all cross she stands white as the foam.',
   },
   // Lilies: purity.
   {
@@ -371,8 +397,6 @@ export const SPECIES: Species[] = [
 const BY_ID = new Map(SPECIES.map((s) => [s.id, s]))
 
 export const species = (id: SpeciesId): Species => BY_ID.get(id)!
-/** Families that are only placeholders so far: their flowers have names and lore, but no way to be found yet. */
-export const PLACEHOLDER_FAMILIES: FamilyId[] = ['iris']
 
 export const family = (id: FamilyId): Family => FAMILIES.find((f) => f.id === id)!
 export const familyOf = (id: SpeciesId): FamilyId => species(id).family
@@ -380,7 +404,7 @@ export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.fam
 
 /** Species that grow wild: the starting daisy is one. */
 export const WILD_SPECIES: SpeciesId[] = [
-  'common-daisy', 'red-tulip', 'dog-rose', 'yellow-flag', 'blue-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
+  'common-daisy', 'red-tulip', 'dog-rose', 'yellow-flag', 'madonna-lily', 'tiger-lily', 'moth-orchid', 'bee-orchid',
 ]
 
 export interface Hybrid {
@@ -445,9 +469,18 @@ export interface Surroundings {
   field?: { row: number; col: number; size: number; look: (dr: number, dc: number) => Neighbor | null | undefined }
   /** A bee with Tending bees visited it while it grew. */
   tended: boolean
+  /** The sunlight on it and around it. */
+  light?: () => LightAt
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
+
+/** The light on a patch: its colours on each side there is any. */
+const lightOn = (light: LightAt, dr: number, dc: number): Colour[][] =>
+  ([0, 1, 2, 3] as const).flatMap((side) => {
+    const seen = light.seen(dr, dc, side)
+    return seen ? [seen] : []
+  })
 
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
   switch (c.kind) {
@@ -518,6 +551,37 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
           left.splice(k, 1)
         }
       return left.length === 0
+    }
+    case 'light': {
+      const beams = s.light ? lightOn(s.light(), 0, 0) : []
+      const all = (beam: Colour[]) => c.colours.every((x) => beam.includes(x))
+      return c.cross ? beams.length === 4 && beams.every(all) : beams.length > 0 && all(beams.flat())
+    }
+    case 'stripes': {
+      const light = s.light?.()
+      if (!light || lightOn(light, 0, 0).length) return false
+      /** The colours of a beam running past on a patch, in and out by these two sides. */
+      const past = (dr: number, dc: number, a: Way, b: Way) => {
+        const [x, y] = [light.seen(dr, dc, a), light.seen(dr, dc, b)]
+        return x && y ? [...x, ...y] : []
+      }
+      const [p, q] = c.colours
+      const pair = (x: Colour[], y: Colour[]) => (x.includes(p) && y.includes(q)) || (x.includes(q) && y.includes(p))
+      return pair(past(0, -1, 0, 2), past(0, 1, 0, 2)) || pair(past(-1, 0, 1, 3), past(1, 0, 1, 3))
+    }
+    case 'halo': {
+      const light = s.light?.()
+      if (!light || lightOn(light, 0, 0).length) return false
+      const found = new Set<Colour>()
+      for (let dr = -1; dr <= 1; dr++)
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue
+          if (!lightOn(light, dr, dc).length) return false
+          const n = s.field?.look(dr, dc)
+          const tint = n?.grown ? TINTS[n.species] : undefined
+          if (tint) found.add(tint)
+        }
+      return c.colours.every((x) => found.has(x))
     }
     case 'ring': {
       // One of each of these on its four sides, in any order.

@@ -292,6 +292,11 @@
 </footer>
 
 <style>
+  header,
+  footer {
+    position: relative;
+    z-index: 1;
+  }
   header {
     display: flex;
     align-items: center;
@@ -372,6 +377,9 @@
     }
   }
   .bar-slot {
+    /* Over the sunbeams, which fade out past the field's edge. */
+    position: relative;
+    z-index: 1;
     height: 52px;
     margin-bottom: calc(5 * var(--p));
   }
