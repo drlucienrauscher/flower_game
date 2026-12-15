@@ -47,27 +47,29 @@ const BENCH = [25, 26]
 const BENCH_PATH: G.BeePath = G.shapedPath(HIVE, { shape: 'line', way: 'right' }, 2)
 const PARK = [11, 12, 13, 18, 19, 20, 27, 33, 34, 4, 5, 41]
 const RING = 9 // Oxeye, Painted Daisy and Crown Daisy grow here, their rings round it
-const CORNER = 0 // Golden Marguerite: alone in the corner (1 and 7 stay empty)
+const CORNER = 0 // Golden Marguerite: alone in the corner
+/** The rest of that corner, out to two patches away: all empty. */
+const NOOK = [1, 2, 7, 8, 9, 14, 15, 16]
 const BETWEEN = 37 // Gerbera: Goldens on 36 and 38, 30 and 44 empty
 const SKY = 0 // Blue Daisy: in the top row, a column of daisies below it down to the bottom edge
 const COLUMN = [7, 14, 21, 28, 35, 42]
 const SHORE = 40 // Seaside Daisy: beside the bottom edge, all Blue Daisies
 const EDGE = [42, 43, 44, 45, 46, 47, 48]
-const PEAK = 31 // Shasta Daisy: white daisies on 37-39, daisies on 43-47, 30 and 32 empty
+const PEAK = 31 // Shasta Daisy: Seaside Daisies on 37-39 and 43-47, Blue Daisies on 30 and 32
 const SNOW = [37, 38, 39]
 const SLOPE = [43, 44, 45, 46, 47]
 
 /** Skills the bot buys with pollen, in this order, as soon as each is affordable. */
 const WISHLIST: HiveSkillId[] = process.env.SIM_TEND === '0' ? [
   'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'gatherers', 'warm-hive', 'sweet-scent', 'linger',
-  'tending', 'quick-fill', 'tending', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
-  'warm-reach', 'warmer', 'tending', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
+  'tending', 'quick-fill', 'tending', 'warmer', 'tending', 'sweet-scent', 'linger',
+  'warm-reach', 'warmer', 'tending', 'tending', 'nursing', 'linger', 'warmer', 'warm-reach', 'warmer',
 ] : [
   // Bees to tend the riddles' flowers, and paths long enough to reach them.
   'wild-seeds', 'sweet-scent', 'worker-bee', 'longer-paths', 'seeding', 'gatherers', 'tending', 'longer-paths', 'more-bees',
-  'warm-hive', 'more-bees', 'tending', 'longer-paths', 'sweet-scent', 'linger', 'quick-fill', 'more-bees', 'longer-paths',
-  'tending', 'longer-paths', 'warmer', 'tending', 'sweet-scent', 'linger', 'flower-beds',
-  'warm-reach', 'warmer', 'tending', 'tending', 'linger', 'warmer', 'warm-reach', 'warmer',
+  'warm-hive', 'dew', 'tending', 'tending', 'longer-paths', 'sweet-scent', 'linger', 'long-spurt', 'quick-fill', 'quick-wings', 'longer-paths',
+  'tending', 'long-spurt', 'longer-paths', 'tending', 'warmer', 'dew', 'heavy-dew', 'more-bees', 'nursing', 'sweet-scent', 'linger', 'long-spurt',
+  'nursing', 'warm-reach', 'warmer', 'nursing', 'nursing', 'linger', 'warmer', 'warm-reach', 'warmer',
 ]
 
 interface Milestone { name: string; at: number; pollen: number; skills: number; waits: Record<Tag, number> }
@@ -114,6 +116,8 @@ function play(seed: number) {
       if (!G.puffInField(p)) continue
       if (G.catchPuff(s, p.id).ok && p.seed) { caught++; junk() }
     }
+    // Dew is clicked every few seconds, not the moment it forms.
+    if (process.env.SIM_DEW !== '0' && t % 5 === 0) s.plots.forEach((_, i) => { if (G.dewReady(s, i)) G.takeDew(s, i) })
     buy()
     t++
     waits[waitingOn]++
@@ -179,9 +183,13 @@ function play(seed: number) {
     if (!f) return
     if (!G.isMature(f)) { G.digUp(s, i); pulled++; return }
     let free = PARK.find((p) => !at(p))
+    if (free === undefined && s.plots.filter((x) => x?.species === f.species && G.isMature(x)).length <= 2)
+      free = s.plots.findIndex((x, p) => !x && p !== HIVE && !locked.has(p) && !BENCH.includes(p))
+    if (free === -1) free = undefined
     if (free === undefined) {
-      const cheapest = PARK.filter((p) => !locked.has(p)).sort((x, y) => species(at(x)!.species).tier - species(at(y)!.species).tier)[0]
-      if (cheapest !== undefined && species(at(cheapest)!.species).tier <= species(f.species).tier) { G.digUp(s, cheapest); pulled++; free = cheapest }
+      const spare = (p: number) => s.plots.filter((x) => x?.species === at(p)!.species && G.isMature(x)).length > 2 // never the last two of its kind: it takes two to breed
+      const cheapest = PARK.filter((p) => !locked.has(p) && spare(p)).sort((x, y) => species(at(x)!.species).tier - species(at(y)!.species).tier)[0]
+      if (cheapest !== undefined && (species(at(cheapest)!.species).tier <= species(f.species).tier || s.plots.filter((x) => x?.species === f.species).length <= 2)) { G.digUp(s, cheapest); pulled++; free = cheapest }
     }
     if (free !== undefined) G.moveFlower(s, i, free)
     else { G.digUp(s, i); pulled++ }
@@ -277,7 +285,7 @@ function play(seed: number) {
   const flanks: [number, Need][] = [[BETWEEN - 1, 'golden-marguerite'], [BETWEEN + 1, 'golden-marguerite']]
   const column: [number, Need][] = COLUMN.map((c) => [c, 'daisy'])
   const edge: [number, Need][] = EDGE.map((c) => [c, 'blue-daisy'])
-  const peak: [number, Need][] = [...SNOW.map((c): [number, Need] => [c, 'common-daisy']), ...SLOPE.map((c): [number, Need] => [c, 'daisy'])]
+  const peak: [number, Need][] = [...[...SNOW, ...SLOPE].map((c): [number, Need] => [c, 'seaside-daisy']), [PEAK - 1, 'blue-daisy'], [PEAK + 1, 'blue-daisy']]
   const kin: SpeciesId[] = ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera', 'painted-daisy', 'blue-daisy', 'seaside-daisy', 'shasta-daisy']
   const crown: [number, Need][] = [RING - 8, RING - 7, RING - 6, RING - 1, RING + 1, RING + 6, RING + 7, RING + 8].map((c, k) => [c, kin[k]])
 
@@ -306,10 +314,10 @@ function play(seed: number) {
     ['Golden Marguerite', 'golden-marguerite', function* () {
       yield* sport(RING, 'common-daisy', 'oxeye-daisy', ring(RING), [], 2) // two Oxeyes, to breed
       // A child of two Oxeyes, alone in a corner.
-      yield* sport(CORNER, 'oxeye-daisy', 'golden-marguerite', [], G.orthogonalNeighbors(CORNER))
+      yield* sport(CORNER, 'oxeye-daisy', 'golden-marguerite', [], NOOK)
     }],
     ['Gerbera', 'gerbera', function* () {
-      yield* sport(CORNER, 'oxeye-daisy', 'golden-marguerite', [], G.orthogonalNeighbors(CORNER), 2)
+      yield* sport(CORNER, 'oxeye-daisy', 'golden-marguerite', [], NOOK, 2)
       // A child of two Goldens, between two Goldens, its other sides open.
       yield* sport(BETWEEN, 'golden-marguerite', 'gerbera', flanks, [BETWEEN - 7, BETWEEN + 7])
     }],
@@ -331,8 +339,8 @@ function play(seed: number) {
     }],
     ['Shasta Daisy', 'shasta-daisy', function* () {
       yield* sport(SHORE, 'blue-daisy', 'seaside-daisy', edge, [], 2)
-      // A child of two Seaside Daisies on a peak: white daisies below it, daisies below those.
-      yield* sport(PEAK, 'seaside-daisy', 'shasta-daisy', peak, [PEAK - 1, PEAK + 1])
+      // A child of two Seaside Daisies on the peak of a mountain of Seaside Daisies.
+      yield* sport(PEAK, 'seaside-daisy', 'shasta-daisy', peak)
     }],
     ['Crown Daisy', 'crown-daisy', function* () {
       // A Common Daisy with one of each other daisy on the 8 patches round it.

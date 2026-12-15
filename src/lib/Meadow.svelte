@@ -1,9 +1,14 @@
 <script lang="ts">
   // The grass the whole garden stands on, generated for the whole page so nothing repeats: smooth
   // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
-  // over it that sway a pixel in passing gusts of wind. One art pixel is one --p, like every sprite.
-  import { onMount } from 'svelte'
-  import { GRASS_GREENS } from './icons'
+  // over it that sway a pixel in passing gusts of wind. Round a warm hive the grass is sunnier. One art pixel is one --p, like every sprite.
+  import { onMount, untrack } from 'svelte'
+  import { FIELD_SIDE } from './economy'
+  import type { Hive } from './game'
+  import { warmGround } from './hives'
+  import { GRASS_GREENS, SUNNY_GREENS } from './icons'
+
+  let { hive }: { hive?: Hive } = $props()
 
   const P = 3
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
@@ -13,11 +18,19 @@
   interface Deco {
     x: number
     y: number
-    pixels: [number, number, string, boolean][]
+    pixels: [x: number, y: number, color: string, sways: boolean, rgb?: number[]][]
     phase: number
   }
 
   let canvas: HTMLCanvasElement
+  let rebuild: (() => void) | undefined
+  /** The warm ground: where, how far and how sunny. */
+  const warm = $derived(hive ? { at: hive.at, ...warmGround(hive) } : undefined)
+  const warmKey = $derived(warm ? `${warm.at} ${warm.reach} ${warm.sun}` : '')
+  $effect(() => {
+    void warmKey
+    untrack(() => rebuild?.())
+  })
 
   /** A stable pseudo-random number in [0, 1) for a point and a channel: the same meadow every time. */
   function hash(x: number, y: number, k = 0): number {
@@ -42,6 +55,17 @@
     [3, 11, 1, 9],
     [15, 7, 13, 5],
   ]
+
+  const rgbOf = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
+  /** Steps from the meadow's green to the sunniest: dithered between, like the rest of the grass. */
+  const SUNS = 6
+  /** Each green, from as it is (0) to sunniest (SUNS). */
+  const SUNLIT: Record<string, number[][]> = Object.fromEntries(
+    GRASS_GREENS.map((c, k) => {
+      const [a, b] = [rgbOf(c), rgbOf(SUNNY_GREENS[k])]
+      return [c, Array.from({ length: SUNS + 1 }, (_, n) => a.map((v, i) => Math.round(v + ((b[i] - v) * n) / SUNS)))]
+    }),
+  )
 
   const PETALS = ['#f4f0e0', '#f6d860', '#f2a0c0', '#a8c8f0', '#c8a8f0', '#f4f0e0']
 
@@ -82,6 +106,7 @@
     let W = 0
     let H = 0
     let ground: ImageData | null = null
+    let built = ''
     let decos: Deco[] = []
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -92,15 +117,32 @@
       const app = document.getElementById('app')
       const bottom = app ? app.offsetTop + app.offsetHeight : 0
       const [w, h] = [Math.floor(document.documentElement.clientWidth / P), Math.floor(Math.max(bottom, innerHeight) / P)]
-      if (w === W && h === H && ground) return
+      const field = document.querySelector('.field')?.getBoundingClientRect()
+      const key = field ? `${warmKey} ${Math.round(field.left + scrollX)} ${Math.round(field.top + scrollY)}` : ''
+      if (w === W && h === H && ground && key === built) return
+      built = key
       ;[W, H] = [w, h]
       canvas.width = W
       canvas.height = H
       canvas.style.width = `${W * P}px`
       canvas.style.height = `${H * P}px`
       const [, dark, base, mid, light] = GRASS_GREENS
-      const shades = [dark, base, base, mid].map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)])
-      const speck = [light, dark].map((c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)])
+      const shades = [dark, base, base, mid]
+      const speck = [light, dark]
+      // How sunny a point is, in steps: full by the hive, fading out softly past the last warm patch.
+      const side = field ? field.width / P : 0
+      const pitch = (side - 2) / FIELD_SIDE // a patch and its gap
+      const middle = (n: number) => 1 + pitch * (n + 0.5)
+      const cx = field && warm ? (field.left + scrollX) / P + middle(warm.at % FIELD_SIDE) : 0
+      const cy = field && warm ? (field.top + scrollY) / P + middle(Math.floor(warm.at / FIELD_SIDE)) : 0
+      const { reach, sun } = warm ?? {}
+      const sunAt = (x: number, y: number) => {
+        if (!field || !reach || !sun) return 0
+        const d = ((Math.abs(x - cx) / pitch) ** 4 + (Math.abs(y - cy) / pitch) ** 4) ** 0.25
+        const far = Math.max(0, Math.min(1, (reach + 1 - d) / (reach + 0.4)))
+        const v = sun * far * far * (3 - 2 * far) * SUNS
+        return Math.min(SUNS, Math.floor(v + (BAYER[y & 3][x & 3] + 0.5) / 16))
+      }
       ground = ctx.createImageData(W, H)
       const d = ground.data
       for (let y = 0; y < H; y++) {
@@ -112,12 +154,12 @@
           const s = hash(x, y, 4)
           if (s < 0.012) rgb = speck[0]
           else if (s < 0.03) rgb = speck[1]
+          const lit = SUNLIT[rgb][sunAt(x, y)]
           const i = (y * W + x) * 4
-          ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [rgb[0], rgb[1], rgb[2], 255]
+          ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [lit[0], lit[1], lit[2], 255]
         }
       }
       // No wild flowers among the field's patches, where they'd look like the real thing.
-      const field = document.querySelector('.field')?.getBoundingClientRect()
       const box = field && { l: (field.left + scrollX) / P - 4, r: (field.right + scrollX) / P + 4, t: (field.top + scrollY) / P - 6, b: (field.bottom + scrollY) / P + 2 }
       // Scattered, not on a grid: one try per 7x7 cell, jittered within it.
       decos = []
@@ -129,7 +171,10 @@
           const y = cy * C + Math.floor(hash(cx, cy, 7) * C)
           const inField = !!box && x > box.l && x < box.r && y > box.t && y < box.b
           const deco = decoAt(x, y, inField)
-          if (deco) decos.push(deco)
+          if (!deco) continue
+          const sunny = sunAt(x, y)
+          for (const p of deco.pixels) p.push(SUNLIT[p[2]]?.[sunny] ?? rgbOf(p[2]))
+          decos.push(deco)
         }
       }
       draw(performance.now())
@@ -146,20 +191,19 @@
         const gust = Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6
         const stir = Math.sin(t * 2.3 + deco.phase) > 0.92
         const lean = still ? 0 : gust ? 1 : stir ? -1 : 0
-        for (const [dx, dy, color, sways] of deco.pixels) {
+        for (const [dx, dy, , sways, rgb] of deco.pixels) {
           const x = deco.x + dx + (sways ? lean : 0)
           const y = deco.y + dy
           if (x < 0 || y < 0 || x >= W || y >= H) continue
           const i = (y * W + x) * 4
-          d[i] = parseInt(color.slice(1, 3), 16)
-          d[i + 1] = parseInt(color.slice(3, 5), 16)
-          d[i + 2] = parseInt(color.slice(5, 7), 16)
+          ;[d[i], d[i + 1], d[i + 2]] = rgb!
         }
       }
       ctx.putImageData(frame, 0, 0)
     }
 
     build()
+    rebuild = build
     const resize = new ResizeObserver(() => build())
     resize.observe(document.getElementById('app') ?? document.body)
     addEventListener('resize', build)
@@ -173,6 +217,7 @@
     }
     if (!still) raf = requestAnimationFrame(loop)
     return () => {
+      rebuild = undefined
       cancelAnimationFrame(raf)
       resize.disconnect()
       removeEventListener('resize', build)

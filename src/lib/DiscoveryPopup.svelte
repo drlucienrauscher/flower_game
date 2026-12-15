@@ -1,95 +1,120 @@
 <script lang="ts">
-  // Small pop-up announcing a newly discovered flower type. Shows one at a time from the queue.
+  // A new flower: a large pop-up in the middle of the screen, over everything, that stays until it is
+  // clicked away. One at a time; those waiting are in the save, so none is missed by being away.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
+  import RarityBadge from './RarityBadge.svelte'
   import { ICONS } from './icons'
+  import { rarityOf } from './rarity'
   import { species } from './species'
-  import { discoveries, dismissDiscovery } from './store.svelte'
+  import { dismissDiscovery, game } from './store.svelte'
 
-  const SHOW_MS = 4000
+  /** Clicks this soon after it shows were meant for the garden (catching pollen, say): they don't close it. */
+  const GUARD_MS = 700
 
-  const current = $derived(discoveries[0])
-  const waiting = $derived(discoveries.length - 1)
+  const current = $derived(game.unseen?.[0])
+  const waiting = $derived((game.unseen?.length ?? 0) - 1)
 
-  // Auto-dismiss each discovery after a few seconds; restarts whenever a new one is shown.
+  let shownAt = 0
   $effect(() => {
-    if (!current) return
-    const timer = setTimeout(dismissDiscovery, SHOW_MS)
-    return () => clearTimeout(timer)
+    if (current) shownAt = performance.now()
   })
+
+  function close() {
+    if (performance.now() - shownAt >= GUARD_MS) dismissDiscovery()
+  }
+
+  /** While it shows, Enter, Space and Escape close it, and the garden's own keys wait. */
+  function onkey(e: KeyboardEvent) {
+    if (!current || e.ctrlKey || e.metaKey || e.altKey) return
+    e.stopPropagation()
+    if (e.key === 'Tab') e.preventDefault()
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape') return
+    e.preventDefault()
+    if (!e.repeat) close()
+  }
 </script>
 
+<svelte:window onkeydowncapture={onkey} />
+
 {#if current}
-  {#key current.id}
-    <button class="popup pixel-box" onclick={dismissDiscovery} title="Click to dismiss" aria-live="polite">
-      <div class="flower">
-        <span class="sparkle s1"><PixelSprite grid={ICONS.sparkle} scale={3} /></span>
-        <span class="sparkle s2"><PixelSprite grid={ICONS.sparkle} scale={2} /></span>
-        <span class="sparkle s3"><PixelSprite grid={ICONS.sparkle} scale={3} /></span>
-        <Flower species={current.species} scale={3} />
-      </div>
-      <div class="text">
+  {#key current}
+    <!-- svelte-ignore a11y_click_events_have_key_events (keys are handled on the window) -->
+    <div class="backdrop" role="dialog" tabindex="-1" aria-modal="true" aria-label="New flower: {species(current).name}" onclick={close}>
+      <div class="popup pixel-box">
         <span class="banner">New flower!</span>
-        <strong>{species(current.species).name}</strong>
-        <span class="lore">{species(current.species).lore}</span>
-        <span class="bonus">A new patch to clear</span>
-        {#if waiting > 0}<span class="more">+{waiting} more…</span>{/if}
+        <div class="flower">
+          <span class="sparkle s1"><PixelSprite grid={ICONS.sparkle} scale={5} /></span>
+          <span class="sparkle s2"><PixelSprite grid={ICONS.sparkle} scale={4} /></span>
+          <span class="sparkle s3"><PixelSprite grid={ICONS.sparkle} scale={5} /></span>
+          <Flower species={current} scale={9} />
+        </div>
+        <h2>{species(current).name}</h2>
+        <RarityBadge rarity={rarityOf(current)} />
+        <p class="lore">{species(current).lore}</p>
+        <button class="primary">{waiting > 0 ? `Next (${waiting} more)` : 'Continue'}</button>
       </div>
-      <div class="timer" style="animation-duration: {SHOW_MS}ms"></div>
-    </button>
+    </div>
   {/key}
 {/if}
 
 <style>
-  .popup {
+  .backdrop {
     position: fixed;
-    top: calc(6 * var(--p));
-    left: 50%;
+    inset: 0;
     z-index: 100;
     display: flex;
+    padding: calc(4 * var(--p));
+    overflow-y: auto;
+    background: #1a120c99;
+    cursor: var(--cursor-point);
+  }
+  .popup {
+    box-sizing: border-box;
+    width: min(440px, 100%);
+    margin: auto;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     gap: calc(4 * var(--p));
-    padding: calc(3 * var(--p)) calc(6 * var(--p)) calc(4 * var(--p)) calc(3 * var(--p));
-    font: inherit;
-    text-align: left;
+    padding: calc(7 * var(--p)) calc(8 * var(--p));
+    text-align: center;
     color: var(--text);
-    cursor: var(--cursor-point);
-    transform: translateX(-50%);
-    animation: pop-in 0.35s steps(4) both;
-  }
-  .popup:active {
-    top: calc(6 * var(--p));
+    animation: pop-in 0.35s steps(5) both;
   }
   @keyframes pop-in {
     from {
-      transform: translateX(-50%) translateY(calc(-8 * var(--p)));
+      transform: scale(0.4);
+    }
+    70% {
+      transform: scale(1.08);
     }
     to {
-      transform: translateX(-50%) translateY(0);
+      transform: scale(1);
     }
   }
   .flower {
     position: relative;
     background: #a8dcf0;
     box-shadow: 0 0 0 var(--p) var(--ink);
-    padding: var(--p) calc(2 * var(--p)) 0;
+    padding: calc(4 * var(--p)) calc(12 * var(--p)) 0;
   }
   .sparkle {
     position: absolute;
     animation: twinkle 0.8s steps(2) infinite;
   }
   .s1 {
-    top: 2px;
-    left: 2px;
+    top: 12px;
+    left: 10px;
   }
   .s2 {
-    top: 30px;
-    right: 3px;
+    top: 70px;
+    right: 8px;
     animation-delay: 0.4s;
   }
   .s3 {
-    bottom: 10px;
-    left: 6px;
+    bottom: 30px;
+    left: 14px;
     animation-delay: 0.2s;
   }
   @keyframes twinkle {
@@ -97,51 +122,27 @@
       opacity: 0;
     }
   }
-  .text {
-    display: flex;
-    flex-direction: column;
-    gap: var(--p);
-  }
   .banner {
-    align-self: flex-start;
     background: var(--accent);
     color: #fff;
     font-weight: 700;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    padding: 0 calc(2 * var(--p));
-    box-shadow: 0 0 0 var(--p) var(--ink);
-    margin: var(--p) var(--p) calc(1.5 * var(--p));
-  }
-  strong {
     font-size: 1.2rem;
+    text-transform: uppercase;
+    padding: var(--p) calc(5 * var(--p));
+    box-shadow: 0 0 0 var(--p) var(--ink);
+  }
+  h2 {
+    margin: 0;
+    font-size: 2rem;
   }
   .lore {
-    font-size: 0.8rem;
+    margin: 0;
     font-style: italic;
-    max-width: 260px;
   }
-  .bonus,
-  .more {
-    font-size: 0.8rem;
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    gap: var(--p);
-  }
-  .timer {
-    position: absolute;
-    left: calc(3 * var(--p));
-    right: calc(3 * var(--p));
-    bottom: calc(1.5 * var(--p));
-    height: var(--p);
-    background: var(--leaf);
-    transform-origin: left;
-    animation: drain linear both;
-  }
-  @keyframes drain {
-    to {
-      transform: scaleX(0);
+  @media (prefers-reduced-motion: reduce) {
+    .popup,
+    .sparkle {
+      animation: none;
     }
   }
 </style>

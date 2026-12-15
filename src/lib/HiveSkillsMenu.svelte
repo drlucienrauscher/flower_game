@@ -234,11 +234,10 @@
         </pattern>
       </defs>
       <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
-      <!-- Each cell joined to the one it grows from: across a gap, the line shows the way. -->
+      <!-- Each cell joined to the one it grows from: across a gap, the line shows the way, turning its corners. -->
       {#each HIVE_CELLS as c (c.id)}
-        {@const [x1, y1] = c.from === 'hive' ? origin : spot(hiveCell(c.from)!)}
-        {@const [x2, y2] = spot(c)}
-        <line class="link" class:learned={have.has(c.id)} class:open={!have.has(c.id) && (c.from === 'hive' || have.has(c.from))} {x1} {y1} {x2} {y2} />
+        {@const points = [c.from === 'hive' ? origin : spot(hiveCell(c.from)!), ...(c.via ?? []).map(([q, r]) => place(hexAt(q, r))), spot(c)].map((p) => p.join(',')).join(' ')}
+        <polyline class="link" class:learned={have.has(c.id)} class:open={!have.has(c.id) && (c.from === 'hive' || have.has(c.from))} {points} />
       {/each}
     </svg>
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
@@ -391,6 +390,8 @@
     stroke: #c9b48c;
     stroke-width: 6;
     stroke-dasharray: 6 4;
+    fill: none;
+    stroke-linejoin: round;
   }
   .comb .link.open {
     stroke: #e8b830;

@@ -160,6 +160,17 @@ export const ICONS: Record<string, PixelGrid> = {
     '.o.o.o.',
   ], { o: '#c070e0', y: '#ffb0f0', w: '#ffffff' }),
   /** A seed drifting on the wind, under its little tuft. */
+  /** A dewdrop on a growing flower (Morning dew). */
+  dew: sprite([
+    '...o...',
+    '..obo..',
+    '..obo..',
+    '.obbbo.',
+    'obwbbbo',
+    'obwbbbo',
+    'obbbbbo',
+    '.ooooo.',
+  ], { o: '#2a6ab0', b: '#7cc8f8', w: '#ffffff' }),
   windSeed: sprite([
     '.w.w.w.',
     '..www..',
@@ -290,6 +301,29 @@ export const ICONS: Record<string, PixelGrid> = {
     '.oWWWWWWWWWWWWWWWWo.',
     '.oo..............oo.',
   ], { o: '#5a3418', t: '#c89040', s: '#9a6a2c', y: '#f0c860', l: '#fbe39a', d: '#2b1d14', w: '#a8743e', W: '#7a4e28' }),
+  // The doorway of a warm hive, laid over the hive: ember light in a dark frame.
+  hiveDoor: sprite([
+    ...Array(8).fill('....................'),
+    '........oooo........',
+    '.......ooeeoo.......',
+    '.......oeaaeo.......',
+    '.......oeaaeo.......',
+    '.......oeaaeo.......',
+  ], { o: '#5a3418', e: '#d8581c', a: '#f88a24' }),
+  // Its light, breathing over it: a bright heart, and a shine on the straw and the step.
+  hiveGlow: sprite([
+    ...Array(7).fill('....................'),
+    '.......hhhhhh.......',
+    '......hh....hh......',
+    '.....hh..aa..hh.....',
+    '.....hh.awwa.hh.....',
+    '.....hh.awwa.hh.....',
+    '.....hh.wwww.hh.....',
+    '....................',
+    '......HHHHHHHH......',
+    '.......hhhhhh.......',
+    '....................',
+  ], { w: '#fff0a0', a: '#ffc040', h: '#ffa83870', H: '#ffc860a0' }),
   arrow: sprite([
     '....o...',
     '....oo..',
@@ -324,6 +358,8 @@ export const ICONS: Record<string, PixelGrid> = {
 
 /** Grass greens, darkest to lightest. */
 export const GRASS_GREENS = ['#3f7434', '#4a823a', '#548f41', '#62a04b', '#78b45c', '#94c874']
+/** The same greens where the hive warms the ground: fresh and sunny, one for one. */
+export const SUNNY_GREENS = ['#4c8a24', '#68a232', '#80b63e', '#94c648', '#b8da5c', '#dcf088']
 /** The grass the whole garden stands on, page and field alike. */
 export const GRASS_BASE = GRASS_GREENS[2]
 

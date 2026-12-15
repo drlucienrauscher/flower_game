@@ -1,7 +1,7 @@
 // How each species is found, in plain words, for the codex once it has been discovered.
 // Built from the game data (sports, hybrids, wild seeds), so it never drifts from the rules.
 
-import { FAMILIES, HYBRIDS, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
+import { FAMILIES, HYBRIDS, needsRich, PLACEHOLDER_FAMILIES, SPECIES, family, familyOf, isBroken, species, type Condition, type SpeciesId } from './species'
 import { BIZARRE_ROAD, BREAK_SECONDS } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
@@ -33,13 +33,13 @@ function when(c: Condition): string {
     case 'between':
       return `between two ${plural(species(c.species).name)} on opposite sides, with nothing on its other two sides`
     case 'corner':
-      return 'alone in a corner of the field, with no flower right beside it'
+      return 'alone in a corner of the field, with no other flower within two patches'
     case 'sky':
       return `in the top row, on top of a column of ${family(c.family).name.toLowerCase()} reaching down to the bottom edge`
     case 'shore':
       return `next to an edge of the field that is ${plural(species(c.species).name)} along its whole length`
     case 'mountain':
-      return `at the peak of a mountain: ${either(c.snow.map((s) => plural(species(s).name)))} on the 3 patches below it, ${family(c.family).name.toLowerCase()} on the 5 below those, and nothing either side of it`
+      return `at the peak of a mountain of ${plural(species(c.species).name)}: 3 on the patches below it, 5 below those, and a ${species(c.sky).name} on either side of it`
     case 'surrounded':
       return `with one each of ${either(c.species.map((s) => species(s).name)).replace(' or ', ' and ')} on the 8 patches around it, corners too`
     case 'ring':
@@ -75,12 +75,12 @@ export function howFound(id: SpeciesId): string[] {
       continue
     }
     const pair = h.a === h.b ? `two ${species(h.a).name}s` : `${species(h.a).name} with ${species(h.b).name}`
-    lines.push(`Cross ${pair}, with rich pollen from a bed.`)
+    lines.push(`Cross ${pair}${needsRich(h) ? ', with rich pollen from a bed' : ''}.`)
   }
   // The break flows from tulip to tulip (game.ts, spreadBreaks).
   if (id === 'rembrandt-tulip') lines.push(`The break spreads: a grown tulip touching a broken one breaks ${BREAK_SECONDS} seconds later, and passes it on.`)
   if (id === 'zomerschoon') lines.push('A tulip that two broken tulips touch when its break comes becomes a Zomerschoon.')
-  if (id === 'bizarre-tulip') lines.push(`A tulip the break reaches ${BIZARRE_ROAD} tulips from where it began becomes a Bizarre Tulip, and a Bizarre's break makes Bizarres.`)
+  if (id === 'bizarre-tulip') lines.push(`A tulip the break reaches ${BIZARRE_ROAD} tulips from where it began becomes a Bizarre Tulip, and a Bizarre's break makes Bizarres. A broken tulip you move starts its road over.`)
   if (id === 'viceroy-tulip') lines.push('A tulip that a Bizarre Tulip and a red-flamed tulip both touch when its break comes becomes a Viceroy.')
   if (id === 'semper-augustus') lines.push('A Viceroy breaks a second time, into Semper Augustus, when the fire of another break reaches it: one that began somewhere none of the fires that made it did.')
   // Wild seeds: every family's Common species drifts in from the meadow.
@@ -88,7 +88,7 @@ export function howFound(id: SpeciesId): string[] {
     const k = FAMILIES.findIndex((f) => f.id === familyOf(id))
     lines.push(k === 0
       ? 'Its seeds drift in from the meadow from the start: catch one and plant it.'
-      : `Its seeds start to drift in from the meadow once you have found the Epic flower of the ${FAMILIES[k - 1].one.toLowerCase()} family, and more often the more flowers you find.`)
+      : `Its seeds start to drift in from the meadow once you have found every flower of the ${FAMILIES[k - 1].one.toLowerCase()} family.`)
   }
   return lines
 }

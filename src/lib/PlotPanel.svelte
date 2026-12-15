@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hiveRank, tendingSeconds } from './hives'
+  import { spurtSeconds, spurtText } from './hives'
   // Details and actions for the selected patch of the field.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
@@ -9,11 +9,11 @@
     THORN_SLOWDOWN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
-    bagFull, beeRoute, hiveOn, speciesName, hivePaths, flowerName, growthProgress, plotNectar, plotTimeToBloom,
-    honeyMultipliers, underThorns, needsHost, digUp, pollenIn,
+    bagFull, hiveOn, speciesName, flowerName, growthProgress,
+    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen,
   } from './game'
   import { act, game } from './store.svelte'
-  import { formatGrowth } from './format'
+  import { formatGrowth, formatRate } from './format'
   import ShapeIcon from './ShapeIcon.svelte'
   import HiveDetails from './HiveDetails.svelte'
   import RarityBadge from './RarityBadge.svelte'
@@ -46,18 +46,8 @@
   const fam = $derived(flower ? family(familyOf(flower.species)) : null)
   const multiplier = $derived(index !== null ? honeyMultipliers(game)[index] : 1)
   const hive = $derived(index !== null ? hiveOn(game, index) : undefined)
-  /** The hives whose bees visit this patch, with how far out it lies. */
-  const visits = $derived(
-    index === null
-      ? []
-      : game.hives.flatMap((h) => hivePaths(h).flatMap((p) => (p.includes(index) ? [{ n: game.hives.indexOf(h) + 1, at: p.indexOf(index) + 1 }] : []))),
-  )
-  /** Seconds of growth a visit gives this patch: the best Tending bees of a hive whose bee flies over it. */
-  const tending = $derived(
-    index === null
-      ? 0
-      : Math.max(0, ...game.hives.filter((h) => h.bees.some((b) => !b.asleep && beeRoute(h, b).includes(index))).map((h) => tendingSeconds(h))),
-  )
+  /** How much faster a flower grows and fills on this patch for the hive's warmth (1: not at all). */
+  const warmth = $derived(index !== null ? plotWarmth(game, index) : 1)
   /** The growing flower (by id) whose Dig up button asks for a second click. */
   let digging = $state<number | null>(null)
 </script>
@@ -75,13 +65,26 @@
     <HiveDetails {hive} skillsOpen={hiveSkillsOpen} onskills={onhiveskills} />
   {:else if !flower || !fam}
     <h2>Empty soil</h2>
+    {#if warmth > 1}
+      <!-- What the hive's warmth does for a flower planted here. -->
+      <dl class="stats">
+        <div title="How much faster a flower grows here for the hive's warmth (Warm hive, Warmer, Warm reach)">
+          <dt>Growth</dt>
+          <dd><span class="bonus">+{Math.round((warmth - 1) * 100)}%</span><small>from the hive's warmth</small></dd>
+        </div>
+        <div title="How much faster a flower fills with pollen here for the hive's warmth (Warm hive, Warmer, Warm reach)">
+          <dt>Filling</dt>
+          <dd><span class="bonus">+{Math.round((warmth - 1) * 100)}%</span><small>from the hive's warmth</small></dd>
+        </div>
+      </dl>
+    {/if}
     {#if seedLabel}
       <button class="primary" onclick={onplant}><PixelSprite grid={ICONS.seed} scale={2} />Plant {seedLabel}</button>
     {/if}
   {:else}
     <div class="head">
       <div class="portrait"><Flower species={flower.species} {progress} scale={3} /></div>
-      <div>
+      <div class="title">
         <h2>{progress < 1 && !flower.regrowing ? `${fam.one} sprout` : flowerName(flower)}</h2>
         {#if progress < 1}
           <div class="growth"><strong>{formatGrowth(flower.growth)}</strong> / {formatNumber(needed)} growth</div>
@@ -91,12 +94,57 @@
       </div>
     </div>
 
+    <!-- Right under the name, above all that comes and goes with the flower's state, so the buttons never move. -->
+    <div class="actions">
+      {@render moveButton()}
+      {#if digging === flower.id}
+        {@const worth = pullWorth(game, index!)}
+        <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title={worth ? 'It bursts into this much pollen, to catch (Last bloom)' : 'Gone for good'}>{worth ? `Pull it up: ${formatNumber(worth)} pollen` : 'Pull it up for good'}</button>
+        <button class="small" onclick={() => (digging = null)}>Keep it</button>
+      {:else}
+        <button class="small" onclick={() => (digging = flower.id)} title="Remove this flower to free the patch">Pull up</button>
+      {/if}
+    </div>
+
     {#if progress < 1}
+      <!-- The seed it grew from: a cross shows its two parents, so you know what you planted where. -->
+      {#if !flower.regrowing}
+        <div class="growth" title="The seed it grew from">{flower.parents ? `${speciesName(flower.parents[0])} × ${speciesName(flower.parents[1])}` : 'Meadow seed'}</div>
+      {/if}
       <div class="bar"><span style="width: {progress * 100}%"></span></div>
       {#if needsHost(game, index!)}
         <p class="sub warn">Not growing: nothing beside it to cling to.</p>
       {:else}
-        <p class="hint">Blooms in {formatDuration(plotTimeToBloom(game, index!))}.</p>
+        {@const g = growthStats(game, index!)}
+        {@const sooner = Math.round((1 - g.bloom / g.bloomAlone) * 100)}
+        <dl class="stats">
+          <div title="Growth points it gains a second right now, and what it would on its own">
+            <dt>Growing now</dt>
+            <dd>{formatRate(g.now)}/s{#if g.now !== g.own}<small>{formatRate(g.own)}/s on its own</small>{/if}</dd>
+          </div>
+          <div title="Time until it blooms, with its warmth and its bees' growth spurts, and how much sooner that is than on its own">
+            <dt>Blooms in</dt>
+            <dd>{formatDuration(g.bloom)}{#if sooner > 0}<small><b class="bonus">−{sooner}%</b> from {formatDuration(g.bloomAlone)}</small>{/if}</dd>
+          </div>
+          {#if g.warmth > 1}
+            <div title="Growth points a second the hive's warmth adds (Warm hive, Warmer, Warm reach)">
+              <dt>Warmth</dt>
+              <dd>+{formatRate(g.fromWarmth)}/s<small><b class="bonus">+{Math.round((g.warmth - 1) * 100)}%</b> growth</small></dd>
+            </div>
+          {/if}
+          {#if g.bees > 0}
+            <div title="Growth points a second its bees' growth spurts add, averaged over the time between visits (Tending bees, Longer spurts)">
+              <dt>Bee visits</dt>
+              <dd>+{formatRate(g.bees)}/s<small><b class="bonus">{spurtText(g.boost)}</b> for {spurtSeconds(game.hives[0])}s</small></dd>
+            </div>
+          {/if}
+          {#if Number.isFinite(g.every)}
+            <div title="Time between bees coming by, on average">
+              <dt>Bee every</dt>
+              <dd>{formatDuration(g.every)}</dd>
+            </div>
+          {/if}
+        </dl>
       {/if}
       {#if flower.regrowing}
         <p class="sub">Growing back after giving a seed: it blooms as {speciesName(flower.species)} again.</p>
@@ -104,43 +152,49 @@
       {#if underThorns(game, index!)}
         <p class="sub warn">Thorns: a rose beside it slows it down by {THORN_SLOWDOWN * 100}%.</p>
       {/if}
-      {#if tending > 0}
-        <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended: every bee visit adds <b class="bonus">{formatDuration(tending)}</b> of growth</p>
-      {:else if flower.tended}
-        <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />Tended by bees while it grew</p>
-      {/if}
-      <div class="actions">
-        {@render moveButton()}
-        {#if digging === flower.id}
-          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: nothing is paid back">Dig it up for good</button>
-          <button class="small" onclick={() => (digging = null)}>Keep it</button>
-        {:else}
-          <button class="small" onclick={() => (digging = flower.id)} title="Remove this growing flower to free the patch">Dig up</button>
-        {/if}
-      </div>
     {:else}
-        <p class="sub">
-          <PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(plotNectar(game)[index!])} pollen per bee visit
-          {#if multiplier > 1}<b class="bonus">×{multiplier}</b>{/if}
-        </p>
-        {#if multiplier > 1}
-          {#if game.hives.some((h) => hiveRank(h.skills, 'rich-nectar'))}
-            <p class="sub">In its bed its pollen is rich: carried to a flower of its family, rich pollen can make a hybrid seed.</p>
-          {:else}
-            <p class="sub">In its bed it shines. Once the hive learns Rich pollen, a bed's pollen turns rich and can make hybrid seeds.</p>
+        {@const stats = pollenStats(game, index!)}
+        {@const wait = pollenIn(game, index!)}
+        {@const more = Math.round((stats.worth / stats.baseWorth - 1) * 100)}
+        {@const less = Math.round((1 - stats.fill / stats.baseFill) * 100)}
+        <dl class="stats">
+          <div title="Pollen a bee takes from it, and how much more that is than its kind gives on its own (bee kind, bed, sweet pollen)">
+            <dt>Pollen a visit</dt>
+            <dd>{formatNumber(stats.worth)}{#if more > 0}<small><b class="bonus">+{more}%</b> from {formatNumber(stats.baseWorth)}</small>{/if}</dd>
+          </div>
+          <div title="How long it takes to fill with pollen, and how much shorter that is than on its own (Quick fill on a bee's path, the hive's warmth)">
+            <dt>Fills in</dt>
+            <dd>{formatDuration(stats.fill)}{#if less > 0}<small><b class="bonus">−{less}%</b> from {formatDuration(stats.baseFill)}</small>{/if}</dd>
+          </div>
+          {#if stats.warmth > 1}
+            <div title="How much faster the hive's warmth fills it (Warm hive, Warmer, Warm reach)">
+              <dt>Warmth</dt>
+              <dd><span class="bonus">+{Math.round((stats.warmth - 1) * 100)}%</span> filling</dd>
+            </div>
           {/if}
+          {#if stats.quick > 1}
+            <div title="How much faster it fills for being on a bee's path (Quick fill)">
+              <dt>Quick fill</dt>
+              <dd><span class="bonus">+{Math.round((stats.quick - 1) * 100)}%</span> filling</dd>
+            </div>
+          {/if}
+          <div title="Until it is full of pollen again">
+            <dt>Next pollen</dt>
+            <dd>{wait > 0 ? formatDuration(wait) : 'Full'}</dd>
+          </div>
+          {#if Number.isFinite(stats.every)}
+            <div title="Time between bees coming by, on average">
+              <dt>Bee every</dt>
+              <dd>{formatDuration(stats.every)}</dd>
+            </div>
+          {/if}
+        </dl>
+        {#if multiplier > 1}
+          <p class="sub">In its bed its pollen is rich: carried to a flower of its family, rich pollen can make a hybrid seed.</p>
         {/if}
-        {#if visits.length}
-          {#each visits as v, k (k)}
-            <p class="sub"><PixelSprite grid={ICONS.bee} scale={2} />On a path of hive {v.n}, patch {v.at} from the hive.</p>
-          {/each}
-        {:else}
+        {#if !Number.isFinite(stats.every)}
           <p class="sub warn">No bee visits it, so its pollen just waits. Put it on a bee's path.</p>
         {/if}
-        {@const wait = pollenIn(game, index!)}
-        <p class="sub">
-          <PixelSprite grid={ICONS.pollen} scale={2} />{wait > 0 ? `Fills with pollen again in ${formatDuration(wait)}.` : 'Full of pollen: waiting for a bee.'}
-        </p>
         {#if flower.breaking !== undefined}
           <p class="sub warn">A broken tulip touches it: it breaks in {formatDuration(flower.breaking)}, unless that tulip is gone first. Broken tulips never set seed.</p>
         {/if}
@@ -148,20 +202,11 @@
           <p class="sub"><PixelSprite grid={ICONS.windSeed} scale={2} />Let a seed go: it can seed again in {formatDuration(flower.resting)}.</p>
         {/if}
       <p class="lore">{species(flower.species).lore}</p>
-      {#if (game.beds ?? []).includes(fam.id)}
+      {#if bedsOpen(game) && (game.beds ?? []).includes(fam.id)}
         <div class="shape-row"><ShapeIcon family={fam.id} cell={14} /><span class="hint">{fam.name}: {fam.theme}</span></div>
       {:else}
         <div class="shape-row"><span class="hint">{fam.name}: {fam.theme}</span></div>
       {/if}
-      <div class="actions">
-        {@render moveButton()}
-        {#if digging === flower.id}
-          <button class="small danger" onclick={() => { digging = null; act((s) => digUp(s, index!)) }} title="Gone for good: flowers are not sold">Pull it up for good</button>
-          <button class="small" onclick={() => (digging = null)}>Keep it</button>
-        {:else}
-          <button class="small" onclick={() => (digging = flower.id)} title="Remove this flower to free the patch">Pull up</button>
-        {/if}
-      </div>
     {/if}
   {/if}
 </div>
@@ -191,7 +236,18 @@
     align-items: center;
     gap: calc(3 * var(--p));
   }
+  /* One line each, whatever the flower's state: the buttons under it stay at the same height. */
+  .title {
+    min-width: 0;
+  }
+  .title h2,
+  .title .growth {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .portrait {
+    flex: none;
     background: var(--paper-light);
     box-shadow: 0 0 0 var(--p) var(--paper-shade);
     padding: var(--p);
@@ -222,6 +278,28 @@
     align-items: center;
     gap: var(--p);
     flex-wrap: wrap;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: calc(2 * var(--p)) calc(4 * var(--p));
+    margin: 0;
+    padding: calc(2 * var(--p));
+    background: var(--paper-shade);
+  }
+  .stats dt {
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .stats dd {
+    margin: 0;
+    font-weight: bold;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats small {
+    display: block;
+    font-weight: normal;
   }
   .bonus {
     color: var(--leaf-dark);

@@ -1,6 +1,7 @@
 // Blooms are named species grouped in families. Each family carries a theme from real flower lore,
 // and the theme sets how the family plays. New species come two ways:
-// - hybrids: crossing two particular species with rich pollen gives a third, always (HYBRIDS);
+// - hybrids: crossing two particular species gives a third, always (HYBRIDS); from the lilies on, only with
+//   rich pollen, from a flower in a bed;
 // - sports: a growing flower turns into a variety when it blooms, always, if the right thing happened
 //   around it while it grew (each species' `sports`). A species not yet in the codex always blooms as
 //   itself first, so a flower is always met before its varieties. Some sports also need the seed to
@@ -28,14 +29,14 @@ export const FAMILIES: Family[] = [
     name: 'Daisies',
     one: 'Daisy',
     theme: 'Beginnings',
-    mechanic: 'Cheap and quick. Where they grow decides what they become: what stands around them, and where on the field.',
+    mechanic: 'Where they grow decides what they become: what stands around them, and where on the field.',
   },
   {
     id: 'tulip',
     name: 'Tulips',
     one: 'Tulip',
     theme: 'Greed',
-    mechanic: 'Broken tulips: the break flows. Every 15 seconds it passes from a broken tulip to the grown tulips touching it; other flowers and empty patches stop it. Where it starts, how far it travels and where its flames meet decide what the tulips break into. Broken tulips are worth more, but never set seed.',
+    mechanic: 'Broken tulips: the break flows. Every 30 seconds it passes from a broken tulip to the grown tulips touching it; other flowers and empty patches stop it. Where it starts, how far it travels and where its flames meet decide what the tulips break into. Broken tulips are worth more, but never set seed.',
   },
   {
     id: 'rose',
@@ -92,14 +93,14 @@ export type Condition =
   | { kind: 'between'; species: SpeciesId }
   /** One flower of each of these species right beside it, in any order, and nothing else. */
   | { kind: 'ring'; species: SpeciesId[] }
-  /** In a corner of the field, with nothing right beside it. */
+  /** In a corner of the field, with no other flower in that corner: the 3x3 patches there are empty. */
   | { kind: 'corner' }
   /** In the top row, on top of a column of this family's flowers reaching down to the bottom edge. */
   | { kind: 'sky'; family: FamilyId }
   /** Next to an edge of the field that is this species along its whole length. */
   | { kind: 'shore'; species: SpeciesId }
-  /** The peak of a mountain: `snow` on the 3 patches below it, `family` on the 5 below those, nothing either side. */
-  | { kind: 'mountain'; family: FamilyId; snow: SpeciesId[] }
+  /** The peak of a mountain of `species`: 3 on the patches below it, 5 below those, and the sky, a `sky` flower, on either side. */
+  | { kind: 'mountain'; species: SpeciesId; sky: SpeciesId }
   /** One of each of these species on the 8 patches around it, corners too, in any order. */
   | { kind: 'surrounded'; species: SpeciesId[] }
 
@@ -145,67 +146,68 @@ export const SPECIES: Species[] = [
   },
   {
     id: 'oxeye-daisy', family: 'daisy', name: 'Oxeye Daisy', tier: 2,
-    lore: 'A meadow weed that crowds out everything else.',
+    lore: 'A single plant can cast 26,000 seeds, enough to turn a whole meadow as white as snow.',
     clue: 'A child of two sisters, hemmed in by four:\nthe little eye opens wider than before.',
-    // A loner: a seed bred from two Oxeyes, planted alone in a corner of the field.
+    // A loner: a seed bred from two Oxeyes, in a corner of the field with no other flower within two patches.
     sports: [{ to: 'golden-marguerite', when: { kind: 'corner' }, bred: ['oxeye-daisy', 'oxeye-daisy'] }],
   },
   {
     id: 'golden-marguerite', family: 'daisy', name: 'Golden Marguerite', tier: 2,
-    lore: 'A loner of dry, sunny slopes.',
-    clue: 'Where two fences meet and no neighbour stays,\nthe loner turns to gold in the sun\'s long gaze.',
+    lore: 'Its gold is real enough to keep: for centuries dyers drew it from the petals to colour the carpets of Anatolia.',
+    clue: 'In the garden\'s far nook, none near nor next to near,\nthe loner drinks the sun till its gold shines clear.',
     // Which sides: a seed bred from two Golden Marguerites, between two of them, the other sides open.
     sports: [{ to: 'gerbera', when: { kind: 'between', species: 'golden-marguerite' }, bred: ['golden-marguerite', 'golden-marguerite'] }],
   },
   {
     id: 'gerbera', family: 'daisy', name: 'Gerbera', tier: 3,
-    lore: 'The pampered daisy of flower shops.',
+    lore: 'Look closer: it is not one flower but hundreds, woven together into a single blazing sun.',
     clue: 'Two suns at its shoulders, and nothing more:\nthe pampered bloom the flower shops adore.',
     // A palette: a seed bred from two Gerberas, with a different earlier daisy on each of its sides.
     sports: [{ to: 'painted-daisy', when: { kind: 'ring', species: ['common-daisy', 'oxeye-daisy', 'golden-marguerite', 'gerbera'] }, bred: ['gerbera', 'gerbera'] }],
   },
   {
     id: 'painted-daisy', family: 'daisy', name: 'Painted Daisy', tier: 3,
-    lore: 'Pyrethrum: it blooms in every shade of pink, red and white, and its flowers keep insects away.',
+    lore: 'Wild on the high slopes of the Caucasus, it burns crimson, rose and white round a heart of gold.',
     clue: 'Every colour of its kin, one on each side:\nwith the palette laid round it, the painter\'s flower opens wide.',
     // Reaching for the sky: a seed bred from two Painted Daisies, atop a column of daisies from the bottom edge.
     sports: [{ to: 'blue-daisy', when: { kind: 'sky', family: 'daisy' }, bred: ['painted-daisy', 'painted-daisy'] }],
   },
   {
     id: 'blue-daisy', family: 'daisy', name: 'Blue Daisy', tier: 3,
-    lore: 'Felicia, the blue marguerite, from the sunny hills of South Africa.',
+    lore: 'True blue is among the rarest colours a flower can wear. This one wears it like a piece of the African sky.',
     clue: 'Raised on its kin from the dirt to the sky,\nit sits at the top and drinks the blue going by.',
     // The sea: a seed bred from two Blue Daisies, on the shore of a field edge that is all Blue Daisies.
     sports: [{ to: 'seaside-daisy', when: { kind: 'shore', species: 'blue-daisy' }, bred: ['blue-daisy', 'blue-daisy'] }],
   },
   {
     id: 'seaside-daisy', family: 'daisy', name: 'Seaside Daisy', tier: 4,
-    lore: 'It clings to the bluffs and dunes of the Pacific coast, in the salt wind.',
+    lore: 'Where the Pacific breaks against the cliffs of California, it holds on to bare rock and blooms in the teeth of the wind.',
     clue: 'Where one whole edge of the field runs blue as the sea,\non the shore, in the salt wind, it grows wild and free.',
-    // A mountain: a seed bred from two Seaside Daisies, at a peak capped with white daisies.
-    sports: [{ to: 'shasta-daisy', when: { kind: 'mountain', family: 'daisy', snow: ['common-daisy', 'oxeye-daisy', 'shasta-daisy'] }, bred: ['seaside-daisy', 'seaside-daisy'] }],
+    // A mountain: a seed bred from two Seaside Daisies, at the peak of a mountain of Seaside Daisies, with the blue sky
+    // (a Blue Daisy) on either side.
+    sports: [{ to: 'shasta-daisy', when: { kind: 'mountain', species: 'seaside-daisy', sky: 'blue-daisy' }, bred: ['seaside-daisy', 'seaside-daisy'] }],
   },
   {
     id: 'shasta-daisy', family: 'daisy', name: 'Shasta Daisy', tier: 4,
-    lore: 'Luther Burbank bred it, and named it for the snow on Mount Shasta.',
-    clue: 'On a mountain of its kin, broad-footed, its shoulders white with snow,\nit stands alone on the summit, where no others grow.',
+    lore: 'Seventeen years in the making, and named for a sleeping volcano: its petals are as white as the snow on Mount Shasta.',
+    clue: 'Bred of the shore, it climbs a mountain of its parents\' kind,\nand with blue sky on either side leaves the salt wind behind.',
   },
   {
     id: 'crown-daisy', family: 'daisy', name: 'Crown Daisy', tier: 5,
-    lore: 'Garland chrysanthemum: the Greeks wove it into crowns, and in East Asia it is eaten as a green.',
+    lore: '"The golden flower of crowns": that is what its old name means. Every spring it sets the hills of Greece ablaze with gold.',
     clue: 'When all eight of its line kneel round the humblest one,\nthe commoner rises, crowned in the sun.',
   },
   // Tulips: greed. Every tulip after the first comes from the break: how it starts, travels and meets.
   {
     id: 'red-tulip', family: 'tulip', name: 'Red Tulip', tier: 1,
-    lore: 'A declaration of love, and the first bulb of every speculator.',
+    lore: 'Persian legend says it sprang from the blood of Farhad, who died for love of Shirin.',
     clue: 'Never sown in this garden\'s soil:\na forgetful thief brings it, not your toil.',
     // Greed: a tulip that blooms hemmed in by tulips on every side breaks (the first break).
     sports: [{ to: 'rembrandt-tulip', when: { kind: 'crowd', family: 'tulip', min: 4 } }],
   },
   {
     id: 'rembrandt-tulip', family: 'tulip', name: 'Rembrandt Tulip', tier: 2,
-    lore: 'Its flames came from a virus, and the virus spreads.',
+    lore: 'Crimson flames on cream silk. No two ever broke alike, and for three hundred years nobody knew why.',
     clue: 'Hemmed in by its kin on every side,\nthe greedy cup breaks, and its flames spread wide.',
   },
   // The rest only ever come from the flowing break (game.ts, spreadBreaks).
@@ -216,18 +218,18 @@ export const SPECIES: Species[] = [
   },
   {
     id: 'bizarre-tulip', family: 'tulip', name: 'Bizarre Tulip', tier: 3,
-    lore: 'The Dutch called yellow tulips flamed with red or brown "bizarden", and paid for them dearly.',
+    lore: 'Molten gold, streaked with dark fire. The Dutch called them "bizarden", and paid fortunes for them.',
     clue: 'The flame that wandered long through the bed\nsettles strange and golden, streaked with red.',
   },
   {
     id: 'viceroy-tulip', family: 'tulip', name: 'Viceroy', tier: 4,
-    lore: 'White, flamed with violet. In 1637 one bulb was traded for oxen, pigs, sheep, wine, beer, butter, cheese, a bed, a suit and a silver cup.',
+    lore: 'White silk, flamed with violet. In 1637 a single bulb cost more than a master craftsman earned in ten years.',
     clue: 'Red fire and gold fire on one cup laid:\na viceroy\'s price for the violet they made.',
   },
   {
     id: 'semper-augustus', family: 'tulip', name: 'Semper Augustus', tier: 5,
-    lore: 'In 1637 one bulb was worth a canal house in Amsterdam.',
-    clue: 'Once broken, it fetched a viceroy\'s price;\na second fire came, and it burned twice.',
+    lore: '"Forever majestic": the most coveted tulip that ever bloomed. One bulb could buy a grand house on an Amsterdam canal, and today not one is left.',
+    clue: 'Once broken, it fetched a viceroy\'s price;\nthen a stranger\'s fire came, and it burned twice.',
   },
   // Roses: love and thorns.
   {
@@ -252,12 +254,12 @@ export const SPECIES: Species[] = [
   {
     id: 'tudor-rose', family: 'rose', name: 'Tudor Rose', tier: 3,
     lore: 'Lancaster and York joined: the end of the Wars of the Roses.',
-    clue: 'Lancaster\'s red and York\'s own white,\nrichly wed, at last end the fight.',
+    clue: 'Lancaster\'s red and York\'s own white,\nwed at last, they end the fight.',
   },
   {
     id: 'black-baccara', family: 'rose', name: 'Black Baccara', tier: 4,
     lore: 'A red so deep it looks black.',
-    clue: 'Red upon red, and richer still,\ndeepens to night against your will.',
+    clue: 'Red upon red, and redder still,\ndeepens to night against your will.',
   },
   {
     id: 'blue-rose', family: 'rose', name: 'Blue Rose', tier: 5,
@@ -391,7 +393,15 @@ export interface Hybrid {
   result: SpeciesId
 }
 
-/** Crosses that give a new species, always, when the pollen is rich. Order of a/b does not matter; a may equal b. */
+/** The chapter that brings flower beds: none form before it, and from it on hybrids need a bed's rich pollen. */
+export const BED_CHAPTER: FamilyId = 'lily'
+const chapterOf = (f: FamilyId) => FAMILIES.findIndex((x) => x.id === f)
+/** Whether beds form while this chapter is played. */
+export const bedsFrom = (f: FamilyId) => chapterOf(f) >= chapterOf(BED_CHAPTER)
+/** Whether a cross only gives its hybrid with rich pollen, from a bed. */
+export const needsRich = (h: Hybrid) => bedsFrom(familyOf(h.result))
+
+/** Crosses that give a new species, always (from BED_CHAPTER on only when the pollen is rich). Order of a/b does not matter; a may equal b. */
 export const HYBRIDS: Hybrid[] = [
   { a: 'red-rose', b: 'white-rose', result: 'tudor-rose' },
   { a: 'red-rose', b: 'red-rose', result: 'black-baccara' },
@@ -410,19 +420,19 @@ export const isBroken = (id: SpeciesId) => BROKEN.includes(id)
 
 /** What breeding needs to know about the world beyond the parents. */
 export interface BreedContext {
-  /** The pollen came from a flower in a bed: only rich pollen makes a hybrid. */
+  /** The pollen came from a flower in a bed: from BED_CHAPTER on only rich pollen makes a hybrid. */
   rich: boolean
 }
 
 /**
  * The species of a seed from two parents (`a` the flower pollinated, `b` the pollen's): their hybrid,
- * always, if they have one and the pollen is rich. Otherwise the newer flower's traits are
+ * always, if they have one and the pollen is rich where it has to be (needsRich). Otherwise the newer flower's traits are
  * recessive: two of a kind give that kind, two different ones the older (lower tier) of the two,
  * and at the same tier the pollinated flower's. Nothing is left to chance.
  */
 export function breed(a: SpeciesId, b: SpeciesId, ctx: BreedContext, _rng?: Rng): SpeciesId {
   const h = findHybrid(a, b)
-  if (h && ctx.rich) return h.result
+  if (h && (ctx.rich || !needsRich(h))) return h.result
   return species(b).tier < species(a).tier ? b : a
 }
 
@@ -469,7 +479,10 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       const f = s.field
       if (!f) return false
       const edge = (x: number) => x === 0 || x === f.size - 1
-      return edge(f.row) && edge(f.col) && s.neighbors.length === 0
+      if (!edge(f.row) || !edge(f.col)) return false
+      const [down, right] = [f.row ? -1 : 1, f.col ? -1 : 1]
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) if ((r || k) && f.look(r * down, k * right)) return false
+      return true
     }
     case 'sky': {
       const f = s.field
@@ -495,12 +508,9 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
     }
     case 'mountain': {
       const f = s.field
-      if (!f || f.look(0, -1) || f.look(0, 1)) return false
-      for (let dc = -1; dc <= 1; dc++) if (!c.snow.includes(f.look(1, dc)?.species as SpeciesId)) return false
-      for (let dc = -2; dc <= 2; dc++) {
-        const n = f.look(2, dc)
-        if (!n || familyOf(n.species) !== c.family) return false
-      }
+      if (f?.look(0, -1)?.species !== c.sky || f.look(0, 1)?.species !== c.sky) return false
+      for (let dc = -1; dc <= 1; dc++) if (f.look(1, dc)?.species !== c.species) return false
+      for (let dc = -2; dc <= 2; dc++) if (f.look(2, dc)?.species !== c.species) return false
       return true
     }
     case 'surrounded': {
@@ -531,13 +541,17 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
 }
 
 /** True when a sport has no parent requirement, or the flower was bred from exactly those parents. */
-function bredFrom(sport: Sport, s: Surroundings): boolean {
+function bredFrom(sport: Sport, s: Pick<Surroundings, 'parents'>): boolean {
   if (!sport.bred) return true
   if (!s.parents) return false
   const [a, b] = sport.bred
   const [x, y] = s.parents
   return (a === x && b === y) || (a === y && b === x)
 }
+
+/** True when a seed (its species and, if bred, its parents) could bloom as `to`, grown in the right place. */
+export const canBecome = (id: SpeciesId, parents: [SpeciesId, SpeciesId] | undefined, to: SpeciesId) =>
+  (species(id).sports ?? []).some((sport) => sport.to === to && bredFrom(sport, { parents }))
 
 /**
  * The species a flower blooms as: the first of its sports whose condition holds. Nothing is left to

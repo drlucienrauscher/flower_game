@@ -1,6 +1,6 @@
 // Honey shapes (beds): every family has one fixed shape (never rotated). Grown flowers of that
 // family standing in that shape on the field (a bed) all make extra nectar, and their pollen is
-// rich: only rich pollen can make a hybrid. Pollinating one leaves its bed whole. A flower is in
+// rich. They come with a chapter of their own (BED_CHAPTER). Pollinating one leaves its bed whole. A flower is in
 // one bed at most.
 import type { FamilyId } from './species'
 

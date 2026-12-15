@@ -1,22 +1,40 @@
 // Balancing numbers live here so tuning the game never touches game logic.
-import { FAMILIES, familyOf, species, type FamilyId, type SpeciesId, type Tier } from './species'
+import { FAMILIES, SPECIES, familyOf, species, type FamilyId, type SpeciesId, type Tier } from './species'
 
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 /*
- * The ladder: every flower has a level, its tier plus its family's place (the Common Daisy is 1, the
- * Ghost Orchid 9). Each level up takes LEVEL_STEP times as long to grow and makes LEVEL_STEP times
- * the honey, and each rank of Tending bees (hives.ts) makes bee visits give LEVEL_STEP times the
- * growth for LEVEL_STEP times the honey. So with Tending one rank below a flower's level, every flower
- * takes about the same time to grow, and the honey of your newest flowers buys the next rank: better
- * flowers, more honey, better skills, faster growth.
+ * The ladder: every flower has a level, from the Common Daisy at 1 up, chapter after chapter. Each
+ * level up takes LEVEL_STEP times as long to grow and makes LEVEL_STEP times the honey. Tending bees (hives.ts) keeps pace: for every flower level there is a rank at which 90
+ * bee visits bloom it, and the honey of your newest flowers buys the next rank: better flowers, more
+ * honey, better skills, faster growth.
  */
-export const LEVEL_STEP = 10
+export const LEVEL_STEP = 30
 
-/** A flower's level: its tier plus its family's place in FAMILIES (daisies 0 ... orchids 5). */
-export const flowerLevel = (id: SpeciesId) => species(id).tier + FAMILIES.findIndex((f) => f.id === familyOf(id))
+/**
+ * A flower's level. The daisies climb from 1 to 5: their tier, with those sharing a tier splitting the
+ * way to the next evenly (three of tier 3 are 3, 3 1/3 and 3 2/3). Every chapter after carries on where
+ * the one before ended and climbs CHAPTER_LEVELS in even steps, in the order of SPECIES: so every
+ * flower, a new chapter's first too, is a step up from the one found before it.
+ */
+export const flowerLevel = (id: SpeciesId) => LEVELS[id]
+/** Levels each chapter after the daisies climbs. */
+const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, iris: 1.5, lily: 1.5, orchid: 1.5 }
+const LEVELS = (() => {
+  const out = {} as Record<SpeciesId, number>
+  let top = 0
+  for (const { id: fam } of FAMILIES) {
+    const kin = SPECIES.filter((x) => x.family === fam)
+    kin.forEach((x, k) => {
+      const peers = kin.filter((y) => y.tier === x.tier)
+      out[x.id] = fam === 'daisy' ? x.tier + peers.indexOf(x) / peers.length : top + (CHAPTER_LEVELS[fam] * (k + 1)) / kin.length
+    })
+    top = out[kin[kin.length - 1].id]
+  }
+  return out
+})()
 
 /*
  * Growth: a flower blooms once it has collected enough growth points. Every planted flower
@@ -62,7 +80,7 @@ export const BEE_LEG_SECONDS = 3
 /** Patches a path reaches from the hive at first; each rank of Longer paths adds one. */
 export const BEE_PATH_LENGTH = 1
 /** The most patches a path takes with every rank of Longer paths (the Mason bee adds one more). */
-export const PATH_MOST = 8
+export const PATH_MOST = 12
 /**
  * Seconds a flower rests after letting a seed go before a bee's pollen can make it seed again, the
  * same for every flower, so trying pairings stays quick. It stays in bloom all the while.
@@ -72,17 +90,20 @@ export const SEED_REST_SECONDS = 10
  * Tulips break like water flowing: a grown tulip touching a broken one breaks this many seconds
  * later, and passes it on the same way (see game.ts, spreadBreaks).
  */
-export const BREAK_SECONDS = 15
+export const BREAK_SECONDS = 30
 /** Steps from where a break began at which it turns gold: the tulip it reaches breaks into a Bizarre. */
 export const BIZARRE_ROAD = 5
 /** One bee visit collects this many seconds' worth of a flower's honey rate. */
 export const NECTAR_SECONDS = 10
 
 /**
- * Seconds a puff takes to drift from where it starts to where it ends: across the field, for the
- * meadow's, slow enough to chase. Seeds last that long.
+ * The wind's pace: seconds a puff from the meadow would take from a patch outside the field to a
+ * patch outside its far side, slow enough to chase (it comes to rest before it leaves the field). A
+ * flower's seed drifts, and lasts, that long.
  */
 export const PUFF_SECONDS = 18
+/** Seconds a meadow seed lasts before it is gone, somewhere over the field: a bit longer than pollen. Nothing lengthens it. */
+export const MEADOW_SEED_LIFE = 12
 /**
  * Seconds pollen lasts before it is gone, before Linger: the meadow's fades before it is halfway
  * across the field. Linger makes all pollen last longer, so gatherers have time to catch it.
@@ -90,7 +111,7 @@ export const PUFF_SECONDS = 18
 export const PUFF_LIFE = 7
 /**
  * Wild pollen blows in a puff every this many seconds while fewer than WILD_PUFFS_AT_ONCE drift over
- * the field (a puff is gone once caught, or blown away after PUFF_SECONDS). Paced to the first
+ * the field (a puff is gone once caught, or at the end of its life). Paced to the first
  * gatherer bee: its trip out to a puff and home, and its rest, take about as long, so it catches all
  * of it. Sweet scent brings more as the gatherers grow.
  */
@@ -109,32 +130,20 @@ export const FILL_SECONDS = 5
  */
 export const WIND_SECONDS = 30
 export const WIND_SHARE = 0.5
-/** Each flower level above the first takes this many times longer to fill with pollen. */
-export const FILL_STEP = 2
-/**
- * Seeds drift in one at a time too: once a seed is gone (caught or blown away), the next comes
- * FIRST_SEED_WAITS[n] seconds later while you have n < FIRST_SEEDS seeds and flowers together.
- */
-/**
- * Seconds before the meadow's first seeds, once the hive has Meadow seeds: the first soon after you
- * buy it, the second (counted once the first is gone) a little later. A seed missed comes again
- * after the same wait.
- */
-export const FIRST_SEED_WAITS = [5, 20]
-/** Seeds and flowers (in the bag and on the field together) that the meadow's seeds come quickly for. */
-export const FIRST_SEEDS = 2
-/**
- * Seconds after a seed is gone before the next, once you have FIRST_SEEDS seeds and flowers: rare,
- * since from then on new seeds come from your own flowers, pollinated by your bees.
- */
-export const SEED_SECONDS = 600
-/**
- * Once a family's Epic flower is found, this share of drifting seeds is of the next family; each
- * flower discovered after that adds NEW_FAMILY_STEP, up to NEW_FAMILY_MOST.
- */
+/** Each flower level above the first takes this many times longer to fill with pollen, up to the last daisy's. */
+export const FILL_STEP = 3
+/** Past FILL_KNEE (the Crown Daisy), each level takes only this many times longer: late flowers fill in minutes, not days. */
+export const FILL_STEP_LATE = 1.5
+export const FILL_KNEE = 5
+/** How many times longer than a Common Daisy a flower takes to fill. */
+export const fillTimes = (id: SpeciesId) =>
+  FILL_STEP ** (Math.min(flowerLevel(id), FILL_KNEE) - 1) * FILL_STEP_LATE ** Math.max(0, flowerLevel(id) - FILL_KNEE)
+/** Seconds before the meadow's first seed, once the hive has Meadow seeds. */
+export const FIRST_SEED_SECONDS = 5
+/** Seconds from one meadow seed blowing in to the next, whatever you hold or grow. */
+export const SEED_SECONDS = 30
+/** With a chapter finished and a seed of the next already here, the share of drifting seeds that are of it too. */
 export const NEW_FAMILY_CHANCE = 0.25
-export const NEW_FAMILY_STEP = 0.1
-export const NEW_FAMILY_MOST = 0.75
 /** A burst puff, clicked, pops into this many small puffs (each worth what it was), flying this far apart. */
 export const BURST_PIECES = 5
 export const BURST_SPREAD = 1.5
@@ -218,7 +227,7 @@ export function formatDuration(seconds: number): string {
 
 export function formatNumber(n: number): string {
   if (n < 1000) return n < 10 && n % 1 !== 0 ? n.toFixed(1) : Math.floor(n).toString()
-  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi']
+  const units = ['K', 'M', 'B', 'T', 'Q', 'Qi', 'Sx', 'Sp']
   let i = -1
   while (n >= 1000 && i < units.length - 1) {
     n /= 1000

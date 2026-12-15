@@ -1,8 +1,8 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
-import { toBreakChapter, toDrawnPaths, toQuietGarden, withMeadowSeeds,
+import { toBreakChapter, toDrawnPaths, toQuietGarden, toSteppedFlowers, toTendingClusters, toChapterLadder, withMeadowSeeds, withoutGoneSkills,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -72,7 +72,6 @@ interface PageState {
   /** A bee's path being drawn on the field, if any. */
   pathDraft?: PathDraft
   notices: Notice[]
-  discoveries: QueuedDiscovery[]
   stopLoop: (() => void) | null
 }
 
@@ -81,21 +80,36 @@ function newPageState(): PageState {
   const pickedBee = $state<{ hive: number | null; k: number | null }>({ hive: null, k: null })
   const hiveView = newHiveView()
   const notices = $state<Notice[]>([])
-  const discoveries = $state<QueuedDiscovery[]>([])
-  return { game, pickedBee, hiveView, notices, discoveries, stopLoop: null }
+  return { game, pickedBee, hiveView, notices, stopLoop: null }
 }
 
 export const game = page.game
+// (A page kept open while the code changed under it.)
+if ((game.version as number) === 41) toSteppedFlowers(game)
+if ((game.version as number) === 42) toTendingClusters(game)
+if ((game.version as number) === 43) toChapterLadder(game)
 
 function tidyLoaded(loaded: GameState): GameState {
-  return withMeadowSeeds(tidyOld(loaded))
+  const state = withMeadowSeeds(tidyOld(loaded))
+  withoutGoneSkills(state)
+  forgetLostBeds(state)
+  return state
 }
 
 function tidyOld(loaded: GameState): GameState {
-  if (loaded.version === 41) return loaded
-  const state = toQuiet(loaded)
-  toDrawnPaths(state)
-  if (state.hives.some((h) => h.bees.length)) pathsDrawn = true
+  if (loaded.version === 44) return loaded
+  if ((loaded.version as number) === 43) {
+    toChapterLadder(loaded)
+    return loaded
+  }
+  const state = [41, 42].includes(loaded.version as number) ? loaded : toQuiet(loaded)
+  if (![41, 42].includes(state.version as number)) {
+    toDrawnPaths(state)
+    if (state.hives.some((h) => h.bees.length)) pathsDrawn = true
+  }
+  if ((state.version as number) !== 42) toSteppedFlowers(state)
+  toTendingClusters(state)
+  toChapterLadder(state)
   return state
 }
 
@@ -307,18 +321,8 @@ export function notify(text: string, ok = true) {
   notices.length = Math.min(notices.length, 6)
 }
 
-export interface QueuedDiscovery extends Discovery {
-  id: number
-}
-/** Discoveries waiting to be shown in the pop-up, oldest first. */
-export const discoveries = page.discoveries
-let discoveryId = 0
-
 function announce(found: Discovery[]) {
-  for (const d of found) {
-    notify(discoveryMessage(d))
-    discoveries.push({ ...d, id: discoveryId++ })
-  }
+  for (const d of found) notify(discoveryMessage(d))
 }
 
 /** Advance the game and announce what happened: discoveries. */
@@ -328,8 +332,10 @@ function step(dt: number, maxProducing = Infinity) {
   for (const f of game.beds?.slice(beds) ?? []) notify(`You found the ${family(f).one.toLowerCase()} bed shape: its flowers shine there. See it in the codex.`)
 }
 
+/** Click the new flower's pop-up away (saved at once, so it doesn't come back). */
 export function dismissDiscovery() {
-  discoveries.shift()
+  seeDiscovery(game)
+  save()
 }
 
 /** Run a game action against the reactive state and show its message. */
@@ -399,7 +405,10 @@ function loadOrNew(): GameState {
     // A save from newer code (an older build served for a moment, say while git switches branches):
     // play a blank garden but never save over it, so the newer code finds it untouched.
     if (saved.version > newGame().version) return newGame()
-    if (saved.version === 41) return saved as GameState
+    if (saved.version === 44) return saved as GameState
+    if ((saved.version as number) === 43) return saved as unknown as GameState // tidyLoaded() keeps grown flowers grown on the new ladder
+    if ((saved.version as number) === 42) return saved as unknown as GameState // tidyLoaded() sorts tending into its clusters
+    if ((saved.version as number) === 41) return saved as unknown as GameState // tidyLoaded() keeps grown flowers grown
     if ((saved.version as number) === 40) return saved as unknown as GameState // tidyLoaded() draws the paths
     if ((saved.version as number) === 39) return saved as unknown as GameState // tidyLoaded() quiets the garden
     if ((saved.version as number) === 38) return saved as unknown as GameState
@@ -520,9 +529,8 @@ export function resetGame() {
   const raw = localStorage.getItem(SAVE_KEY)
   if (raw) backupSave(raw, 'reset by the player')
   localStorage.removeItem(SAVE_KEY)
-  Object.assign(game, newGame())
+  startOver(game)
   notices.length = 0
-  discoveries.length = 0
   notify('Started a new garden.')
 }
 
@@ -560,7 +568,7 @@ export function startLoop(): () => void {
     feederFrom = null
   }
   if (seedsFrom !== null) {
-    notify(`Your bees no longer forage. Seeds now drift in from the meadow: click one to catch it. Seeds of a new flower family start to drift in once you have found the Epic flower of the family before it, and more of them the more flowers you find.${seedsFrom ? ` ${seedsFrom} honeycomb${seedsFrom === 1 ? '' : 's'} came back out of the foraging skills, to put into the tree again.` : ''}`, false)
+    notify(`Your bees no longer forage. Seeds now drift in from the meadow: click one to catch it. Seeds of a new flower family start to drift in once you have found every flower of the family before it.${seedsFrom ? ` ${seedsFrom} honeycomb${seedsFrom === 1 ? '' : 's'} came back out of the foraging skills, to put into the tree again.` : ''}`, false)
     seedsFrom = null
   }
   if (pathsBack !== null) {

@@ -1,23 +1,23 @@
 <script lang="ts">
   // The codex as a menu: one tab per family, one slot per species. Anything not yet found shows only
   // its rarity and its riddle; a family's name and rule stay hidden until one of its flowers is
-  // found, and its bed shape until its flowers have stood in it.
+  // found. Bed shapes come with the chapter of beds, each once its flowers have stood in it.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import ShapeIcon from './ShapeIcon.svelte'
   import { ICONS } from './icons'
-  import { FAMILIES, SPECIES, family, isBroken, speciesIn, type FamilyId, type SpeciesId } from './species'
+  import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { howFound } from './discovery'
   import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { rarityOf } from './rarity'
-  import { NECTAR_SECONDS, formatDuration, formatNumber, honeyPerSecond } from './economy'
-  import { gardenFill } from './game'
-  import { seedRest } from './hives'
+  import { BASE_GROWTH_RATE, NECTAR_SECONDS, formatDuration, formatNumber, growthNeeded, honeyPerSecond } from './economy'
+  import { bedsOpen, currentChapter, gardenFill } from './game'
 
   let { onclose }: { onclose: () => void } = $props()
 
-  let tab = $state<FamilyId>('daisy')
+  /** It opens on the chapter being played. */
+  let tab = $state<FamilyId>(currentChapter(game))
   let picked = $state<SpeciesId | null>(null)
 
   const found = $derived(new Set(game.codex))
@@ -59,7 +59,8 @@
     </div>
 
     <div class="family-head">
-      {#if bedFound}
+      <!-- Bed shapes show from the chapter that brings beds on. -->
+      {#if !bedsOpen(game)}{:else if bedFound}
         <ShapeIcon family={fam.id} cell={10} />
       {:else}
         <span class="no-shape" title="Its bed shape: not found yet">?</span>
@@ -95,21 +96,16 @@
         {@const s = pickedSpecies}
         <div class="info">
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
-          <!-- Its stats: what a bee's visit takes (Yield), and how soon it is full again (Refill, with this hive's Quick fill). -->
+          <!-- Its stats: what a bee's visit takes (Yield), how soon it is full again (Refill, with this hive's Quick fill), and how long it grows untended. -->
           <dl class="stats">
             <div title="Pollen a bee takes from it in one visit, before any bed bonus"><dt>Yield</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(honeyPerSecond(s.id) * NECTAR_SECONDS)}</dd></div>
             <div title="How long it takes to fill with pollen again after a bee takes it"><dt>Refill</dt><dd><PixelSprite grid={ICONS.pollen} scale={2} />{formatDuration(gardenFill(game, s.id))}</dd></div>
-            {#if !isBroken(s.id)}
-              <div title="How long it rests after letting a seed go, before a bee's pollen can make it seed again"><dt>Seeds again</dt><dd><PixelSprite grid={ICONS.windSeed} scale={2} />{formatDuration(seedRest(game.hives[0] ?? { skills: {} }, s.id))}</dd></div>
-            {/if}
+            <div title="How long it takes to grow from seed to bloom with no bee tending it"><dt>Grows</dt><dd><PixelSprite grid={ICONS.seed} scale={2} />{formatDuration(growthNeeded(s.id) / BASE_GROWTH_RATE)}</dd></div>
           </dl>
           <em>{s.lore}</em>
           <em class="poem riddle">{s.clue}</em>
           {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
         </div>
-        {#if s.tier > 1}
-          <span class="how">More seeds: cross two of them, or let a bee pollinate one with pollen of its family.</span>
-        {/if}
       {:else if pickedSpecies}
         <div class="info">
           <strong>Undiscovered <RarityBadge rarity={rarityOf(pickedSpecies.id)} /></strong>

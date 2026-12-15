@@ -4,9 +4,9 @@
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
   import { formatNumber } from './economy'
-  import { basketSize, beeSpecies, gathererCarry, gathererLift, gathererRest, gathererSpeed, legSeconds, tendingSeconds } from './hives'
+  import { basketSize, beeSpecies, gathererCarry, gathererRest, gathererSpeed, legSeconds, spurtBoost, spurtSeconds, spurtText } from './hives'
   import {
-    beeHoneyPerMinute, beeTarget, hiveHoneyPerMinute, pathCells, pathMax, pathName,
+    beeHoneyPerMinute, beeTarget, carriedPollen, recentPollen, tooHeavy, hiveHoneyPerMinute, pathCells, pathMax, pathName,
     plotNectar, setBeeAsleep, speciesName, type Bee, type Hive,
   } from './game'
   import { act, game, pathDraft, pickedBee, startPath } from './store.svelte'
@@ -17,6 +17,12 @@
   const rate = $derived(hiveHoneyPerMinute(game, hive, nectar))
   const kind = $derived(beeSpecies(hive))
   const awake = $derived(hive.bees.filter((b) => !b.asleep).length)
+  /** Pollen brought home in the last minute, by the path bees and by the gatherers. */
+  const byBees = $derived(hive.bees.reduce((sum, b) => sum + recentPollen(game, b), 0))
+  const byGatherers = $derived((hive.gatherers ?? []).reduce((sum, g) => sum + recentPollen(game, g), 0))
+  const share = $derived(byBees + byGatherers > 0 ? (byBees / (byBees + byGatherers)) * 100 : 0)
+  /** Drifting puffs the gatherers leave, as none of them can carry so much. */
+  const heavy = $derived(game.puffs.filter((p) => tooHeavy(game, p)).length)
   /** The picked bee, if any. */
   const picked = $derived(pickedBee.hive === hive.at && pickedBee.k !== null ? pickedBee.k : null)
   /** Pollen a minute, readable at any size: one decimal below 10. */
@@ -32,11 +38,7 @@
     if (bee.asleep) return 'Asleep in the hive'
     const to = beeTarget(hive, bee)
     const where = to === hive.at ? 'home' : `patch ${pathCells(hive, bee.path).indexOf(to) + 1} of its path`
-    const n = bee.bag?.length ?? 0
-    const load = bee.dust
-      ? `dusted with ${bee.dust.rich ? 'rich ' : ''}${speciesName(bee.dust.species)} pollen, ${n} flower${n === 1 ? '' : 's'}' pollen in its basket`
-      : n ? `${n} flower${n === 1 ? '' : 's'}' pollen in its basket` : 'carrying no pollen'
-    return `Flying to ${where}, ${load}`
+    return `Flying to ${where}${bee.dust ? `, dusted with ${bee.dust.rich ? 'rich ' : ''}${speciesName(bee.dust.species)} pollen` : ''}`
   }
 </script>
 
@@ -50,13 +52,27 @@
     <button class="small" onclick={onclose} title="Close (B)">Close</button>
   </div>
 
+  {#if hive.gatherers?.length}
+    <div class="block" title="Pollen brought home in the last 60 seconds">
+      <span class="label">Last 60 seconds</span>
+      <div class="versus">
+        <span><PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />{kind.name}s <b>{perMin(byBees)}</b> <small>{Math.round(share)}%</small></span>
+        <span><PixelSprite grid={ICONS.gatherer} scale={2} />Gatherers <b>{perMin(byGatherers)}</b> <small>{byBees + byGatherers > 0 ? 100 - Math.round(share) : 0}%</small></span>
+      </div>
+      <div class="split" class:none={byBees + byGatherers === 0}><span style="width: {share}%"></span></div>
+    </div>
+  {/if}
+
   <div class="block species">
     <div class="kind"><PixelSprite grid={BEE_SPRITES[kind.id]} scale={3} /><span><b>{kind.name}s</b><br /><small>{kind.about}</small></span></div>
     <dl class="stats">
-      <div title="Patches a path takes (Longer paths)"><dt>Path</dt><dd>{pathMax(hive)} patch{pathMax(hive) === 1 ? '' : 'es'}</dd></div>
+      <div title="Patches a path can take (Longer paths)"><dt>Path</dt><dd>{pathMax(hive)} patch{pathMax(hive) === 1 ? '' : 'es'}</dd></div>
       <div title="Seconds from one patch to the next (Quick wings)"><dt>Leg</dt><dd>{legSeconds(hive).toFixed(1)}s</dd></div>
       <div title="Flowers' pollen a bee brings home at once (Baskets)"><dt>Basket</dt><dd>{basketSize(hive)}</dd></div>
-      <div title="Seconds of growth a visit gives a growing flower (Tending)"><dt>Tending</dt><dd>{tendingSeconds(hive)}s</dd></div>
+      <div title="Growth spurts a visit gives a growing flower (Tending bees)"><dt>Spurt</dt><dd>{spurtBoost(hive) ? spurtText(spurtBoost(hive)) : 'none'}</dd></div>
+      {#if spurtBoost(hive)}
+        <div title="Seconds a growth spurt lasts (Longer spurts)"><dt>Spurt lasts</dt><dd>{spurtSeconds(hive)}s</dd></div>
+      {/if}
     </dl>
   </div>
 
@@ -65,7 +81,7 @@
       <li>
         <button class="bee-name small" class:primary={picked === k} class:asleep={bee.asleep} onclick={() => pick(picked === k ? null : k)}>
           <PixelSprite grid={BEE_SPRITES[kind.id]} scale={2} />Bee {k + 1}
-          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min`}</span>
+          <span class="carry">{bee.asleep ? 'asleep' : `${pathName(hive, bee.path)} · ${perMin(recentPollen(game, bee))}/min`}</span>
         </button>
       </li>
     {/each}
@@ -75,6 +91,13 @@
     {@const k = picked}
     <div class="block bee-detail">
       <span class="label">Bee {k + 1}</span>
+      <dl class="stats">
+        <div title="Pollen in its basket, and from how many flowers (Baskets)">
+          <dt>Carrying</dt><dd>{perMin(carriedPollen(hive, bee))}</dd><small>{bee.bag?.length ?? 0}/{basketSize(hive)} flowers</small>
+        </div>
+        <div title="Pollen it really brought home in the last 60 seconds"><dt>Last 60s</dt><dd>{perMin(recentPollen(game, bee))}</dd></div>
+        <div title="Pollen a minute its path should bring, with the garden as it stands"><dt>Expected</dt><dd>{perMin(beeHoneyPerMinute(game, hive, bee, nectar))}/min</dd></div>
+      </dl>
       <p class="sub">{doing(bee)}.</p>
       <div class="steer">
         <button class="small" class:primary={pathDraft.hive === hive.at && pathDraft.k === k} onclick={() => startPath(hive.at, k)}>Draw path</button>
@@ -90,10 +113,19 @@
       <span class="label"><PixelSprite grid={ICONS.gatherer} scale={2} />{hive.gatherers.length} gatherer bee{hive.gatherers.length === 1 ? '' : 's'}</span>
       <dl class="stats">
         <div title="How fast a gatherer flies (Gatherer wings)"><dt>Speed</dt><dd>{gathererSpeed(hive)} patches/s</dd></div>
-        <div title="Puffs a gatherer holds before it flies home (Gatherer baskets)"><dt>Holds</dt><dd>{gathererCarry(hive)} puff{gathererCarry(hive) === 1 ? '' : 's'}</dd></div>
-        <div title="The heaviest pollen a gatherer carries at full speed (Strong legs); heavier halves its speed"><dt>Lifts</dt><dd>weight {gathererLift(hive)}</dd></div>
+        <div title="Pollen a gatherer gathers before it flies home (Gatherer baskets)"><dt>Holds</dt><dd>{formatNumber(gathererCarry(hive))} pollen</dd></div>
+        <div title="Puffs drifting now that are worth more than a gatherer can carry (Gatherer baskets)"><dt>Too heavy</dt><dd class:warn={heavy > 0}>{heavy} puff{heavy === 1 ? '' : 's'}</dd></div>
         <div title="How long a gatherer rests in the hive after bringing pollen home (Quick rest)"><dt>Rests</dt><dd>{gathererRest(hive)}s</dd></div>
       </dl>
+      <ul class="each">
+        {#each hive.gatherers as g, k (k)}
+          <li title="Pollen it carries now, and what it brought home in the last 60 seconds">
+            <span>{k + 1}</span>
+            <span>{perMin(carriedPollen(hive, g))}/{formatNumber(gathererCarry(hive))}</span>
+            <span class="carry">{perMin(recentPollen(game, g))}/min</span>
+          </li>
+        {/each}
+      </ul>
     </div>
   {/if}
 </div>
@@ -170,6 +202,9 @@
     font-weight: bold;
     font-size: 0.85rem;
   }
+  .stats dd.warn {
+    color: #b03020;
+  }
   .label {
     font-size: 0.75rem;
     text-transform: uppercase;
@@ -179,6 +214,47 @@
   .sub {
     margin: 0;
     font-size: 0.85rem;
+  }
+  .versus {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--p) calc(3 * var(--p));
+    font-size: 0.85rem;
+  }
+  .versus span {
+    display: flex;
+    align-items: center;
+    gap: var(--p);
+  }
+  .versus small,
+  .stats small {
+    color: var(--muted);
+  }
+  .split {
+    height: calc(3 * var(--p));
+    margin: var(--p);
+    background: var(--leaf);
+    box-shadow: 0 0 0 var(--p) var(--ink);
+  }
+  .split span {
+    display: block;
+    height: 100%;
+    background: var(--honey, #f6c430);
+  }
+  .split.none {
+    background: var(--paper-shade);
+  }
+  .each {
+    list-style: none;
+    margin: 0;
+    padding: 0 calc(2 * var(--p));
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .each li {
+    display: flex;
+    gap: calc(3 * var(--p));
   }
   .bees {
     list-style: none;

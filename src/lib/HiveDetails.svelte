@@ -1,11 +1,12 @@
 <script lang="ts">
   // The selected hive: its own stats (pollen, warmth, pull, scent) and its honeycomb, which opens
   // over the field. Its bees have their own panel (the Bees button).
+  import HiveSprite from './HiveSprite.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { formatDuration, formatNumber } from './economy'
   import {
-    WARM_REACH, hiveRank, meadowSeedSeconds, puffLife, pullReach, pullStrength, warmthAt, wildPuffSeconds, wildPuffsAtOnce,
+    WARM_REACH, hiveRank, puffLife, pullReach, pullStrength, seedSeconds, warmthAt, wildPuffSeconds, wildPuffsAtOnce,
   } from './hives'
   import { HONEYCOMB } from './skillIcons'
   import { hiveHoneyPerMinute, type Hive } from './game'
@@ -31,7 +32,7 @@
 </script>
 
 <div class="head">
-  <div class="portrait"><PixelSprite grid={ICONS.hive} scale={3} /></div>
+  <div class="portrait"><HiveSprite {hive} /></div>
   <div>
     <h2>The hive</h2>
     <div class="growth">{perMin(rate)} pollen a minute</div>
@@ -46,7 +47,7 @@
   <div title="Wild pollen blowing in from the meadow (Sweet scent)"><dt>Wild pollen</dt><dd>every {wildPuffSeconds(hive)}s, {wildPuffsAtOnce(hive)} at once</dd></div>
   <div title="How long drifting pollen stays over the field (Linger)"><dt>Lingers</dt><dd>{formatDuration(puffLife(hive))}</dd></div>
   {#if hiveRank(hive.skills, 'wild-seeds')}
-    <div title="How often a seed drifts in from the meadow (Far scent)"><dt>Meadow seeds</dt><dd>every {formatDuration(meadowSeedSeconds(hive))}</dd></div>
+    <div title="How often a seed drifts in from the meadow (Seed wind)"><dt>Meadow seeds</dt><dd>every {formatDuration(seedSeconds(hive))}</dd></div>
   {/if}
   {#if warm > 1}
     <div title="Flowers near the hive grow and fill this much faster (Warm hive, Warmer, Warm reach)"><dt>Warmth</dt><dd>+{Math.round((warm - 1) * 100)}%, {WARM_REACH[hiveRank(hive.skills, 'warm-reach')]} out</dd></div>

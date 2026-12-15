@@ -2,13 +2,15 @@
   // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
   import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
+  import HiveSprite from './HiveSprite.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
+  import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
   import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
-  import { beeSpecies, legSeconds } from './hives'
+  import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
   import {
-    bedsOn, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, plotWarmth, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
-    plotTimeToBloom, honeyMultipliers, driftingSeedLabel, type Puff,
+    bedsOn, firesReaching, tooHeavy, dewReady, takeDew, beeRoute, beeTarget, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
   import { family, familyOf } from './species'
   import { act, game, pathDraft, pickedBee } from './store.svelte'
@@ -165,18 +167,25 @@
     popUp(style, p.seed ? '+1 seed' : kind === 'burst' ? 'Pop!' : `+${formatNumber(game.honey - before)}${kind === 'shimmer' ? ' Shimmer!' : ''}`)
   }
 
+  /** A dewdrop clicked: the flower grows at once, and how long that would have taken rises from it. */
+  function dewIt(i: number) {
+    if (!takeDew(game, i).ok) return
+    popUp(spotStyle(i % FIELD_SIDE, Math.floor(i / FIELD_SIDE), 12, 40), `+${dewWorth(game.hives[0])}s`)
+  }
+
   /** A puff's sprite: its kind's. */
   const puffSprite = (p: Puff) =>
     p.seed ? ICONS.windSeed : p.golden ? ICONS.goldenPuff : p.kind === 'burst' ? ICONS.burstPuff : p.kind === 'swift' ? ICONS.swiftPuff
     : p.kind === 'shimmer' ? ICONS.shimmerPuff : ICONS.puff
   /** Swift pollen points the way it streaks. */
   const swiftTurn = (p: Puff) => `transform: rotate(${Math.round((Math.atan2(p.to[1] - p.from[1], p.to[0] - p.from[0]) * 180) / Math.PI)}deg)`
-  const puffTitle = (p: Puff) =>
+  const puffTitle = (p: Puff) => `${puffWhat(p)}${game.hives[0]?.gatherers?.length && tooHeavy(game, p) ? '. Too heavy for your gatherers' : ''}`
+  const puffWhat = (p: Puff) =>
     p.golden ? 'Golden pollen: click to catch it'
     : p.kind === 'burst' ? 'A burst puff: click to pop it, then catch the bits'
     : p.kind === 'swift' ? 'Swift pollen: quick! Click to catch it'
     : p.kind === 'shimmer' ? 'Shimmering pollen: catch it and the meadow shimmers'
-    : `Pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`
+    : `${formatNumber(p.honey)} pollen on the wind, weight ${puffWeight(p)}: click to take it to the hive`
 
   // Pollen the bees bring home (path bees, gatherers, the hive's pull) pops up above the hive:
   // what each hive has made since it last popped, gathered over a moment so a stream of small
@@ -206,6 +215,29 @@
     if (popTimer) clearTimeout(popTimer)
   })
 
+  /** The hive trembles for the last three seconds before it rumbles, and shakes for the very last. */
+  const tremble = $derived.by(() => {
+    const left = game.nextRumble
+    if (left === undefined || game.paused || !game.hives[0] || !Number.isFinite(rumbleSeconds(game.hives[0]))) return 0
+    return left < 1 ? 2 : left < 3 ? 1 : 0
+  })
+
+  // The hive rumbles (Rumbling hive): the field gives a small shake each time the count goes up.
+  let seenRumbles = game.rumbles ?? 0
+  let shaking = $state(false)
+  $effect(() => {
+    const n = game.rumbles ?? 0
+    if (n <= seenRumbles) {
+      seenRumbles = n
+      return
+    }
+    seenRumbles = n
+    shaking = false
+    requestAnimationFrame(() => (shaking = true))
+    const t = setTimeout(() => (shaking = false), 500)
+    return () => clearTimeout(t)
+  })
+
   function onkey(e: KeyboardEvent, i: number) {
     // While a path is drawn, Enter finishes it (the app's keys), so only Space picks the patch.
     if (e.key === ' ' || (e.key === 'Enter' && !drawHive)) {
@@ -215,20 +247,26 @@
   }
 </script>
 
+{#snippet flames(layer: 'back' | 'front', at: number, left: number)}
+  {@const step = Math.min(FLAME_STEPS, Math.floor((1 - left / BREAK_SECONDS) * (FLAME_STEPS + 1)))}
+  <div
+    class="flames"
+    aria-hidden="true"
+    style="width: {FLAME_W * 3}px; height: {FLAME_H * 3}px; background-image: url(&quot;{flameStrip(layer, firesReaching(game, at), Math.max(0, step))}&quot;); background-size: {FLAME_W * 3 * FLAME_FRAMES}px {FLAME_H * 3}px; --frames: {FLAME_FRAMES}; --strip: -{FLAME_W * 3 * FLAME_FRAMES}px; animation-delay: -{(at % 5) * 0.22}s"
+  ></div>
+{/snippet}
+
 <div class="border">
-  <div class="field" class:paused={game.paused} style="--side: {FIELD_SIDE}">
+  <div class="field" class:paused={game.paused} class:shaking style="--side: {FIELD_SIDE}">
     {#each game.plots as flower, i (i)}
       {@const progress = flower ? growthProgress(flower) : 0}
       {@const hive = hiveOn(game, i)}
-      {@const warm = plotWarmth(game, i)}
       <div
         class="tile soil"
         class:selected={selected === i}
         class:on-path={!drawHive && path.includes(i)}
         class:step={steps.includes(i)}
         class:drawn={pathDraft.cells.includes(i)}
-        class:warm={warm > 1}
-        style={warm > 1 ? `--warm: ${Math.min(0.42, 0.16 + (warm - 1) * 0.08)}` : undefined}
         class:hive-selected={!!hive && selected === i}
         class:moving={movingFrom === i}
         role="button"
@@ -245,18 +283,19 @@
         {#if hive}
           <div class="plant hive-tile" title="The hive">
             <div class="shadow"></div>
-            <PixelSprite grid={ICONS.hive} scale={3} />
+            <HiveSprite {hive} {tremble} />
           </div>
         {:else if flower}
-          <!-- A tulip the break is reaching: flames creep up it as its break comes. -->
           <div
             class="plant"
-            class:breaking={flower.breaking !== undefined}
-            style={flower.breaking !== undefined ? `--flame: ${Math.round((1 - flower.breaking / BREAK_SECONDS) * 100)}%` : undefined}
+            class:spurt={flower.spurt !== undefined && progress < 1}
             title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
           >
             <div class="shadow"></div>
+            <!-- A tulip the break is reaching: the fire of the broken tulips beside it climbs round it as its break comes. -->
+            {#if flower.breaking !== undefined}{@render flames('back', i, flower.breaking)}{/if}
             <Flower species={flower.species} {progress} scale={3} />
+            {#if flower.breaking !== undefined}{@render flames('front', i, flower.breaking)}{/if}
           </div>
           {#if inBloom(flower) && pollenReady(flower, 0, plotFill(game, i, paths))}
             <div class="pollen" title="Full of pollen: it waits for a bee to take it home"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
@@ -305,6 +344,23 @@
         <span><PixelSprite grid={g.full ? ICONS.gathererFull : ICONS.gatherer} scale={3} /></span>
       </div>
     {/each}
+    {#if !busy && !game.paused}
+      {#each game.plots as _, i (i)}
+        {#if dewReady(game, i)}
+          <button
+            class="puff dew"
+            style={spotStyle(i % FIELD_SIDE, Math.floor(i / FIELD_SIDE), 10, 42)}
+            title="A dewdrop: click it to help the flower grow"
+            aria-label="Click the dewdrop"
+            onclick={(e) => { e.stopPropagation(); dewIt(i) }}
+            onkeydown={(e) => e.stopPropagation()}
+            in:fade={{ duration: 200 }}
+          >
+            <span class="sprite"><PixelSprite grid={ICONS.dew} scale={3} /></span>
+          </button>
+        {/if}
+      {/each}
+    {/if}
     {#each game.paused ? [] : game.puffs as p (p.id)}
       <button
         class="puff"
@@ -313,6 +369,8 @@
         class:bit={p.kind === 'bit'}
         class:shimmer={p.kind === 'shimmer'}
         class:seed={!!p.seed}
+        class:useful={seedUseful(game, p)}
+        class:unknown={!!p.seed && !game.codex.includes(p.seed)}
         class:far={!puffInField(p)}
         tabindex={puffInField(p) ? 0 : -1}
         style={puffStyle(p)}
@@ -390,22 +448,24 @@
     position: relative;
     margin-bottom: 12px;
   }
-  /* Flames rising from the soil as the break comes: violet streaks, up to --flame of the flower. */
-  .plant.breaking::after {
-    content: '';
+  /* Flames of the break: a strip of frames, shown one after the other (flameSprite.ts). */
+  .flames {
     position: absolute;
-    left: 6px;
-    right: 6px;
+    left: 0;
     bottom: 0;
-    height: var(--flame);
-    background: repeating-linear-gradient(90deg, #b44be8 0 3px, transparent 3px 6px);
-    opacity: 0.85;
+    image-rendering: pixelated;
+    background-repeat: no-repeat;
     pointer-events: none;
-    animation: flicker 0.6s steps(1, end) infinite;
+    animation: flames 0.88s steps(var(--frames)) infinite;
   }
-  @keyframes flicker {
-    50% {
-      opacity: 0.5;
+  @keyframes flames {
+    to {
+      background-position-x: var(--strip);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flames {
+      animation: none;
     }
   }
   .shadow {
@@ -488,6 +548,20 @@
   .puff .sprite {
     display: inline-block;
   }
+  /* A dewdrop on a sprout: under the pollen drifting by, with room round it to hit. */
+  .puff.dew {
+    z-index: 5;
+    padding: 9px;
+    margin: -9px 0 0 -9px;
+  }
+  .puff.dew .sprite {
+    animation: hang 1.2s steps(2, end) infinite;
+  }
+  @keyframes hang {
+    50% {
+      transform: translateY(3px);
+    }
+  }
   .puff.burst .sprite {
     animation: wobble 0.5s steps(2, end) infinite;
   }
@@ -541,6 +615,59 @@
   .puff.seed:focus-visible .seed-tag {
     display: block;
   }
+  /* A growth spurt: the sprout stretches up, glowing green. */
+  .plant.spurt {
+    transform-origin: 50% 100%;
+    animation: spurt 0.5s steps(3, end) infinite alternate;
+  }
+  @keyframes spurt {
+    to {
+      transform: scale(0.94, 1.14);
+      filter: brightness(1.25) drop-shadow(0 0 4px #b8ff70);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .plant.spurt {
+      animation: none;
+      filter: brightness(1.25) drop-shadow(0 0 4px #b8ff70);
+    }
+  }
+  /* A seed that can give a flower still to find: a soft glow. */
+  .puff.useful .sprite {
+    animation: useful 1.6s steps(6, end) infinite alternate;
+  }
+  @keyframes useful {
+    from {
+      filter: drop-shadow(0 0 2px #fff6b0);
+    }
+    to {
+      filter: drop-shadow(0 0 3px #fff6b0) drop-shadow(0 0 7px #ffe070) brightness(1.15);
+    }
+  }
+  /* A seed of a flower you have never seen: bright as a lantern, over everything else. */
+  .puff.unknown {
+    z-index: 8;
+  }
+  .puff.unknown::before {
+    content: '';
+    position: absolute;
+    inset: -18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fffbe0e6 0 22%, #ffe070a0 42%, #ffe07000 70%);
+    animation: lantern 1.2s steps(6, end) infinite alternate;
+    pointer-events: none;
+  }
+  .puff.unknown .sprite {
+    position: relative;
+  }
+  @keyframes lantern {
+    from {
+      transform: scale(0.85);
+    }
+    to {
+      transform: scale(1.15);
+    }
+  }
   .puff.golden {
     animation: glint 0.6s steps(1, end) infinite;
   }
@@ -579,7 +706,19 @@
       transform: translateY(-3px);
     }
   }
+  .field.shaking {
+    animation: rumble 0.45s steps(1) 1;
+  }
+  @keyframes rumble {
+    0% { translate: 2px 0; }
+    20% { translate: -2px 1px; }
+    40% { translate: 2px -1px; }
+    60% { translate: -1px 0; }
+    80% { translate: 1px 1px; }
+    100% { translate: 0 0; }
+  }
   @media (prefers-reduced-motion: reduce) {
+    .field.shaking,
     .puff.golden,
     .puff.shimmer,
     .puff.burst .sprite,
@@ -644,14 +783,6 @@
   /* The picked bee wears a white ring, so you can follow it. */
   .bee.picked span {
     filter: drop-shadow(0 0 0 #fff) drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff);
-  }
-  /* The hive's warmth: an amber glow on warm patches, stronger the warmer they are. */
-  .tile.warm::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle, rgb(255 170 60 / var(--warm)) 0%, rgb(255 140 40 / calc(var(--warm) * 0.6)) 100%);
-    pointer-events: none;
   }
   .tile.on-path::after {
     content: '';

@@ -44,6 +44,18 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..bbb....',
     '.bbbbb...',
   ], { y: '#f6d040', w: '#ffffff', g: '#4caa3c', b: '#8a5a32' }),
+  // A clock with a sprout for a hand.
+  'long-spurt': sprite([
+    '..kkkkk..',
+    '.kwwwwwk.',
+    'kwgwwggwk',
+    'kwggwggwk',
+    'kwwggwwwk',
+    'kwwwgwwwk',
+    'kwwwgwwwk',
+    '.kwwwwwk.',
+    '..kkkkk..',
+  ], { k: INK, w: '#fff6d8', g: '#4caa3c' }),
   'more-bees': sprite([
     '.ww...ww.',
     'wwww.wwww',
@@ -101,26 +113,56 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '...ppp...',
     '....p....',
   ], { p: '#f08ab0', Y: '#fff2f6' }),
-  'rich-nectar': sprite([
-    '....w....',
-    '...yyy...',
-    '..yYyyy..',
-    '.yyyyyyy.',
-    '.yyyyyoy.',
-    '.yyyyooy.',
-    '..yyooy..',
-    '...ooo...',
-  ], { y: '#f6c430', Y: '#fff2a0', o: '#c08010', w: '#ffffff' }),
   seeding: ICONS.seed,
-  // Flower beds: four flowers in a bed's L, on soil.
-  'flower-beds': sprite([
-    '.kkk.....',
-    'kspsk....',
-    'kssskkk..',
-    'kspspspk.',
-    'kssssssk.',
-    '.kkkkkk..',
-  ], { k: '#5a3a1e', s: '#8a5a32', p: '#f06a8a' }),
+  // Nursing bees: a sprout in a cradle, under a little heart.
+  nursing: sprite([
+    '..r.r....',
+    '.rrrrr...',
+    '..rrr..g.',
+    '...r..gg.',
+    '....ggg..',
+    'b....g..b',
+    'bb...g.bb',
+    '.bbbbbbb.',
+    '..b...b..',
+  ], { r: '#e8506a', g: '#4caa3c', b: '#8a5a32' }),
+  // Royal tending: a sprout wearing a crown.
+  'royal-tending': sprite([
+    '.y..y..y.',
+    '.yy.y.yy.',
+    '.yyryryy.',
+    '.yyyyyyy.',
+    '....g....',
+    '.gg.g.gg.',
+    '..ggggg..',
+    '....g....',
+    '..bbbbb..',
+  ], { y: '#f6c430', r: '#d8402a', g: '#2f8a2a', b: '#8a5a32' }),
+  // Golden tending: a golden sprout, shining.
+  'golden-tending': sprite([
+    'w...y...w',
+    '..y.y.y..',
+    '.yyyyyyy.',
+    'y.yywyy.y',
+    '...yyy...',
+    'y.y.y.y.y',
+    '..yyyyy..',
+    '....y....',
+    '..bbbbb..',
+  ], { y: '#f6c430', w: '#fffbe0', b: '#8a5a32' }),
+  dew: ICONS.dew,
+  // Heavy dew: a drop falling on a leaf, with two more.
+  'heavy-dew': sprite([
+    '.o.....o.',
+    'obo...obo',
+    'obo.o.obo',
+    '.o.obo.o.',
+    '..obbbo..',
+    '..obwbo..',
+    '...ooo...',
+    'gggg.gggg',
+    '.ggggggg.',
+  ], { o: '#2a6ab0', b: '#7cc8f8', w: '#ffffff', g: '#4caa3c' }),
   'master-tending': sprite([
     '..y...y..',
     '.ywy.ywy.',
@@ -168,7 +210,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
   gatherers: ICONS.gatherer,
   'gatherer-wings': ICONS.gatherer, // set to Quick wings' below
   'knock-worth': ICONS.gatherer, // set to Knock loose's below
-  'shake-beds': ICONS.gatherer, // set to Knock loose's below
   // Quick rest: a sleepy moon and a little z, for a shorter rest in the hive.
   'gatherer-rest': sprite([
     '..kkkk......',
@@ -224,7 +265,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '.kyk.kyk.',
     'kk.....kk',
   ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
-  // Far scent: a long wisp of scent, carried far off.
   // Warm hive: a little sun, the hive's warmth.
   'warm-hive': sprite([
     '...y...',
@@ -247,6 +287,90 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '..kkk..',
   ], { k: '#5a3a1e', w: '#eef8ff', r: '#d8402a', R: '#ff9a7a' }),
   // Warm reach: heat waves rising off the ground, spreading out.
+  // Rumbling hive: a hive shaking, lines either side.
+  rumble: sprite([
+    '....ooo....',
+    '...oyyyo...',
+    'k.oooooook.',
+    '.koyyyyyok.',
+    'k.oooooook.',
+    '.koyykyyok.',
+    'k.ooooooo.k',
+  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e' }),
+  // Rumble reach: the shake running out in rings over the ground.
+  'rumble-reach': sprite([
+    'k.k.....k.k',
+    'k.k.ooo.k.k',
+    'k.k.oyo.k.k',
+    'k.k.ooo.k.k',
+    'ggggggggggg',
+  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e', g: '#6a9a3a' }),
+  // Deep rumble: a hive shaking down a heavy puff of pollen.
+  'rumble-worth': sprite([
+    '..ooo....',
+    '.oyyyo.k.',
+    'ooooooo..',
+    'oyyyyyo.k',
+    'ooooooo..',
+    '.....YYY.',
+    '....YyyyY',
+    '.....YYY.',
+  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e', Y: '#fff2a0' }),
+  // Last bloom: a flower pulled out, roots and all, its pollen flying off.
+  'last-bloom': sprite([
+    'y..ppp..y',
+    '..ppYpp..',
+    'y..ppp..y',
+    '....g....',
+    '..g.g....',
+    '...gg....',
+    '...brb...',
+    '..b.r.b..',
+  ], { p: '#f08ab0', Y: '#fff2a0', y: '#ffd860', g: '#4a8a3a', r: '#8a5a2a', b: '#5a3a1e' }),
+  // Make room: an empty patch in the middle, pollen showering the flowers round it.
+  'make-room': sprite([
+    '...ppp...',
+    '...pYp...',
+    '....y....',
+    'pp..y..pp',
+    'pYyy.yyYp',
+    'pp..y..pp',
+    '....y....',
+    '...pYp...',
+    '...ppp...',
+  ], { p: '#f08ab0', Y: '#fff2a0', y: '#e0a020' }),
+  // Bursting seeds: a winged seed breaking into pollen.
+  // Seed wind: two seeds blown along on streaks of wind.
+  'seed-wind': sprite([
+    '.....w.w.',
+    'ssss..w..',
+    '......k..',
+    '..w.w.b..',
+    's..w.....',
+    '...k..sss',
+    '...b.....',
+    'ss....s..',
+  ], { k: '#4a2e14', b: '#b07a44', w: '#f4f0e0', s: '#9ac8e8' }),
+  // Mixed seeds: three seeds, each of its own colour.
+  'seed-mix': sprite([
+    '....w....',
+    '...www...',
+    '....r....',
+    '.w..r..w.',
+    'www...www',
+    '.b.....y.',
+    '.b.....y.',
+  ], { w: '#f4f0e0', r: '#d8402a', b: '#3a6ad0', y: '#e8a820' }),
+  'seed-burst': sprite([
+    'y...w...y',
+    '..w.w.w..',
+    '...www...',
+    'y...k...y',
+    '...kbk...',
+    '...kBk...',
+    'y...k...y',
+    '..y...y..',
+  ], { k: '#4a2e14', b: '#8a5a2a', B: '#c08a50', w: '#f4f0e0', y: '#ffd860' }),
   'warm-reach': sprite([
     '.o...o...o.',
     'o...o...o..',
@@ -255,13 +379,6 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '.o...o...o.',
     'ggggggggggg',
   ], { o: '#f08a24', g: '#6a9a3a' }),
-  'far-scent': sprite([
-    '..........p..',
-    '.pp...pp...p.',
-    'p..p.p..ppppp',
-    '....p......p.',
-    '..........p..',
-  ], { p: '#d0609a' }),
   // Bursting scent: a puff popping, bits flying off.
   'burst-scent': sprite([
     'y...y...y',
@@ -299,20 +416,9 @@ export const SKILL_ICONS: Record<HiveSkillId, PixelGrid | { flower: SpeciesId }>
     '.kyyyk.',
     'kkkkkkk',
   ], { k: '#5a3a1e', p: '#a050c0', b: '#4a7ae0', g: '#4caa3c', y: '#ffe680' }),
-  'strong-legs': sprite([
-    '.kkk...kkk.',
-    'kyyyk.kyyyk',
-    'kyYyk.kyYyk',
-    'kyyykkkyyyk',
-    '.kkk.k.kkk.',
-    '.....k.....',
-    '....kkk....',
-    '...k...k...',
-  ], { k: '#5a3a1e', y: '#f6c430', Y: '#fff2a0' }),
 }
 
 // Gatherer wings speed up gatherers as Quick wings do path bees: the same wings.
 SKILL_ICONS['gatherer-wings'] = SKILL_ICONS['quick-wings']
 // Heavy knocks make knocked-loose pollen worth more: the same knock.
 SKILL_ICONS['knock-worth'] = SKILL_ICONS['knock-loose']
-SKILL_ICONS['shake-beds'] = SKILL_ICONS['knock-loose']

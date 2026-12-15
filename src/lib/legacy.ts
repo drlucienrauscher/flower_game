@@ -1,10 +1,17 @@
 // Bringing old saves up to date. Each step takes a save from one version to the next and keeps
 // everything it can; store.svelte.ts runs the ones a save needs, oldest first. Saves before
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
-import { FIELD_CELLS, FIELD_SIDE, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, flowerLevel, growthNeeded } from './economy'
-import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, TENDING_RANKS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
-import type { SpeciesId } from './species'
+import { FIELD_CELLS, FIELD_SIDE, GROWTH_BASE, LEVEL_STEP, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, growthNeeded } from './economy'
+import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, SPURTS, TENDING_CLUSTERS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
+import { FAMILIES, SPECIES, species, type SpeciesId } from './species'
 import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, shapedPath, speciesName, type ShapedPath, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
+
+/** A flower's level before version 44: its tier plus its family's place, those sharing a tier splitting the way to the next. */
+const oldLevel = (id: SpeciesId) => {
+  const x = species(id)
+  const peers = SPECIES.filter((y) => y.family === x.family && y.tier === x.tier)
+  return x.tier + FAMILIES.findIndex((f) => f.id === x.family) + peers.indexOf(x) / peers.length
+}
 
 /** A hive of versions 26 to 32: skill points (honeycombs) bought with pollen went into its tree. */
 type PointedHive = Hive & { points: number }
@@ -454,7 +461,7 @@ export function toSpokedTree(state: GameState): number {
   }
   for (const f of state.plots) {
     if (!f) continue
-    const was = 20 * 3 ** (flowerLevel(f.species) - 1)
+    const was = 20 * 3 ** (Math.floor(oldLevel(f.species)) - 1)
     f.growth = Math.min(1, f.growth / was) * growthNeeded(f.species)
   }
   ;(state as { version: number }).version = 31
@@ -517,7 +524,7 @@ export function toEvenRanks(state: GameState): number {
   for (const hive of state.hives) {
     const skills = hive.skills
     for (const id of ['baskets', 'tending'] as const) {
-      const top = id === 'baskets' ? 3 : TENDING_RANKS
+      const top = id === 'baskets' ? 3 : 8
       const had = skills[id] ?? 0
       for (let k = top; k < had; k++) back += skillPrice(hiveSkill(id), k)
       if (had > top) skills[id] = top
@@ -657,10 +664,6 @@ export function toQuietGarden(state: GameState): { refund: number; planted: numb
       skills.baskets = BASKET_RANKS[basketsWas] ?? basketsWas
       cells = [...cells.filter((id) => !id.startsWith('baskets-')), ...Array.from({ length: skills.baskets }, (_, k) => `baskets-${k + 1}`)]
     }
-    if (state.beds?.length && !skills['flower-beds']) {
-      skills['flower-beds'] = 1
-      cells.push('flower-beds-1')
-    }
     if (h.cells) h.cells = cells
     delete (h as Hive & { guards?: unknown }).guards
     for (const b of h.bees) {
@@ -711,4 +714,80 @@ export function toDrawnPaths(state: GameState) {
     }
   }
   ;(state as { version: number }).version = 41
+}
+
+/**
+ * Version 41 to 42: flowers sharing a rarity no longer share their stats, so the later ones (the
+ * Painted Daisy after the Gerbera) need more growth. A flower that had all it needed before stays
+ * grown.
+ */
+export function toSteppedFlowers(state: GameState) {
+  for (const f of state.plots) {
+    if (!f) continue
+    const was = GROWTH_BASE * LEVEL_STEP ** (Math.floor(oldLevel(f.species)) - 1)
+    if (f.growth >= was) f.growth = Math.max(f.growth, growthNeeded(f.species))
+  }
+  ;(state as { version: number }).version = 42
+}
+
+/** Growth spurts of versions 33 to 42, by rank: 8 of Tending bees, then 3 of Master tending. */
+const OLD_SPURTS = [2, 12, 60, 360, 1800, 10_800, ...Array.from({ length: 5 }, (_, r) => 10_800 * LEVEL_STEP ** (r + 1))]
+
+/**
+ * Version 42 to 43: tending has a cell for every step up the flowers, in four clusters. A hive gets the
+ * first cells of the new ones, up to the first at least as strong as what it had.
+ */
+export function toTendingClusters(state: GameState) {
+  for (const h of state.hives) {
+    const had = hiveRank(h.skills, 'tending') + hiveRank(h.skills, 'master-tending')
+    let left = had ? SPURTS.findIndex((x) => x >= OLD_SPURTS[Math.min(had, OLD_SPURTS.length) - 1]) + 1 : 0
+    for (const { id, steps } of TENDING_CLUSTERS) {
+      delete h.skills[id]
+      if (left > 0) h.skills[id] = Math.min(left, steps.length)
+      left -= steps.length
+      if (h.cells) h.cells = h.cells.filter((c) => c.replace(/-\d+$/, '') !== id)
+    }
+    // The comb lists every cell learned, the new ones too.
+    if (h.cells) h.cells = [...h.cells, ...TENDING_CLUSTERS.flatMap(({ id }) => Array.from({ length: hiveRank(h.skills, id) }, (_, n) => `${id}-${n + 1}`))]
+  }
+  ;(state as { version: number }).version = 43
+}
+
+/**
+ * Version 43 to 44: each chapter carries on where the last one ended, so flowers past the daisies make
+ * far more pollen and need more growth. One that had all it needed before stays grown.
+ */
+export function toChapterLadder(state: GameState) {
+  for (const f of state.plots) {
+    if (f && f.growth >= GROWTH_BASE * LEVEL_STEP ** (oldLevel(f.species) - 1) * (1 - 1e-9)) f.growth = Math.max(f.growth, growthNeeded(f.species))
+  }
+  ;(state as { version: number }).version = 44
+}
+
+/** Pollen paid for each cell of skills since taken out, at the prices they had last. */
+const GONE_REFUNDS: Record<string, number[]> = {
+  'far-scent': [32_400, 194_400],
+  'strong-legs': [64_800, 388_800, 2_332_800],
+  'flower-beds': [1e7],
+  'rich-nectar': [2e9, 5e11],
+  'shake-beds': [1e7, 1e7, 2e9],
+}
+
+/**
+ * Far scent, Strong legs and the skills about beds (Flower beds, Rich pollen, Shaking beds: beds come
+ * with a chapter now) are gone: a hive that had them gets its pollen back. Safe to run on any
+ * save, as often as it is loaded. Returns the pollen paid back.
+ */
+export function withoutGoneSkills(state: GameState): number {
+  let refund = 0
+  for (const h of state.hives) {
+    const skills = h.skills as Record<string, number>
+    for (const [id, prices] of Object.entries(GONE_REFUNDS)) {
+      refund += prices.slice(0, skills[id] ?? 0).reduce((a, b) => a + b, 0)
+      delete skills[id]
+      if (h.cells) h.cells = h.cells.filter((c) => !c.startsWith(`${id}-`))
+    }
+  }
+  state.honey += refund
+  return refund
 }

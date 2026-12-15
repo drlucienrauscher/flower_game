@@ -166,7 +166,7 @@
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 
-<Meadow />
+<Meadow hive={game.hives[0]} />
 
 <header>
   <div class="title panel">
