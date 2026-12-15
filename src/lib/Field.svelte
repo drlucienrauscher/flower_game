@@ -2,6 +2,7 @@
   // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
   import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
+  import DoorRing from './DoorRing.svelte'
   import HiveSprite from './HiveSprite.svelte'
   import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
@@ -124,8 +125,9 @@
   const GAP = 6
   function beeSpot(target: number, k: number): string {
     const [r, c] = [Math.floor(target / FIELD_SIDE), target % FIELD_SIDE]
-    // Bees of one hive sit a little apart, so two on the same patch don't cover each other.
-    return `left: ${GAP + c * (TILE + GAP) + 58 - 18 * (k % 2)}px; top: ${GAP + r * (TILE + GAP) + 8 + 14 * Math.floor(k / 2)}px`
+    // Down the middle of the patch (the sprite is 42 wide), each bee of a hive a little lower than the
+    // last, so two on the same patch don't cover each other.
+    return `left: ${GAP + c * (TILE + GAP) + (TILE - 42) / 2}px; top: ${GAP + r * (TILE + GAP) + 8 + 7 * k}px`
   }
 
   /**
@@ -327,8 +329,8 @@
             style={flower.siege !== undefined ? `--blue: ${Math.round((1 - flower.siege / ROSE_HOLD) * 8)}` : undefined}
             title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
           >
-            {#if doors.has(i)}<div class="door" style="--glow: {DOOR_GLOWS[flower.species]}" aria-hidden="true"></div>{/if}
             <div class="shadow"></div>
+            {#if doors.has(i)}<DoorRing hue={DOOR_GLOWS[flower.species]!} />{/if}
             <!-- A tulip the break is reaching: the fire of the broken tulips beside it climbs round it as its break comes. -->
             {#if flower.breaking !== undefined}{@render flames('back', i, flower.breaking)}{/if}
             <Flower species={flower.species} {progress} scale={3} />
@@ -831,24 +833,6 @@
   @keyframes emerge {
     0% {
       scale: 0;
-    }
-  }
-  /* A lily that is a door glows in its kind's colour, like its twin. */
-  .door {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 92px;
-    height: 92px;
-    translate: -50% -50%;
-    background: radial-gradient(circle, transparent 38%, var(--glow) 56%, transparent 70%);
-    opacity: 0.95;
-    animation: door 2.4s ease-in-out infinite alternate;
-    pointer-events: none;
-  }
-  @keyframes door {
-    to {
-      opacity: 0.5;
     }
   }
   .tile.twin::after {
