@@ -3,14 +3,16 @@
 // version 26 had patches to clear, a bird feeder on the fence and hive skills bought with honey.
 import { FIELD_CELLS, FIELD_SIDE, GROWTH_BASE, LEVEL_STEP, REMOVED_CANS, SEED_BAG_SIZE, SEED_SECONDS, growthNeeded } from './economy'
 import { HIVE_SKILLS, REMOVED_HIVE_SKILLS, SPURTS, TENDING_CLUSTERS, hiveRank, hiveSkill, pathLength, skillPrice, type HiveSkillRanks } from './hives'
-import { FAMILIES, SPECIES, species, type SpeciesId } from './species'
+import { SPECIES, species, type SpeciesId } from './species'
 import { CENTRE, HIVE_FACING, growthProgress, isTaken, newHive, resetBees, shapedPath, speciesName, type ShapedPath, type Bee, type Facing, type Flower, type GameState, type Hive, type Seed } from './game'
 
+/** The chapters in the order they had before version 44. */
+const OLD_CHAPTERS = ['daisy', 'tulip', 'rose', 'iris', 'lily', 'orchid']
 /** A flower's level before version 44: its tier plus its family's place, those sharing a tier splitting the way to the next. */
 const oldLevel = (id: SpeciesId) => {
   const x = species(id)
   const peers = SPECIES.filter((y) => y.family === x.family && y.tier === x.tier)
-  return x.tier + FAMILIES.findIndex((f) => f.id === x.family) + peers.indexOf(x) / peers.length
+  return x.tier + OLD_CHAPTERS.indexOf(x.family) + peers.indexOf(x) / peers.length
 }
 
 /** A hive of versions 26 to 32: skill points (honeycombs) bought with pollen went into its tree. */

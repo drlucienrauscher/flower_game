@@ -1,6 +1,6 @@
 // Reactive wrapper around the game rules: holds state, runs the loop, saves and loads.
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
-import { startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, pathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
+import { beeFlight, tuneSlots, startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, pathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
 import { toBreakChapter, toDrawnPaths, toQuietGarden, toSteppedFlowers, toTendingClusters, toChapterLadder, withMeadowSeeds, withoutGoneSkills,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
@@ -686,4 +686,12 @@ if (import.meta.hot) {
     save()
   })
   import.meta.hot.accept(() => location.reload())
+}
+
+/** The stops each bee has reached on the path it flies now, by its key (only for show: what opens a flower is judged by the paths). */
+export const beesCame = $state<Record<string, { way: string; stops: number[] }>>({})
+/** The notes the bell growing on a patch waits for, and which of them the bees have brought (see tuneSlots). */
+export function notesHeard(at: number) {
+  const ways = new Map<string, string>(game.hives.flatMap((hive) => hive.bees.map((bee, k) => [`${hive.at}-${k}`, beeFlight(game, hive, bee).map((x) => x.at).join()] as const)))
+  return tuneSlots(game, at, (bee, stop) => beesCame[bee]?.way === ways.get(bee) && beesCame[bee].stops.includes(stop))
 }

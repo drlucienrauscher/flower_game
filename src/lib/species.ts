@@ -8,11 +8,12 @@
 //   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
+import { fillTunes, NOTES_KEPT, type TuneKind, type TuneRow } from './bells'
 import type { Colour, LightOn } from './light'
 
 export type Rng = () => number
 
-export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'iris' | 'orchid'
+export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'bell' | 'iris' | 'orchid'
 
 export interface Family {
   id: FamilyId
@@ -55,6 +56,13 @@ export const FAMILIES: Family[] = [
     mechanic: 'Two lilies of the same kind are one place: a bee that flies into one comes out of the other. Of more than two in bloom, the two oldest are the door.',
   },
   {
+    id: 'bell',
+    name: 'Bells',
+    one: 'Bell',
+    theme: 'Music',
+    mechanic: 'A bee rings every bell in bloom it flies over, each kind with a note of its own. A bee remembers the last three notes since it left the hive, and a growing bell hears them in order.',
+  },
+  {
     id: 'iris',
     name: 'Irises',
     one: 'Iris',
@@ -78,6 +86,7 @@ export type SpeciesId =
   | 'yellow-flag' | 'blue-flag' | 'bearded-iris' | 'dutch-iris' | 'japanese-iris' | 'black-iris' | 'florentine-iris'
   | 'netted-iris' | 'copper-iris' | 'siberian-iris' | 'mourning-iris' | 'spanish-iris'
   | 'gladwyn-iris' | 'hungarian-iris' | 'peacock-iris'
+  | 'snowdrop' | 'harebell' | 'bluebell' | 'snakes-head' | 'foxglove' | 'crown-imperial' | 'canterbury-bells'
   | 'madonna-lily' | 'tiger-lily' | 'stargazer-lily' | 'easter-lily' | 'regal-lily' | 'golden-rayed-lily'
   | 'moth-orchid' | 'bee-orchid' | 'ladys-slipper' | 'vanilla-orchid' | 'darwins-orchid' | 'ghost-orchid'
 
@@ -127,6 +136,12 @@ export type Condition =
    * another kind; tour: after visiting all four corners.
    */
   | { kind: 'flight'; how: 'door' | 'straight' | 'corners' | 'court' | 'tour' }
+  /**
+   * The tunes bees bring it: all the bells each carries as it arrives, in order (a bee remembers its last three). echo: one note
+   * twice; the others are of the same two or three bells of different kinds, each tune brought by a
+   * bee of its own (see TUNES).
+   */
+  | { kind: 'tune'; how: TuneKind }
 
 export interface Sport {
   to: SpeciesId
@@ -323,6 +338,49 @@ export const SPECIES: Species[] = [
     lore: 'The Queen of Lilies: white blooms as wide as a dinner plate, every petal split by a ray of gold. It grows wild on the slopes of Japan\'s volcanoes, where the ground itself was once fire.',
     clue: 'One guest, in one flight, all four corners has seen\nbefore she bows low to the gold-rayed queen.',
   },
+  // Bells: music. A bee rings every bell in bloom it flies over. Each blooms from a seed of two of the
+  // bell before it, by the tunes bees bring it.
+  {
+    id: 'snowdrop', family: 'bell', name: 'Snowdrop', tier: 1,
+    lore: 'It drives its leaves through frozen ground like spears, with an antifreeze of its own in its veins. Flattened by a night of ice, it lifts its white bell again in the morning sun.',
+    clue: 'White through the snow where the year has begun,\nshe shivers one note to the pale winter sun.',
+    sports: [{ to: 'harebell', when: { kind: 'tune', how: 'echo' }, bred: ['snowdrop', 'snowdrop'] }],
+  },
+  {
+    id: 'harebell', family: 'bell', name: 'Harebell', tier: 2,
+    lore: 'A stem as fine as thread that no gale can break. It nods on bare mountain tops and Arctic shores, and old tales say that witches turned into hares among its bells.',
+    clue: 'The wind on the heath plays one note in her ear;\nshe opens to catch its echo come near.',
+    sports: [{ to: 'bluebell', when: { kind: 'tune', how: 'answer' }, bred: ['harebell', 'harebell'] }],
+  },
+  {
+    id: 'bluebell', family: 'bell', name: 'Bluebell', tier: 2,
+    lore: 'For a few weeks in spring, whole ancient forests turn into a violet-blue sea. Archers once used the glue from its bulbs to fix the feathers to their arrows.',
+    clue: 'One guest sings a question, and one the reply:\nthe same two small words, turned about, going by.',
+    sports: [{ to: 'snakes-head', when: { kind: 'tune', how: 'chequer' }, bred: ['bluebell', 'bluebell'] }],
+  },
+  {
+    id: 'snakes-head', family: 'bell', name: 'Snake\'s Head', tier: 3,
+    lore: 'A hanging bell chequered in purple like a chessboard, a pattern hardly another flower on Earth has ever worn. In old river meadows, hundreds of thousands open at once.',
+    clue: 'Light, dark and light runs one row of his gown;\ndark, light and dark goes the next one down.',
+    sports: [{ to: 'foxglove', when: { kind: 'tune', how: 'mirror' }, bred: ['snakes-head', 'snakes-head'] }],
+  },
+  {
+    id: 'foxglove', family: 'bell', name: 'Foxglove', tier: 3,
+    lore: 'A spire of crimson bells taller than a person, each one freckled like a runway to guide the bees in. Its poison can stop a heart; in the right dose it has kept countless hearts beating.',
+    clue: 'One sings up the stair, and one sings down:\nthree bells, and they meet at the hem of her gown.',
+    sports: [{ to: 'crown-imperial', when: { kind: 'tune', how: 'round' }, bred: ['foxglove', 'foxglove'] }],
+  },
+  {
+    id: 'crown-imperial', family: 'bell', name: 'Crown Imperial', tier: 4,
+    lore: 'A ring of burning bells beneath a crown of leaves, carried from the mountains of Persia to the gardens of emperors. Inside every bell hang great shining tears of nectar.',
+    clue: 'One song and three guests: as each comes to her turn,\nthe next takes it up, and the round will return.',
+    sports: [{ to: 'canterbury-bells', when: { kind: 'tune', how: 'changes' }, bred: ['crown-imperial', 'crown-imperial'] }],
+  },
+  {
+    id: 'canterbury-bells', family: 'bell', name: 'Canterbury Bells', tier: 5,
+    lore: 'A tower of great violet cups, named for the bells on the horses of pilgrims riding to Canterbury. When evening comes, small wild bees climb in and sleep inside them.',
+    clue: 'Three bells in the tower, six guests on the wing,\nand each brings a change that the others don\'t sing.',
+  },
   // Irises: light. Each blooms from a seed of two of the iris before it, in the right light (light.ts).
   {
     id: 'yellow-flag', family: 'iris', name: 'Yellow Flag', tier: 1,
@@ -459,7 +517,7 @@ export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.fam
 
 /** Species that grow wild: the starting daisy is one. */
 export const WILD_SPECIES: SpeciesId[] = [
-  'common-daisy', 'red-tulip', 'dog-rose', 'madonna-lily', 'yellow-flag', 'moth-orchid', 'bee-orchid',
+  'common-daisy', 'red-tulip', 'dog-rose', 'madonna-lily', 'snowdrop', 'yellow-flag', 'moth-orchid', 'bee-orchid',
 ]
 
 export interface Hybrid {
@@ -534,7 +592,7 @@ export interface Surroundings {
   /** For each bee that visits it, the colours it wears at every visit of a trip. */
   bees?: () => Colour[][][]
   /** The whole flight of each bee that visits it, from `home` back to it. */
-  flights?: () => { home: number; stops: Stop[] }[]
+  flights?: () => { key: string; home: number; stops: Stop[] }[]
   /** The two species its seed was bred from; missing for a pure seed. */
   parents?: [SpeciesId, SpeciesId]
 }
@@ -545,6 +603,31 @@ const hasColours = (b: LightOn, want: Colour[]) => (want.length ? want.every((x)
 /** Whether each of these wants finds one of `all` to itself. */
 const eachItsOwn = <W, T>(wants: W[], all: T[], fits: (w: W, t: T) => boolean): boolean =>
   !wants.length || all.some((t, k) => fits(wants[0], t) && eachItsOwn(wants.slice(1), all.filter((_, j) => j !== k), fits))
+
+/** Which stops of a flight are visits to a patch, with one before them. */
+const visitsTo = (at: number, stops: Stop[]) => stops.flatMap((x, k) => (x.at === at && k > 0 ? [k] : []))
+
+/**
+ * The tunes a growing bell waits for, as slots to fill: for each tune its notes, with the bells the
+ * bees have brought it so far. `came` tells whether a bee's visit counts yet (by the bee's key and
+ * the stop's number); all do when it blooms.
+ */
+export function tuneRows(how: TuneKind, s: Surroundings, came: (bee: string, stop: number) => boolean = () => true): TuneRow[] {
+  const f = s.field
+  const bell = (at: number) => {
+    const x = f?.look(Math.floor(at / f.size) - f.row, (at % f.size) - f.col)
+    return x?.grown && familyOf(x.species) === 'bell' ? x.species : undefined
+  }
+  const songs = !f ? [] : (s.flights?.() ?? []).map(({ key, stops }) =>
+    visitsTo(f.row * f.size + f.col, stops).filter((k) => came(key, k))
+      .map((k) => stops.slice(0, k).flatMap(({ at }) => { const kind = bell(at); return kind ? [{ at, kind }] : [] }).slice(-NOTES_KEPT)))
+  return fillTunes(how, songs)
+}
+
+/** The tunes a seed growing here waits for before it can bloom as something else (see tuneRows), if it does. */
+export function tunesWanted(id: SpeciesId, s: Surroundings, came: (bee: string, stop: number) => boolean): TuneRow[] | undefined {
+  for (const sport of species(id).sports ?? []) if (sport.when.kind === 'tune' && bredFrom(sport, s)) return tuneRows(sport.when.how, s, came)
+}
 
 export function conditionHolds(c: Condition, s: Surroundings): boolean {
   switch (c.kind) {
@@ -634,13 +717,14 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
       const all = s.bees?.() ?? []
       return eachItsOwn(c.colours, all, (colour, visits) => visits.some((v) => v.length === 1 && v[0] === colour))
     }
+    case 'tune':
+      return tuneRows(c.how, s).every((row) => row.every((x) => x !== undefined))
     case 'flight': {
       const [f, all] = [s.field, s.flights?.() ?? []]
       if (!f) return false
       const [here, n] = [f.row * f.size + f.col, f.size]
       const corners = [0, n - 1, n * (n - 1), n * n - 1]
-      /** Which stops are visits to it, with one before them. */
-      const arrivals = (stops: Stop[]) => stops.flatMap((x, k) => (x.at === here && k > 0 ? [k] : []))
+      const arrivals = (stops: Stop[]) => visitsTo(here, stops)
       switch (c.how) {
         case 'door':
           return all.some(({ stops }) => arrivals(stops).some((k) => stops[k - 1].hop))

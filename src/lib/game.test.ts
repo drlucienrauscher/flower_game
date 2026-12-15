@@ -1,3 +1,4 @@
+import { fillTunes } from './bells'
 import { describe, expect, it } from 'vitest'
 import {
   FAMILIES, canBecome, HYBRIDS, SPECIES, WILD_SPECIES, bloomAs, breed, familyOf, findHybrid, species, speciesIn,
@@ -8,7 +9,7 @@ import { HEADS } from './flowerHeads'
 import { beeColours, dyeAt, sunlight, turnIris } from './game'
 import { beamsOf, type Colour } from './light'
 import {
-  bagFull, puffHoney, setBeePath, beeRoute, beeFlight, beeTarget, doorsOn, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
+  bagFull, puffHoney, setBeePath, beeRoute, beeFlight, bellAt, tuneSlots, beeTarget, doorsOn, hivePaths, learnHiveSkill, learnHiveCell, newHive as makeHive, resetBees, pathCells, pathCloses, pathMax, pathName, nextPathSteps, shapedPath, type ShapedPath, CENTRE, inBloom, timeToBloom,
   discardSeed, orthogonalNeighbors, moveFlower, seeDiscovery, isMature, newGame, plant, hiveOn, isTaken,
   tick, plotNectar, honeyMultipliers, honeyPerMinute, hiveHoneyPerMinute,
   underThorns, needsHost, digUp, pullWorth, startOver, forgetLostBeds, plotTimeToBloom, bagSize,
@@ -1376,7 +1377,7 @@ describe('hive skills', () => {
     expect(flowerLevel('common-daisy')).toBe(1)
     expect(flowerLevel('crown-daisy')).toBe(5)
     expect(flowerLevel('semper-augustus')).toBeCloseTo(7)
-    expect(flowerLevel('ghost-orchid')).toBeCloseTo(14.57)
+    expect(flowerLevel('ghost-orchid')).toBeCloseTo(16.32)
     // The tending clusters together have a rank per entry, each dearer than the last.
     expect(TENDING_CLUSTERS.reduce((n, c) => n + hiveSkill(c.id).maxRank, 0)).toBe(SPURTS.length)
     const prices = TENDING_CLUSTERS.flatMap((c) => c.steps.map(([, p]) => p))
@@ -1817,7 +1818,7 @@ describe('honey shapes', () => {
   })
 
   it('each family\'s bed is a tetris shape: daisies L, tulips T, roses S, irises O, lilies I, orchids J', () => {
-    expect(Object.fromEntries(FAMILIES.map((f) => [f.id, FAMILY_SHAPE[f.id].id]))).toEqual({ daisy: 'l', tulip: 't-down', rose: 's-h', iris: 'o', lily: 'i-h', orchid: 'j' })
+    expect(Object.fromEntries(FAMILIES.map((f) => [f.id, FAMILY_SHAPE[f.id].id]))).toEqual({ daisy: 'l', tulip: 't-down', rose: 's-h', iris: 'o', lily: 'i-h', bell: 'z-h', orchid: 'j' })
     const s = field({
       // An L of daisies down the left edge.
       [at(0, 0)]: ['common-daisy', true], [at(1, 0)]: ['oxeye-daisy', true], [at(2, 0)]: ['gerbera', true], [at(2, 1)]: ['common-daisy', true],
@@ -2748,12 +2749,12 @@ describe('a quieter garden', () => {
   it('beds form only from the orchid chapter on', () => {
     const bed: Record<number, [SpeciesId, boolean]> = { 23: ['dog-rose', true], 24: ['dog-rose', true], 29: ['dog-rose', true], 30: ['dog-rose', true] }
     const s = field(bed)
-    s.codex = SPECIES.filter((x) => !['iris', 'lily', 'orchid'].includes(x.family)).map((x) => x.id) // the lilies to find
+    s.codex = SPECIES.filter((x) => !['iris', 'lily', 'bell', 'orchid'].includes(x.family)).map((x) => x.id) // the lilies to find
     expect(currentChapter(s)).toBe('lily')
     expect(bedsOpen(s)).toBe(false)
     expect(bedsOn(s)).toEqual([])
     expect(plotNectar(s)[23]).toBeCloseTo(honeyPerSecond('dog-rose') * NECTAR_SECONDS)
-    s.codex.push(...speciesIn('lily').map((x) => x.id))
+    s.codex.push(...speciesIn('lily').map((x) => x.id), ...speciesIn('bell').map((x) => x.id))
     expect(currentChapter(s)).toBe('iris')
     expect(bedsOn(s)).toEqual([])
     s.codex.push(...speciesIn('iris').map((x) => x.id))
@@ -3121,6 +3122,12 @@ describe('the sunbeam of the irises', () => {
     { from: 'tiger-lily', to: 'stargazer-lily', at: 48, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [7, 'easter-lily'], [47, 'easter-lily']], bees: [[17, 0, 7, 48]] },
     { from: 'stargazer-lily', to: 'regal-lily', at: 8, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [9, 'easter-lily'], [25, 'easter-lily'], [15, 'tiger-lily'], [31, 'tiger-lily'], [7, 'stargazer-lily'], [23, 'stargazer-lily']], bees: [[17, 8], [25, 8], [31, 8], [23, 8]] },
     { from: 'regal-lily', to: 'golden-rayed-lily', at: 43, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [0, 'easter-lily'], [6, 'easter-lily'], [13, 'tiger-lily'], [47, 'tiger-lily'], [42, 'stargazer-lily'], [48, 'stargazer-lily']], bees: [[17, 0, 13, 48, 43]] },
+    { from: 'snowdrop', to: 'harebell', at: 17, flowers: [[10, 'snowdrop']], bees: [[17, 10, 3]] },
+    { from: 'harebell', to: 'bluebell', at: 2, flowers: [[9, 'snowdrop'], [3, 'harebell']], bees: [[23, 16, 9, 2, 3], [17, 10, 3, 2, 9]] },
+    { from: 'bluebell', to: 'snakes-head', at: 17, flowers: [[10, 'snowdrop'], [9, 'bluebell']], bees: [[17, 10, 9], [17, 16, 9, 10]] },
+    { from: 'snakes-head', to: 'foxglove', at: 8, flowers: [[15, 'snowdrop'], [16, 'harebell'], [9, 'bluebell']], bees: [[23, 22, 15, 16, 9, 8], [17, 10, 9, 16, 15, 8]] },
+    { from: 'foxglove', to: 'crown-imperial', at: 10, flowers: [[18, 'snowdrop'], [16, 'harebell'], [17, 'bluebell'], [15, 'madonna-lily'], [19, 'madonna-lily']], bees: [[25, 18, 19, 16, 17, 10], [23, 16, 17, 18, 11, 10], [17, 18, 19, 16, 9, 10]] },
+    { from: 'crown-imperial', to: 'canterbury-bells', at: 10, flowers: [[18, 'snowdrop'], [16, 'harebell'], [17, 'bluebell'], [15, 'madonna-lily'], [19, 'madonna-lily']], bees: [[25, 18, 19, 16, 17, 10], [25, 18, 17, 16, 9, 10], [23, 16, 15, 18, 17, 10], [23, 16, 17, 18, 11, 10], [17, 18, 19, 16, 9, 10], [17, 16, 15, 18, 11, 10]] },
     { from: 'yellow-flag', to: 'japanese-iris', at: 39, flowers: [[11, 'yellow-flag', 0]] },
     { from: 'japanese-iris', to: 'dutch-iris', at: 39, flowers: [[11, 'yellow-flag', 0], [25, 'blue-daisy']] },
     { from: 'dutch-iris', to: 'gladwyn-iris', at: 10, flowers: [[14, 'yellow-flag', 0], [19, 'red-tulip']], bees: [[17, 10]] },
@@ -3142,7 +3149,7 @@ describe('the sunbeam of the irises', () => {
     for (const [i, , turn] of flowers) if (turn) s.plots[i]!.turn = turn
     if (bees.length) {
       const h = (s.hives = [newHive(CENTRE, 'right')])[0]
-      h.skills = { 'worker-bee': 1, 'more-bees': bees.length - 1, 'longer-paths': 4 }
+      h.skills = { 'worker-bee': 1, 'more-bees': Math.min(4, bees.length - 1), 'longer-paths': 5, ...(bees.length > 5 ? { 'carpenter-bee': 1 } : {}) }
       resetBees(h)
       bees.forEach((path, k) => (h.bees[k].path = path))
     }
@@ -3270,6 +3277,61 @@ describe('the sunbeam of the irises', () => {
     // Out on one side and home on the other: a loop.
     const r = lay([[21, 'easter-lily'], [27, 'easter-lily']], [[25, 26, 27, 22, 23]])
     expect(beeRoute(r, r.hives[0], r.hives[0].bees[0])).toEqual([25, 26, 27, 21, 22, 23, 24])
+  })
+
+  it('a growing bell hears the last three notes a bee has rung since home', () => {
+    const board = (to: SpeciesId) => BOARDS.find((b) => b.to === to)!
+    const { flowers, bees } = board('bluebell')
+    // Notes from before are forgotten; one between spoils the tune.
+    expect(bloom(lay([...flowers, [16, 'snowdrop']], bees), 2, 'harebell')).toBe('bluebell')
+    expect(bloom(lay([[10, 'snowdrop'], [3, 'harebell']], [[17, 10, 3]]), 17, 'snowdrop')).toBe('snowdrop')
+    // A growing bell does not ring.
+    const s = lay([[10, 'snowdrop'], [3, 'harebell']], [[17, 10, 3]])
+    s.plots[3]!.growth = 1
+    expect(bellAt(s, 3)).toBeUndefined()
+    expect(bloom(s, 17, 'snowdrop')).toBe('harebell')
+    // Two snowdrops echo as well as one rung twice.
+    expect(bloom(lay([[17, 'snowdrop'], [10, 'snowdrop']], [[17, 10, 3]]), 3, 'snowdrop')).toBe('harebell')
+    expect(bloom(lay([[17, 'snowdrop'], [10, 'snowdrop'], [3, 'snowdrop']], [[17, 10, 3, 2]]), 2, 'snowdrop')).toBe('harebell')
+    // Two bees with the same row are no chessboard, nor is one bee alone.
+    const rows = board('snakes-head')
+    expect(bloom(lay(rows.flowers, [rows.bees![0], rows.bees![0]]), 17, 'bluebell')).toBe('bluebell')
+    expect(bloom(lay(rows.flowers, [rows.bees![1]]), 17, 'bluebell')).toBe('bluebell')
+    // Without its door the round comes to nothing.
+    const round = board('crown-imperial')
+    expect(bloom(lay(round.flowers.filter(([i]) => i !== 15), round.bees), 10, 'foxglove')).toBe('foxglove')
+  })
+
+  it('the slots on a growing bell fill with the right notes as bees bring them', () => {
+    const [a, b, c] = [{ at: 1, kind: 'snowdrop' }, { at: 2, kind: 'harebell' }, { at: 3, kind: 'bluebell' }] as const
+    const [A, B, C] = [a.kind, b.kind, c.kind]
+    const _ = undefined
+    expect(fillTunes('echo', [])).toEqual([[_, _]])
+    expect(fillTunes('echo', [[[a]]])).toEqual([[A, _]])
+    expect(fillTunes('echo', [[[b, a]], [[c, a, a]]])).toEqual([[A, A]])
+    expect(fillTunes('answer', [])).toEqual([[_, _], [_, _]])
+    expect(fillTunes('answer', [[[a, b]]])).toEqual([[A, B], [_, _]])
+    expect(fillTunes('answer', [[[a, b]], [[b]]])).toEqual([[A, B], [B, _]])
+    // One bee can't play both, and another bell of the same kind is not the same bell.
+    expect(fillTunes('answer', [[[a, b], [b, a]]])).toEqual([[A, B], [_, _]])
+    expect(fillTunes('answer', [[[a, b]], [[b, { at: 9, kind: 'snowdrop' }]]])).toEqual([[A, B], [B, _]])
+    // A round: the right notes from the first on; a wrong one fills nothing.
+    expect(fillTunes('round', [[[a, b, c]], [[b, c, a]]])).toEqual([[A, B, C], [B, C, A], [_, _, _]])
+    expect(fillTunes('round', [[[a, b, c]], [[b, c, a]], [[c, b, a]]])).toEqual([[A, B, C], [B, C, A], [C, _, _]])
+    expect(fillTunes('changes', [])).toHaveLength(6)
+    // A chessboard: two bells taking turns.
+    expect(fillTunes('chequer', [[[a, b, a]]])).toEqual([[A, B, A], [_, _, _]])
+    expect(fillTunes('chequer', [[[a, b, a]], [[b, a, b]]])).toEqual([[A, B, A], [B, A, B]])
+    expect(fillTunes('chequer', [[[a, b, a]], [[b, a, c]]])).toEqual([[A, B, A], [B, A, _]])
+    // On a patch: only a seed that can become the next bell has slots, and only visits made count.
+    const s = lay([[10, 'snowdrop']], [[17, 10, 3]])
+    const seed = { id: 900, species: 'snowdrop', growth: 0, parents: ['snowdrop', 'snowdrop'] } as Flower
+    s.plots[17] = seed
+    s.codex.push('snowdrop')
+    expect(tuneSlots(s, 17, () => false)).toEqual([[_, _]])
+    expect(tuneSlots(s, 17, () => true)).toEqual([[A, A]])
+    delete seed.parents
+    expect(tuneSlots(s, 17, () => true)).toBeUndefined()
   })
 
   it('no long path alone does what a lily wants', () => {

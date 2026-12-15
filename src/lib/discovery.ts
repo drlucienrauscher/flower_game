@@ -5,7 +5,7 @@ import { FAMILIES, HYBRIDS, needsRich, SPECIES, family, familyOf, isBroken, spec
 import { BIZARRE_ROAD, BREAK_SECONDS, ROSE_HOLD } from './economy'
 
 /** A species' name for many of it: "Common Daisies", "Red Tulips". */
-const plural = (name: string) => (name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
+const plural = (name: string) => (name.endsWith('s') ? name : name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`)
 
 /** "A", "A or B", "A, B or C". */
 function either(names: string[]): string {
@@ -57,6 +57,15 @@ function when(c: Condition): string {
       return `where two beams meet from opposite sides, both ${hues(c.colours)}`
     case 'bees':
       return `visited by ${either(c.colours.map((x) => `a ${x} bee`)).replace(' or ', ' and ')}, coloured by the light they fly through`
+    case 'tune':
+      return {
+        echo: 'as a bee visits it whose last two notes are the same',
+        answer: 'visited by two bees whose last notes are the same two bells, one in one order and one in the other',
+        chequer: 'visited by two bees whose last three notes take turns between the same two bells, each starting on the other one',
+        mirror: 'visited by two bees whose last notes are the same three bells, one forwards and one backwards',
+        round: 'visited by three bees singing a round on the same three bells: the same order, each starting on another bell',
+        changes: 'visited by six bees whose last notes are the same three bells, in all six orders there are',
+      }[c.how]
     case 'flight':
       return {
         door: 'as a bee visits it straight out of a lily',

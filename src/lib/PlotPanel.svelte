@@ -12,7 +12,8 @@
     bagFull, hiveOn, speciesName, flowerName, growthProgress,
     honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, allPetals, petalsLeft, foesOf, turnIris,
   } from './game'
-  import { act, game } from './store.svelte'
+  import { act, game, notesHeard } from './store.svelte'
+  import { NOTES } from './bells'
   import { formatGrowth, formatRate } from './format'
   import { turnsOf } from './light'
   import TurnIcon from './TurnIcon.svelte'
@@ -50,6 +51,8 @@
   const hive = $derived(index !== null ? hiveOn(game, index) : undefined)
   /** How much faster a flower grows and fills on this patch for the hive's warmth (1: not at all). */
   const warmth = $derived(index !== null ? plotWarmth(game, index) : 1)
+  /** The tunes it waits for, if it is a bell that can become another. */
+  const notes = $derived(index !== null ? notesHeard(index) : undefined)
   /** The growing flower (by id) whose Dig up button asks for a second click. */
   let digging = $state<number | null>(null)
 </script>
@@ -150,6 +153,16 @@
             <div title="Time between bees coming by, on average">
               <dt>Bee every</dt>
               <dd>{formatDuration(g.every)}</dd>
+            </div>
+          {/if}
+          {#if notes}
+            <div class="notes" title="The tunes it waits for, each from a bee of its own: a note fills in as a bee brings it">
+              <dt>Notes heard</dt>
+              <dd>
+                {#each notes as row, n (n)}
+                  <span class="song" class:whole={row.every(Boolean)}>{#each row as id, k (k)}<i style={id ? `background: ${NOTES[id]!.hue}` : ''} title={id ? speciesName(id) : undefined}></i>{/each}</span>
+                {/each}
+              </dd>
             </div>
           {/if}
         </dl>
@@ -335,6 +348,32 @@
   .stats small {
     display: block;
     font-weight: normal;
+  }
+  /* The tunes a growing bell waits for: empty slots, filled in the bell's colour, framed in gold when whole. */
+  .notes {
+    grid-column: 1 / -1;
+  }
+  .notes dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px 15px;
+    padding-top: 6px;
+  }
+  .song {
+    display: flex;
+  }
+  .song i {
+    width: 15px;
+    height: 15px;
+    border: 3px solid var(--ink);
+    box-sizing: content-box;
+    background: var(--wood-shade);
+  }
+  .song i + i {
+    margin-left: -3px;
+  }
+  .song.whole {
+    box-shadow: 0 0 0 3px #f6c430;
   }
   .bonus {
     color: var(--leaf-dark);

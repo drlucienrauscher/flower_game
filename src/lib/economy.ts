@@ -22,7 +22,7 @@ export const LEVEL_STEP = 30
  */
 export const flowerLevel = (id: SpeciesId) => LEVELS[id]
 /** Levels each chapter after the daisies climbs. */
-const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, lily: 1.5, iris: 3.07, orchid: 1.5 }
+const CHAPTER_LEVELS: Record<Exclude<FamilyId, 'daisy'>, number> = { tulip: 2, rose: 1.5, lily: 1.5, bell: 1.75, iris: 3.07, orchid: 1.5 }
 const LEVELS = (() => {
   const out = {} as Record<SpeciesId, number>
   let top = 0
@@ -48,12 +48,13 @@ export const GROWTH_BASE = 6
 /** Value multiplier by tier: rarer species are worth more. */
 const TIER_VALUE: Record<Tier, number> = { 1: 1, 2: 2, 3: 5, 4: 12, 5: 40 }
 
-/** How each family bends a flower's worth: daisies are cheap; roses, lilies, irises and orchids ever dearer. */
+/** How each family bends a flower's worth: daisies are cheap; roses, lilies, bells, irises and orchids ever dearer. */
 const FAMILY_FACTORS: Record<FamilyId, { value: number }> = {
   daisy: { value: 0.6 },
   tulip: { value: 1.5 },
   rose: { value: 2 },
   lily: { value: 2.5 },
+  bell: { value: 2.8 },
   iris: { value: 3 },
   orchid: { value: 4.5 },
 }

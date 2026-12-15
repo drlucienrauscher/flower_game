@@ -1,6 +1,7 @@
 // Game rules as plain functions over a plain state object.
 // The Svelte store wraps this; tests can use it directly.
-import { type Stop,
+import type { TuneRow } from './bells'
+import { tunesWanted, type Stop,
   bedsFrom, isTudorSeed,
   FAMILIES, SPECIES, bloomAs, breed as breedSpecies, canBecome, family, familyOf, isBroken, species, type FamilyId, type Rng, type SpeciesId,
   type Surroundings,
@@ -521,9 +522,16 @@ function surroundings(state: GameState, index: number): Surroundings {
   const parents = state.plots[index]?.parents
   const light = () => sunlight(state).filter((r) => r.at === index)
   const bees = () => beeColoursAt(state, index)
-  const flights = () => state.hives.flatMap((hive) => hive.bees.filter((bee) => !bee.asleep)
-    .map((bee) => ({ home: hive.at, stops: beeFlight(state, hive, bee) }))).filter((x) => x.stops.some((y) => y.at === index))
+  const flights = () => state.hives.flatMap((hive) => hive.bees.flatMap((bee, k) => bee.asleep ? [] : [{ bee, key: `${hive.at}-${k}` }])
+    .map(({ bee, key }) => ({ key, home: hive.at, stops: beeFlight(state, hive, bee) }))).filter((x) => x.stops.some((y) => y.at === index))
   return { neighbors, sides, field: { row, col, size: FIELD_SIDE, look }, light, bees, flights, tended: !!state.plots[index]?.tended, ...(parents ? { parents } : {}) }
+}
+
+/** The tunes the seed growing on a patch waits for, filled by the bees' visits that `came` (see tunesWanted); undefined if it waits for none. */
+export function tuneSlots(state: GameState, index: number, came: (bee: string, stop: number) => boolean): TuneRow[] | undefined {
+  const f = state.plots[index]
+  if (!f || f.regrowing || growthProgress(f) >= 1 || familyOf(f.species) !== 'bell' || !state.codex.includes(f.species)) return undefined
+  return tunesWanted(f.species, surroundings(state, index), came)
 }
 
 /**
@@ -1067,6 +1075,12 @@ export function doorsOn(state: GameState): Map<number, number> {
     out.set(a, b).set(b, a)
   }
   return out
+}
+
+/** The kind of bell in bloom on a patch, which rings as a bee flies over it, or undefined. */
+export const bellAt = (state: GameState, at: number): SpeciesId | undefined => {
+  const f = state.plots[at]
+  return f && isMature(f) && familyOf(f.species) === 'bell' ? f.species : undefined
 }
 
 /**

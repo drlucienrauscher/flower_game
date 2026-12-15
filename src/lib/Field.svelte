@@ -3,6 +3,8 @@
   import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
   import DoorRing from './DoorRing.svelte'
+  import { NOTES, NOTES_KEPT } from './bells'
+  import { ringBell } from './sound.svelte'
   import HiveSprite from './HiveSprite.svelte'
   import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
@@ -12,12 +14,12 @@
   import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
   import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
   import { type Hive,
-    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeFlight, doorsOn, pathSteps, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeFlight, bellAt, doorsOn, pathSteps, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
   import { type SpeciesId, family, familyOf } from './species'
   import { GLOWS, type Colour } from './light'
-  import { act, game, pathDraft, pickedBee } from './store.svelte'
+  import { beesCame, act, game, pathDraft, pickedBee } from './store.svelte'
 
   let {
     selected,
@@ -114,12 +116,37 @@
       hive.bees.flatMap((bee, k) => {
         if (bee.asleep) return []
         const flight = beeFlight(game, hive, bee)
-        const { at: target, hop } = flight[bee.stop % flight.length]
+        const stop = bee.stop % flight.length
+        const { at: target, hop } = flight[stop]
+        /** The last bells it has rung since it left home, and the one it rang just now. */
+        const rung = flight.slice(0, stop).flatMap(({ at }) => bellAt(game, at) ?? []).slice(-NOTES_KEPT)
+        const ringing = stop && bellAt(game, flight[stop - 1].at) ? flight[stop - 1].at : undefined
         const from = flight[(bee.stop - 1 + flight.length) % flight.length].at
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, hop, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(game, hive, bee, dye)[bee.stop % flight.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, hop, stop, rung, ringing, way: flight.map((x) => x.at).join(), stops: flight.length, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(game, hive, bee, dye)[bee.stop % flight.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
       }),
     ),
   )
+  /** The stop each bee was last seen flying to: when that changes over a bell, the bell rings. */
+  const seenAt = new Map<string, number>()
+  let fieldBox = $state<HTMLElement>()
+  $effect(() => {
+    for (const b of bees) {
+      const was = seenAt.get(b.key)
+      if (was === b.stop) continue
+      seenAt.set(b.key, b.stop)
+      // It has been everywhere between the two: what it brought there counts from now on, as long as it flies this way.
+      const been = beesCame[b.key]?.way === b.way ? beesCame[b.key].stops : []
+      const now = [...been]
+      if (was !== undefined) for (let k = was % b.stops; k !== b.stop; k = (k + 1) % b.stops) if (!now.includes(k)) now.push(k)
+      if (now.length !== been.length || beesCame[b.key]?.way !== b.way) beesCame[b.key] = { way: b.way, stops: now }
+      if (was === undefined || b.ringing === undefined) continue
+      ringBell(game.plots[b.ringing]!.species)
+      // It swings, a pixel of its art at a time.
+      fieldBox?.querySelectorAll('.tile')[b.ringing]?.querySelector('.plant svg')
+        ?.animate(['0', '3px', '-3px', '3px', '-3px', '0'].map((translate) => ({ translate })), { duration: 600, easing: 'steps(1, end)' })
+    }
+  })
+
   /** Where the bee is drawn: over the patch it is flying to. */
   const TILE = 100
   const GAP = 6
@@ -289,7 +316,7 @@
 {/snippet}
 
 <div class="border">
-  <div class="field" class:paused={game.paused} class:shaking style="--side: {FIELD_SIDE}">
+  <div class="field" bind:this={fieldBox} class:paused={game.paused} class:shaking style="--side: {FIELD_SIDE}">
     {#each game.plots as flower, i (i)}
       {@const progress = flower ? growthProgress(flower) : 0}
       {@const hive = hiveOn(game, i)}
@@ -384,6 +411,9 @@
         onclick={() => onbee(b.hive, b.k)}
       >
         <span><PixelSprite grid={BEE_SPRITES[b.species]} scale={3} /></span>
+        {#if b.rung.length}
+          <em class="tune" aria-hidden="true">{#each b.rung as id, n (n)}<i style="background: {NOTES[id]!.hue}"></i>{/each}</em>
+        {/if}
       </button>
     {/each}
     {#each gatherers as g (g.key)}
@@ -824,6 +854,24 @@
     transition:
       left var(--leg) linear,
       top var(--leg) linear;
+  }
+  /* The notes of the tune a bee has rung so far, in order from the left, over its head. */
+  .tune {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    translate: -50% 0;
+    display: flex;
+    gap: 3px;
+  }
+  .bee.left .tune {
+    transform: scaleX(-1);
+  }
+  .tune i {
+    width: 9px;
+    height: 9px;
+    border: 3px solid var(--ink);
+    box-sizing: content-box;
   }
   /* Through a lily: it vanishes into one and comes out of its twin. */
   .bee.hop {

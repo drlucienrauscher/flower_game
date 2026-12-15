@@ -46,7 +46,7 @@ const THORN = '#6e2a18'
 /** How a species looks. Daisies are rosettes; the others are drawn by hand (their ramp colours the bud). */
 type Look =
   | { head: 'daisy'; ramp: Ramp; center: Ramp; radius: number; centerR: number; petals: number; double?: boolean }
-  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'orchid'; ramp: Ramp }
+  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'bell' | 'orchid'; ramp: Ramp }
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
@@ -85,6 +85,13 @@ const LOOKS: Record<SpeciesId, Look> = {
   'hungarian-iris': { head: 'iris', ramp: YELLOW },
   'peacock-iris': { head: 'iris', ramp: WHITE },
   'mourning-iris': { head: 'iris', ramp: GHOST },
+  snowdrop: { head: 'bell', ramp: GHOST },
+  harebell: { head: 'bell', ramp: RED },
+  bluebell: { head: 'bell', ramp: BLUE },
+  'snakes-head': { head: 'bell', ramp: LILAC },
+  foxglove: { head: 'bell', ramp: PAINTED },
+  'crown-imperial': { head: 'bell', ramp: ORANGE },
+  'canterbury-bells': { head: 'bell', ramp: IRIS_BLUE },
   'madonna-lily': { head: 'lily', ramp: WHITE },
   'tiger-lily': { head: 'lily', ramp: ORANGE },
   'stargazer-lily': { head: 'lily', ramp: STAR_PINK },
@@ -259,7 +266,7 @@ export function drawFlower(id: SpeciesId, stage: GrowthStage = 3): PixelGrid {
   const look = LOOKS[id]
   const leaves = (y: number) => {
     if (id === 'ghost-orchid') drawLeaves(grid, bottom - 1, 'tiny') // it has no leaves to speak of
-    else if (look.head === 'tulip' || look.head === 'iris') {
+    else if (['tulip', 'iris', 'bell'].includes(look.head)) {
       stamp(grid, BLADE, CX - 5, y - 2)
       stamp(grid, mirror(BLADE), CX + 2, y - 3)
     } else drawLeaves(grid, y, 'full')
@@ -305,6 +312,6 @@ export function speciesSwatch(id: SpeciesId): { base: string; outline: string } 
 
 /** A representative swatch for each family (its wild species). */
 const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
-  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', iris: 'blue-flag', lily: 'tiger-lily', orchid: 'moth-orchid',
+  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', iris: 'blue-flag', lily: 'tiger-lily', bell: 'bluebell', orchid: 'moth-orchid',
 }
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])

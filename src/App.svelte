@@ -11,7 +11,8 @@
   import { BEE_SPRITES, ICONS } from './lib/icons'
   import { beeSpecies } from './lib/hives'
   import { HONEYCOMB } from './lib/skillIcons'
-  import { SPECIES } from './lib/species'
+  import { familyOf, SPECIES } from './lib/species'
+  import { sound, toggleSound } from './lib/sound.svelte'
   import { FIELD_SIDE, formatNumber } from './lib/economy'
   import {
     moveFlower, plant, discardSeed,
@@ -287,6 +288,9 @@
     <button class="small" onclick={() => (confirmingReset = false)}>Keep playing</button>
   {:else}
     <button class="small" onclick={() => (confirmingReset = true)}>Reset game</button>
+  {/if}
+  {#if game.codex.some((id) => familyOf(id) === 'bell')}
+    <button class="small" onclick={toggleSound} title="The bells your bees ring">{sound.on ? 'Sound: on' : 'Sound: off'}</button>
   {/if}
   <span class="footnote">Seeds bred: {game.totalBred} · Autosaves every 10s</span>
 </footer>

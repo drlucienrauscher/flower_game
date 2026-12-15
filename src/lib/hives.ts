@@ -74,7 +74,7 @@ export const TENDING_CLUSTERS: { id: HiveSkillId; steps: [level: number, price: 
   // Semper Augustus; the Dog Rose and the White Rose, the two that grow from seed over and over (the other
   // roses come out of fights); the Blue Rose; then one for about every two flowers, until those chapters are worked out.
   { id: 'royal-tending', steps: [[7, 7e10], [7.25, 2.5e11], [7.75, 1.5e12], [8.5, 1.5e13], [9.25, 1.5e14]] },
-  { id: 'golden-tending', steps: [[10.2, 3e15], [11.5, 2.5e17], [13, 4e19], [14.57, 8e21]] },
+  { id: 'golden-tending', steps: [[10.2, 3e15], [11.3, 1.3e17], [12.5, 7.5e18], [13.8, 6e20], [15, 3.6e22], [16.32, 3e24]] },
 ]
 /** Seconds of growth spurts a flower takes to bloom with the tending cell meant for it, off the warm ground. */
 export const SPURTS_TO_BLOOM = 60
@@ -554,7 +554,7 @@ const LAYOUT: [HiveSkillId, string, [number, number, number][], [number, number]
   ['nursing', 'tending-5', [[4, 8, 4], [5, 8, 4], [5, 9, 4], [4, 9, 5]]],
   ['master-tending', 'nursing-4', [[4, 14, 5], [5, 14, 5], [5, 15, 6], [4, 15, 6]]],
   ['royal-tending', 'master-tending-4', [[1, 15, 6], [0, 15, 6], [-1, 15, 7], [-2, 16, 7], [-1, 16, 7]]],
-  ['golden-tending', 'royal-tending-5', [[-4, 19, 7], [-3, 19, 7], [-3, 20, 7], [-4, 20, 7]]],
+  ['golden-tending', 'royal-tending-5', [[-4, 19, 7], [-3, 19, 7], [-3, 20, 7], [-4, 20, 7], [-5, 21, 7], [-4, 21, 7]]],
   ['long-spurt', 'tending-1', [[1, 12, 2], [2, 12, 3], [3, 12, 4], [3, 13, 5], [2, 13, 6]], [[3, 10]]],
   ['quick-fill', 'tending-1', [[-1, 10, 3], [0, 10, 4]], [[3, 6]]],
   ['knock-loose', 'seeding-1', [[7, 1, 1], [8, 1, 2], [8, 0, 3]]],
