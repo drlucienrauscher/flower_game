@@ -211,6 +211,8 @@
 
 <main>
   <section class="garden-area">
+    <!-- The bar's room above the field is always kept, so the field never shifts when it shows. -->
+    <div class="bar-slot">
     {#if game.paused || movingFrom !== null || seedLabel || drawingHive}
       <div class="breed-bar panel">
         {#if drawingHive}
@@ -229,6 +231,7 @@
         {/if}
       </div>
     {/if}
+    </div>
 
     <div class="garden" bind:clientWidth={gardenWidth}>
       <div class="field-holder">
@@ -368,17 +371,25 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .breed-bar {
-    padding: calc(3 * var(--p)) calc(4 * var(--p));
+  .bar-slot {
+    height: 52px;
     margin-bottom: calc(5 * var(--p));
+  }
+  .breed-bar {
+    box-sizing: border-box;
+    height: 100%;
+    margin: 0 var(--p); /* no top margin: it would push the whole slot down */
+    padding: 0 calc(4 * var(--p));
     display: flex;
     align-items: center;
     gap: calc(3 * var(--p));
-    flex-wrap: wrap;
-    min-height: 52px;
   }
   .breed-bar .grow {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .garden {
     display: flex;
