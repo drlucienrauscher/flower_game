@@ -6,14 +6,15 @@
   import { ICONS } from './icons'
   import { family, familyOf, species } from './species'
   import {
-    THORN_SLOWDOWN, THORN_POLLEN, ROSES, formatDuration, formatNumber, growthNeeded,
+    THORN_SLOWDOWN, THORN_POLLEN, formatDuration, formatNumber, growthNeeded,
   } from './economy'
   import {
     bagFull, hiveOn, speciesName, flowerName, growthProgress,
-    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, allPetals, petalsLeft, foesOf, turnIris,
+    honeyMultipliers, underThorns, needsHost, digUp, pullWorth, pollenIn, pollenStats, growthStats, plotWarmth, bedsOpen, heartsAt, turnIris,
   } from './game'
   import { act, game, notesHeard } from './store.svelte'
   import { NOTES } from './bells'
+  import { HEARTS, THORNS } from './thorns'
   import { formatGrowth, formatRate } from './format'
   import { turnsOf } from './light'
   import TurnIcon from './TurnIcon.svelte'
@@ -53,6 +54,8 @@
   const warmth = $derived(index !== null ? plotWarmth(game, index) : 1)
   /** The tunes it waits for, if it is a bell that can become another. */
   const notes = $derived(index !== null ? notesHeard(index) : undefined)
+  /** The hearts bees have as they come by a growing rose. */
+  const hearts = $derived(index !== null && flower && progress < 1 && fam?.id === 'rose' ? heartsAt(game, index) : [])
   /** The growing flower (by id) whose Dig up button asks for a second click. */
   let digging = $state<number | null>(null)
 </script>
@@ -155,6 +158,16 @@
               <dd>{formatDuration(g.every)}</dd>
             </div>
           {/if}
+          {#if hearts.length}
+            <div class="notes" title="The hearts each bee has as it comes by, out and on its way back">
+              <dt>Bees come with</dt>
+              <dd>
+                {#each hearts as visits, n (n)}
+                  <span class="visits">{#each visits as left, v (v)}<span class="hearts">{#each { length: HEARTS } as _, k (k)}<PixelSprite grid={k < left ? ICONS.life : ICONS.lostLife} scale={3} />{/each}</span>{/each}</span>
+                {/each}
+              </dd>
+            </div>
+          {/if}
           {#if notes}
             <div class="notes" title="The tunes it waits for, each from a bee of its own: a note fills in as a bee brings it">
               <dt>Notes heard</dt>
@@ -179,14 +192,11 @@
         {@const more = Math.round((stats.worth / stats.baseWorth - 1) * 100)}
         {@const less = Math.round((1 - stats.fill / stats.baseFill) * 100)}
         <dl class="stats">
-          {#if allPetals(flower)}
-            <div title="Petals it has left: the roses beside it bite them off, and a bee's visit gives one back">
-              <dt>Petals</dt>
-              <dd>{petalsLeft(flower)} / {allPetals(flower)}</dd>
-            </div>
-            <div title="Time between its bites: each takes a petal off every rose in bloom beside it">
-              <dt>Bites every</dt>
-              <dd>{ROSES[flower.species]!.bite}s{#if foesOf(game, index!).length && flower.bite !== undefined}<small>next in {Math.ceil(flower.bite)}s</small>{/if}</dd>
+          {#if THORNS[flower.species]}
+            {@const heal = THORNS[flower.species]!}
+            <div title={heal < 0 ? 'Hearts a bee loses each time it flies over' : 'Hearts a bee gets back each time it flies over'}>
+              <dt>{heal < 0 ? 'Thorns' : 'Heals'}</dt>
+              <dd class="hearts"><b class={heal < 0 ? 'malus' : 'bonus'}>{heal < 0 ? '−' : '+'}</b>{#each { length: Math.abs(heal) } as _, k (k)}<PixelSprite grid={ICONS.life} scale={3} />{/each}</dd>
             </div>
           {/if}
           {#if underThorns(game, index!)}
@@ -358,6 +368,21 @@
     flex-wrap: wrap;
     gap: 9px 15px;
     padding-top: 6px;
+  }
+  .hearts {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    line-height: 0;
+  }
+  .visits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .visits .hearts {
+    padding: 3px;
+    background: #2b1d14;
   }
   .song {
     display: flex;

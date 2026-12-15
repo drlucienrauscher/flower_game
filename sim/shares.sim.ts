@@ -62,7 +62,7 @@ function stage(budget: number) {
       for (const p of s.puffs) if (!p.seed) { drifting++; if (tooHeavy(s, p)) heavy++ }
       n++
     }
-    set.forEach((id, i) => { const f = s.plots[i]; if (f && id) { f.species = id; delete f.petals; delete f.bite; delete f.breaking } })
+    set.forEach((id, i) => { const f = s.plots[i]; if (f && id) { f.species = id; delete f.breaking } })
   }
   const flower = honeyPerSecond(known[0].id) * NECTAR_SECONDS * beeSpecies(h).honey
   return [budget.toExponential(0), level.toFixed(2), `${beeCount(h)}x${pathLength(h)}/${basketSize(h)}`, gathererCount(h), formatNumber(flower), (wildWorth(h) / flower).toPrecision(2), (gathererCarry(h) / flower).toPrecision(2),

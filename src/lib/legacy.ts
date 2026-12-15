@@ -766,6 +766,13 @@ export function toChapterLadder(state: GameState) {
   ;(state as { version: number }).version = 44
 }
 
+/** Roses no longer bite each other: what their battles left on flowers and on the ground goes. Safe on any save. */
+export function withoutRoseBattles(state: GameState) {
+  delete (state as { ground?: unknown }).ground
+  for (const f of state.plots as unknown as (Record<string, unknown> | null)[])
+    for (const k of ['petals', 'bite', 'opened', 'low', 'duel', 'siege', 'crown']) if (f && k in f) delete f[k]
+}
+
 /** Pollen paid for each cell of skills since taken out, at the prices they had last. */
 const GONE_REFUNDS: Record<string, number[]> = {
   'far-scent': [32_400, 194_400],

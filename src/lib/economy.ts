@@ -62,20 +62,6 @@ const FAMILY_FACTORS: Record<FamilyId, { value: number }> = {
 /** Other flowers beside a grown rose grow this much slower, and give this much less pollen (thorns). */
 export const THORN_SLOWDOWN = 0.5
 export const THORN_POLLEN = 0.5
-/** Petals each rose has, and seconds between its bites: each takes one petal off every rose in bloom beside it. */
-export const ROSES: Partial<Record<SpeciesId, { petals: number; bite: number }>> = {
-  'dog-rose': { petals: 5, bite: 10 },
-  'red-rose': { petals: 5, bite: 5 },
-  'white-rose': { petals: 8, bite: 10 },
-  'tudor-rose': { petals: 8, bite: 4 },
-  'black-baccara': { petals: 8, bite: 2.5 },
-  'blue-rose': { petals: 10, bite: 5 },
-}
-/** Seconds a Dog Rose has to hold out among the four other roses to turn blue. */
-export const ROSE_HOLD = 45
-/** Longest step (seconds) roses fight in: they keep the peace while you are away. */
-export const FIGHT_STEP = 5
-
 /** The field is a square grid; plots start locked except the centre row. */
 export const FIELD_SIDE = 7
 export const FIELD_CELLS = FIELD_SIDE * FIELD_SIDE

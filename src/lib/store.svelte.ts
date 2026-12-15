@@ -2,7 +2,7 @@
 import { MAX_OFFLINE_SECONDS, formatNumber } from './economy'
 import { beeFlight, tuneSlots, startOver, forgetLostBeds, discoveryMessage, hiveOn, newGame, newHive, nextPathSteps, pathSteps, seeDiscovery, setBeePath, tick, type Discovery, type Facing, type GameState, type Hive, type Outcome } from './game'
 import { family, familyOf } from './species'
-import { toBreakChapter, toDrawnPaths, toQuietGarden, toSteppedFlowers, toTendingClusters, toChapterLadder, withMeadowSeeds, withoutGoneSkills,
+import { toBreakChapter, toDrawnPaths, toQuietGarden, toSteppedFlowers, toTendingClusters, toChapterLadder, withMeadowSeeds, withoutGoneSkills, withoutRoseBattles,
   giveFeederSkills, placeHiveForOldSave, refundRemovedHiveSkills, toCalledBird, toFixedHive, toGrowingPaths, toHiveTree, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toTetrisBeds, toSpreadingBreaks,
   toHoneyJar, toSeedFeeder, toWiderField, type OldState,
 } from './legacy'
@@ -92,6 +92,7 @@ if ((game.version as number) === 43) toChapterLadder(game)
 function tidyLoaded(loaded: GameState): GameState {
   const state = withMeadowSeeds(tidyOld(loaded))
   withoutGoneSkills(state)
+  withoutRoseBattles(state)
   forgetLostBeds(state)
   return state
 }

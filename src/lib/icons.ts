@@ -171,34 +171,9 @@ export const ICONS: Record<string, PixelGrid> = {
     'obbbbbo',
     '.ooooo.',
   ], { o: '#2a6ab0', b: '#7cc8f8', w: '#ffffff' }),
-  // A petal healed by a bee: a little glint.
-  glint: sprite(['...w...', '...w...', '..www..', 'wwwywww', '..www..', '...w...', '...w...'], { w: '#fff6c8', y: '#b8ff8a' }),
-  // The briars between two roses that fight, thorns on both sides (from left to right).
-  briar: sprite([
-    '...t......t...',
-    '..tt..t..tt...',
-    'ogggggggggggo.',
-    '.oggoooogggggo',
-    '...tt..tt..t..',
-    '...t....t.....',
-  ], { g: '#c88a52', o: '#3a1c10', t: '#f4e0b8' }),
-  // The ground where a rose fell; and where a Red and a White Rose brought a wild one down together.
-  fallen: sprite([
-    '.....pp..........p...',
-    '.pp..ppd....pp..ppd..',
-    'ppd.........pdd......',
-    '......pp.........pp..',
-    '..p...dpp...p....dp..',
-    '.ppd.........pp......',
-  ], { p: '#ffa8c8', d: '#c86a90' }),
-  crownGround: sprite([
-    '.....rr....y.....w...',
-    '.ww..rrd..yyy...wwe..',
-    'wwe....y.yYYYy.y.....',
-    '......rr.yyyyy...rr..',
-    '..w...drr.rwr....dr..',
-    '.wwe..........ww.....',
-  ], { r: '#e04a4a', d: '#8e1c30', w: '#ffffff', e: '#c4bccc', y: '#f0b830', Y: '#fff0a0' }),
+  // A bee's hearts (thorns.ts): one it has, and one it has lost.
+  life: sprite(['ll.rr', 'lrrrr', 'rrrrd', '.rrd.', '..d..'], { l: '#ff9aa4', r: '#f0304a', d: '#a01838' }),
+  lostLife: sprite(['dd.dd', 'ddddd', 'ddddd', '.ddd.', '..d..'], { d: '#6a5248' }),
   windSeed: sprite([
     '.w.w.w.',
     '..www..',

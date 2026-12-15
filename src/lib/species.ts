@@ -8,6 +8,7 @@
 //   have been bred from particular parents, so a pure seed can never take them.
 // Everything here is plain data and pure functions; randomness is injected.
 
+import { thornTale, woundsAlong, type ThornTale } from './thorns'
 import { fillTunes, NOTES_KEPT, type TuneKind, type TuneRow } from './bells'
 import type { Colour, LightOn } from './light'
 
@@ -142,6 +143,8 @@ export type Condition =
    * bee of its own (see TUNES).
    */
   | { kind: 'tune'; how: TuneKind }
+  /** How a bee fares among the roses' thorns on its way to it (see thornTale). */
+  | { kind: 'thorns'; how: ThornTale }
 
 export interface Sport {
   to: SpeciesId
@@ -275,31 +278,36 @@ export const SPECIES: Species[] = [
     id: 'dog-rose', family: 'rose', name: 'Dog Rose', tier: 1,
     lore: 'One of them has climbed the wall of Hildesheim Cathedral for centuries. In 1945 bombs burned it to the ground, and from the ashes it grew and bloomed again.',
     clue: 'It waits for the last of the fires to burn low:\nthe hedgerow\'s wild child, with its thorns in a row.',
+    sports: [{ to: 'red-rose', when: { kind: 'thorns', how: 'blood' }, bred: ['dog-rose', 'dog-rose'] }],
   },
   {
     id: 'red-rose', family: 'rose', name: 'Red Rose', tier: 2,
     lore: 'The Greeks told that all roses were white, until Aphrodite ran barefoot through the thorns to her dying love, and her blood turned them red for ever.',
-    clue: 'Two of the wild ones grew up side by side.\nOne wears the red now; the other one died.',
+    clue: 'All roses were pale, till on one summer\'s day\na drop of red blood fell from wings on their way.',
+    sports: [{ to: 'white-rose', when: { kind: 'thorns', how: 'pale' }, bred: ['red-rose', 'red-rose'] }, { to: 'tudor-rose', when: { kind: 'thorns', how: 'mended' }, bred: ['red-rose', 'white-rose'] }],
   },
   {
     id: 'white-rose', family: 'rose', name: 'White Rose', tier: 2,
     lore: 'The white rose of York: under it a king won his crown in a snowstorm, in the bloodiest battle England ever saw.',
-    clue: 'One petal left, and the thorns at its side:\nsmall wings made it whole, and it paled, and never died.',
+    clue: 'She saw her fly out without scratch, without pain,\nand wept when, half dead, she came past her again.',
+    sports: [{ to: 'tudor-rose', when: { kind: 'thorns', how: 'mended' }, bred: ['red-rose', 'white-rose'] }],
   },
   {
     id: 'tudor-rose', family: 'rose', name: 'Tudor Rose', tier: 3,
     lore: 'Thirty years of war between two roses ended in one wedding, and the red and the white were laid together into a single flower: the crown\'s own, to this day.',
-    clue: 'Between the two houses a wild rose lay slain;\nfrom that very ground their own child rose to reign.',
+    clue: 'The red house drew blood and the white made it well:\nnot a scratch was left over, no story to tell.',
+    sports: [{ to: 'black-baccara', when: { kind: 'thorns', how: 'bled' }, bred: ['tudor-rose', 'tudor-rose'] }],
   },
   {
     id: 'black-baccara', family: 'rose', name: 'Black Baccara', tier: 4,
     lore: 'No rose is truly black, but this one comes closest: petals like velvet, so deep a red that they swallow the light.',
-    clue: 'Four wild ones around it, and nowhere to run:\nthe red one drank darkness, and then there was one.',
+    clue: 'More blood than one body could hold has been shed,\nyet on beat the wings that by rights should be dead.',
+    sports: [{ to: 'blue-rose', when: { kind: 'thorns', how: 'all' }, bred: ['black-baccara', 'black-baccara'] }],
   },
   {
     id: 'blue-rose', family: 'rose', name: 'Blue Rose', tier: 5,
     lore: 'No rose on Earth carries blue in its blood. For centuries poets sent their heroes to the ends of the world to find one, and none ever came back with it.',
-    clue: 'Red, white, the crown and the black at its throat:\nstill the wild one stands, held up by one golden note.',
+    clue: 'Past every last rose to the end of the earth,\nand back without wound: that is what it is worth.',
   },
   // Lilies: doors. Two of a kind are one place to a bee (game.ts, doorsOn). Each blooms from a seed of
   // two of the lily before it, by how bees fly to it.
@@ -571,10 +579,14 @@ export interface Neighbor {
   grown: boolean
 }
 
-/** A stop of a bee's flight; `hop` when the bee came there from the last one through a lily (see doorsOn). */
+/**
+ * A stop of a bee's flight; `hop` when the bee came there from the last one through a lily (see
+ * doorsOn), `legs` when it flew there straight from further off (a bee out of hearts, home).
+ */
 export interface Stop {
   at: number
   hop: boolean
+  legs?: number
 }
 
 /** What stands around a flower when it blooms. */
@@ -719,6 +731,16 @@ export function conditionHolds(c: Condition, s: Surroundings): boolean {
     }
     case 'tune':
       return tuneRows(c.how, s).every((row) => row.every((x) => x !== undefined))
+    case 'thorns': {
+      const f = s.field
+      if (!f) return false
+      const here = f.row * f.size + f.col
+      const roseAt = (at: number) => {
+        const x = f.look(Math.floor(at / f.size) - f.row, (at % f.size) - f.col)
+        return x?.grown && familyOf(x.species) === 'rose' ? x.species : undefined
+      }
+      return thornTale(c.how, (s.flights?.() ?? []).map(({ stops }) => woundsAlong(stops, roseAt).filter((_, k) => stops[k].at === here)))
+    }
     case 'flight': {
       const [f, all] = [s.field, s.flights?.() ?? []]
       if (!f) return false
@@ -765,16 +787,8 @@ function bredFrom(sport: Sport, s: Pick<Surroundings, 'parents'>): boolean {
   return (a === x && b === y) || (a === y && b === x)
 }
 
-/** The rose each rose comes out of a fight from (the Tudor Rose is bred: isTudorSeed). */
-const ROSE_FROM: Partial<Record<SpeciesId, SpeciesId>> = {
-  'red-rose': 'dog-rose', 'white-rose': 'dog-rose', 'black-baccara': 'red-rose', 'blue-rose': 'dog-rose',
-}
-/** True for a seed bred from a Red and a White Rose: planted where those two brought down a Dog Rose, it is a Tudor Rose. */
-export const isTudorSeed = (parents?: [SpeciesId, SpeciesId]) => !!parents && parents.includes('red-rose') && parents.includes('white-rose')
-
 /** True when a seed (its species and, if bred, its parents) could become `to`, grown in the right place. */
 export const canBecome = (id: SpeciesId, parents: [SpeciesId, SpeciesId] | undefined, to: SpeciesId) =>
-  ROSE_FROM[to] === id || (to === 'tudor-rose' && isTudorSeed(parents)) ||
   (species(id).sports ?? []).some((sport) => sport.to === to && bredFrom(sport, { parents }))
 
 /**

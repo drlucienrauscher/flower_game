@@ -15,10 +15,10 @@ import {
   underThorns, needsHost, digUp, pullWorth, startOver, forgetLostBeds, plotTimeToBloom, bagSize,
   nextPrice, setBeeAsleep, setPaused, wildSeeds, seedFamilies, newFamilyChance, beeHoneyPerMinute,
   catchPuff, seedWorth, seedUseful, puffSpot, puffInField, puffShown, puffWeight, pollenReady, pollenWorth, flowerFill, pollenIn, pollenStats, growthStats, carriedPollen, recentPollen, RECENT_SECONDS, plotFill, plotWarmth, plotGrowthRate, inBed, bedsOn,
-  type Bee, type Puff, type Flower, type GameState, type Hive, type Facing, dewReady, takeDew, mixedSeeds, tooHeavy, firesReaching, currentChapter, bedsOpen, petalsLeft } from './game'
+  type Bee, type Puff, type Flower, type GameState, type Hive, type Facing, dewReady, takeDew, mixedSeeds, tooHeavy, firesReaching, currentChapter, bedsOpen, flightWounds, heartsAt } from './game'
 import {
   placeHiveForOldSave, refundRemovedHiveSkills, toFixedHive, toGrowingPaths, toHiveTree, toHoneyJar, toNoStorage, toPollen, toDriftingSeeds, toBeePaths, toSpokedTree, toSpeciesCells, toPollenPrices, toEvenRanks, toSeedPuffs, toSeedingCell, toBreakChapter, toQuietGarden, toDrawnPaths, toSteppedFlowers, withoutGoneSkills, toWiderField, widerIndex,
-  type OldState, toTendingClusters, toChapterLadder } from './legacy'
+  type OldState, toTendingClusters, toChapterLadder, withoutRoseBattles } from './legacy'
 import {
   BEE_LEG_SECONDS, BIZARRE_ROAD, BREAK_SECONDS, FIELD_SIDE, MOST_PUFFS, NECTAR_SECONDS, SEED_REST_SECONDS, SEED_BAG_SIZE,
   GOLDEN_HONEY, MEADOW_SEED_LIFE, PUFF_SECONDS, PUFF_LIFE, WIND_SECONDS, WIND_SHARE, FILL_SECONDS, FILL_STEP, WILD_PUFF_HONEY, WILD_PUFF_SECONDS, WILD_PUFFS_AT_ONCE,
@@ -177,7 +177,6 @@ describe('species data', () => {
       reachable.add(h.result)
     }
     for (const id of ['zomerschoon', 'bizarre-tulip', 'viceroy-tulip', 'semper-augustus'] as const) reachable.add(id) // by the flowing break (breakInto)
-    for (const id of ['red-rose', 'white-rose', 'tudor-rose', 'black-baccara', 'blue-rose'] as const) reachable.add(id) // by fighting (fightRoses)
     expect([...reachable].sort()).toEqual(SPECIES.map((s) => s.id).sort())
   })
 
@@ -341,7 +340,7 @@ describe('hybrids', () => {
     expect(findHybrid('rembrandt-tulip', 'red-tulip')).toBeUndefined()
   })
 
-  it('roses have no hybrids: new ones come out of fights', () => {
+  it('roses have no hybrids: new ones come of the thorns', () => {
     for (const a of speciesIn('rose')) for (const b of speciesIn('rose')) expect(findHybrid(a.id, b.id)).toBeUndefined()
     expect(HYBRIDS.filter((h) => breed(h.a, h.b, plain) !== h.result).map((h) => h.result)).toEqual(['darwins-orchid'])
   })
@@ -2525,126 +2524,77 @@ describe('pacing', () => {
   })
 })
 
-describe('the battle of the roses', () => {
-  const quick = (s: GameState, seconds: number, step = 0.25) => { const found: SpeciesId[] = []; for (let t = 0; t < seconds; t += step) found.push(...tick(s, step, Infinity, noLuck).map((d) => d.species)); return found }
-  /** Bees on paths of three patches straight up from the hive on the centre patch, quick as with 4 Quick wings. */
-  function send(s: GameState, bees: number, path: number[]) {
-    const h = newHive(24, 'right')
-    h.skills = { 'worker-bee': 1, 'more-bees': bees - 1, 'longer-paths': 2, 'quick-wings': 4 }
+describe('the thorns of the roses', () => {
+  /** One bee flying a path, with these flowers in bloom on it. */
+  function fly(path: number[], roses: Record<number, SpeciesId>) {
+    const s = field(Object.fromEntries(Object.entries(roses).map(([i, id]) => [i, [id, true] as [SpeciesId, boolean]])))
+    const h = (s.hives = [newHive(24, 'right')])[0]
+    h.skills = { 'worker-bee': 1, 'longer-paths': 5 }
     resetBees(h)
-    h.bees.forEach((b, k) => { b.path = [...path]; b.left = 0.1 + (k * path.length * 3) / bees })
-    s.hives = [h]
+    h.bees[0].path = path
+    const flight = beeFlight(s, h, h.bees[0])
+    return { s, h, flight, stops: flight.map((x) => x.at), hearts: flightWounds(s, flight).map((w) => w.hearts) }
   }
-  const ring = (c: SpeciesId, [up, right, down, left]: SpeciesId[]) => field({ 10: [c, true], 3: [up, true], 11: [right, true], 17: [down, true], 9: [left, true] })
 
-  it('roses in bloom side by side bite, the first open first; a Dog Rose that brings one down turns red', () => {
-    const s = field({ 8: ['dog-rose', true], 9: ['dog-rose', true], 40: ['dog-rose', true], 10: 'dog-rose' })
-    s.codex = s.codex.filter((x) => x !== 'red-rose')
-    quick(s, 9.5)
-    expect(petalsLeft(s.plots[8]!)).toBe(5)
-    quick(s, 1)
-    expect([8, 9, 40].map((i) => petalsLeft(s.plots[i]!))).toEqual([4, 4, 5]) // one alone has no one to fight
-    expect(s.plots[10]!.petals).toBeUndefined() // nor has one still growing
-    expect(quick(s, 40)).toEqual(['red-rose'])
-    expect(s.plots[8]).toMatchObject({ species: 'red-rose', petals: 1 })
-    expect(s.plots[9]).toBeNull()
-    expect(s.ground).toEqual({ 9: 'fallen' })
-    expect(s.puffs.some((p) => p.kind === 'bit')).toBe(true) // it bursts into pollen
+  it('each rose in bloom takes hearts from a bee or gives them back, out and on its way home', () => {
+    expect(fly([17, 10, 3], { 17: 'dog-rose' })).toMatchObject({ stops: [17, 10, 3, 10, 17, 24], hearts: [4, 3, 3, 3, 3, 2] })
+    expect(fly([17, 10], { 17: 'white-rose', 10: 'red-rose' }).hearts).toEqual([4, 4, 2, 3]) // never more than 4
+    expect(fly([17, 10], { 17: 'tudor-rose', 10: 'black-baccara' }).hearts).toEqual([4, 4, 1, 3])
+    expect(fly([17, 10], { 17: 'blue-rose', 10: 'red-tulip' }).hearts).toEqual([4, 4, 4, 4])
+    const { s } = fly([17, 10], { 17: 'red-rose' })
+    s.plots[17]!.growth = 0 // a bud has no thorns
+    expect(heartsAt(s, 17)).toEqual([[4, 4]])
   })
 
-  it('other flowers are never bitten, but grow slower and give less beside a rose', () => {
-    const s = field({ 8: ['dog-rose', true], 9: ['oxeye-daisy', true], 40: ['oxeye-daisy', true] })
-    expect(plotNectar(s)[9]).toBeCloseTo(plotNectar(s)[40] * (1 - THORN_POLLEN))
-    quick(s, 120, 1)
-    expect(s.plots[9]).toMatchObject({ species: 'oxeye-daisy' })
-    expect(s.plots[9]!.petals).toBeUndefined()
+  it('a bee out of hearts turns straight home, however far that is, with what it carries', () => {
+    const { s, h, stops, flight } = fly([17, 10, 3, 2], { 17: 'red-rose', 10: 'red-rose' })
+    expect(stops).toEqual([17, 10, 24])
+    expect(flight[2].legs).toBe(2)
+    s.plots[2] = { id: 90, species: 'common-daisy', growth: growthNeeded('common-daisy') }
+    expect(onPath(s)).toEqual([10, 17, 24]) // the daisy is never reached
+    for (const i of [17, 10]) s.plots[i]!.idle = flowerFill(h, 'red-rose') + 1
+    const leg = h.bees[0].left
+    tick(s, 2.5 * leg, Infinity, noLuck)
+    expect(h.bees[0].stop).toBe(2)
+    expect(s.honey).toBe(0)
+    tick(s, leg, Infinity, noLuck) // still on its way: two legs
+    expect(s.honey).toBe(0)
+    tick(s, leg, Infinity, noLuck)
+    expect(h.bees[0].stop).toBe(0)
+    expect(s.honey).toBeGreaterThan(0)
+  })
+  const onPath = (s: GameState) => [...new Set(s.hives[0].bees.flatMap((b) => beeFlight(s, s.hives[0], b).map((x) => x.at)))].sort((a, b) => a - b)
+
+  it('a flight that gets shorter under way brings the bee home', () => {
+    const { s, h } = fly([17, 10, 3, 2], {})
+    h.bees[0].stop = 5
+    for (const i of [17, 10]) s.plots[i] = { id: 80 + i, species: 'red-rose', growth: growthNeeded('red-rose') }
+    expect(beeTarget(s, h, h.bees[0])).toBe(24)
+    tick(s, 100, Infinity, noLuck)
+    expect(h.bees[0].stop).toBeLessThan(3)
   })
 
-  it('bees give a petal back each visit; a Dog Rose healed from its last petal turns white', () => {
-    const s = field({ 10: ['dog-rose', true], 9: ['dog-rose', true] })
-    s.plots[10]!.petals = 2
-    quick(s, 10.5)
-    expect(s.plots[10]).toMatchObject({ petals: 1, low: true })
-    s.plots[9] = null // away from the thorns
-    send(s, 1, [17, 10])
-    quick(s, 10)
-    expect(s.plots[10]!.species).toBe('dog-rose') // not whole yet
-    quick(s, 30)
-    expect(s.plots[10]!.species).toBe('white-rose')
-    // One that was never so low only heals.
-    const t = field({ 10: ['dog-rose', true] })
-    t.plots[10]!.petals = 2
-    send(t, 1, [17, 10])
-    quick(t, 40)
-    expect(t.plots[10]!.species).toBe('dog-rose')
-    expect(t.plots[10]!.petals).toBeUndefined()
+  it('roses side by side leave each other alone; other flowers grow slower and give less beside one', () => {
+    const s = field({ 8: ['dog-rose', true], 9: ['red-rose', true], 15: ['oxeye-daisy', true], 40: ['oxeye-daisy', true] })
+    expect(plotNectar(s)[15]).toBeCloseTo(plotNectar(s)[40] * (1 - THORN_POLLEN))
+    for (let k = 0; k < 600; k++) tick(s, 0.5, Infinity, noLuck)
+    expect([8, 9].map((i) => s.plots[i]?.species)).toEqual(['dog-rose', 'red-rose'])
   })
 
-  it('a Red × White seed grows into a Tudor Rose only where a Red and a White brought down a Dog Rose between them', () => {
-    const s = field({ 9: ['red-rose', true], 10: ['dog-rose', true], 11: ['white-rose', true] })
-    quick(s, 30)
-    expect(s.plots[10]).toBeNull()
-    expect(s.ground).toEqual({ 10: 'crown' })
-    const seed = (id: number) => ({ id, species: 'white-rose' as const, label: 'x', parents: ['white-rose', 'red-rose'] as [SpeciesId, SpeciesId] })
-    s.seeds = [seed(900), seed(901)]
-    expect(plant(s, 900, 10).ok).toBe(true)
-    expect(plant(s, 901, 40).ok).toBe(true)
-    expect(s.ground).toBeUndefined()
-    tick(s, growthNeeded('white-rose'), 0, noLuck)
-    expect(s.plots[10]!.species).toBe('tudor-rose')
-    expect(s.plots[40]!.species).toBe('white-rose')
-    // Two Reds only leave fallen ground.
-    const t = field({ 9: ['red-rose', true], 10: ['dog-rose', true], 11: ['red-rose', true] })
-    quick(t, 30)
-    expect(t.ground).toEqual({ 10: 'fallen' })
-  })
-
-  it('a Red Rose brings down the four Dog Roses ringing it only with its bees\' help, and turns black', () => {
-    const dogs: SpeciesId[] = ['dog-rose', 'dog-rose', 'dog-rose', 'dog-rose']
-    const alone = ring('red-rose', dogs)
-    quick(alone, 60)
-    expect(alone.plots[10]?.species).not.toBe('black-baccara')
-    const s = ring('red-rose', dogs)
-    send(s, 3, [17, 10])
-    quick(s, 35)
-    expect(s.plots[10]!.species).toBe('red-rose')
-    expect([3, 9, 11].every((i) => !s.plots[i])).toBe(true) // the one the bees cross is healed too
-    for (const b of hive(s).bees) b.path = [25]
-    quick(s, 60)
-    expect(s.plots[10]!.species).toBe('black-baccara')
-    // One carried off ends it: the three left are not enough.
-    const t = ring('red-rose', dogs)
-    send(t, 3, [17, 10])
-    quick(t, 1)
-    expect(moveFlower(t, 3, 40).ok).toBe(true)
-    quick(t, 35)
-    for (const b of hive(t).bees) b.path = [25]
-    quick(t, 60)
-    expect(t.plots[10]!.species).toBe('red-rose')
-  })
-
-  it('a Dog Rose holds out among the four others, and turns blue, only with every bee crossing it twice', () => {
-    const four: SpeciesId[] = ['red-rose', 'white-rose', 'black-baccara', 'tudor-rose']
-    const straight = ring('dog-rose', four)
-    send(straight, 5, [17, 10])
-    quick(straight, 50)
-    expect(straight.plots[10]?.species).not.toBe('blue-rose')
-    const s = ring('dog-rose', four)
-    s.codex = s.codex.filter((x) => x !== 'blue-rose')
-    send(s, 5, [17, 10, 3])
-    expect(quick(s, 50)).toContain('blue-rose')
-    expect(s.plots[10]!.petals === undefined || s.plots[10]!.petals > 5).toBe(true)
-  })
-
-  it('roses keep the peace while you are away', () => {
-    const s = field({ 8: ['red-rose', true], 9: ['dog-rose', true] })
-    tick(s, 3600, Infinity, noLuck)
-    expect(s.plots[9]!.petals).toBeUndefined()
+  it('what is left of old battles is cleared away', () => {
+    const s = field({ 8: ['dog-rose', true], 9: 'red-rose' })
+    const plain = structuredClone(s)
+    Object.assign(s.plots[8]!, { petals: 2, bite: 3, opened: 5, low: true, siege: 4 })
+    Object.assign(s.plots[9]!, { crown: true })
+    Object.assign(s, { ground: { 3: 'fallen' } })
+    withoutRoseBattles(s)
+    expect(s).toEqual(plain)
   })
 
   it('seeds that can give the next rose glow', () => {
-    expect(canBecome('dog-rose', undefined, 'red-rose')).toBe(true)
-    expect(canBecome('white-rose', ['white-rose', 'red-rose'], 'tudor-rose')).toBe(true)
+    expect(canBecome('dog-rose', ['dog-rose', 'dog-rose'], 'red-rose')).toBe(true)
+    expect(canBecome('dog-rose', undefined, 'red-rose')).toBe(false)
+    for (const id of ['red-rose', 'white-rose'] as const) expect(canBecome(id, ['white-rose', 'red-rose'], 'tudor-rose')).toBe(true)
     expect(canBecome('white-rose', ['white-rose', 'white-rose'], 'tudor-rose')).toBe(false)
   })
 })
@@ -2669,7 +2619,7 @@ describe('how a species is found', () => {
       'Every Common Daisy, grown from a seed bred from two Common Daisies, that blooms with at least 4 Common Daisies right beside it.',
     ])
     expect(howFound('black-baccara')).toEqual([
-      'A Red Rose ringed by four Dog Roses turns black once it has brought down all four.',
+      'Every Tudor Rose, grown from a seed bred from two Tudor Roses, that blooms visited by a bee that has lost 6 hearts or more on its flight.',
     ])
     expect(howFound('regal-lily')).toEqual(['Every Stargazer Lily, grown from a seed bred from two Stargazer Lilies, that blooms between four lilies of different kinds, with a bee coming to it out of each.'])
     expect(howFound('darwins-orchid')[0]).toMatch(/, with rich pollen from a bed\.$/)
@@ -3114,9 +3064,14 @@ describe('a quieter garden', () => {
 })
 
 describe('the sunbeam of the irises', () => {
-  type Board = { from: SpeciesId; to: SpeciesId; at: number; flowers: [number, SpeciesId, number?][]; bees?: number[][] }
+  type Board = { from: SpeciesId; to: SpeciesId; at: number; flowers: [number, SpeciesId, number?][]; bees?: number[][]; with?: SpeciesId }
   /** One garden that solves each iris. */
   const BOARDS: Board[] = [
+    { from: 'dog-rose', to: 'red-rose', at: 10, flowers: [[17, 'dog-rose']], bees: [[17, 10]] },
+    { from: 'red-rose', to: 'white-rose', at: 17, flowers: [[10, 'dog-rose'], [3, 'dog-rose']], bees: [[17, 10, 3]] },
+    { from: 'white-rose', with: 'red-rose', to: 'tudor-rose', at: 10, flowers: [[17, 'red-rose'], [9, 'white-rose']], bees: [[17, 10, 9, 8]] },
+    { from: 'tudor-rose', to: 'black-baccara', at: 17, flowers: [[10, 'red-rose'], [9, 'tudor-rose'], [8, 'red-rose']], bees: [[17, 10, 9, 8]] },
+    { from: 'black-baccara', to: 'blue-rose', at: 9, flowers: [[17, 'dog-rose'], [10, 'red-rose'], [8, 'tudor-rose'], [15, 'white-rose'], [22, 'black-baccara']], bees: [[17, 10, 9, 8, 15, 22]] },
     { from: 'madonna-lily', to: 'easter-lily', at: 0, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily']], bees: [[17, 0]] },
     { from: 'easter-lily', to: 'tiger-lily', at: 22, flowers: [[21, 'easter-lily'], [27, 'easter-lily']], bees: [[25, 26, 27, 22, 23]] },
     { from: 'tiger-lily', to: 'stargazer-lily', at: 48, flowers: [[1, 'madonna-lily'], [17, 'madonna-lily'], [7, 'easter-lily'], [47, 'easter-lily']], bees: [[17, 0, 7, 48]] },
@@ -3205,21 +3160,21 @@ describe('the sunbeam of the irises', () => {
     }
   })
 
-  it('every iris blooms from a seed of two of the one before it, in its light', () => {
-    for (const { from, to, at, flowers, bees = [] } of BOARDS) {
-      expect(bloom(lay(flowers, bees), at, from), to).toBe(to)
+  it('every rose, lily, bell and iris blooms from its seed in its garden, and not with a flower or bee less', () => {
+    for (const { from, to, at, flowers, bees = [], with: other = from } of BOARDS) {
+      expect(bloom(lay(flowers, bees), at, from, [from, other]), to).toBe(to)
       expect(bloom(lay(flowers, bees), at, from, null), to).toBe(from) // not from any other seed
-      for (const [k] of bees.entries()) expect(bloom(lay(flowers, bees.filter((_, j) => j !== k)), at, from), `${to} without bee ${k + 1}`).toBe(from)
-      for (const [k] of flowers.entries()) expect(bloom(lay(flowers.filter((_, j) => j !== k), bees), at, from), `${to} without ${flowers[k]}`).toBe(from)
+      for (const [k] of bees.entries()) expect(bloom(lay(flowers, bees.filter((_, j) => j !== k)), at, from, [from, other]), `${to} without bee ${k + 1}`).toBe(from)
+      for (const [k] of flowers.entries()) expect(bloom(lay(flowers.filter((_, j) => j !== k), bees), at, from, [from, other]), `${to} without ${flowers[k]}`).toBe(from)
     }
   })
 
   it('a growth spurt blooms even the latest flowers, sports and all', () => {
-    for (const { from, to, at, flowers, bees } of BOARDS) {
+    for (const { from, to, at, flowers, bees, with: other = from } of BOARDS) {
       const s = lay(flowers, bees)
       if (!bees) s.hives = [newHive(CENTRE, 'right')]
       for (const c of TENDING_CLUSTERS) s.hives[0].skills[c.id] = c.steps.length
-      s.plots[at] = { id: 99, species: from, growth: growthNeeded(from) * (1 - 1e-9), parents: [from, from], spurt: 5 }
+      s.plots[at] = { id: 99, species: from, growth: growthNeeded(from) * (1 - 1e-9), parents: [from, other], spurt: 5 }
       for (let k = 0; k < 120; k++) tick(s, 1 / 60, Infinity, noLuck)
       expect(s.plots[at]!.species, to).toBe(to)
       expect(s.codex).toContain(to)

@@ -1,20 +1,21 @@
 <script lang="ts">
   // The open 7x7 field, with the hive in the middle. Flowers stand right in the soil; click a patch to inspect it.
+  import { untrack } from 'svelte'
   import { fade } from 'svelte/transition'
   import Flower from './Flower.svelte'
   import DoorRing from './DoorRing.svelte'
   import { NOTES, NOTES_KEPT } from './bells'
+  import { HEARTS } from './thorns'
   import { ringBell } from './sound.svelte'
   import HiveSprite from './HiveSprite.svelte'
-  import RosePetals from './RosePetals.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import Sunbeams from './Sunbeams.svelte'
   import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
   import { FLAME_FRAMES, FLAME_H, FLAME_STEPS, FLAME_W, flameStrip } from './flameSprite'
-  import { BREAK_SECONDS, ROSE_HOLD, FIELD_SIDE, formatDuration, formatNumber } from './economy'
-  import { beeSpecies, dewWorth, legSeconds, rumbleSeconds } from './hives'
+  import { BREAK_SECONDS, FIELD_SIDE, formatDuration, formatNumber } from './economy'
+  import { beeSpecies, dewWorth, rumbleSeconds } from './hives'
   import { type Hive,
-    bedsOn, firesReaching, foesOf, tooHeavy, dewReady, takeDew, beeColours, beeFlight, bellAt, doorsOn, pathSteps, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
+    bedsOn, firesReaching, flightWounds, pathFlight, stopOf, stopSeconds, tooHeavy, dewReady, takeDew, beeColours, beeFlight, bellAt, doorsOn, pathSteps, dyeAt, catchPuff, puffWeight, hiveOn, nextPathSteps, pathCells, pathCloses, inBloom, isTaken, pollenReady, plotFill, onBeePaths, puffInField, puffShown, puffSpot, growthProgress,
     plotTimeToBloom, honeyMultipliers, driftingSeedLabel, seedUseful, type Puff,
   } from './game'
   import { type SpeciesId, family, familyOf } from './species'
@@ -66,15 +67,22 @@
     'madonna-lily': '#ffffff', 'easter-lily': '#ffe27a', 'tiger-lily': '#ff8a2b',
     'stargazer-lily': '#ff5fa8', 'regal-lily': '#b27bff', 'golden-rayed-lily': '#ffc400',
   }
-  /** The lines of a path: from the hive, broken off at each door and on from its twin, and home again if it ends beside the hive. */
+  /**
+   * The lines of a path: from the hive, broken off at each door and on from its twin, and home again
+   * if it ends beside the hive. What lies past where the thorns turn the bee home is `lost`.
+   */
   function pathLines(key: string, hive: Hive, p: number[]) {
-    const lines = [[hive.at]]
+    const reach = pathFlight(game, hive, p).length - 1
+    const lines = [{ lost: false, at: [hive.at] }]
+    let n = 0
     for (const { at, out } of pathSteps(game, hive, p)) {
-      lines[lines.length - 1].push(at)
-      if (out !== at) lines.push([out])
+      const line = lines[lines.length - 1]
+      if (++n > reach && !line.lost) lines.push({ lost: true, at: [line.at[line.at.length - 1]] })
+      lines[lines.length - 1].at.push(at)
+      if (out !== at) lines.push({ lost: ++n > reach, at: [out] })
     }
-    if (pathCloses(game, hive, p)) lines[lines.length - 1].push(hive.at)
-    return lines.filter((l) => l.length > 1).map((l, k) => ({ key: `${key}-${k}`, points: l.map(middle).join(' ') }))
+    if (pathCloses(game, hive, p)) lines[lines.length - 1].at.push(hive.at)
+    return lines.filter((l) => l.at.length > 1).map((l, k) => ({ key: `${key}-${k}`, lost: l.lost, points: l.at.map(middle).join(' ') }))
   }
   /** The steps of the path being drawn. */
   const drafted = $derived(drawHive ? pathSteps(game, drawHive, pathDraft.cells) : [])
@@ -98,14 +106,6 @@
     const other = (rr: number, cc: number) => rr < 0 || cc < 0 || rr >= FIELD_SIDE || cc >= FIELD_SIDE || bedOf[rr * FIELD_SIDE + cc] !== bedOf[i]
     return [other(r - 1, c), other(r, c + 1), other(r + 1, c), other(r, c - 1)]
   }
-  /** Roses in bloom side by side, which fight: each pair once, as its two patches. */
-  const duels = $derived(game.plots.flatMap((_, i) => foesOf(game, i).filter((n) => n > i).map((n) => [i, n] as const)))
-  /** Where the briars between two fighting roses are drawn: on the line between their patches. */
-  function briarStyle(a: number, b: number): string {
-    const x = ((a % FIELD_SIDE) + (b % FIELD_SIDE)) / 2
-    const y = (Math.floor(a / FIELD_SIDE) + Math.floor(b / FIELD_SIDE)) / 2
-    return `${spotStyle(x, y, 21, 9)}; --turn: ${b - a === 1 ? 0 : 90}deg`
-  }
   /** A bee that flew through coloured light glows in it (see beeColours). */
   const dye = $derived(dyeAt(game))
   const glowOf = (colours: Colour[]) =>
@@ -116,19 +116,26 @@
       hive.bees.flatMap((bee, k) => {
         if (bee.asleep) return []
         const flight = beeFlight(game, hive, bee)
-        const stop = bee.stop % flight.length
+        const stop = stopOf(bee, flight)
         const { at: target, hop } = flight[stop]
+        /** The hearts it has now, once it has passed a rose, and how many that last patch gave or took. */
+        const wounds = flightWounds(game, flight)
+        const hearts = wounds[stop].met.length ? wounds[stop].hearts : undefined
+        const pricked = stop ? wounds[stop].hearts - wounds[stop - 1].hearts : 0
         /** The last bells it has rung since it left home, and the one it rang just now. */
         const rung = flight.slice(0, stop).flatMap(({ at }) => bellAt(game, at) ?? []).slice(-NOTES_KEPT)
         const ringing = stop && bellAt(game, flight[stop - 1].at) ? flight[stop - 1].at : undefined
-        const from = flight[(bee.stop - 1 + flight.length) % flight.length].at
-        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, hop, stop, rung, ringing, way: flight.map((x) => x.at).join(), stops: flight.length, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(game, hive, bee, dye)[bee.stop % flight.length]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: legSeconds(hive), k }]
+        const from = flight[(stop - 1 + flight.length) % flight.length].at
+        return [{ key: `${hive.at}-${k}`, hive: hive.at, target, hop, stop, rung, ringing, hearts, pricked, from, way: flight.map((x) => x.at).join(), stops: flight.length, carrying: !!bee.dust || !!bee.bag?.length, rich: !!bee.dust?.rich, glow: glowOf(beeColours(game, hive, bee, dye)[stop]), species: beeSpecies(hive).id, left: target % FIELD_SIDE < from % FIELD_SIDE, leg: stopSeconds(hive, flight[stop]), k }]
       }),
     ),
   )
   /** The stop each bee was last seen flying to: when that changes over a bell, the bell rings. */
   const seenAt = new Map<string, number>()
   let fieldBox = $state<HTMLElement>()
+  /** A flower swings, a pixel of its art at a time. */
+  const sway = (at: number) => fieldBox?.querySelectorAll('.tile')[at]?.querySelector('.plant svg')
+    ?.animate(['0', '3px', '-3px', '3px', '-3px', '0'].map((translate) => ({ translate })), { duration: 600, easing: 'steps(1, end)' })
   $effect(() => {
     for (const b of bees) {
       const was = seenAt.get(b.key)
@@ -139,11 +146,15 @@
       const now = [...been]
       if (was !== undefined) for (let k = was % b.stops; k !== b.stop; k = (k + 1) % b.stops) if (!now.includes(k)) now.push(k)
       if (now.length !== been.length || beesCame[b.key]?.way !== b.way) beesCame[b.key] = { way: b.way, stops: now }
-      if (was === undefined || b.ringing === undefined) continue
+      if (was === undefined) continue
+      if (b.pricked) {
+        // A rose's thorns, or its balm: the hearts rise from it, and it shakes.
+        untrack(() => popUp(spotStyle(b.from % FIELD_SIDE, Math.floor(b.from / FIELD_SIDE), -15, 24), b.pricked > 0 ? '+' : '−', b.pricked))
+        sway(b.from)
+      }
+      if (b.ringing === undefined) continue
       ringBell(game.plots[b.ringing]!.species)
-      // It swings, a pixel of its art at a time.
-      fieldBox?.querySelectorAll('.tile')[b.ringing]?.querySelector('.plant svg')
-        ?.animate(['0', '3px', '-3px', '3px', '-3px', '0'].map((translate) => ({ translate })), { duration: 600, easing: 'steps(1, end)' })
+      sway(b.ringing)
     }
   })
 
@@ -206,10 +217,10 @@
   }
 
   /** "+honey" labels rising from where a puff was caught, or above the hive, for a moment. */
-  let pops = $state<{ id: string; style: string; text: string }[]>([])
+  let pops = $state<{ id: string; style: string; text: string; hearts: number }[]>([])
   let popId = 0
-  function popUp(style: string, text: string) {
-    const pop = { id: `p${popId++}`, style, text }
+  function popUp(style: string, text: string, hearts = 0) {
+    const pop = { id: `p${popId++}`, style, text, hearts }
     pops.push(pop)
     setTimeout(() => (pops = pops.filter((x) => x.id !== pop.id)), 900)
   }
@@ -340,9 +351,6 @@
           {@const [t, rt, b, l] = bedSides(i)}
           <div class="bed-edge" class:t class:r={rt} class:b class:l aria-hidden="true"></div>
         {/if}
-        {#if game.ground?.[i]}
-          <div class="ground" aria-hidden="true"><PixelSprite grid={game.ground[i] === 'crown' ? ICONS.crownGround : ICONS.fallen} scale={3} /></div>
-        {/if}
         {#if hive}
           <div class="plant hive-tile" title="The hive">
             <div class="shadow"></div>
@@ -352,8 +360,6 @@
           <div
             class="plant"
             class:spurt={flower.spurt !== undefined && progress < 1}
-            class:siege={flower.siege !== undefined}
-            style={flower.siege !== undefined ? `--blue: ${Math.round((1 - flower.siege / ROSE_HOLD) * 8)}` : undefined}
             title={flower.breaking !== undefined ? `The break is reaching it: it breaks in ${formatDuration(flower.breaking)}` : undefined}
           >
             <div class="shadow"></div>
@@ -365,9 +371,6 @@
           </div>
           {#if inBloom(flower) && pollenReady(flower, 0, plotFill(game, i, paths))}
             <div class="pollen" title="Full of pollen: it waits for a bee to take it home"><PixelSprite grid={ICONS.pollen} scale={3} /></div>
-          {/if}
-          {#if progress >= 1 && familyOf(flower.species) === 'rose'}
-            <RosePetals {flower} fighting={foesOf(game, i).length > 0} />
           {/if}
           {#if progress < 1}
             <div class="chip growing">
@@ -389,12 +392,9 @@
     <Sunbeams tile={TILE} gap={GAP} />
     <svg class="paths" aria-hidden="true" width={GAP + FIELD_SIDE * (TILE + GAP)} height={GAP + FIELD_SIDE * (TILE + GAP)}>
       {#each lines as l (l.key)}
-        <polyline points={l.points} />
+        <polyline points={l.points} class:lost={l.lost} />
       {/each}
     </svg>
-    {#each duels as [a, b] (`${a}-${b}`)}
-      <div class="briar" style={briarStyle(a, b)} aria-hidden="true" transition:fade={{ duration: 250 }}><PixelSprite grid={ICONS.briar} scale={3} /></div>
-    {/each}
     {#each bees as b (b.key)}
       <button
         class="bee"
@@ -411,6 +411,9 @@
         onclick={() => onbee(b.hive, b.k)}
       >
         <span><PixelSprite grid={BEE_SPRITES[b.species]} scale={3} /></span>
+        {#if b.hearts !== undefined}
+          <em class="life" aria-hidden="true">{#each { length: HEARTS } as _, n (n)}<PixelSprite grid={n < b.hearts ? ICONS.life : ICONS.lostLife} scale={2} />{/each}</em>
+        {/if}
         {#if b.rung.length}
           <em class="tune" aria-hidden="true">{#each b.rung as id, n (n)}<i style="background: {NOTES[id]!.hue}"></i>{/each}</em>
         {/if}
@@ -464,7 +467,7 @@
       <div class="shimmer-banner" transition:fade={{ duration: 200 }}>Shimmer! {Math.ceil(game.shimmer ?? 0)} s</div>
     {/if}
     {#each pops as pop (pop.id)}
-      <div class="pop" style={pop.style}>{pop.text}</div>
+      <div class="pop" class:hearts={pop.hearts} class:hurt={pop.hearts < 0} style={pop.style}>{pop.text}{#each { length: Math.abs(pop.hearts) } as _, k (k)}<PixelSprite grid={ICONS.life} scale={3} />{/each}</div>
     {/each}
   </div>
 </div>
@@ -556,32 +559,6 @@
   .chip,
   .pollen {
     z-index: 1;
-  }
-  .ground {
-    position: absolute;
-    bottom: 9px;
-    left: 50%;
-    transform: translateX(-50%);
-    line-height: 0;
-    pointer-events: none;
-  }
-  /* Briars between two roses that fight, shaking at each other. */
-  .briar {
-    position: absolute;
-    z-index: 3;
-    line-height: 0;
-    pointer-events: none;
-    transform: rotate(var(--turn));
-    animation: briar 0.7s steps(2, end) infinite;
-  }
-  @keyframes briar {
-    50% {
-      transform: rotate(var(--turn)) translateX(3px);
-    }
-  }
-  /* A wild rose holding out among the four others: a blue light gathers round it. */
-  .plant.siege {
-    filter: drop-shadow(0 0 calc(var(--blue) * 1px) #4a9aff) drop-shadow(0 0 calc(var(--blue) * 1px) #4a9aff);
   }
   .shadow {
     position: absolute;
@@ -800,6 +777,16 @@
     text-shadow: 0 2px 0 #6b4a10;
     animation: rise 0.9s steps(9, end) forwards;
   }
+  .pop.hearts {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    line-height: 0;
+    color: #b8ff8a;
+  }
+  .pop.hurt {
+    color: #ff9aa4;
+  }
   @keyframes rise {
     to {
       transform: translateY(-27px);
@@ -865,6 +852,21 @@
     gap: 3px;
   }
   .bee.left .tune {
+    transform: scaleX(-1);
+  }
+  /* The hearts it has left, over its head, once it has met a rose. */
+  .life {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 1px);
+    translate: -50% 0;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    line-height: 0;
+    background: #2b1d14d0;
+  }
+  .bee.left .life {
     transform: scaleX(-1);
   }
   .tune i {
@@ -965,6 +967,11 @@
     stroke-width: 5;
     stroke-dasharray: 10 8;
     animation: march 0.8s linear infinite;
+  }
+  /* Past where the thorns turn the bee home. */
+  .paths polyline.lost {
+    opacity: 0.35;
+    animation: none;
   }
   @keyframes march {
     to {
