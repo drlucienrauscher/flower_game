@@ -5,14 +5,14 @@
   import { ICONS } from './icons'
   import { formatNumber, formatTimes } from './format'
   import { MOST_STARS, bonuses, digUp, gardenRate, kindsIn, rateOf, seedsForStar } from './garden'
-  import { game, refresh, ui, view } from './store.svelte'
+  import { game, news, refresh, ui, view } from './store.svelte'
   import { family, familyOf, species } from './species'
 
   const at = $derived(ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
   const shown = $derived(
     view((s) => {
       const p = at >= 0 ? s.plots[at] : null
-      return p && { ...p, bonuses: bonuses(s, at), rate: rateOf(s, at) * 60, needs: seedsForStar(p), only: s.plots.filter(Boolean).length < 2 }
+      return p && { ...p, bonuses: bonuses(s, at), rate: rateOf(s, at) * 60, needs: seedsForStar(s, p), only: s.plots.filter(Boolean).length < 2 }
     }),
   )
   const garden = $derived(view((s) => ({ rate: gardenRate(s) * 60, kinds: kindsIn(s), stars: s.plots.reduce((n, p) => n + (p?.stars ?? 0), 0) })))
@@ -25,7 +25,7 @@
   function dig() {
     if (digging !== ui.selected) digging = ui.selected
     else {
-      digUp(game, ui.selected)
+      digUp(game, ui.selected, news)
       digging = -1
       ui.selected = -1
       refresh()

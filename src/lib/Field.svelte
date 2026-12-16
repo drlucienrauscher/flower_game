@@ -4,23 +4,26 @@
   import { onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    DOOR, HIVE, PUFF_LIFE, SIDE, beeKind, catchSeed, isOpen, move, rank, rowCol, sow, sowing, swapTimes, sweep,
+    DOOR, HIVE, SIDE, airEdges, airWidth, beeKind, catchSeed, isOpen, move, rank, ringOf, rowCol, sow, sowing, spreeTimes, swapTimes, sweep, warmthAt, widthOf,
   } from './garden'
   import { POLLEN, beePaint, flowerPaint, iconPaint, puffPaint } from './paint'
   import { chime } from './sound.svelte'
   import { familyOf } from './species'
   import { game, news, refresh, ui, view } from './store.svelte'
-  import { LANDS } from './upgrades'
+  import { LINGER } from './skills'
 
   /** Screen pixels of a patch and of the edge round the garden, where pollen still drifts. */
   const PATCH = 100
   const EDGE = 52
-  const SIZE = SIDE * PATCH + 2 * EDGE
   /** Screen pixels of one art pixel: flowers, and small things. */
   const BIG = 4
   const SMALL = 3
 
-  const wide = $derived(view((s) => LANDS[rank(s, 'land')]))
+  const wide = $derived(view(widthOf))
+  /** The field shows 7 patches across, or 9 in the largest garden; `lo` is the first patch it shows. */
+  const across = $derived(view(airWidth))
+  const lo = $derived((SIDE - across) / 2)
+  const SIZE = $derived(across * PATCH + 2 * EDGE)
   const holding = $derived(view((s) => s.hand))
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -34,7 +37,9 @@
   let bits: { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }[] = []
   let streaks: { x: number; y: number; life: number; long: number }[] = []
 
-  const px = (n: number) => EDGE + n * PATCH
+  const RAINBOW = ['#ffd0e8', '#fff6c0', '#c8ffd8', '#c0e8ff', '#e0d0ff']
+
+  const px = (n: number) => EDGE + (n - lo) * PATCH
   const middle = (at: number) => {
     const [r, c] = rowCol(at)
     return { x: px(c + 0.5), y: px(r + 0.5) }
@@ -49,13 +54,13 @@
   function point(e: PointerEvent) {
     const box = canvas.getBoundingClientRect()
     mouse = { x: ((e.clientX - box.left) * SIZE) / box.width, y: ((e.clientY - box.top) * SIZE) / box.height }
-    const [c, r] = [Math.floor((mouse.x - EDGE) / PATCH), Math.floor((mouse.y - EDGE) / PATCH)]
+    const [c, r] = [Math.floor(spot().x), Math.floor(spot().y)]
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
     const over = isOpen(game, at) ? at : -1
     if (ui.hover !== over) ui.hover = over
     if (armed !== over) armed = -1
   }
-  const spot = () => ({ x: (mouse.x - EDGE) / PATCH, y: (mouse.y - EDGE) / PATCH })
+  const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
   function down(e: PointerEvent) {
     if (e.button) return
@@ -82,7 +87,7 @@
     if (caught.length) {
       const gold = caught.some((p) => p.kind === 'golden')
       for (const p of caught) scatter(px(p.x), px(p.y), p.kind === 'golden' ? '#ffc21a' : p.from ? POLLEN[p.from][1] : '#fff2b0', p.kind === 'golden' ? 14 : 5)
-      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: gold ? 34 : 24, color: gold ? '#ffd02a' : '#fff2b0' })
+      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: (gold ? 34 : 24) * Math.min(1.5, 0.75 + spreeTimes(game) / 4), color: gold ? '#ffd02a' : spreeTimes(game) > 1 ? '#ffe070' : '#fff2b0' })
       chime(gold ? 'gold' : 'catch')
       refresh()
     }
@@ -113,10 +118,16 @@
   onMount(() => {
     const ctx = canvas.getContext('2d')!
     const sharp = Math.max(1, Math.ceil(devicePixelRatio))
-    canvas.width = canvas.height = SIZE * sharp
-    ctx.scale(sharp, sharp)
-    ctx.imageSmoothingEnabled = false
-    ctx.textAlign = 'center'
+    let size = 0
+    /** Fit the canvas to the field; setting its size forgets how it was set up. */
+    function fit() {
+      size = SIZE
+      canvas.width = canvas.height = size * sharp
+      ctx.scale(sharp, sharp)
+      ctx.imageSmoothingEnabled = false
+      ctx.textAlign = 'center'
+    }
+    fit()
 
     const stamp = (img: HTMLCanvasElement, x: number, y: number, scale: number, flip = false) => {
       const [w, h] = [img.width * scale, img.height * scale]
@@ -162,7 +173,9 @@
         if (!isOpen(game, at)) continue
         const { x, y } = middle(at)
         // Each patch: a breath of light, and its four corners.
+        const warm = warmthAt(game, at)
         box(at, '#ffffff12')
+        if (warm) box(at, ringOf(at) > 1 ? '#f4ff7a1c' : '#f4ff7a38')
         ctx.fillStyle = '#ffffff30'
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
           const [cx, cy] = [x + dx * (PATCH / 2 - 3), y + dy * (PATCH / 2 - 3)]
@@ -208,10 +221,12 @@
     }
 
     function air(t: number) {
+      const life = LINGER[rank(game, 'linger')]
       for (const p of game.puffs) {
         const [x, y] = [px(p.x), px(p.y)]
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.age * 3 + (p.from ? 0 : 1), (PUFF_LIFE - p.age) / 2))
-        const prize = p.kind === 'golden' || p.kind === 'burst'
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.age * 3 + (p.from ? 0 : 1), (life - p.age) / 2))
+        const prize = p.kind === 'golden' || p.kind === 'burst' || p.kind === 'shimmer'
+        if (p.kind === 'shimmer') for (let k = 0; k < 4; k++) twinkle(x + 18 * Math.cos(t * 3 + k * 1.57), y + 18 * Math.sin(t * 3 + k * 1.57), 4, RAINBOW[(k + Math.floor(t * 6)) % RAINBOW.length])
         stamp(puffPaint(p), x, y, prize || p.kind === 'wild' ? SMALL : p.kind === 'flower' ? 2 : SMALL)
         if (p.kind === 'golden' && Math.sin(t * 8 + p.sway) > 0.1) twinkle(x + 12, y - 10, 3, '#fffbe0')
         ctx.globalAlpha = 1
@@ -231,7 +246,7 @@
       }
     }
 
-    let [brought, sinceHome] = [0, 0]
+    let [brought, sinceHome, shake] = [0, 0, 0]
     function happenings(dt: number) {
       for (const n of news) {
         if (n.kind === 'home') brought += n.pollen
@@ -242,6 +257,10 @@
           chime('star')
         } else if (n.kind === 'fed') scatter(middle(n.at).x, middle(n.at).y, '#ffe89a', 8)
         else if (n.kind === 'found') chime('found')
+        else if (n.kind === 'rumble') {
+          shake = still ? 0 : 0.5
+          for (let k = 0; k < 10; k++) scatter(px(DOOR.x) + (Math.random() - 0.5) * 60, px(DOOR.y), '#ffe08a', 1)
+        } else if (n.kind === 'shimmer') chime('found')
         else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
       }
       news.length = 0
@@ -260,10 +279,20 @@
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       const t = now / 1000
+      if (size !== SIZE) fit()
       happenings(dt)
       ctx.clearRect(0, 0, SIZE, SIZE)
+      ctx.save()
+      if (shake > 0) ctx.translate(Math.round(Math.sin(t * 70) * 3), 0)
+      shake -= dt
       ground()
       flowers(t)
+      ctx.restore()
+      // While it shimmers, the whole garden twinkles.
+      if (game.shimmer > 0) for (let k = 0; k < 26; k++) {
+        const beat = Math.sin(t * 5 + k * 2.4)
+        if (beat > 0.2) twinkle(EDGE + ((k * 197) % (SIZE - 2 * EDGE)), EDGE + ((k * 331 + 90) % (SIZE - 2 * EDGE)), beat > 0.7 ? 5 : 3, RAINBOW[k % RAINBOW.length])
+      }
       for (const s of streaks) {
         s.x += 620 * dt
         s.life -= dt

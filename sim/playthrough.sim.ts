@@ -2,9 +2,9 @@
 import { writeFileSync } from 'node:fs'
 import { test } from 'vitest'
 import {
-  STAR_TIMES, allFound, buy, canBuy, catchSeed, dropSeed, gardenRate, inShop, isFull, isOpen, move, newGarden, priceOf, rank, sow, sowing, step, swapTimes,
-  sweep, valueOf, type Garden,
+  allFound, canLearn, catchSeed, dropSeed, gardenRate, isOpen, learn, move, newGarden, openCells, rank, sow, sowing, step, swapTimes, sweep, valueOf, type Garden,
 } from '../src/lib/garden'
+import { CELLS, SOILS, starTimes } from '../src/lib/skills'
 import { formatNumber } from '../src/lib/format'
 
 const MARKS = [1, 3, 5, 10, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600]
@@ -18,25 +18,26 @@ function play(number: number, hours: number, click: number, seed: number) {
   const found: string[] = []
   let [nextClick, nextSeed, nextTidy, lastBuy, longest, lastFound, gap, hand, mark] = [0, 0, 60, 0, 0, 0, 0, 0, 0]
   let done = false
+  let tick = 0
   while (s.time < hours * 3600) {
     step(s, 0.1, rng)
     if (s.time > nextClick) {
       nextClick = s.time + click
-      const near = s.puffs.filter((p) => p.x > 0 && p.x < 7 && p.y > 0 && p.y < 7).sort((a, b) => b.worth - a.worth)[0]
+      const near = s.puffs.filter((p) => p.x > 1 && p.x < 8 && p.y > 1 && p.y < 8).sort((a, b) => b.worth - a.worth)[0]
       if (near) hand += sweep(s, near.x, near.y, rng).pollen
     }
     if (s.time > nextSeed && s.seeds.length) {
       nextSeed = s.time + seed
       catchSeed(s, (s.seeds.find((x) => x.fresh) ?? s.seeds[0]).id)
       const patches = s.plots.map((_, i) => i).filter((i) => isOpen(s, i))
-      const worth = (i: number) => valueOf(s.plots[i]!.species) * STAR_TIMES ** s.plots[i]!.stars
+      const worth = (i: number) => valueOf(s.plots[i]!.species) * starTimes(rank(s, 'star-shine')) ** s.plots[i]!.stars
       const star = patches.filter((i) => sowing(s, i) === 'star')[0]
       const free = patches.filter((i) => !s.plots[i])[0]
       const worst = patches.filter((i) => s.plots[i]).sort((a, b) => worth(a) - worth(b))[0]
       const isNew = !s.codex.includes(s.hand!)
-      if (!isNew && star !== undefined && (free === undefined || rng() < 0.4)) sow(s, star)
-      else if (free !== undefined) sow(s, free)
-      else if (isNew || valueOf(s.hand!) > worth(worst)) sow(s, worst)
+      if (!isNew && star !== undefined && (free === undefined || rng() < 0.4)) sow(s, star, [], rng)
+      else if (free !== undefined) sow(s, free, [], rng)
+      else if (isNew || valueOf(s.hand!) > worth(worst)) sow(s, worst, [], rng)
       else dropSeed(s)
       if (isNew) {
         gap = Math.max(gap, s.time - lastFound)
@@ -53,17 +54,18 @@ function play(number: number, hours: number, click: number, seed: number) {
         if (s.plots[a] && swapTimes(s, a, b) > 1.005) move(s, a, b)
       }
     }
-    const want = inShop(s).filter((u) => !isFull(s, u.id)).sort((a, b) => priceOf(s, a.id) - priceOf(s, b.id))[0]
-    if (want && canBuy(s, want.id)) {
+    if (tick++ % 10) continue
+    const want = openCells(s).sort((a, b) => a.price - b.price)[0]
+    if (want && canLearn(s, want)) {
       longest = Math.max(longest, s.time - lastBuy)
       lastBuy = s.time
-      buy(s, want.id)
+      learn(s, want.id)
     }
     if (s.time >= (MARKS[mark] ?? Infinity) * 60) {
       out.push([
         `${MARKS[mark++]}m`, `found ${s.codex.length}`, `grow ${s.plots.filter(Boolean).length}`, `stars ${s.plots.reduce((n, p) => n + (p?.stars ?? 0), 0)}`,
-        `bees ${rank(s, 'bees')}`, `soil ${rank(s, 'soil')}`, `ranks ${Object.values(s.ranks).reduce((a, b) => a + b, 0)}`,
-        `open ${inShop(s).filter((u) => !isFull(s, u.id)).length}`, `air ${s.puffs.length}`, `grown ${formatNumber(gardenRate(s) * 60)}/m`,
+        `bees ${rank(s, 'gatherers')}`, `soil ${SOILS.reduce((n, id) => n + rank(s, id), 0)}`, `cells ${Object.values(s.ranks).reduce((a, b) => a + b, 0)}/${CELLS.length}`,
+        `open ${openCells(s).length}`, `land ${rank(s, 'land')}`, `air ${s.puffs.length}`, `grown ${formatNumber(gardenRate(s) * 60)}/m`,
         `home ${formatNumber(s.income * 60)}/m`, `by hand ${Math.round((hand / s.made) * 100)}%`, `longest wait ${Math.round(longest)}s`,
       ].join('  '))
       longest = 0

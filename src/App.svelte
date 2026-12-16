@@ -4,26 +4,29 @@
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import Field from './lib/Field.svelte'
   import FlowerPanel from './lib/FlowerPanel.svelte'
+  import Honeycomb from './lib/Honeycomb.svelte'
   import Meadow from './lib/Meadow.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
-  import Shop from './lib/Shop.svelte'
   import { formatDuration, formatNumber } from './lib/format'
-  import { allFound, dropSeed, luckNeeded, rank } from './lib/garden'
+  import { airWidth, allFound, canLearn, dropSeed, luckNeeded, openCells, widthOf } from './lib/garden'
   import { ICONS } from './lib/icons'
+  import { HONEYCOMB } from './lib/skillIcons'
+  import { CELLS } from './lib/skills'
   import { sound, toggleSound } from './lib/sound.svelte'
   import { SPECIES, species } from './lib/species'
   import { game, refresh, resetGame, startLoop, ui, view } from './lib/store.svelte'
-  import { LANDS } from './lib/upgrades'
 
   onMount(startLoop)
 
   const top = $derived(
     view((s) => ({
-      pollen: s.pollen, income: s.income * 60, found: s.codex.length, hand: s.hand, wide: LANDS[rank(s, 'land')],
+      pollen: s.pollen, income: s.income * 60, found: s.codex.length, hand: s.hand, wide: widthOf(s), across: airWidth(s),
+      cells: Object.values(s.ranks).reduce((a, b) => a + b, 0), ready: openCells(s).filter((c) => canLearn(s, c)).length,
       luck: allFound(s) ? 1 : Math.min(1, s.luck / luckNeeded(s)),
     })),
   )
   let codexOpen = $state(false)
+  let combOpen = $state(false)
   /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
   let confirmingReset = $state(false)
 
@@ -32,18 +35,19 @@
     refresh()
   }
   function onkey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || codexOpen) return
+    if (e.ctrlKey || e.metaKey || e.altKey || codexOpen || combOpen) return
     if (e.key === 'Escape') {
       if (game.hand) throwAway()
       else ui.selected = -1
     } else if (e.key.toLowerCase() === 'c') codexOpen = true
+    else if (e.key.toLowerCase() === 'h') combOpen = true
   }
 </script>
 
 <svelte:window onkeydown={onkey} />
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
-<Meadow wide={top.wide} />
+<Meadow wide={top.wide} across={top.across} />
 
 <header>
   <div class="title panel">
@@ -58,7 +62,14 @@
         <span title="What your bees bring home a minute">Bees: {formatNumber(top.income)} a minute</span>
       </div>
     </div>
-    <button class="stat panel codex-button" title="Open the codex (C)" onclick={() => (codexOpen = true)}>
+    <button class="stat panel open-button" class:ready={top.ready} title="Open the honeycomb (H)" onclick={() => (combOpen = !combOpen)}>
+      <PixelSprite grid={HONEYCOMB} scale={4} label="Honeycomb" />
+      <div>
+        <strong>{top.cells}/{CELLS.length}</strong>
+        <span>{top.ready ? `${top.ready} ready` : 'Honeycomb'}</span>
+      </div>
+    </button>
+    <button class="stat panel open-button" title="Open the codex (C)" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div>
         <strong>{top.found}/{SPECIES.length}</strong>
@@ -85,8 +96,8 @@
   </section>
   <aside>
     <FlowerPanel />
-    <Shop />
   </aside>
+  {#if combOpen}<Honeycomb onclose={() => (combOpen = false)} />{/if}
 </main>
 
 <footer>
@@ -156,8 +167,11 @@
     font-size: 0.8rem;
     color: var(--muted);
   }
-  .codex-button {
+  .open-button {
     margin: var(--p);
+  }
+  .open-button.ready {
+    background: #ffe89a;
   }
   /* How close the next new flower is. */
   .stat .luck {
@@ -173,6 +187,7 @@
     background: #ff7ab0;
   }
   main {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 372px;
     gap: calc(4 * var(--p));

@@ -3,11 +3,10 @@
   // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
   // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier. One art pixel is one --p, like every sprite.
   import { onMount, untrack } from 'svelte'
-  import { HIVE, SIDE as FIELD_SIDE } from './garden'
   import { GRASS_GREENS, SUNNY_GREENS } from './icons'
 
-  /** How many patches wide the garden is. */
-  let { wide }: { wide: number } = $props()
+  /** How many patches wide the garden is, and the field that shows it. */
+  let { wide, across }: { wide: number; across: number } = $props()
 
   const P = 3
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
@@ -24,8 +23,8 @@
   let canvas: HTMLCanvasElement
   let rebuild: (() => void) | undefined
   /** The sunny ground: where, how far and how sunny. */
-  const warm = $derived({ at: HIVE, reach: (wide - 1) / 2, sun: 0.75 })
-  const warmKey = $derived(`${warm.reach}`)
+  const warm = $derived({ reach: (wide - 1) / 2, sun: 0.75 })
+  const warmKey = $derived(`${warm.reach} ${across}`)
   $effect(() => {
     void warmKey
     untrack(() => rebuild?.())
@@ -130,10 +129,10 @@
       const speck = [light, dark]
       // How sunny a point is, in steps: full in the middle, fading out softly past the last warm patch.
       const side = field ? field.width / P : 0
-      const pitch = (side - 2) / FIELD_SIDE // a patch and its gap
+      const pitch = (side - 2) / across // a patch and its gap
       const middle = (n: number) => 1 + pitch * (n + 0.5)
-      const cx = field && warm ? (field.left + scrollX) / P + middle(warm.at % FIELD_SIDE) : 0
-      const cy = field && warm ? (field.top + scrollY) / P + middle(Math.floor(warm.at / FIELD_SIDE)) : 0
+      const cx = field && warm ? (field.left + scrollX) / P + middle((across - 1) / 2) : 0
+      const cy = field && warm ? (field.top + scrollY) / P + middle((across - 1) / 2) : 0
       const { reach, sun } = warm ?? {}
       const sunAt = (x: number, y: number) => {
         if (!field || !reach || !sun) return 0

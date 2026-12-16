@@ -4,7 +4,7 @@ import { GATHERER_SPRITES, ICONS } from './icons'
 import type { PixelGrid } from './pixel'
 import type { Puff } from './garden'
 import type { FamilyId, SpeciesId } from './species'
-import type { BeeId } from './upgrades'
+import type { BeeId } from './skills'
 
 const DONE = new Map<string, HTMLCanvasElement>()
 

@@ -1,4 +1,4 @@
-const UNITS = ['', 'K', 'M', 'B', 'T', 'Q', 'Qi', 'Sx', 'Sp', 'Oc', 'No']
+const UNITS = ['', 'K', 'M', 'B', 'T', 'Q', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'Ud', 'Dd']
 
 /** A number as shown to the player: whole below 1000, then three digits and a unit. */
 export function formatNumber(n: number): string {

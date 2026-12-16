@@ -1,8 +1,8 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { beAway, buy, newGarden, step, type Garden, type News } from './garden'
+import { SIDE, beAway, learn, newGarden, step, type Garden, type News } from './garden'
 import { SPECIES } from './species'
-import type { UpgradeId } from './upgrades'
+import { ranksFromShop } from './skills'
 import { chime } from './sound.svelte'
 
 /** The garden has a save of its own: gardens from before it stay untouched under their old key. */
@@ -14,10 +14,19 @@ const BEAT = 0.12
 /** A gap longer than this is time away; a shorter one is played out. */
 const AWAY_AFTER = 60
 
+/** A garden from before the honeycomb: 7 patches wide at most, its upgrades bought in a shop. */
+function fromFirst(old: Garden & { ranks: Record<string, number> }): Garden {
+  const plots: Garden['plots'] = Array(SIDE * SIDE).fill(null)
+  old.plots.forEach((p, i) => (plots[(Math.floor(i / 7) + 1) * SIDE + (i % 7) + 1] = p))
+  const seeds = old.seeds.map((x) => ({ ...x, x: x.x + 1, y: x.y + 1 }))
+  return { ...newGarden(), ...old, version: 2, plots, seeds, puffs: [], bees: [], ranks: ranksFromShop(old.ranks) }
+}
+
 export function load(text: string | null): Garden | null {
   if (!text) return null
-  const s = JSON.parse(text) as Garden
-  if (s.version !== 1 || s.plots.length !== 49) throw new Error('not a garden this game knows')
+  const saved = JSON.parse(text)
+  const s: Garden = saved.version === 1 ? fromFirst(saved) : saved
+  if (s.version !== 2 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   const known = new Set<string>(SPECIES.map((x) => x.id))
   s.plots = s.plots.map((p) => (p && known.has(p.species) ? p : null))
   s.seeds = s.seeds.filter((x) => known.has(x.species))
@@ -53,8 +62,9 @@ export const refresh = () => ui.beat++
 /** What has happened since the field last looked. */
 export const news: News[] = []
 
-export function purchase(id: UpgradeId) {
-  if (buy(game, id)) chime('buy')
+/** Learn a cell of the honeycomb. */
+export function learnCell(id: string) {
+  if (learn(game, id)) chime('buy')
   refresh()
 }
 

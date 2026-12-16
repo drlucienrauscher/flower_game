@@ -1,5 +1,5 @@
 // Hand-drawn pixel icons and background tiles.
-import type { BeeId } from './upgrades'
+import type { BeeId } from './skills'
 import { sprite, toDataUri, type PixelGrid } from './pixel'
 
 const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
