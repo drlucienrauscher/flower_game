@@ -1,14 +1,13 @@
 <script lang="ts">
   // The grass the whole garden stands on, generated for the whole page so nothing repeats: smooth
   // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
-  // over it that sway a pixel in passing gusts of wind. Round a warm hive the grass is sunnier. One art pixel is one --p, like every sprite.
+  // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier. One art pixel is one --p, like every sprite.
   import { onMount, untrack } from 'svelte'
-  import { FIELD_SIDE } from './economy'
-  import type { Hive } from './game'
-  import { warmGround } from './hives'
+  import { HIVE, SIDE as FIELD_SIDE } from './garden'
   import { GRASS_GREENS, SUNNY_GREENS } from './icons'
 
-  let { hive }: { hive?: Hive } = $props()
+  /** How many patches wide the garden is. */
+  let { wide }: { wide: number } = $props()
 
   const P = 3
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
@@ -24,9 +23,9 @@
 
   let canvas: HTMLCanvasElement
   let rebuild: (() => void) | undefined
-  /** The warm ground: where, how far and how sunny. */
-  const warm = $derived(hive ? { at: hive.at, ...warmGround(hive) } : undefined)
-  const warmKey = $derived(warm ? `${warm.at} ${warm.reach} ${warm.sun}` : '')
+  /** The sunny ground: where, how far and how sunny. */
+  const warm = $derived({ at: HIVE, reach: (wide - 1) / 2, sun: 0.75 })
+  const warmKey = $derived(`${warm.reach}`)
   $effect(() => {
     void warmKey
     untrack(() => rebuild?.())
@@ -129,7 +128,7 @@
       const [, dark, base, mid, light] = GRASS_GREENS
       const shades = [dark, base, base, mid]
       const speck = [light, dark]
-      // How sunny a point is, in steps: full by the hive, fading out softly past the last warm patch.
+      // How sunny a point is, in steps: full in the middle, fading out softly past the last warm patch.
       const side = field ? field.width / P : 0
       const pitch = (side - 2) / FIELD_SIDE // a patch and its gap
       const middle = (n: number) => 1 + pitch * (n + 0.5)

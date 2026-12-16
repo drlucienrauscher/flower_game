@@ -1,5 +1,5 @@
 // Hand-drawn pixel icons and background tiles.
-import type { BeeSpeciesId } from './hives'
+import type { BeeId } from './upgrades'
 import { sprite, toDataUri, type PixelGrid } from './pixel'
 
 const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
@@ -426,7 +426,7 @@ export function installTiles(root: HTMLElement) {
 }
 
 /** Each bee species' sprite, as drawn on the field and in the hive's Bees tab. */
-export const BEE_SPRITES: Record<BeeSpeciesId, PixelGrid> = {
+export const BEE_SPRITES: Record<BeeId, PixelGrid> = {
   honeybee: ICONS.bee,
   bumblebee: ICONS.bumblebee,
   'mason-bee': ICONS.masonBee,
@@ -440,7 +440,7 @@ const gathererOf = (body: string[], colours: Record<string, string>) => ({
   full: sprite([...body, '..OSZSSO....', '..OSSSXO....', '...OXXO.....'], { ...colours, S: '#f08a24', Z: '#ffe680', X: '#c0601a' }),
 })
 /** Gatherer bees by the species of the hive's bees: smaller than its worker bees, in the same colours. */
-export const GATHERER_SPRITES: Record<BeeSpeciesId, { empty: PixelGrid; full: PixelGrid }> = {
+export const GATHERER_SPRITES: Record<BeeId, { empty: PixelGrid; full: PixelGrid }> = {
   honeybee: { empty: ICONS.gatherer, full: ICONS.gathererFull },
   'bumblebee': gathererOf([
     '...ll.ll....',

@@ -1,33 +1,30 @@
 <script lang="ts">
-  // The codex as a menu: one tab per family, one slot per species. Anything not yet found shows only
-  // its rarity and its riddle; a family's name and rule stay hidden until one of its flowers is
-  // found. Bed shapes come with the chapter of beds, each once its flowers have stood in it.
+  // The codex as a menu: a tab for each family, a slot for each flower. What is not found yet shows only as a
+  // question mark with its rarity.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
-  import ShapeIcon from './ShapeIcon.svelte'
-  import { ICONS } from './icons'
-  import { FAMILIES, SPECIES, family, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { howFound } from './discovery'
-  import { game } from './store.svelte'
   import RarityBadge from './RarityBadge.svelte'
+  import { ICONS } from './icons'
   import { rarityOf } from './rarity'
-  import { BASE_GROWTH_RATE, NECTAR_SECONDS, formatDuration, formatNumber, growthNeeded, honeyPerSecond } from './economy'
-  import { bedsOpen, currentChapter, gardenFill } from './game'
+  import { formatDuration, formatTimes } from './format'
+  import { growSeconds, valueOf } from './garden'
+  import { FAMILIES, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
+  import { game } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
-  /** It opens on the chapter being played. */
-  let tab = $state<FamilyId>(currentChapter(game))
-  let picked = $state<SpeciesId | null>(null)
-
-  const found = $derived(new Set(game.codex))
+  const found = new Set(game.codex)
+  /** It opens on the flower found last. */
+  const latest = game.codex[game.codex.length - 1]
+  let tab = $state<FamilyId>(familyOf(latest))
+  let picked = $state<SpeciesId>(latest)
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
   const fam = $derived(family(tab))
-  /** A family is known once one of its flowers is; its bed shape once a bed of it has stood. */
-  const knownFamily = (f: FamilyId) => countFor(f) > 0
-  const bedFound = $derived((game.beds ?? []).includes(tab))
-  const pickedSpecies = $derived(SPECIES.find((s) => s.id === picked) ?? null)
 
+  function open(f: FamilyId) {
+    tab = f
+    picked = speciesIn(f)[0].id
+  }
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
   }
@@ -40,46 +37,29 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="menu panel" role="dialog" aria-label="Codex" tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <div class="top">
-      <h2><PixelSprite grid={ICONS.book} scale={3} />Codex <small>{game.codex.length} of {SPECIES.length} discovered</small></h2>
+      <h2><PixelSprite grid={ICONS.book} scale={3} />Codex <small>{found.size} of {SPECIES.length} found</small></h2>
       <button class="small" onclick={onclose} aria-label="Close codex">Close</button>
     </div>
 
     <div class="tabs" role="tablist">
       {#each FAMILIES as f (f.id)}
-        <button
-          class="small family-tab"
-          class:active={tab === f.id}
-          role="tab"
-          aria-selected={tab === f.id}
-          onclick={() => { tab = f.id; picked = null }}
-        >
-          {knownFamily(f.id) ? f.name : '???'} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
+        <button class="small family-tab" class:active={tab === f.id} role="tab" aria-selected={tab === f.id} onclick={() => open(f.id)}>
+          {countFor(f.id) ? f.name : '???'} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
         </button>
       {/each}
     </div>
 
     <div class="family-head">
-      <!-- Bed shapes show from the chapter that brings beds on. -->
-      {#if !bedsOpen(game)}{:else if bedFound}
-        <ShapeIcon family={fam.id} cell={10} />
-      {:else}
-        <span class="no-shape" title="Its bed shape: not found yet">?</span>
-      {/if}
       <div>
-        {#if knownFamily(fam.id)}
-          <strong>{fam.name}: {fam.theme}</strong>
-          <span class="hint">{fam.mechanic}</span>
-        {:else}
-          <strong>An undiscovered family</strong>
-          <span class="hint">Find one of its flowers to learn its ways.</span>
-        {/if}
+        <strong>{countFor(fam.id) ? fam.name : '???'}</strong>
+        {#if countFor(fam.id)}<span class="hint">{fam.likes}</span>{/if}
       </div>
     </div>
 
     <div class="slots">
       {#each speciesIn(fam.id) as s (s.id)}
         {@const known = found.has(s.id)}
-        <button class="slot" class:found={known} class:picked={picked === s.id} onclick={() => (picked = s.id)} title={known ? s.name : 'Undiscovered'}>
+        <button class="slot" class:found={known} class:picked={picked === s.id} onclick={() => (picked = s.id)} title={known ? s.name : 'Not found yet'}>
           {#if known}
             <Flower species={s.id} scale={2} />
             <span>{s.name}</span>
@@ -92,26 +72,19 @@
     </div>
 
     <div class="detail">
-      {#if pickedSpecies && found.has(pickedSpecies.id)}
-        {@const s = pickedSpecies}
-        <div class="info">
+      <div class="info">
+        {#if found.has(picked)}
+          {@const s = species(picked)}
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
-          <!-- Its stats: what a bee's visit takes (Yield), how soon it is full again (Refill, with this hive's Quick fill), and how long it grows untended. -->
           <dl class="stats">
-            <div title="Pollen a bee takes from it in one visit, before any bed bonus"><dt>Yield</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(honeyPerSecond(s.id) * NECTAR_SECONDS)}</dd></div>
-            <div title="How long it takes to fill with pollen again after a bee takes it"><dt>Refill</dt><dd><PixelSprite grid={ICONS.pollen} scale={2} />{formatDuration(gardenFill(game, s.id))}</dd></div>
-            <div title="How long it takes to grow from seed to bloom with no bee tending it"><dt>Grows</dt><dd><PixelSprite grid={ICONS.seed} scale={2} />{formatDuration(growthNeeded(s.id) / BASE_GROWTH_RATE)}</dd></div>
+            <div title="Pollen it gives, against a Common Daisy"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />×{formatTimes(valueOf(s.id))}</dd></div>
+            <div title="How long it takes from seed to bloom"><dt>Grows</dt><dd><PixelSprite grid={ICONS.seed} scale={2} />{formatDuration(growSeconds(s.id))}</dd></div>
           </dl>
           <em>{s.lore}</em>
-          <em class="poem riddle">{s.clue}</em>
-          {#each howFound(s.id) as line, k (k)}<span class="how">{line}</span>{/each}
-        </div>
-      {:else if pickedSpecies}
-        <div class="info">
-          <strong>Undiscovered <RarityBadge rarity={rarityOf(pickedSpecies.id)} /></strong>
-          <em class="poem">{pickedSpecies.clue}</em>
-        </div>
-      {/if}
+        {:else}
+          <strong>??? <RarityBadge rarity={rarityOf(picked)} /></strong>
+        {/if}
+      </div>
     </div>
   </div>
 </div>
@@ -167,17 +140,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--p);
-  }
-  /* A bed shape not found yet: an empty frame where its shape will go. */
-  .no-shape {
-    display: grid;
-    place-items: center;
-    width: 50px;
-    height: 50px;
-    flex: none;
-    font-size: 1.6rem;
-    color: #8a7450;
-    background: var(--paper-shade);
   }
   .slots {
     display: grid;
@@ -235,15 +197,6 @@
   .info em {
     font-size: 0.85rem;
   }
-  .poem {
-    white-space: pre-line;
-  }
-  /* The riddle stays once found, set apart from the lore. */
-  .riddle {
-    padding-left: calc(2 * var(--p));
-    border-left: var(--p) solid var(--paper-shade);
-    color: var(--muted);
-  }
   .stats {
     display: flex;
     flex-wrap: wrap;
@@ -266,15 +219,5 @@
     gap: var(--p);
     margin: 0;
     font-weight: bold;
-  }
-  .info .how {
-    color: var(--text);
-  }
-  .info span {
-    display: flex;
-    align-items: center;
-    gap: var(--p);
-    font-size: 0.8rem;
-    color: var(--muted);
   }
 </style>

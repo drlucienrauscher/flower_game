@@ -6,14 +6,14 @@
   import RarityBadge from './RarityBadge.svelte'
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
-  import { species } from './species'
-  import { dismissDiscovery, game } from './store.svelte'
+  import { family, familyOf, species } from './species'
+  import { dismissDiscovery, view } from './store.svelte'
 
   /** Clicks this soon after it shows were meant for the garden (catching pollen, say): they don't close it. */
   const GUARD_MS = 700
 
-  const current = $derived(game.unseen?.[0])
-  const waiting = $derived((game.unseen?.length ?? 0) - 1)
+  const current = $derived(view((s) => s.unseen[0]))
+  const waiting = $derived(view((s) => s.unseen.length) - 1)
 
   let shownAt = 0
   $effect(() => {
@@ -52,6 +52,7 @@
         <h2>{species(current).name}</h2>
         <RarityBadge rarity={rarityOf(current)} />
         <p class="lore">{species(current).lore}</p>
+        <p class="likes">{family(familyOf(current)).likes}</p>
         <button class="primary">{waiting > 0 ? `Next (${waiting} more)` : 'Continue'}</button>
       </div>
     </div>
@@ -134,6 +135,12 @@
   h2 {
     margin: 0;
     font-size: 2rem;
+  }
+  .likes {
+    margin: 0;
+    padding: calc(2 * var(--p)) calc(3 * var(--p));
+    background: var(--paper-shade);
+    font-size: 0.9rem;
   }
   .lore {
     margin: 0;

@@ -102,6 +102,13 @@ const LOOKS: Record<SpeciesId, Look> = {
   'bee-orchid': { head: 'orchid', ramp: PINK },
   'ladys-slipper': { head: 'orchid', ramp: { ...BLACK_RED, base: '#7a2a30', light: '#a84a40' } },
   'vanilla-orchid': { head: 'orchid', ramp: GREEN_GOLD },
+  'monkey-orchid': { head: 'orchid', ramp: { ...BLACK_RED, base: '#8a3c30', light: '#b05040' } },
+  'tiger-orchid': { head: 'orchid', ramp: YELLOW },
+  'dove-orchid': { head: 'orchid', ramp: WHITE },
+  'flying-duck-orchid': { head: 'orchid', ramp: PAINTED },
+  'blue-vanda': { head: 'orchid', ramp: BLUE },
+  'black-orchid': { head: 'orchid', ramp: GREEN_GOLD },
+  'gold-of-kinabalu': { head: 'orchid', ramp: YELLOW },
   'darwins-orchid': { head: 'orchid', ramp: WHITE },
   'ghost-orchid': { head: 'orchid', ramp: GHOST },
 }
@@ -315,3 +322,8 @@ const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
   daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', iris: 'blue-flag', lily: 'tiger-lily', bell: 'bluebell', orchid: 'moth-orchid',
 }
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])
+
+/** The colour of each family's rich pollen on a bee, all easy to tell apart. */
+export const RICH_HUES: Record<FamilyId, string> = {
+  daisy: '#fff27a', tulip: '#f03a3a', rose: '#ff9ad0', lily: '#ff9a2b', bell: '#3fb8ff', iris: '#8a4cf0', orchid: '#b8f060',
+}
