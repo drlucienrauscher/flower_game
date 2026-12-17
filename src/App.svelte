@@ -61,7 +61,8 @@
       }
       return
     }
-    if (e.key === 'Escape' && ui.carrying) releaseSeed()
+    if (e.key === 'Escape' && ui.wishing >= 0) ui.wishing = -1
+    else if (e.key === 'Escape' && ui.carrying) releaseSeed()
     else if (e.key === 'Escape') {
       if (ui.moving < 0 && ui.pulling < 0) ui.selected = -1
       ui.moving = -1

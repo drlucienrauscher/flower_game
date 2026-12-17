@@ -8,9 +8,9 @@ export type KindId = `kind-${FamilyId}`
 export type CrossId = `cross-${Exclude<FamilyId, 'daisy'>}`
 export type SkillId =
   | 'pollen' | 'buds'
-  | 'gatherers' | 'queen' | 'nuptial' | 'royal-flight' | 'eternal' | 'scout-home'
+  | 'gatherers' | 'queen' | 'nuptial' | 'royal-flight' | 'eternal'
   | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'species' | 'reach' | 'brush'
-  | 'scouts' | 'scout-trips' | 'scout-dance' | 'long-dance' | 'scout-gold'
+  | 'scouts' | 'scout-trips' | 'scout-dance' | 'scout-gold'
   | 'pollinators' | 'dust' | 'deep-drink' | 'shared-bloom' | 'long-visit'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'golden-scent' | 'pure-gold' | 'swift-scent' | 'gusts' | 'rain' | 'rainbow' | 'sunbeam' | 'quake' | 'burst-scent' | 'big-bursts' | 'shimmer' | 'long-shimmer'
   | 'eager-buds' | 'bud-burst' | 'ripe-buds' | 'self-open' | KindId | CrossId
@@ -61,11 +61,10 @@ export const NUPTIAL_LASTS = [0, 20, 30, 30]
 /** Her royal flight over the whole meadow: seconds she rests between, and how many seconds of the flowers' pollen the wave she brings back holds. */
 export const ROYAL_REST = [Infinity, 300, 180]
 export const WAVE = [0, 60, 150]
-/** Seconds a scout is away; how many seconds of the flowers' pollen its gift is worth, and how much more; the seconds of shimmer its waggle dance brings; and the golden puffs with it. */
-export const TRIP = [60, 45, 32, 22]
+/** Seconds a scout is away; how many seconds of the flowers' pollen its shower is worth, and how much more; and the golden puffs in it. */
+export const TRIP = [60, 40, 25]
 export const GIFT_SECONDS = 20
 export const GIFT = [1, 1.5, 2, 3]
-export const WAGGLE = [0, 3, 6]
 export const FINDS = [0, 2, 4, 7]
 /** Seconds between two puffs of wild pollen (more often while there is no other), and of a flower. */
 export const FIRST_WILD = 6
@@ -253,13 +252,11 @@ export const SKILLS: Skill[] = [
   { id: 'shared-bloom', section: 'bees', names: ['Shared bloom', 'Shared garden'], levels: [1, 4], effect: (n) => `The ${n === 1 ? '4 flowers beside' : '8 flowers round'} a pollinator's get ${percent(SHARED[n])} of its boost`, prices: ladder(4, 1e4, 1e15) },
   {
     id: 'scouts', section: 'bees', names: ['Scout', 'Scout pair', 'Scout troop'], prices: ladder(3, 1e4, 1e9), family: 'tulip',
-    effect: (n) => `${n === 1 ? '1 scout flies' : `${n} scouts fly`} far away and comes home with a gift of ${GIFT_SECONDS}s of your flowers' pollen`,
+    effect: (n) => `${n === 1 ? '1 scout flies' : `${n} scouts fly`} far away and comes home to shower the garden with ${GIFT_SECONDS}s of your flowers' pollen`,
   },
-  { id: 'scout-trips', section: 'bees', names: ['Quick trips'], levels: [3], effect: (n) => `Scouts come back after ${TRIP[n]}s`, prices: ladder(3, 3e4, 1e11) },
-  { id: 'scout-dance', section: 'bees', names: ['Sweet gifts', 'Rich gifts'], levels: [1, 3], effect: (n) => `Gifts are worth ${GIFT_SECONDS * GIFT[n]}s of your flowers' pollen`, prices: ladder(3, 1e5, 1e13) },
-  { id: 'long-dance', section: 'bees', names: ['Waggle dance'], levels: [2], effect: (n) => `A scout dances as you take her gift: flowers puff twice as fast for ${WAGGLE[n]}s`, prices: ladder(2, 3e5, 1e12) },
-  { id: 'scout-home', section: 'bees', names: ['Homing scouts'], effect: () => `A scout home with its gift waits 5s for you, then carries it in`, prices: [1e16] },
-  { id: 'scout-gold', section: 'bees', names: ['Golden finds'], levels: [3], effect: (n) => `Gifts come with ${FINDS[n]} puffs of golden pollen`, prices: ladder(3, 1e6, 1e14) },
+  { id: 'scout-trips', section: 'bees', names: ['Quick trips', 'Swift trips'], effect: (n) => `Scouts come back after ${TRIP[n]}s`, prices: ladder(2, 3e4, 1e11) },
+  { id: 'scout-dance', section: 'bees', names: ['Sweet finds', 'Rich finds'], levels: [1, 3], effect: (n) => `A scout's shower is worth ${GIFT_SECONDS * GIFT[n]}s of your flowers' pollen`, prices: ladder(3, 1e5, 1e13) },
+  { id: 'scout-gold', section: 'bees', names: ['Golden finds'], levels: [3], effect: (n) => `A scout's shower holds ${FINDS[n]} puffs of golden pollen`, prices: ladder(3, 1e6, 1e14) },
 
   // --- Wild pollen ---
   { id: 'sweet-scent', section: 'wild', names: ['Sweet scent', 'Honey scent', 'Heady scent'], levels: [1, 3, 5], effect: (n) => `Wild pollen every ${WILD_EVERY[n]}s`, prices: ladder(5, 50, 1e8) },
@@ -359,11 +356,9 @@ const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['shared-bloom', 'deep-drink-1', [[-4, -7], [-3, -8]]],
   ['long-visit', 'dust-1', [[-2, -5], [-1, -6]]],
   ['scouts', 'pollinators-1', [[-5, 2], [-4, 2], [-4, 1]]],
-  ['scout-trips', 'scouts-1', [[-7, 2]]],
+  ['scout-trips', 'scouts-1', [[-7, 4], [-8, 4]]],
   ['scout-dance', 'scouts-1', [[-9, 2], [-8, 1]], [[-6, 3], [-9, 3]]],
-  ['long-dance', 'scout-dance-1', [[-9, 0]]],
-  ['scout-gold', 'long-dance-1', [[-7, -2]]],
-  ['scout-home', 'scout-gold-1', [[-7, -4]]],
+  ['scout-gold', 'scout-dance-1', [[-9, 0]]],
   ['queen', 'species-1', [[6, -21]]],
   ['nuptial', 'queen-1', [[9, -23], [10, -23]], [[8, -23]]],
   ['royal-flight', 'queen-1', [[6, -23], [5, -22]]],

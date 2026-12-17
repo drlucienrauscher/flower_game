@@ -799,7 +799,19 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       'ppp.ppp.ppp',
     ], { p: '#e86a98', Y: '#ffe070', y: '#f0b020', W: '#fff2a0' }),
   ],
-  'scout-trips': [OLD['scout-trips']],
+  'scout-trips': [
+    OLD['scout-trips'],
+    // Swift trips: a scout's wings blurred with speed.
+    art([
+      '....yy...yy.',
+      '...y..y.y..y',
+      'y.y....y....',
+      '.y.y...y....',
+      'y.y.y..y..W.',
+      '....y.y..WYW',
+      '.....y....W.',
+    ], { y: '#f08a3c', Y: '#ffd02a', W: '#fff2a0' }),
+  ],
   'scout-dance': [
     OLD['scout-dance'],
     art([
@@ -810,23 +822,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '.yy..rr..yy.',
     ], { y: '#f08a3c', r: '#e04a6a', W: '#fff2a0' }),
   ],
-  'long-dance': [OLD['long-dance']],
   'scout-gold': [OLD['scout-gold']],
-  // A gift of gold going in at the hive's door.
-  'scout-home': [
-    art([
-      '...W.......',
-      '..WYW......',
-      '...W.......',
-      '....kkkk...',
-      '...kYYYYk..',
-      '..kyyyyyyk.',
-      '..kYYYYYYk.',
-      '..kyykkyyk.',
-      '..kYk..kYk.',
-      '..kkkkkkkk.',
-    ], { k: '#8a5a10', Y: '#ffd02a', y: '#e0a020', W: '#fffbe0' }),
-  ],
   queen: [OLD.queen],
   nuptial: [9, 12].map((w) => group(13, 9, [[ICONS.crown, 0, 0], [LOOPS(w), 13 - w, 5]])),
   'royal-flight': [1, 2].map((n) => group(13, 10, [[ICONS.crown, 3, 0], ...at(WAVE, Array.from({ length: n }, (_, k) => [0, 5 + k * 3]))])),

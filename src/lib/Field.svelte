@@ -4,15 +4,16 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, takeGift, brushes, handReach, driftAt, sow, sowNear, letGo, takeMeadowSeed, burstSeed, DRIFT_SECONDS,
+    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, brushes, handReach, driftAt, sow, sowNear, letGo, wish, wishOf, kindOf, takeMeadowSeed, burstSeed, DRIFT_SECONDS,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime, ring } from './sound.svelte'
-  import { familyOf } from './species'
+  import { SPECIES, familyOf, speciesIn } from './species'
   import type { News, Plant } from './garden'
   import type { FamilyId } from './species'
   import { game, news, refresh, replaceWithSeed, stopPulling, ui, view } from './store.svelte'
   import ReplaceAsk from './ReplaceAsk.svelte'
+  import WishAsk from './WishAsk.svelte'
   import { LINGER, RAIN_SECONDS, SUN_WIDE } from './skills'
   import { dotFor, pixel } from './dot.svelte'
 
@@ -132,18 +133,40 @@
     }
     refresh()
   }
-  /** Letting go of a seed: dragged, it is put down where the cursor is; only clicked, it bursts into pollen (a new family's from the meadow is planted by the hive). */
+  /** Letting go of a seed: dragged, it is put down where the cursor is; only clicked, it roots on the nearest free patch. */
+  const patchOf = (x: number, y: number) => Math.max(0, Math.min(SIDE - 1, Math.floor(y))) * SIDE + Math.max(0, Math.min(SIDE - 1, Math.floor(x)))
+  /** The flowers a free patch can be kept for: one per family in the garden, as its next bud will grow it. */
+  function wishKinds() {
+    const families = [...new Set(game.plots.flatMap((p) => (p ? [familyOf(p.species)] : [])))]
+    return families.map((family) => {
+      const species = shownKind(family)
+      return { family, species, name: SPECIES.find((x) => x.id === species)!.name }
+    })
+  }
+  /** A family's next flower as the player knows it: the newest found, while the one to come is still a secret. */
+  function shownKind(family: FamilyId) {
+    const next = kindOf(game, family)
+    return game.codex.includes(next) ? next : (speciesIn(family).filter((x) => game.codex.includes(x.id)).at(-1)?.id ?? next)
+  }
+  function pickWish(family: FamilyId | null) {
+    if (wish(game, ui.wishing, family)) chime(family ? 'plant' : 'close')
+    ui.wishing = -1
+    refresh()
+  }
+
   function up() {
     if (!ui.carrying || ui.replacing) return
     if (dragged) return drop()
     const id = ui.carrying
     const seed = game.drifts.find((d) => d.id === id)
     ui.carrying = 0
-    if (seed?.meadow) {
-      const home = sowNear(game, id, HIVE, news)
-      if (home >= 0) chime('plant')
-      else letGo(game, id)
-    } else if (seed) {
+    // Clicked, it roots on the nearest free patch (a new family's by the hive); with no room it bursts into pollen.
+    const home = seed ? sowNear(game, id, seed.meadow ? HIVE : patchOf(seed.x, seed.y), news) : -1
+    if (home >= 0) {
+      scatter(middle(home).x, middle(home).y, '#ffd0e8', 18)
+      chime('plant')
+    } else if (seed?.meadow) letGo(game, id)
+    else if (seed) {
       const [x, y] = [px(seed.x), px(seed.y)]
       if (burstSeed(game, id)) {
         scatter(x, y, POWER_COLOR[familyOf(seed.species)], 14)
@@ -159,6 +182,12 @@
     const at = ui.hover
     const { x, y } = spot()
     if (ui.replacing || ui.carrying) return
+    // A click anywhere else closes the flower picker.
+    if (ui.wishing >= 0) {
+      ui.wishing = -1
+      refresh()
+      if (at >= 0 && !game.plots[at]) return
+    }
     const free = !ui.paused && ui.moving < 0
     // A new family's seed from the meadow is taken in the hand like a bud's.
     const meadow = free && game.seed?.species && Math.hypot(game.seed.x - x, game.seed.y - y) < 0.6 ? takeMeadowSeed(game) : 0
@@ -186,15 +215,14 @@
       chime('plant')
       return refresh()
     }
-    // A scout home with a gift: a click takes it.
-    const gift = takeGift(game, x, y, Math.random, news)
-    if (gift) {
-      scatter(mouse.x, mouse.y, '#ffc21a', 18)
-      words.push({ text: `+${formatNumber(gift)}`, x: mouse.x, y: mouse.y - 16, life: 1.4, size: 38, color: '#ffd02a' })
-      chime('gift')
+    const caught = catchAt(x, y)
+    // A free patch, clicked without catching anything: choose the flower it keeps for.
+    if (at >= 0 && at !== HIVE && !game.plots[at] && isOpen(game, at) && !caught.length && wishKinds().length) {
+      ui.wishing = at
+      ui.selected = -1
+      chime('open')
       return refresh()
     }
-    const caught = catchAt(x, y)
     // The hive, once the queen lives in it, opens her panel.
     const patch = Math.floor(y) * SIDE + Math.floor(x)
     if (patch === HIVE && queenOf(game) && ui.moving < 0) {
@@ -476,7 +504,16 @@
             if (!still && turn % 1 < 0.45) stamp(iconPaint('queenPeek'), x + (turn < 1 ? -ART : ART), y + ART)
           }
         }
-        if (!p || ui.moving === at || flights.some((f) => f.at === at)) return
+        if (!p) {
+          // A patch kept for a family: its flower to come, faint, breathing.
+          const kept = wishOf(game, at)
+          if (kept && !flights.some((f) => f.at === at)) {
+            const img = faded(flowerPaint(shownKind(kept), 1), still ? 0.4 : 0.32 + 0.1 * Math.sin(t * 2 + at))
+            if (img) stamp(img, middle(at).x, middle(at).y - ART)
+          }
+          return
+        }
+        if (ui.moving === at || flights.some((f) => f.at === at)) return
         const { x, y } = middle(at)
         // A breath of wind crosses the garden now and then: each head nods one pixel over as it passes, and back.
         const passing = (t * 2 - (at % SIDE) - 0.35 * Math.floor(at / SIDE)) % 16
@@ -534,7 +571,8 @@
       const own = ((p.sway * 7) % 1) * 0.6
       const [l, r] = [p.x - lo + out, lo + across - p.x + out]
       const [u, d] = [p.y - lo + out, lo + across - p.y + out]
-      return Math.max(0, Math.min(1, (Math.min(l, r) - 0.06 - own) / 0.45, (Math.min(u, d) - 0.06) / 0.3))
+      // Over the top it fades quickly, gone a third of a patch past the edge.
+      return Math.max(0, Math.min(1, (Math.min(l, r) - 0.06 - own) / 0.45, (p.y - lo + 0.33) / 0.25, (d - 0.06) / 0.3))
     }
 
     function air(t: number) {
@@ -602,7 +640,7 @@
       stamp(iconPaint('queen'), x, y, f.left)
     }
 
-    /** The scouts: in the air on their way, and home with a gift, circling the hive in a glow with a trail of sparks. */
+    /** The scouts: in the air on their way, and home, circling the hive in a glow with a trail of sparks as they shower pollen. */
     function scouts(t: number) {
       const kind = beeKind(game)
       game.scouts.forEach((b, k) => {
@@ -886,6 +924,10 @@
   <canvas bind:this={canvas} data-wide={wide} aria-label="Your garden" onpointerdown={down}></canvas>
   <canvas bind:this={paper} class="paper" aria-hidden="true"></canvas>
   </div>
+  {#if ui.wishing >= 0}
+    {@const at = middle(ui.wishing)}
+    <WishAsk kinds={wishKinds()} kept={wishOf(game, ui.wishing)} x={(at.x / SIZE) * 100} y={(at.y / SIZE) * 100} onpick={pickWish} />
+  {/if}
   {#if ui.replacing && game.plots[ui.replacing.at]}
     {@const seed = game.drifts.find((d) => d.id === ui.replacing!.seed)}
     {@const at = middle(ui.replacing.at)}

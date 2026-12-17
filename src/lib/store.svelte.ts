@@ -92,6 +92,7 @@ export function load(text: string | null): Garden | null {
   if (s.version !== 5 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   s.pollinators ??= []
   s.drifts ??= []
+  s.wishes ??= {}
   s.scouts ??= []
   s.powers ??= {}
   s.chimes = []
@@ -180,7 +181,7 @@ function loadOrNew(): Garden {
 export const game: Garden = loadOrNew()
 
 /** What the player points at and has picked, and how often the panels have been refreshed. */
-export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false, /** The drifting seed in the hand, and the flower it may take the place of. */ carrying: 0, replacing: null as { seed: number; at: number } | null })
+export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false, /** The drifting seed in the hand, and the flower it may take the place of. */ carrying: 0, replacing: null as { seed: number; at: number } | null, /** The free patch whose flower is being chosen. */ wishing: -1 })
 
 /** Read the garden in a component: runs again at every refresh. */
 export function view<T>(read: (s: Garden) => T): T {

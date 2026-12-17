@@ -1,12 +1,12 @@
 import { BUD_WAIT, RAIN_SECONDS, SUN_CROSS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
-  HIVE, MOST_PUFFS, CHIME_GAP, HOMING_SECONDS, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, takeGift, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, learn,
-  DRIFT_SECONDS, burstSeed, sow, move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
+  HIVE, MOST_PUFFS, CHIME_GAP, SHOWER_SECONDS, airEdges, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, learn,
+  DRIFT_SECONDS, burstSeed, sow, wish, move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type SpeciesId } from './species'
-import { BURST_SECONDS, PETAL_REACH, POWER_EVERY, CELLS, FINDS, ROLES, type Role, GIFT_SECONDS, WAGGLE, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, withRoots } from './skills'
+import { BURST_SECONDS, PETAL_REACH, POWER_EVERY, CELLS, FINDS, ROLES, type Role, GIFT_SECONDS, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, withRoots } from './skills'
 import { CELL_ICONS } from './skillIcons'
 
 /** The same chances every time. */
@@ -208,6 +208,25 @@ describe('buds', () => {
     const free = s.plots.findIndex((p, i) => !p && isOpen(s, i))
     expect(sow(s, s.drifts[0].id, free)).toBe(true)
     expect(s.plots[free]?.species).toBe('common-daisy')
+  })
+  test("a free patch kept for a family takes its next bud's flower, however the bud opens, and other seeds pass it by", () => {
+    const s = budded({ 8: ['common-daisy', 'common-daisy'], 10: ['red-tulip'] })
+    const free = s.plots.map((p, i) => (!p && isOpen(s, i) ? i : -1)).filter((i) => i >= 0)
+    const far = free.at(-1)!
+    expect(wish(s, far, 'daisy')).toBe(true)
+    expect(wish(s, HIVE, 'daisy')).toBe(false)
+    // Another family's seed never lands there.
+    for (const at of free.slice(0, -1)) s.plots[at] = sprout('red-tulip', 1)
+    s.plots[k(10)]!.bud = 'red-tulip'
+    openBud(s, k(10), [], dice())
+    land(s)
+    expect(s.plots[far]).toBeNull()
+    // The daisy's bud, opening by itself, fills it at once.
+    s.ranks['ripe-buds'] = 1
+    run(s, BUD_WAIT + 0.5)
+    expect(s.plots[far]?.species).toBe('common-daisy')
+    expect(s.wishes[far]).toBeUndefined()
+    expect(s.drifts).toHaveLength(0)
   })
   test('with no free patch a new flower waits in its bud until the garden grows', () => {
     const s = begun()
@@ -532,40 +551,24 @@ describe('pollen', () => {
     s.ranks['long-visit'] = 2
     expect(sitsFor(s)).toBe(20)
   })
-  test('scouts fly off, come home with a gift, and circle the hive until it is taken', () => {
+  test('scouts fly off to the left, and come home to circle the hive in a shower of pollen, the golden finds among it', () => {
     const s = withBees(planted({ 23: 'common-daisy', 25: 'red-tulip' }), { scouts: 1 })
     s.nextWild = 1e9
     s.ranks['scout-gold'] = 1
-    s.ranks['long-dance'] = 1
-    for (let n = 0; n < 1500 && s.scouts[0]?.doing !== 'circle'; n++) step(s, 0.1, dice(n + 1))
     const b = s.scouts[0]
+    for (let n = 0; n < 200 && b.doing !== 'out'; n++) step(s, 0.1, dice(n + 1))
+    expect(b.tx).toBeLessThan(airEdges(s)[0])
+    for (let n = 0; n < 1500 && b.doing !== 'circle'; n++) step(s, 0.1, dice(n + 1))
     expect(b.doing).toBe('circle')
-    // It waits for the player, however long.
-    run(s, 120)
-    expect(b.doing).toBe('circle')
-    expect(takeGift(s, b.x + 2, b.y)).toBe(0)
-    const before = s.pollen
+    s.puffs = []
     const gift = giftOf(s)
     expect(gift).toBeCloseTo(gardenRate(s) * GIFT_SECONDS)
-    expect(takeGift(s, b.x, b.y, dice())).toBeCloseTo(gift)
-    expect(s.pollen - before).toBeCloseTo(gift)
-    expect(s.puffs.filter((p) => p.kind === 'golden')).toHaveLength(FINDS[3])
-    expect(s.shimmer).toBe(WAGGLE[2])
+    for (let n = 0; n < (SHOWER_SECONDS + 0.5) * 10; n++) step(s, 0.1, dice(n + 1))
     expect(b.doing).toBe('home')
-  })
-  test('homing scouts circle once for the player, then carry their gift in themselves', () => {
-    const s = withBees(planted({ 23: 'common-daisy', 25: 'red-tulip' }), { scouts: 1 })
-    s.nextWild = 1e9
-    s.ranks['scout-home'] = 1
-    for (let n = 0; n < 1500 && s.scouts[0]?.doing !== 'circle'; n++) step(s, 0.1, dice(n + 1))
-    const b = s.scouts[0]
-    expect(b.doing).toBe('circle')
-    const before = s.pollen
-    run(s, HOMING_SECONDS - 1)
-    expect(b.doing).toBe('circle')
-    run(s, 2)
-    expect(b.doing).toBe('home')
-    expect(s.pollen - before).toBeGreaterThan(gardenRate(s) * GIFT_SECONDS * 0.9)
+    // No click: it all falls as pollen in the garden, for the hand and the bees.
+    const shower = s.puffs.filter((p) => p.kind === 'bit' || p.kind === 'golden')
+    expect(shower.filter((p) => p.kind === 'golden')).toHaveLength(FINDS[3])
+    expect(shower.length).toBeGreaterThan(20)
     expect(recentRates(s).scouts).toBeGreaterThan(0)
   })
   test('a pollinator boosts its flower, and the garden counts what it adds', () => {
