@@ -5,7 +5,8 @@ import {
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, SPECIES, speciesIn, type SpeciesId } from './species'
-import { CELLS, SKILLS, cell, cellBefore, ranksFromShop, waitsFor } from './skills'
+import { CELLS, FINDS, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor } from './skills'
+import { CELL_ICONS } from './skillIcons'
 
 /** The same chances every time. */
 function dice(seed = 1) {
@@ -362,7 +363,7 @@ describe('pollen', () => {
     run(s, 20)
     for (const b of s.pollinators) expect(b.at).toBe(-1)
   })
-  test('dust keeps the boost, the flowers round it share it, and a loved flower gets more', () => {
+  test('dust keeps the boost, and the flowers round it share it', () => {
     const s = planted({ 23: 'common-daisy', 22: 'red-tulip', 16: 'red-tulip', 15: 'red-tulip' })
     const visited = (ranks: Garden['ranks']) => {
       Object.assign(s.ranks, ranks)
@@ -378,16 +379,16 @@ describe('pollen', () => {
     expect(visited({})).toEqual([1, 1, 1, 1])
     expect(visited({ dust: 1 })).toEqual([2, 1, 1, 1])
     expect(visited({ 'shared-bloom': 1 })).toEqual([2, 1.5, 1.5, 1])
-    expect(visited({ 'shared-bloom': 2 })).toEqual([2, 1.5, 1.5, 1.5])
-    expect(visited({ favourites: 1, 'deep-drink': 2 })).toEqual([4, 2.5, 2.5, 2.5])
-    run(s, 5)
+    expect(visited({ 'shared-bloom': 2 })).toEqual([2, 2, 2, 2])
+    expect(visited({ 'deep-drink': 2 })).toEqual([5, 5, 5, 5])
+    run(s, 20)
     expect(boostOf(s.plots[k(23)]!)).toBe(1)
   })
   test("a scout's dance makes a new kind likelier, never past certain", () => {
     const s = begun()
+    s.ranks['step-daisy'] = 1
+    expect(budsInto(s, 'common-daisy', 4)[0].chance).toBeCloseTo(0.4)
     s.ranks['step-daisy'] = 2
-    expect(budsInto(s, 'common-daisy', 2)[0].chance).toBeCloseTo(0.4)
-    s.ranks['step-daisy'] = 5
     expect(budsInto(s, 'common-daisy', 4)[0].chance).toBeCloseTo(1)
   })
   test('scouts fly off, come back, and dance over a flower that can bud into something new', () => {
@@ -405,7 +406,7 @@ describe('pollen', () => {
     }
     expect(s.plots[k(23)]!.danced).toBe(1)
     expect(s.plots[k(25)]!.danced ?? 0).toBe(0)
-    expect(gold).toBe(2)
+    expect(gold).toBe(FINDS[3])
     // The dance counts for the next bud, and is used up by it.
     const p = s.plots[k(23)]!
     p.fill = budSize(s, p) - 0.5
@@ -431,11 +432,11 @@ describe('pollen', () => {
     expect(hatchedAll(s)).toBe(5)
     s.ranks.brood = 1
     beAway(s, 1e5, dice())
-    expect(hatchedAll(s)).toBe(8)
+    expect(hatchedAll(s)).toBe(12)
     // Her bees join those of the honeycomb, the kinds coming round again.
-    s.ranks.pollinators = 8
+    s.ranks.pollinators = 4
     run(s, 30)
-    expect(s.pollinators).toHaveLength(15)
+    expect(s.pollinators).toHaveLength(19)
   })
   test('a royal gatherer brings home three times as much', () => {
     const home = (royal: boolean) => {
@@ -455,15 +456,14 @@ describe('pollen', () => {
   })
   test('the grand garden is nine patches wide, the hive still in its middle', () => {
     const s = begun()
-    s.ranks.land = 2
-    s.ranks['grand-garden'] = 1
+    s.ranks.land = 3
     expect(s.plots.filter((_, at) => isOpen(s, at))).toHaveLength(80)
     expect(isOpen(s, 0)).toBe(true)
     expect(isOpen(s, HIVE)).toBe(false)
   })
   test('the queen waits for the largest garden', () => {
-    expect(waitsFor({ buds: 1, kinds: 1, land: 2, mix: 1, 'like-daisy': 2 }, new Set(['daisy']), cell('queen-1')!)).toBeNull()
-    expect(waitsFor({ buds: 1, kinds: 1, land: 1, mix: 1, 'like-daisy': 2 }, new Set(['daisy']), cell('queen-1')!)).toBe('Larger garden')
+    expect(waitsFor({ species: 1, land: 2 }, new Set(['daisy']), cell('queen-1')!)).toBeNull()
+    expect(waitsFor({ species: 1, land: 1 }, new Set(['daisy']), cell('queen-1')!)).toBe('Wide garden')
   })
   test('finer bees are worth double, in the hand too', () => {
     const s = begun()
@@ -496,8 +496,8 @@ describe('the honeycomb', () => {
   test('every skill has its cells, each on a spot of its own', () => {
     expect(new Set(CELLS.map((c) => c.at.join())).size).toBe(CELLS.length)
     for (const s of SKILLS) {
-      expect(CELLS.filter((c) => c.skill === s.id), s.id).toHaveLength(s.prices.length)
-      for (let n = 1; n <= s.prices.length; n++) expect(s.effect(n), s.id).not.toMatch(/undefined|NaN/)
+      expect(CELLS.filter((c) => c.skill === s.id), s.id).toHaveLength(s.names.length)
+      for (let n = 1; n <= s.names.length; n++) expect(s.effect(levelOf(s.id, n)), s.id).not.toMatch(/undefined|NaN/)
     }
     for (const c of CELLS) expect(c.from === 'hive' || cell(c.from), c.id).toBeTruthy()
   })
@@ -563,13 +563,13 @@ describe('the honeycomb', () => {
     s.codex = SPECIES.map((x) => x.id)
     s.pollen = Infinity
     for (let open = openCells(s); open.length; open = openCells(s)) for (const c of open) expect(learn(s, c.id)).toBe(true)
-    for (const c of CELLS) expect(s.ranks[c.skill]).toBe(SKILLS.find((x) => x.id === c.skill)!.prices.length)
+    for (const c of CELLS) expect(s.ranks[c.skill]).toBe(SKILLS.find((x) => x.id === c.skill)!.names.length)
     run(s, 60)
     expect(s.pollen).toBe(Infinity)
   })
   test('a garden from the first shop keeps what it bought, each cell with those it grows from', () => {
     const ranks = ranksFromShop({ bees: 9, soil: 22, baskets: 10, gusts: 3, land: 2, 'like-rose': 4 })
-    expect(ranks).toMatchObject({ gatherers: 9, soil: 8, 'dark-soil': 6, baskets: 8, 'big-baskets': 2, gusts: 3, land: 2, 'like-rose': 3, 'like-tulip': 1, 'swift-scent': 1 })
+    expect(ranks).toMatchObject({ gatherers: 5, soil: 2, baskets: 4, gusts: 1, land: 2, 'like-rose': 1, 'like-tulip': 1, 'swift-scent': 1 })
     for (const c of CELLS) if ((ranks[c.skill] ?? 0) >= c.n && c.from !== 'hive') expect(ranks[cell(c.from)!.skill], c.id).toBeGreaterThanOrEqual(cell(c.from)!.n)
     expect(ranksFromShop({})).toEqual({})
   })
@@ -615,7 +615,7 @@ describe('what the skills do', () => {
       return s.puffs.length
     }
     expect(open()).toBe(4)
-    s.ranks['bud-burst'] = 2
+    s.ranks['bud-burst'] = 1
     expect(open()).toBe(9)
   })
   test('morning sun opens buds that wait, but never a new flower', () => {
@@ -673,4 +673,19 @@ test('numbers', () => {
   expect([0, 999, 1000, 12345, 999600, 1.5e9].map(formatNumber)).toEqual(['0', '999', '1.00K', '12.3K', '1.00M', '1.50B'])
   expect([1, 1.25, 12.34].map(formatTimes)).toEqual(['1', '1.25', '12.3'])
   expect([5, 200, 7500].map(formatDuration)).toEqual(['5s', '3m 20s', '2h 5m'])
+})
+
+describe('the comb in four parts', () => {
+  test('every cell has a name and an icon of its own', () => {
+    expect(new Set(CELLS.map((c) => c.name)).size).toBe(CELLS.length)
+    const looks = CELLS.map((c) => (CELL_ICONS[c.id] ? JSON.stringify(CELL_ICONS[c.id]) : c.skill === 'species' ? `bee ${c.n}` : `flower ${cellFlower(c)}`))
+    expect(looks.every((x) => !x.includes('undefined'))).toBe(true)
+    expect(new Set(looks).size).toBe(CELLS.length)
+  })
+  test('each part grows from the hive on its own', () => {
+    for (const c of CELLS) {
+      const before = cell(c.from)
+      if (before) expect(skill(before.skill).section, c.id).toBe(skill(c.skill).section)
+    }
+  })
 })

@@ -1,6 +1,6 @@
 // Sprites for the field's canvas: each drawn once, then stamped as often as needed.
 import { drawFlower, growthStage } from './flowerSprite'
-import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
+import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
 import { sprite, type PixelGrid } from './pixel'
 import type { Puff } from './garden'
 import type { FamilyId, SpeciesId } from './species'
@@ -71,7 +71,7 @@ const BUDS = [
 ]
 export const beePaint = (kind: BeeId, full: boolean) => paint(`bee ${kind} ${full}`, () => GATHERER_SPRITES[kind][full ? 'full' : 'empty'])
 export const pollinatorPaint = (kind: BeeId) => paint(`pollinator ${kind}`, () => BEE_SPRITES[kind])
-export const scoutPaint = () => iconPaint('scout')
+export const scoutPaint = (kind: BeeId) => paint(`scout ${kind}`, () => SCOUT_SPRITES[kind])
 
 /** A family's pollen: its edge and its body. */
 export const POLLEN: Record<FamilyId, [string, string]> = {

@@ -99,7 +99,10 @@ export function load(text: string | null): Garden | null {
     delete (p as { stars?: number }).stars
   }
   // The comb may have been laid out anew since: what was learned keeps its way back to the hive.
-  s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.prices.length)]] : []))))
+  // The grand garden was once an upgrade of its own; now it is the garden's third.
+  const old = s.ranks as Record<string, number | undefined>
+  if (old['grand-garden']) s.ranks.land = 3
+  s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.names.length)]] : []))))
   // Flowers once released pollen and had buds with nothing learned.
   if (before) Object.assign(s.ranks, { pollen: 1, buds: 1 })
   // The garden was once larger: what stood further out moves in.

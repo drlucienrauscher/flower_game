@@ -3,9 +3,9 @@
   import Flower from './Flower.svelte'
   import { formatNumber, formatTimes } from './format'
   import PixelSprite from './PixelSprite.svelte'
-  import { ICONS, BEE_SPRITES } from './icons'
-  import { DANCE, ROLES, skill, type Role } from './skills'
-  import { HIVE, beesOf, broodRoom, eggEvery, hatchedAll, queenOf, bonuses, boostOf, budSize, budsInto, kindsIn, rank, rateOf } from './garden'
+  import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
+  import { DANCE, ROLES, type Role } from './skills'
+  import { HIVE, beeKind, beesOf, broodRoom, eggEvery, hatchedAll, queenOf, bonuses, boostOf, budSize, budsInto, kindsIn, rank, rateOf } from './garden'
   import { pickUp, pull, raise, ui, view } from './store.svelte'
   import { family, familyOf, species, type SpeciesId } from './species'
 
@@ -31,7 +31,10 @@
         })
       : undefined,
   )
-  const ROLE_ICON: Record<Role, typeof ICONS.scout> = { gatherers: ICONS.gatherer, pollinators: BEE_SPRITES.bumblebee, scouts: ICONS.scout }
+  const ROLE_NAMES: Record<Role, string> = { gatherers: 'Gatherer bees', pollinators: 'Pollinators', scouts: 'Scouts' }
+  const kind = $derived(view(beeKind))
+  /** Each role's icon, as the kind of bee the hive keeps. */
+  const roleIcon = (r: Role) => (r === 'gatherers' ? GATHERER_SPRITES[kind].empty : r === 'pollinators' ? BEE_SPRITES[kind] : SCOUT_SPRITES[kind])
   const garden = $derived(view((s) => ({ rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s) })))
 
 </script>
@@ -73,8 +76,8 @@
     </dl>
     <div class="raise">
       {#each ROLES as r (r)}
-        <button class="small" class:chosen={queen.raise === r} title="She raises {skill(r).name.toLowerCase()}" onclick={() => raise(r)}>
-          <PixelSprite grid={ROLE_ICON[r]} scale={2} /><span>{skill(r).name}</span><b>{queen.all[r]}</b>
+        <button class="small" class:chosen={queen.raise === r} title="She raises {ROLE_NAMES[r].toLowerCase()}" onclick={() => raise(r)}>
+          <PixelSprite grid={roleIcon(r)} scale={2} /><span>{ROLE_NAMES[r]}</span><b>{queen.all[r]}</b>
         </button>
       {/each}
     </div>

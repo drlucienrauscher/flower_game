@@ -1,6 +1,6 @@
 // Hand-drawn pixel icons and background tiles.
-import type { BeeId } from './skills'
-import { sprite, toDataUri, type PixelGrid } from './pixel'
+import { BEES, type BeeId } from './skills'
+import { createGrid, sprite, stamp, toDataUri, type PixelGrid } from './pixel'
 
 const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
 
@@ -273,6 +273,18 @@ export const ICONS: Record<string, PixelGrid> = {
     '..OSSSXO....',
     '...OXXO.....',
   ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4', S: '#f08a24', Z: '#ffe680', X: '#c0601a' }),
+  /** A honeybee: slim and long, a striped golden body behind a fuzzy brown middle. */
+  honeybee: sprite([
+    '.......ll.ll...',
+    '......lwwlwwl..',
+    '......lwWlwWl..',
+    '..OOOOOOOOOOkk.',
+    '.OyybyybTtTOkKk',
+    'sOyYbyYbtTtOkek',
+    '.OYYbYYbTTTOkk.',
+    '..OOOOOOOOOO...',
+    '....O..O..O....',
+  ], { O: '#2b1d14', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', T: '#8a5a2a', t: '#c08a44', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
   /** A bumblebee: rounder and fuzzier, with a white-orange tail. */
   bumblebee: sprite([
     '....ll..ll....',
@@ -472,7 +484,7 @@ export function installTiles(root: HTMLElement) {
 
 /** Each bee species' sprite, as drawn on the field and in the hive's Bees tab. */
 export const BEE_SPRITES: Record<BeeId, PixelGrid> = {
-  honeybee: ICONS.bee,
+  honeybee: ICONS.honeybee,
   bumblebee: ICONS.bumblebee,
   'mason-bee': ICONS.masonBee,
   'carpenter-bee': ICONS.carpenterBee,
@@ -528,3 +540,14 @@ export const GATHERER_SPRITES: Record<BeeId, { empty: PixelGrid; full: PixelGrid
     '..fOOOOOf...',
   ], { O: '#0e2a18', f: '#1e4a30', H: '#7ae0a8', F: '#c8ffd8', g: '#2aa86a', G: '#a8f0c0', Y: '#147a48', z: '#e8c040', Z: '#fff080', k: '#123a22', K: '#2a5a3a', e: '#eef8ff', s: '#2a5a3a', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
 }
+
+/** A scout of each species: a gatherer's body, no pollen, its long feelers out ahead. */
+export const SCOUT_SPRITES: Record<BeeId, PixelGrid> = Object.fromEntries(
+  BEES.map((kind) => {
+    const body = GATHERER_SPRITES[kind].empty
+    const g = createGrid(body[0].length, body.length + 2)
+    stamp(g, body, 0, 2)
+    for (const [x, y] of [[9, 4], [9, 3], [9, 2], [9, 1], [8, 0], [10, 4], [11, 3], [11, 2], [11, 1], [11, 0]]) g[y][x] = '#2b1d14'
+    return [kind, g]
+  }),
+) as Record<BeeId, PixelGrid>

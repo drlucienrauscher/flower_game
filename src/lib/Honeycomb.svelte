@@ -11,12 +11,13 @@
   // one rank of a skill, bought once with pollen, and can be bought once the cell it grows from is (a line
   // joins them). Only the cells learned and those within reach show; the rest of the comb stays a surprise. Pointing at a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
-  import Flower from './Flower.svelte'
+  import { drawFlower, growthStage } from './flowerSprite'
+  import type { PixelGrid } from './pixel'
   import { BEE_SPRITES, ICONS } from './icons'
-  import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
+  import { HONEYCOMB, cellIcon } from './skillIcons'
   import { formatNumber } from './format'
-  import { canLearn, missingFor } from './garden'
-  import { BEES, CELLS, cell, cellEffect, isLearned, skill, skillFlower, type Cell, type PlainSkillId } from './skills'
+  import { beeKind, canLearn, missingFor } from './garden'
+  import { BEES, CELLS, cell, cellEffect, cellFlower, isLearned, skill, type Cell } from './skills'
   import { learnCell, view as look } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -32,7 +33,12 @@
     ),
   )
   const pollen = $derived(look((s) => formatNumber(s.pollen)))
-  const iconOf = (c: Cell) => (c.skill === 'species' ? BEE_SPRITES[BEES[c.n]] : SKILL_ICONS[c.skill as PlainSkillId])
+  /** The kind of bee the hive keeps: the cells of the bees that fly show it. */
+  const kind = $derived(look(beeKind))
+  const iconOf = (c: Cell) => {
+    const flower = cellFlower(c)
+    return flower ? drawFlower(flower, growthStage(1)) : c.skill === 'species' ? BEE_SPRITES[BEES[c.n]] : cellIcon(c, kind)!
+  }
   /** The cell under the pointer (or focused): its card shows. */
   let hovered = $state<string | null>(null)
   let viewW = $state(600)
@@ -85,6 +91,8 @@
   const hexPoints = ([cx, cy]: [number, number]) => toPoints(pixelHex(CELL_W, CELL_H), cx - CELL_W / 2, cy - CELL_H / 2)
   const TILE_HEXES = ([[0, 0], [TILE_W, 0], [TILE_W / 2, ROW], [0, TILE_H], [TILE_W, TILE_H]] as [number, number][]).map(hexPoints)
   const origin = place([0, 0])
+  /** Where an icon sits in its cell: in the middle, on the same grid of art pixels as the cell's rim. */
+  const iconSpot = (g: PixelGrid) => `left: ${PX * Math.floor((CELL_W / PX - g[0].length) / 2)}px; top: ${PX * Math.floor((CELL_H / PX - g.length) / 2)}px`
   /** The line from each cell to the one it grows from, along the comb. */
   const LINKS = CELLS.map((c) => [c.from === 'hive' ? origin : spot(cell(c.from)!), ...c.via.map(([q, r]) => place(hexAt(q, r))), spot(c)].map((p) => p.join(',')).join(' '))
 
@@ -99,24 +107,31 @@
   /** Out far enough to see all of it. */
   const leastZoom = $derived(Math.max(0.2, Math.min(1, viewW / (shown[2] - shown[0]), viewH / (shown[3] - shown[1]))))
   const centre = $derived(view.at ?? origin)
-  const zoom = $derived(Math.min(MOST_ZOOM, Math.max(leastZoom, view.zoom)))
+  /**
+   * The zooms the comb steps through: each keeps an art pixel a whole number of screen pixels, so the comb stays
+   * crisp, and the one far out enough to see all of it.
+   */
+  const lowest = $derived(leastZoom >= 1 / PX ? Math.floor(leastZoom * PX) / PX : leastZoom)
+  const levels = $derived([lowest, ...[0.5, 1, 1.5, 2].filter((z) => z > lowest)])
+  const zoom = $derived(Math.min(MOST_ZOOM, Math.max(lowest, view.zoom)))
   /** Keep the middle of the view over the comb. */
   const clampAt = ([x, y]: [number, number]): [number, number] => [Math.min(naturalW, Math.max(0, x)), Math.min(naturalH, Math.max(0, y))]
-  const shift = $derived([viewW / 2 - centre[0] * zoom, viewH / 2 - centre[1] * zoom])
+  const shift = $derived([Math.round(viewW / 2 - centre[0] * zoom), Math.round(viewH / 2 - centre[1] * zoom)])
   const boardMove = $derived(`translate(${shift[0]}px, ${shift[1]}px) scale(${zoom})`)
   /** The paper behind moves and zooms with the comb, so it doesn't stay put under it. */
   const paperMove = $derived(`background-position: ${shift[0]}px ${shift[1]}px; background-size: calc(8 * var(--p) * ${zoom})`)
 
-  /** Zoom by a factor, keeping the comb point under (mx, my) in the view where it is. */
-  function zoomBy(factor: number, mx = viewW / 2, my = viewH / 2) {
-    const z = Math.min(MOST_ZOOM, Math.max(leastZoom, zoom * factor))
+  /** Zoom a level in (or out, -1), keeping the comb point under (mx, my) in the view where it is. */
+  function zoomStep(dir: number, mx = viewW / 2, my = viewH / 2) {
+    const z = dir > 0 ? (levels.find((l) => l > zoom + 1e-6) ?? zoom) : (levels.findLast((l) => l < zoom - 1e-6) ?? zoom)
+    if (z === zoom) return
     const [dx, dy] = [mx - viewW / 2, my - viewH / 2]
     const under: [number, number] = [centre[0] + dx / zoom, centre[1] + dy / zoom]
     view.zoom = z
     view.at = clampAt([under[0] - dx / z, under[1] - dy / z])
   }
   function seeAll() {
-    view.zoom = leastZoom
+    view.zoom = lowest
     view.at = [(shown[0] + shown[2]) / 2, (shown[1] + shown[3]) / 2]
   }
   function seeHive() {
@@ -151,8 +166,12 @@
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()]
       const box = viewport!.getBoundingClientRect()
-      const factor = (pinch.zoom * Math.hypot(a[0] - b[0], a[1] - b[1])) / pinch.dist / zoom
-      zoomBy(factor, (a[0] + b[0]) / 2 - box.left, (a[1] + b[1]) / 2 - box.top)
+      // Fingers apart by a third more (or less) than when the zoom last changed: a level in (or out).
+      const ratio = Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.dist
+      if (ratio > 1.33 || ratio < 0.75) {
+        zoomStep(ratio > 1 ? 1 : -1, (a[0] + b[0]) / 2 - box.left, (a[1] + b[1]) / 2 - box.top)
+        pinch.dist = Math.hypot(a[0] - b[0], a[1] - b[1])
+      }
       dragged = true
       return
     }
@@ -180,13 +199,18 @@
     dragged = false
   }
   // The wheel zooms (not scrolls) the comb: a listener that can stop the page scrolling.
+  let wheeled = 0
   $effect(() => {
     const el = viewport
     if (!el) return
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       const box = el.getBoundingClientRect()
-      zoomBy(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX - box.left, e.clientY - box.top)
+      // A wheel click is a level; a touchpad's small scrolls add up to one.
+      wheeled += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
+      if (Math.abs(wheeled) < 60) return
+      zoomStep(wheeled < 0 ? 1 : -1, e.clientX - box.left, e.clientY - box.top)
+      wheeled = 0
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
@@ -207,8 +231,8 @@
     <h2><PixelSprite grid={HONEYCOMB} scale={2} />The hive's honeycomb</h2>
     <span class="pollen" title="Your pollen"><PixelSprite grid={ICONS.puff} scale={2} /><b>{pollen}</b></span>
     <span class="zoom">
-      <button class="small" onclick={() => zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">−</button>
-      <button class="small" onclick={() => zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">+</button>
+      <button class="small" onclick={() => zoomStep(-1)} aria-label="Zoom out" title="Zoom out">−</button>
+      <button class="small" onclick={() => zoomStep(1)} aria-label="Zoom in" title="Zoom in">+</button>
       <button class="small" onclick={seeAll} title="See the whole comb">All</button>
       <button class="small" onclick={seeHive} title="Back to the hive, at full size">Hive</button>
     </span>
@@ -246,17 +270,17 @@
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
     <div class="cell root learned" title="The hive" style="left: {origin[0] - CELL_W / 2}px; top: {origin[1] - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px">
       <span class="hex">
-        <span class="icon"><PixelSprite grid={ICONS.hive} scale={2} /></span>
+        <span class="icon" style={iconSpot(ICONS.hive)}><PixelSprite grid={ICONS.hive} scale={PX} /></span>
       </span>
     </div>
     {#each CELLS as c, k (c.id)}{#if states[k] !== 'hidden'}
       {@const [x, y] = spot(c)}
-      {@const flower = skillFlower(skill(c.skill))}
+      {@const icon = iconOf(c)}
       {@const [how, saved] = states[k].split(' ')}
       <button
         class="cell {how}"
         style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px; --saved: {saved ?? 0}%"
-        aria-label="{skill(c.skill).name}. {cellEffect(c)}. {how === 'learned' ? 'Learned' : `${formatNumber(c.price)} pollen`}"
+        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? 'Learned' : `${formatNumber(c.price)} pollen`}"
         aria-disabled={how !== 'ready'}
         onmouseenter={() => (hovered = c.id)}
         onmouseleave={() => hovered === c.id && (hovered = null)}
@@ -265,9 +289,7 @@
         onclick={() => learnCell(c.id)}
       >
         <span class="hex">
-          <span class="icon">
-            {#if flower}<span class="flower"><Flower species={flower} scale={1} /></span>{:else}<PixelSprite grid={iconOf(c)} scale={3} />{/if}
-          </span>
+          <span class="icon" style={iconSpot(icon)}><PixelSprite grid={icon} scale={PX} /></span>
         </span>
       </button>
     {/if}{/each}
@@ -281,7 +303,7 @@
         style="left: {x}px; top: {below ? y + CELL_H / 2 + 14 / zoom : y - CELL_H / 2 - 10 / zoom}px; transform: translate(-50%, {below ? '0' : '-100%'}) scale({1 / zoom}); transform-origin: 50% {below ? '0' : '100%'}"
       >
         <div class="head">
-          <b>{skill(c.skill).name}</b>
+          <b>{c.name}</b>
           {#if how !== 'learned'}<span class="price" class:short={how !== 'ready'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(c.price)}</span>{/if}
         </div>
         <p>{cellEffect(c)}</p>
@@ -424,14 +446,9 @@
     background: #efe2c4;
   }
   .icon {
-    position: relative;
+    position: absolute;
     z-index: 2;
     line-height: 0;
-  }
-  .flower {
-    display: inline-block;
-    transform: scale(2);
-    transform-origin: center;
   }
   /* In reach but not yet paid for: faded, its middle filling with honey as your pollen grows towards its price. */
   .cell.saving .hex::before {

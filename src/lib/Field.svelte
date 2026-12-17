@@ -11,7 +11,7 @@
   import { familyOf } from './species'
   import type { Plant } from './garden'
   import { game, news, refresh, stopPulling, ui, view } from './store.svelte'
-  import { LINGER, pollinatorKind } from './skills'
+  import { LINGER } from './skills'
   import { dotFor, pixel } from './dot.svelte'
 
   /** Everything here is measured in units, a hundred to a patch, and drawn on whole art pixels. */
@@ -333,16 +333,18 @@
 
     /** The pollinators: up in the air, or sitting on a flower and rocking a pixel now and then as they drink. */
     function pollinators(t: number) {
+      const img = pollinatorPaint(beeKind(game))
       game.pollinators.forEach((b, k) => {
         if (b.rest > 0) return
         const sway = still ? 0 : b.sits > 0 ? (Math.sin(t * 5 + k * 2) > 0.6 ? ART : 0) : Math.sin(t * 7 + k * 2) * 4
         if (b.royal) glow(px(b.x), px(b.y) + sway, 44, '#ffd02a', 0.3)
-        stamp(pollinatorPaint(pollinatorKind(k)), px(b.x), px(b.y) + sway, b.left)
+        stamp(img, px(b.x), px(b.y) + sway, b.left)
       })
     }
 
     /** The scouts: in the air on their way, and while dancing a figure of eight over a flower, its trail glittering. */
     function scouts(t: number) {
+      const kind = beeKind(game)
       game.scouts.forEach((b, k) => {
         if (b.doing === 'home' || b.doing === 'away') return
         let [x, y, left] = [px(b.x), px(b.y), b.left]
@@ -355,7 +357,7 @@
           }
         }
         const share = b.doing === 'dance' ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
-        const img = faded(scoutPaint(), share)
+        const img = faded(scoutPaint(kind), share)
         if (img && b.royal) glow(x, y, 36, '#ffd02a', 0.3 * share)
         if (img) stamp(img, x, y + (still || b.doing === 'dance' ? 0 : Math.sin(t * 11 + k * 3) * 3), left)
       })

@@ -3,9 +3,9 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BEES, BUD_POP, BURST, BURST_BITS, CELLS, CROSS, DANCE, DANCE_BUDS, DOUBLES, BROOD, EGG_EVERY, FINDS, JELLY, ROYAL, ROYAL_SCENT, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, LANDS, LINGER, LOVED, LOVES, PUFF_EVERY, PULL, PULL_REACH, REST, RUMBLE, RUMBLE_WORTH, SELF_OPEN,
-  SHIMMER, SHARED, SHIMMER_SECONDS, SOILS, SOIL_TIMES, VARIETY, STEP, SWIFT, TRIP, WARMTH, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
-  likeTimes, pollinatorKind, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
+  BEES, BUD_POP, BURST, BURST_BITS, CELLS, CROSS, DANCE, DANCE_BUDS, DOUBLES, BROOD, EGG_EVERY, FINDS, JELLY, ROYAL, ROYAL_SCENT, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, LANDS, LINGER, PUFF_EVERY, PULL, PULL_REACH, REST, RUMBLE, RUMBLE_WORTH, SELF_OPEN,
+  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, STEP, SWIFT, TRIP, WARMTH, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
+  levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
 
 export type Rng = () => number
@@ -191,12 +191,11 @@ export const ringOf = (at: number) => {
   return Math.max(Math.abs(r - (SIDE - 1) / 2), Math.abs(c - (SIDE - 1) / 2))
 }
 
-export const rank = (s: Garden, id: SkillId) => s.ranks[id] ?? 0
-/** How many times the garden has grown. */
-const grown = (s: Garden) => rank(s, 'land') + rank(s, 'grand-garden')
-export const widthOf = (s: Garden) => LANDS[grown(s)]
+/** The level a skill is at: each of its cells brings it further. */
+export const rank = (s: Garden, id: SkillId) => levelOf(id, s.ranks[id] ?? 0)
+export const widthOf = (s: Garden) => LANDS[rank(s, 'land')]
 /** How many patches wide the air over the garden is: what the field shows. Its edges are `airEdges`. */
-export const airWidth = (s: Garden) => [4, 6, 7, 9][grown(s)]
+export const airWidth = (s: Garden) => [4, 6, 7, 9][rank(s, 'land')]
 export const airEdges = (s: Garden): [number, number] => [(SIDE - airWidth(s)) / 2, (SIDE + airWidth(s)) / 2]
 
 /** Whether a patch is part of the garden yet. */
@@ -284,7 +283,7 @@ export function bonuses(s: Garden, at: number): Bonus[] {
 }
 
 /** All the soils together. */
-export const soilTimes = (s: Garden) => SOIL_TIMES ** SOILS.reduce((n, id) => n + rank(s, id), 0)
+export const soilTimes = (s: Garden) => SOIL_TIMES ** rank(s, 'soil')
 /** Pollen a second from a plain flower of a kind, without a place it likes. */
 const plainRate = (s: Garden, id: SpeciesId) => (PUFF / PUFF_EVERY[rank(s, 'busy')]) * valueOf(id) * soilTimes(s) * (1 + DOUBLES[rank(s, 'full-bloom')])
 
@@ -501,7 +500,7 @@ function taken(s: Garden, p: Puff, rng: Rng, news: News[]) {
 /** What a puff from the meadow is worth: it climbs with the garden. */
 export function wildWorth(s: Garden): number {
   const blooms = s.plots.filter((p) => p && p.grown >= 1).length
-  return Math.max(1, (gardenRate(s) / Math.sqrt(blooms || 1)) * 1.3 * wildTimes(rank(s, 'rich-meadow'), rank(s, 'lush-meadow')))
+  return Math.max(1, (gardenRate(s) / Math.sqrt(blooms || 1)) * 1.3 * wildTimes(rank(s, 'rich-meadow')))
 }
 
 /** A puff blows in from the meadow; with the scents, some are swift, some burst and a few shimmer. */
@@ -697,15 +696,13 @@ function flyTo(b: { x: number; y: number; left: boolean }, x: number, y: number,
 /** How long a pollinator sits on a flower, and where: on top of its head, seen from the patch's corner. */
 export const SITS = 10
 const PERCH = { x: 0.5, y: 0.07 }
-const loves = (kind: number, p: Plant) => LOVES[pollinatorKind(kind)].includes(familyOf(p.species))
 
 /** The pollinators: from flower to flower, each where no other is, and home for a moment when there is no other. */
 function flyPollinators(s: Garden, dt: number, rng: Rng) {
   while (s.pollinators.length < beesOf(s, 'pollinators')) s.pollinators.push({ ...DOOR, at: -1, last: -1, sits: 0, rest: rng() * 1.5, left: false, royal: royalDue(s, 'pollinators', s.pollinators) })
   const go = 1.1 * flySpeed(s) * dt
-  const loved = LOVED[rank(s, 'favourites')]
   const inBloom = (at: number) => (s.plots[at]?.grown ?? 0) >= 1
-  s.pollinators.forEach((b, kind) => {
+  s.pollinators.forEach((b) => {
     if (b.rest > 0) {
       b.rest -= dt
       return
@@ -715,7 +712,7 @@ function flyPollinators(s: Garden, dt: number, rng: Rng) {
       let best = 0
       s.plots.forEach((p, at) => {
         if (!p || p.grown < 1 || at === b.last || s.pollinators.some((o) => o.at === at)) return
-        const want = ((0.5 + rng()) * (boostOf(p) > 1 ? 0.3 : 1) * (loved > 1 && loves(kind, p) ? 2 : 1)) / (0.6 + Math.hypot(at % SIDE + PERCH.x - b.x, Math.floor(at / SIDE) + PERCH.y - b.y))
+        const want = ((0.5 + rng()) * (boostOf(p) > 1 ? 0.3 : 1)) / (0.6 + Math.hypot(at % SIDE + PERCH.x - b.x, Math.floor(at / SIDE) + PERCH.y - b.y))
         if (want > best) [best, b.at] = [want, at]
       })
     }
@@ -726,7 +723,7 @@ function flyPollinators(s: Garden, dt: number, rng: Rng) {
     const [r, c] = rowCol(b.at)
     if (!flyTo(b, c + PERCH.x, r + PERCH.y, go)) return
     b.sits = (b.sits || SITS) - dt
-    const lift = (DRINK[rank(s, 'deep-drink')] - 1) * (loves(kind, s.plots[b.at]!) ? loved : 1) * (b.royal ? ROYAL : 1)
+    const lift = (DRINK[rank(s, 'deep-drink')] - 1) * (b.royal ? ROYAL : 1)
     raise(s, s.plots[b.at], lift, dt)
     const share = SHARED[rank(s, 'shared-bloom')]
     if (share) for (const i of rank(s, 'shared-bloom') > 1 ? around(b.at) : beside(b.at)) raise(s, s.plots[i], lift * share, dt)
@@ -796,7 +793,7 @@ function bringGold(s: Garden, b: Scout, rng: Rng) {
 function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
   while (s.bees.length < beesOf(s, 'gatherers')) s.bees.push({ ...DOOR, full: 0, load: 0, to: 0, rest: rng() * 1.5, left: false, royal: royalDue(s, 'gatherers', s.bees) })
   const speed = 1.7 * flySpeed(s)
-  const basket = basketOf(rank(s, 'baskets'), rank(s, 'big-baskets'))
+  const basket = basketOf(rank(s, 'baskets'))
   const broom = WIDE_SWEEP[rank(s, 'wide-sweep')]
   const [lo, hi] = airEdges(s)
   const times = hiveTimes(s)

@@ -1,8 +1,8 @@
-// A pixel icon for each skill of the honeycomb. New bees shows the bee of its cell, and a family's own skill
-// its first flower (see Honeycomb.svelte).
-import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
-import { sprite, type PixelGrid } from './pixel'
-import type { PlainSkillId } from './skills'
+// A pixel icon for each cell of the honeycomb, every one its own. New bees shows the bee of its cell, and a family's cells
+// its flowers (see Honeycomb.svelte).
+import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
+import { createGrid, sprite, stamp, type PixelGrid } from './pixel'
+import { CELLS, type BeeId, type Cell, type PlainSkillId } from './skills'
 
 const INK = '#2b1d14'
 
@@ -30,10 +30,8 @@ const soil = (leaf: string, dark: string, light: string) => sprite([
   '.kkkkkkkkk.',
 ], { k: INK, g: leaf, b: dark, B: light })
 
-export const SKILL_ICONS: Record<PlainSkillId, PixelGrid> = {
-  gatherers: GATHERER_SPRITES.honeybee.full,
-  pollinators: BEE_SPRITES.bumblebee,
-  scouts: ICONS.scout,
+/** The icons drawn first, one for each skill as it was; the cells pick theirs below. */
+const OLD = {
   queen: ICONS.queen,
   brood: sprite([
     '..kkk.kkk..',
@@ -148,18 +146,6 @@ export const SKILL_ICONS: Record<PlainSkillId, PixelGrid> = {
     '....pYp....',
     '....ppp....',
   ], { p: '#e86a98', Y: '#ffe070', y: '#f0b020', W: '#fff2a0' }),
-  favourites: sprite([
-    '..kkk.kkk..',
-    '.krrrkrrrk.',
-    'krRRrrrrrrk',
-    'krRrryyrrrk',
-    'krrryWWyrrk',
-    '.krryWWyrk.',
-    '..krryyrk..',
-    '...krrrk...',
-    '....krk....',
-    '.....k.....',
-  ], { k: '#5a1020', r: '#e04a5a', R: '#ffb0b0', y: '#f0b020', W: '#fff2a0' }),
   baskets: sprite([
     '...kkkkk...',
     '..k.y.y.k..',
@@ -546,4 +532,527 @@ export const SKILL_ICONS: Record<PlainSkillId, PixelGrid> = {
     '.b.....y.',
     '.b.....y.',
   ], { w: '#f4f0e0', r: '#d8402a', b: '#3a6ad0', y: '#e8a820' }),
+}
+
+// --- One icon for every cell ---
+
+/** A sprite whose rows may be uneven: the short ones are filled out with clear pixels. */
+const art = (rows: string[], palette: Record<string, string>) => {
+  const w = Math.max(...rows.map((r) => r.length))
+  return sprite(rows.map((r) => r.padEnd(w, '.')), palette)
+}
+/** Small sprites put together on a clear grid: a group of bees, round a flower or a dance. */
+const group = (w: number, h: number, parts: [PixelGrid, number, number][]) => {
+  const g = createGrid(w, h)
+  for (const [p, x, y] of parts) stamp(g, p, x, y)
+  return g
+}
+const at = (p: PixelGrid, spots: number[][]): [PixelGrid, number, number][] => spots.map(([x, y]) => [p, x, y])
+
+/** Each kind of bee's colours, small: its body, its stripes and a touch of its own. */
+const BEE_COLOURS: Record<BeeId, Record<string, string>> = {
+  honeybee: { y: '#f6c430', k: INK, r: '#f6c430' },
+  bumblebee: { y: '#f6c430', k: INK, r: '#f08a3c' },
+  'mason-bee': { y: '#8ab0e0', k: '#22385a', r: '#3a5a8a' },
+  'carpenter-bee': { y: '#8a7ab0', k: '#1a1424', r: '#2a2238' },
+  'orchid-bee': { y: '#2aa86a', k: '#0e2a18', r: '#e8c040' },
+}
+const BLOSSOM = art(['.p.p.', 'ppYpp', '.p.p.', '..g..', '..g..'], { p: '#e86a98', Y: '#ffe070', g: '#4a9a3a' })
+const LOOPS = (w: number) => art(Array.from({ length: 3 }, (_, y) => Array.from({ length: w }, (_, x) => ((x + (y === 1 ? 2 : 0)) % 4 === 1 ? 'o' : '.')).join('')), { o: '#f08a3c' })
+
+const SCENT = (palette: Record<string, string>) => art([
+  '.a...a...a.',
+  'a...a...a..',
+  '.b...b...b.',
+  '..a...a...a',
+  '.a...a...a.',
+  'a...a...a..',
+  '.b...b...b.',
+], palette)
+
+const BASKET = (palette: Record<string, string>, rows: string[]) => art(rows, { k: '#4a2e14', ...palette })
+
+const STAR = art(['..k..', '.kyk.', 'kyWyk', '.kyk.', '..k..'], { k: '#8a5a10', y: '#f6c430', W: '#ffffff' })
+
+/** The cells of the bees that fly, drawn as the kind of bee the hive keeps: alone, then in groups. */
+function beeGroups(kind: BeeId) {
+  const c = { ...BEE_COLOURS[kind], w: '#eef8ff' }
+  const mini = art(['.ww.', 'kyrk', '.yk.'], c)
+  const tiny = art(['.w.', 'ryk'], c)
+  return {
+    gatherers: [
+      GATHERER_SPRITES[kind].full,
+      group(11, 8, at(mini, [[1, 1], [6, 4]])),
+      group(11, 8, at(mini, [[0, 4], [4, 0], [7, 4]])),
+      group(12, 9, at(mini, [[0, 0], [8, 0], [4, 3], [0, 6], [8, 6]])),
+      group(11, 9, at(tiny, [[0, 0], [4, 0], [8, 0], [2, 3], [6, 3], [0, 6], [4, 6], [8, 6]])),
+      group(13, 11, at(tiny, [[2, 0], [6, 0], [10, 0], [0, 2], [4, 2], [8, 2], [2, 4], [6, 4], [10, 4], [0, 6], [4, 6], [8, 6], [2, 8], [6, 8]])),
+    ],
+    pollinators: [
+      BEE_SPRITES[kind],
+      group(11, 9, [[BLOSSOM, 3, 3], ...at(mini, [[0, 0], [7, 1]])]),
+      group(13, 10, [[BLOSSOM, 4, 3], ...at(mini, [[0, 0], [9, 0], [0, 6], [9, 6]])]),
+      group(13, 11, [[BLOSSOM, 4, 3], ...at(tiny, [[1, 0], [5, 0], [9, 0], [0, 4], [10, 4], [1, 8], [5, 9], [9, 8]])]),
+    ],
+    scouts: [
+      SCOUT_SPRITES[kind],
+      group(12, 8, [[LOOPS(12), 0, 5], ...at(mini, [[1, 0], [7, 1]])]),
+      group(13, 9, [[LOOPS(13), 0, 6], ...at(mini, [[0, 0], [5, 2], [9, 0]])]),
+    ],
+  }
+}
+const BEE_GROUPS = new Map<BeeId, ReturnType<typeof beeGroups>>()
+
+const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
+  // Flowers
+  pollen: [OLD.pollen],
+  buds: [OLD.buds],
+  'eager-buds': [
+    OLD['eager-buds'],
+    art([
+      '...kkkk....',
+      '..kppppk...',
+      '.kpPPpppk..',
+      'kpPPpppppk.',
+      'kpPppppppk.',
+      'kgpppppppk.',
+      '.kgppppgk..',
+      '..kggggk...',
+      '....gg.....',
+      '...gggg....',
+    ], { k: INK, p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
+    art([
+      '.y......kk.',
+      'yWy....kppk',
+      '.y..y.kpPpk',
+      '...yWy.kPpk',
+      '.y..y..kpgk',
+      'yWy....kggk',
+      '.y......kg.',
+      '........g..',
+      '.......gg..',
+    ], { k: INK, p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a', y: '#ffd860', W: '#fffbe0' }),
+  ],
+  'bud-burst': [
+    OLD['bud-burst'],
+    art([
+      'y....y....y',
+      '.y...y...y.',
+      '...pp.pp...',
+      '..pP.y.Pp..',
+      'yy.pyWyp.yy',
+      '...gpypg...',
+      '....ggg....',
+      '.y...g...y.',
+      'y...gg....y',
+    ], { p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a', y: '#ffd860', W: '#fffbe0' }),
+  ],
+  'self-open': [
+    OLD['self-open'],
+    art([
+      '...y.o.y...',
+      '..y.ooo.y..',
+      '...oOOOo...',
+      'y.oOOWOOo.y',
+      '...oOOOo...',
+      '..y.ooo.y..',
+      '...y.o.y...',
+      '.pp.....pp.',
+      'pPPp.p.pPPp',
+      '.pp.pPp.pp.',
+      '...ggggg...',
+    ], { o: '#f0a020', O: '#ffe070', W: '#ffffff', y: '#ffd860', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
+  ],
+  soil: [OLD.soil, OLD['dark-soil'], OLD['deep-soil'], OLD['fire-soil'], OLD['old-soil']],
+  land: [
+    OLD.land,
+    art([
+      'kk........kk',
+      'k..gggggg..k',
+      '..gGggggGg..',
+      '.gggrggbggg.',
+      '.gGrYrgggGg.',
+      '.gggrgggrgg.',
+      '.ggggggrYrg.',
+      '.gGgbgggrGg.',
+      '..gggggggg..',
+      'k..gggggg..k',
+      'kk........kk',
+    ], { k: INK, g: '#6ab04a', G: '#a0d870', r: '#e85a7a', b: '#6a8ae8', Y: '#ffe070' }),
+    OLD['grand-garden'],
+  ],
+  sprouts: [
+    OLD.sprouts,
+    art([
+      '.G...G...G.',
+      'GgG.GgG.GgG',
+      '.k...k...k.',
+      '.k.G.k.G.k.',
+      '.kGgGkGgGk.',
+      '.k.k.k.k.k.',
+      'bbbbbbbbbbb',
+      '.bbbbbbbbb.',
+    ], { g: '#4caa3c', G: '#8ad060', k: '#2e6a24', b: '#8a5a32' }),
+  ],
+  busy: [
+    OLD.busy,
+    art([
+      'y.y..y..y.y',
+      '.yWy.y.yWy.',
+      'y.y.yWy.y.y',
+      '..y..y..y..',
+      '...ppPpp...',
+      '..pPPYPPp..',
+      '...ppPpp...',
+      '.....k.....',
+      '..gg.k.gg..',
+      '...gkkkg...',
+    ], { y: '#f0b020', W: '#fff2a0', p: '#d05a98', P: '#ffc0e0', Y: '#ffd640', k: '#2e6a24', g: '#5ab040' }),
+  ],
+  'full-bloom': [
+    OLD['full-bloom'],
+    art([
+      '.pp.pp.......',
+      'pPPpPPp.vv.vv',
+      'pPrrrPpvVVvVV',
+      '.prYrp.vVrrrV',
+      'pPrrrPpvrYYYr',
+      'pPPpPPp.rYYYr',
+      '.pp.pp..vrrrV',
+      '.......vVVvVV',
+      '........vv.vv',
+    ], { p: '#c83a7a', P: '#ff9ac4', r: '#e8608a', Y: '#ffe070', v: '#7a3ac8', V: '#c8a0ff' }),
+  ],
+  kinds: [
+    OLD.kinds,
+    art([
+      '.bb..yy..rr.',
+      'bbbb.yy.rrrr',
+      '.bb.cccc.rr.',
+      '....cccc....',
+      '.pp.cccc.oo.',
+      'pppp.ww.oooo',
+      '.pp..ww..oo.',
+    ], { b: '#3a6ad0', y: '#f0b020', r: '#d8402a', p: '#c060d0', o: '#f08a20', c: '#fff6dc', w: '#f4f0e0' }),
+    art([
+      '.r...y...b.',
+      'rYr.yWy.bYb',
+      '.r...y...b.',
+      '.p...o...w.',
+      'pYp.oYo.wYw',
+      '.p...o...w.',
+      '.v...g...c.',
+      'vYv.gYg.cYc',
+      '.v...g...c.',
+    ], { r: '#d8402a', y: '#f0b020', b: '#3a6ad0', p: '#e86a98', o: '#f08a20', w: '#f4f0e0', v: '#8a50c0', g: '#4caa3c', c: '#4ac0c8', Y: '#ffe070', W: '#ffffff' }),
+  ],
+  mix: [
+    OLD.mix,
+    art([
+      '..w.......',
+      '.www..r...',
+      '..w..rrr..',
+      '..g...r...',
+      'y.g.b.g...',
+      'yyg.bbg.p.',
+      'y.g.b.g.pp',
+      'gggggggggg',
+    ], { w: '#f4f0e0', r: '#d8402a', b: '#3a6ad0', y: '#e8a820', p: '#c060d0', g: '#4a9a3a' }),
+    art([
+      '.r...y...b.',
+      'rRr.yYy.bBb',
+      '.rg..yg.bg.',
+      '..gg.g.gg..',
+      '.g..ggg..g.',
+      'g..g.g.g..g',
+      '.gg..g..gg.',
+    ], { r: '#d8402a', R: '#ff9a7a', y: '#f0b020', Y: '#fff2a0', b: '#3a6ad0', B: '#a0c0ff', g: '#4a9a3a' }),
+  ],
+
+  // Bees
+  ...beeGroups('honeybee'),
+  baskets: [
+    OLD.baskets,
+    OLD['big-baskets'],
+    BASKET({ b: '#8a5a2a', B: '#c08a4a', y: '#f6c430', Y: '#fff2a0' }, [
+      '..kkkkkkk..',
+      '.kyYyyYyyk.',
+      'kkkkkkkkkkk',
+      'kbBbBbBbBbk',
+      'kBbBbBbBbBk',
+      '.kbBbBbBbk.',
+      '.kBbBbBbBk.',
+      '..kbBbBbk..',
+      '..kkkkkkk..',
+    ]),
+    BASKET({ a: '#e0a030', A: '#f6d070', y: '#f6c430', Y: '#fff2a0' }, [
+      '...kkkkk...',
+      '..kyYyYyk..',
+      'kkkkkkkkkkk',
+      'kaAaaAaaAak',
+      '.kAaaAaaAk.',
+      '.kaaAaaAak.',
+      '..kkkkkkk..',
+    ]),
+    BASKET({ g: '#d8a020', G: '#ffd84a', y: '#f6b820', Y: '#fff2a0', W: '#ffffff' }, [
+      'W...yYy...W',
+      '..yYyyyYy..',
+      '.yyyYyyyyy.',
+      'kkkkkkkkkkk',
+      'kgGgGgGgGgk',
+      '.kGWGgGgGk.',
+      '.kgGgGgGgk.',
+      '..kGgGgGk..',
+      '..kkkkkkk..',
+    ]),
+  ],
+  wings: [
+    OLD.wings,
+    art([
+      '.kkkk...kkkk.',
+      'kwwwwk.kwwwwk',
+      'kwWWwwkwwWWwk',
+      'kwwWWwkwWWwwk',
+      '.kwwwwkwwwwk.',
+      '..kkwwkwwkk..',
+      '....kkokk....',
+      '.....o.o.....',
+    ], { k: '#5a8aa8', w: '#eef8ff', W: '#b8dcf0', o: INK }),
+    art([
+      'b..kkk...kkk.',
+      '..kwwwk.kwwwk',
+      'bbkwWwwkwwWwk',
+      '...kwwWkWwwk.',
+      'b...kwwkwwk..',
+      '.....kkokk...',
+      '......o.o....',
+    ], { k: '#5a8aa8', w: '#eef8ff', W: '#b8dcf0', o: INK, b: '#9ac0d8' }),
+    art([
+      '.kkk...kkk..Y',
+      'kwwwk.kwwwkY.',
+      'kwWwwkwwWwYY.',
+      '.kwwWkWwwk.Y.',
+      '..kwwkwwk.Y..',
+      '...kkokk.....',
+      '....o.o......',
+    ], { k: '#5a8aa8', w: '#eef8ff', W: '#b8dcf0', o: INK, Y: '#ffe040' }),
+  ],
+  rest: [OLD.rest],
+  'wide-sweep': [OLD['wide-sweep']],
+  dust: [OLD.dust],
+  'deep-drink': [
+    OLD['deep-drink'],
+    art([
+      '..y.....y..',
+      '.yYy...yYy.',
+      '..y.kkk.y..',
+      '...kYYyk...',
+      '.kkk.k.kkk.',
+      'kPPpkykpPPk',
+      'kPpppypppPk',
+      '.kpppypppk.',
+      '..kkpppkk..',
+      '...y.k.y...',
+      '..yYy.yYy..',
+    ], { k: '#5a2048', P: '#ffc0e0', p: '#e070a8', Y: '#fff2a0', y: '#f0b020' }),
+  ],
+  'shared-bloom': [
+    OLD['shared-bloom'],
+    art([
+      'ppp.ppp.ppp',
+      'pYp.pYp.pYp',
+      'ppp.ppp.ppp',
+      '.y...y...y.',
+      'ppp.yyy.ppp',
+      'pYpyyWyypYp',
+      'ppp.yyy.ppp',
+      '.y...y...y.',
+      'ppp.ppp.ppp',
+      'pYp.pYp.pYp',
+      'ppp.ppp.ppp',
+    ], { p: '#e86a98', Y: '#ffe070', y: '#f0b020', W: '#fff2a0' }),
+  ],
+  'scout-trips': [OLD['scout-trips']],
+  'scout-dance': [
+    OLD['scout-dance'],
+    art([
+      '.yy..rr..yy.',
+      'y..yr..ry..y',
+      'y...yWWy...y',
+      'y..yr..ry..y',
+      '.yy..rr..yy.',
+    ], { y: '#f08a3c', r: '#e04a6a', W: '#fff2a0' }),
+  ],
+  'long-dance': [OLD['long-dance']],
+  'scout-gold': [OLD['scout-gold']],
+  queen: [OLD.queen],
+  brood: [
+    OLD.brood,
+    art([
+      '.kkk.kkk.kkk.',
+      'kWeWkWWWkWeWk',
+      'kWWWkWeWkWWWk',
+      '.kkkWkkkWkkk.',
+      '..kWeWkWWWk..',
+      '..kWWWkWeWk..',
+      '...kkk.kkk...',
+    ], { k: '#8a5a10', W: '#f6c430', e: '#fffbe8' }),
+  ],
+  'royal-scent': [OLD['royal-scent']],
+  'royal-jelly': [OLD['royal-jelly']],
+
+  // Wild pollen
+  'sweet-scent': [
+    OLD['sweet-scent'],
+    SCENT({ a: '#f0b020', b: '#fff2a0' }),
+    art([
+      'p.p.p.p.p.p',
+      '.P.P.P.P.P.',
+      'p.v.p.v.p.v',
+      '.P.P.P.P.P.',
+      'v.p.v.p.v.p',
+      '.P.P.P.P.P.',
+      'p.p.p.p.p.p',
+    ], { p: '#d0609a', P: '#f4a8cc', v: '#8a50c0' }),
+  ],
+  linger: [OLD.linger],
+  'rich-meadow': [
+    OLD['rich-meadow'],
+    OLD['lush-meadow'],
+    art([
+      '.r...b...y.',
+      'rYr.bWb.yWy',
+      '.r...b...y.',
+      '.g.k.g.k.g.',
+      'kgkgkgkgkgk',
+      'kGgGgGgGgGk',
+      '.kgGgGgGgk.',
+      '..kkkkkkk..',
+    ], { k: '#2e4a1e', g: '#5aa040', G: '#8ad060', r: '#e85a7a', b: '#6a8ae8', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
+    art([
+      'Y.y.Y.y.Y.y',
+      'y.Y.y.Y.y.Y',
+      'a.a.a.a.a.a',
+      'a.a.a.a.a.a',
+      'aAa.aAa.aAa',
+      'aAaAaAaAaAa',
+      '.kkkkkkkkk.',
+    ], { a: '#b89a40', A: '#e8d080', Y: '#fff2a0', y: '#f6c430', k: '#4a3a1e' }),
+  ],
+  'golden-scent': [OLD['golden-scent'], group(13, 10, [[OLD['golden-scent'], 0, 3], [STAR, 8, 0]])],
+  'pure-gold': [
+    OLD['pure-gold'],
+    art([
+      '..Y..y..Y..',
+      '...Y.y.Y...',
+      '....kkk....',
+      'yy.kYWYk.yy',
+      '...kYYYk...',
+      '....kkk....',
+      '...Y.y.Y...',
+      '..Y..y..Y..',
+    ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
+  ],
+  'swift-scent': [OLD['swift-scent']],
+  gusts: [
+    OLD.gusts,
+    art([
+      '...kkkk....',
+      '..kwwwwkk..',
+      '.kwwWwwwwk.',
+      'kwwwwwwwwwk',
+      '.kkkkYkkkk.',
+      '....YY.....',
+      '...YY..y...',
+      '....Y....y.',
+      '...Y..y....',
+    ], { w: '#dfe8f0', W: '#ffffff', k: '#5a6a80', Y: '#ffe040', y: '#f6b820' }),
+  ],
+  'burst-scent': [OLD['burst-scent']],
+  'big-bursts': [OLD['big-bursts']],
+  shimmer: [OLD.shimmer],
+  'long-shimmer': [OLD['long-shimmer']],
+
+  // The hive
+  'warm-hive': [OLD['warm-hive']],
+  warmer: [
+    OLD.warmer,
+    art([
+      'o...o...o',
+      '..kkkkk..',
+      '.kyYyyyk.',
+      'okkkkkkko',
+      '.kyyyyyk.',
+      '.kkkkkkk.',
+      'okyykyyko',
+      '.kkkkkkk.',
+    ], { o: '#ffb040', k: '#8a5a10', y: '#f6c430', Y: '#fff2a0' }),
+  ],
+  'warm-reach': [
+    OLD['warm-reach'],
+    art([
+      'o...o...o...o',
+      '.o...o...o...',
+      'o...o...o...o',
+      '.o...o...o...',
+      'o...o...o...o',
+      'gGgGgGgGgGgGg',
+    ], { o: '#f08a24', g: '#6a9a3a', G: '#8ac060' }),
+  ],
+  'hive-pull': [
+    OLD['hive-pull'],
+    art([
+      '..kkkkkkk..',
+      '.k.......k.',
+      'k..kkkkk..k',
+      'k.k.....k.k',
+      'k.k.yYy.k.k',
+      'k.k.YWY.k.k',
+      'k.k.yYy.k.k',
+      'k.k.....k.k',
+      'k..kkkkk..k',
+      '.k.......k.',
+      '..kkkkkkk..',
+    ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
+  ],
+  'pull-strength': [
+    OLD['pull-strength'],
+    art([
+      '.....kkk.....',
+      '....k...k....',
+      '....k...k....',
+      '..kkkkkkkkk..',
+      '.kdddddddddk.',
+      '.kdDdddddddk.',
+      'kdDdddddddddk',
+      'kdddddddddddk',
+      'kdddddddddddk',
+      'kkkkkkkkkkkkk',
+    ], { k: '#2b1d14', d: '#5a4a40', D: '#9a8a7a' }),
+  ],
+  rumble: [
+    OLD.rumble,
+    art([
+      '....ooo..Y.',
+      '...oyyyo.YY',
+      'k.oooooooY.',
+      '.koyyyyyok.',
+      'Y.oooooook.',
+      'YYoyykyyok.',
+      '.Yooooooo.k',
+    ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e', Y: '#ffe040' }),
+  ],
+  'rumble-worth': [OLD['rumble-worth']],
+  'rumble-reach': [OLD['rumble-reach']],
+}
+
+/** The icon of each cell with one of its own; New bees shows its bee and a family's cells their flowers. */
+export const CELL_ICONS: Record<string, PixelGrid> = Object.fromEntries(
+  CELLS.flatMap((c) => (c.skill in ICONS_OF ? [[c.id, ICONS_OF[c.skill as PlainSkillId][c.n - 1]]] : [])),
+)
+/** A cell's icon as the garden stands: the bees that fly show as the kind of bee the hive keeps. */
+export function cellIcon(c: Cell, kind: BeeId): PixelGrid | undefined {
+  if (c.skill !== 'gatherers' && c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
+  if (!BEE_GROUPS.has(kind)) BEE_GROUPS.set(kind, beeGroups(kind))
+  return BEE_GROUPS.get(kind)![c.skill][c.n - 1]
 }
