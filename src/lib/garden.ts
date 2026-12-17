@@ -3,7 +3,7 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROLES, ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, SELF_OPEN,
+  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, SELF_OPEN,
   SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
   levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
@@ -260,12 +260,6 @@ export function kindsIn(s: Garden): number {
 export function bonuses(s: Garden, at: number): Bonus[] {
   const me = s.plots[at]
   if (!me) return []
-  const fam = familyOf(me.species)
-  const [r, c] = rowCol(at)
-  const famAt = (i: number) => {
-    const id = bloom(s, i)
-    return id && familyOf(id)
-  }
   const out: Bonus[] = []
   const add = (why: string, extra: number, id: SkillId) => out.push({ why, times: 1 + extra * likeTimes(rank(s, id)) })
 
@@ -349,7 +343,6 @@ function earn(s: Garden, n: number) {
 
 // --- New flowers ---
 
-export const allFound = (s: Garden) => s.codex.length >= SPECIES.length
 /** The next kind in a flower's family, if it has one. */
 export const nextKind = (id: SpeciesId): SpeciesId | undefined => {
   const all = speciesIn(familyOf(id))
@@ -369,7 +362,7 @@ export const budSize = (s: Garden, p: Plant) =>
 export const isNewBud = (s: Garden, p: Plant) => !!p.bud && !s.codex.includes(p.bud)
 
 /** Puffs caught from a flower swell its bud; once it is full, what it holds is settled. */
-function swell(s: Garden, at: number, puffs: number, rng: Rng) {
+function swell(s: Garden, at: number, puffs: number) {
   const p = s.plots[at]
   if (!p || p.bud || !rank(s, 'buds')) return
   p.fill += puffs
@@ -496,7 +489,7 @@ export function sweep(s: Garden, x: number, y: number, rng: Rng = Math.random, n
 function taken(s: Garden, p: Puff, rng: Rng, news: News[]) {
   const kind = p.kind === 'flower' ? p.from : p.kind === 'bit' ? undefined : p.kind
   if (kind && !s.pollens.includes(kind)) s.pollens.push(kind)
-  if (p.by) swell(s, s.plots.findIndex((x) => x?.id === p.by), 1, rng)
+  if (p.by) swell(s, s.plots.findIndex((x) => x?.id === p.by), 1)
   if (p.kind === 'burst') {
     // It pops into bits, each worth as much as the puff was.
     const many = BURST_BITS[rank(s, 'big-bursts')]
@@ -988,8 +981,6 @@ function flyTo(b: { x: number; y: number; left: boolean }, x: number, y: number,
   return part === 1
 }
 
-/** How long a pollinator sits on a flower, and where: on top of its head, seen from the patch's corner. */
-export const SITS = 10
 /** How long a pollinator stays on each flower. */
 export const sitsFor = (s: Garden) => VISIT[rank(s, 'long-visit')]
 const PERCH = { x: 0.5, y: 0.07 }
@@ -1078,7 +1069,7 @@ function flyScouts(s: Garden, dt: number, rng: Rng) {
   }
 }
 /** What a scout's gift is worth: so many seconds of what the garden's flowers give. */
-export const giftOf = (s: Garden, b: Scout) => gardenRate(s) * GIFT_SECONDS * GIFT[rank(s, 'scout-dance')]
+export const giftOf = (s: Garden) => gardenRate(s) * GIFT_SECONDS * GIFT[rank(s, 'scout-dance')]
 /** Take the gift of a scout circling the hive near (x, y): its pollen, its golden puffs, and with a waggle dance a shimmer. */
 export function takeGift(s: Garden, x: number, y: number, rng: Rng = Math.random, news: News[] = []): number {
   const b = s.scouts.find((b) => b.doing === 'circle' && Math.hypot(b.x - x, b.y - y) < 0.6)
@@ -1087,7 +1078,7 @@ export function takeGift(s: Garden, x: number, y: number, rng: Rng = Math.random
 /** A scout's gift, in: its pollen, its golden puffs, and with a waggle dance a shimmer. */
 function giveGift(s: Garden, b: Scout, rng: Rng, news: News[] = []): number {
   b.circled = 0
-  const gift = giftOf(s, b)
+  const gift = giftOf(s)
   note(s, 'scouts', gift)
   earn(s, gift)
   b.gold = FINDS[rank(s, 'scout-gold')]
@@ -1168,7 +1159,7 @@ function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
 }
 
 /** Time away: the bees went on bringing home what they did, and the buds went on swelling. */
-export function beAway(s: Garden, seconds: number, rng: Rng = Math.random): number {
+export function beAway(s: Garden, seconds: number): number {
   const t = Math.min(MOST_AWAY, Math.max(0, seconds))
   const got = s.income * t
   earn(s, got)
@@ -1176,7 +1167,7 @@ export function beAway(s: Garden, seconds: number, rng: Rng = Math.random): numb
   const share = all ? Math.min(1, s.income / all) : 0
   s.plots.forEach((p, at) => {
     if (!p) return
-    if (p.grown >= 1) swell(s, at, (share * t) / PUFF_EVERY[rank(s, 'busy')], rng)
+    if (p.grown >= 1) swell(s, at, (share * t) / PUFF_EVERY[rank(s, 'busy')])
     p.grown = Math.min(1, p.grown + t / growSeconds(p.species))
   })
   s.puffs = []

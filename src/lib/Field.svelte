@@ -64,6 +64,8 @@
   const BOW = ['#ff6a6a', '#ffa64a', '#ffe060', '#7ad86a', '#6aa8ff', '#a888ff']
   /** When the rainbow showing came out. */
   let rainbowFrom: number | undefined
+  /** Nothing is drawn on the weather layer. */
+  let skyClear = true
 
   const px = (n: number) => EDGE + (n - lo) * PATCH
   const middle = (at: number) => {
@@ -183,8 +185,11 @@
     /** Moves all that stamps and fills sideways, in units: an earthquake's shake. */
     let aside = 0
 
-    /** A filled box on whole art pixels. */
-    const fill = (x: number, y: number, w: number, h: number) => ctx.fillRect(Math.round((x + aside) * ratio), Math.round(y * ratio), Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)))
+    /** A filled box on whole art pixels, on a canvas. */
+    const rect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) =>
+      c.fillRect(Math.round(x * ratio), Math.round(y * ratio), Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)))
+    /** A filled box on whole art pixels in the garden. */
+    const fill = (x: number, y: number, w: number, h: number) => rect(ctx, x + aside, y, w, h)
     /** A sprite round a point, each of its pixels one art pixel. */
     const stamp = (img: HTMLCanvasElement, x: number, y: number, flip = false) => {
       const [left, top] = [Math.round((x + aside) * ratio - img.width / 2), Math.round(y * ratio - img.height / 2)]
@@ -212,8 +217,12 @@
         sky.style.width = `${wide * dot}px`
         sky.style.height = `${high * dot}px`
       }
+      const clear = !w || (w.rain <= 0 && w.rainbow <= 0 && w.sun === undefined)
+      // A clear sky is left alone: wiping an empty layer the size of the screen would still repaint it.
+      if (clear && skyClear) return
       weatherPen.clearRect(0, 0, wide, high)
-      if (!w || (w.rain <= 0 && w.rainbow <= 0 && w.sun === undefined)) return
+      skyClear = clear
+      if (clear) return
       const box = canvas.getBoundingClientRect()
       // Where the garden is on the layer, in its pixels, and a garden unit there.
       const [gx, gy] = [box.left / dot, box.top / dot]
@@ -299,19 +308,31 @@
       fill(x - PATCH / 2 + ART, y - PATCH / 2 + ART, PATCH - 2 * ART, PATCH - 2 * ART)
     }
 
+    /** The open patches change seldom: they are drawn once on a layer of their own. */
+    const patches = document.createElement('canvas')
+    let patchesFor = ''
     function ground() {
-      for (let at = 0; at < SIDE * SIDE; at++) {
-        if (!isOpen(game, at)) continue
-        const { x, y } = middle(at)
-        // Each patch: a breath of light, and its four corners.
-        box(at, '#ffffff12')
-        ctx.fillStyle = '#ffffff30'
-        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          const [cx, cy] = [x + dx * (PATCH / 2 - ART), y + dy * (PATCH / 2 - ART)]
-          fill(Math.min(cx, cx - dx * 3 * ART), Math.min(cy, cy - dy * ART), 3 * ART, ART)
-          fill(Math.min(cx, cx - dx * ART), Math.min(cy, cy - dy * 3 * ART), ART, 3 * ART)
+      let open = `${canvas.width} `
+      for (let at = 0; at < SIDE * SIDE; at++) open += isOpen(game, at) ? 1 : 0
+      if (open !== patchesFor) {
+        patchesFor = open
+        patches.width = patches.height = canvas.width
+        const c = patches.getContext('2d')!
+        for (let at = 0; at < SIDE * SIDE; at++) {
+          if (!isOpen(game, at)) continue
+          const { x, y } = middle(at)
+          // Each patch: a breath of light, and its four corners.
+          c.fillStyle = '#ffffff12'
+          rect(c, x - PATCH / 2 + ART, y - PATCH / 2 + ART, PATCH - 2 * ART, PATCH - 2 * ART)
+          c.fillStyle = '#ffffff30'
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const [cx, cy] = [x + dx * (PATCH / 2 - ART), y + dy * (PATCH / 2 - ART)]
+            rect(c, Math.min(cx, cx - dx * 3 * ART), Math.min(cy, cy - dy * ART), 3 * ART, ART)
+            rect(c, Math.min(cx, cx - dx * ART), Math.min(cy, cy - dy * 3 * ART), ART, 3 * ART)
+          }
         }
       }
+      ctx.drawImage(patches, Math.round(aside * ratio), 0)
       const look = ui.hover >= 0 ? ui.hover : ui.selected
       if (look >= 0) {
         const { x, y } = middle(look)

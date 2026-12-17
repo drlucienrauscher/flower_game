@@ -1,7 +1,7 @@
 // Draws pixel-art flowers. Every family has its own silhouette; every species has its own look on top:
 // colors, size and details. All but the daisies have a head of their own, drawn by hand (flowerHeads.ts).
 import { HEADS } from './flowerHeads'
-import type { FamilyId, SpeciesId } from './species'
+import type { SpeciesId } from './species'
 import { createGrid, mirror, setPixel, sprite, stamp, type PixelGrid } from './pixel'
 
 export const SPRITE_W = 23
@@ -26,12 +26,8 @@ const ORANGE: Ramp = { outline: '#5a2408', shade: '#c85a10', base: '#f08a20', li
 const STAR_PINK: Ramp = { outline: '#5a1030', shade: '#c03a6a', base: '#f06a98', light: '#ffc0d8', accent: '#8a1038' }
 const REGAL: Ramp = { outline: '#4a2a50', shade: '#a880b0', base: '#f6f0f4', light: '#ffffff', accent: '#7a3a80' }
 const LILAC: Ramp = { outline: '#4a2050', shade: '#b07ac0', base: '#e8b8f0', light: '#fff0ff', accent: '#6a2a70' }
-const MOTH: Ramp = { outline: '#5a4a68', shade: '#d4c8dc', base: '#faf6fc', light: '#ffffff', accent: '#a03070' }
-const GREEN_GOLD: Ramp = { outline: '#4a4a10', shade: '#a8a030', base: '#e0d860', light: '#fff8b0', accent: '#6a5a10' }
 const GHOST: Ramp = { outline: '#6a7a80', shade: '#d8e4e8', base: '#f8fcfc', light: '#ffffff', accent: '#9ab0b8' }
 
-const IRIS_BLUE: Ramp = { outline: '#2a2060', shade: '#5a50b0', base: '#8a80e0', light: '#c8c0ff', accent: '' }
-const IRIS_BLACK: Ramp = { outline: '#0a0412', shade: '#1e0c30', base: '#341650', light: '#5a3480', accent: '' }
 const PAINTED: Ramp = { outline: '#7a1858', shade: '#e858a8', base: '#ff8ac8', light: '#ffe0f0', accent: '#9a1868' }
 const CROWN: Ramp = { outline: '#7a5a10', shade: '#f0c030', base: '#ffe870', light: '#ffffff', accent: '#c08010' }
 
@@ -267,21 +263,4 @@ export function drawFlower(id: SpeciesId, stage: GrowthStage = 3): PixelGrid {
 
   cache.set(key, grid)
   return grid
-}
-
-/** Base and outline colors of a species' petals, for swatches outside the sprites. */
-export function speciesSwatch(id: SpeciesId): { base: string; outline: string } {
-  const r = LOOKS[id].ramp
-  return { base: r.base, outline: r.outline }
-}
-
-/** A representative swatch for each family (its wild species). */
-const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
-  daisy: 'crown-daisy', tulip: 'red-tulip', rose: 'dog-rose', iris: 'yellow-flag', lily: 'tiger-lily', bell: 'bluebell',
-}
-export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])
-
-/** The colour of each family's rich pollen on a bee, all easy to tell apart. */
-export const RICH_HUES: Record<FamilyId, string> = {
-  daisy: '#fff27a', tulip: '#f03a3a', rose: '#ff9ad0', lily: '#ff9a2b', bell: '#3fb8ff', iris: '#8a4cf0',
 }

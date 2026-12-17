@@ -1,8 +1,8 @@
 import { RAIN_SECONDS, SUN_CROSS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
-  HIVE, MOST_PUFFS, CHIME_GAP, HOMING_SECONDS, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, takeGift, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, kindsIn, learn,
-  mirrorOf, move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
+  HIVE, MOST_PUFFS, CHIME_GAP, HOMING_SECONDS, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, takeGift, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, learn,
+  move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, speciesIn, type SpeciesId } from './species'
@@ -245,10 +245,10 @@ describe('buds', () => {
   })
   test('time away fills buds as far as the bees were catching', () => {
     const s = begun()
-    beAway(s, 3600, dice())
+    beAway(s, 3600)
     expect(s.plots[HOME]!.bud).toBeUndefined()
     s.income = gardenRate(s)
-    beAway(s, 3600, dice())
+    beAway(s, 3600)
     expect(s.plots[HOME]!.bud).toBe('common-daisy')
   })
 })
@@ -502,7 +502,7 @@ describe('pollen', () => {
     expect(b.doing).toBe('circle')
     expect(takeGift(s, b.x + 2, b.y)).toBe(0)
     const before = s.pollen
-    const gift = giftOf(s, b)
+    const gift = giftOf(s)
     expect(gift).toBeCloseTo(gardenRate(s) * GIFT_SECONDS)
     expect(takeGift(s, b.x, b.y, dice())).toBeCloseTo(gift)
     expect(s.pollen - before).toBeCloseTo(gift)
@@ -655,8 +655,8 @@ describe('pollen', () => {
   test('time away brings what the bees were bringing, up to eight hours', () => {
     const s = begun()
     s.income = 2
-    expect(beAway(s, 100, dice())).toBe(200)
-    expect(beAway(s, 1e9, dice())).toBe(2 * 8 * 3600)
+    expect(beAway(s, 100)).toBe(200)
+    expect(beAway(s, 1e9)).toBe(2 * 8 * 3600)
   })
 })
 

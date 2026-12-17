@@ -108,6 +108,8 @@
     let W = 0
     let H = 0
     let ground: ImageData | null = null
+    /** What is drawn: the ground with every small thing on it, made again each frame in the same place. */
+    let picture: ImageData | undefined
     let built = ''
     let decos: Deco[] = []
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -192,8 +194,9 @@
     /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
     function draw(now: number) {
       if (!ground) return
-      const picture = new ImageData(new Uint8ClampedArray(ground.data), W, H)
+      if (picture?.width !== W || picture.height !== H) picture = new ImageData(W, H)
       const d = picture.data
+      d.set(ground.data)
       const t = still ? 0 : now / 1000
       for (const deco of decos) {
         // Gusts roll across the meadow left to right; between them, now and then a single stir.

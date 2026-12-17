@@ -2,58 +2,7 @@
 import { BEES, type BeeId } from './skills'
 import { createGrid, sprite, stamp, toDataUri, type PixelGrid } from './pixel'
 
-const GOLD = { o: '#6b4a10', y: '#f6d040', l: '#fff2a0', s: '#d09a20' }
-
-
-/** One bird shape, coloured per species: H head, e eye, k beak, B body, W wing, T tail, C belly. */
-const BIRD_SHAPE = [
-  '......oo..',
-  '.....oHHo.',
-  '.....oHeHk',
-  '.oooooHHo.',
-  'oTTBBWWBo.',
-  '.oTBBBBo..',
-  '..oCCCo...',
-  '...o..o...',
-]
-
-/** The bird that visits the feeder. */
-export const BIRD_SPRITE: PixelGrid = sprite(BIRD_SHAPE, { o: '#2b1d14', H: '#8a5a32', e: '#111111', k: '#3a2a1e', B: '#9a6a3c', W: '#6a4422', T: '#6a4422', C: '#e2c79a' })
-
 export const ICONS: Record<string, PixelGrid> = {
-  coin: sprite([
-    '..oooo..',
-    '.olllyo.',
-    'olyyyyso',
-    'olysyyso',
-    'olysyyso',
-    'olyyyyso',
-    '.oyssso.',
-    '..oooo..',
-  ], GOLD),
-  feeder: sprite([
-    '....oo....',
-    '...oRRo...',
-    '..oRRRRo..',
-    '.oRRRRRRo.',
-    'oooooooooo',
-    '.oP....Po.',
-    '.oP....Po.',
-    '.oPyyyyPo.',
-    'oooooooooo',
-    '.oLLLLLLo.',
-    '..oooooo..',
-  ], { o: '#2b1d14', R: '#a0442c', P: '#9a6438', L: '#c08a52', y: '#e8c060' }),
-  honey: sprite([
-    '...oo...',
-    '...oo...',
-    '..oyyo..',
-    '.oylyyo.',
-    'oylyyyyo',
-    'oyyyyydo',
-    '.oyyddo.',
-    '..oooo..',
-  ], { ...GOLD, y: '#f6b830', l: '#ffe7a0', d: '#c87a10' }),
   seed: sprite([
     '...oo...',
     '..obbo..',
@@ -64,38 +13,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '..osso..',
     '...oo...',
   ], { o: '#3a2410', b: '#a8743c', l: '#d8a868', s: '#7a5028' }),
-  can: sprite([
-    '.ooo....',
-    'o...o...',
-    'ommmmo.o',
-    'omlmmmoo',
-    'omlmmmo.',
-    'ommmmo..',
-    'osssso..',
-    '.oooo...',
-  ], { o: '#2a3440', m: '#6a9ac8', l: '#b8dcf8', s: '#3a6088' }),
-  /** Two bars: pause the garden. */
-  pause: sprite([
-    'oooo.oooo',
-    'oyyo.oyyo',
-    'oyyo.oyyo',
-    'oyyo.oyyo',
-    'oyyo.oyyo',
-    'oyyo.oyyo',
-    'oyyo.oyyo',
-    'oooo.oooo',
-  ], { o: '#2b1d14', y: '#f6c430' }),
-  /** A triangle: let the garden run again. */
-  play: sprite([
-    'oo......',
-    'oyoo....',
-    'oyyyoo..',
-    'oyyyyyoo',
-    'oyyyyyoo',
-    'oyyyoo..',
-    'oyoo....',
-    'oo......',
-  ], { o: '#2b1d14', y: '#7ac850' }),
   book: sprite([
     '.ooooooo',
     'orrrrrro',
@@ -160,20 +77,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '.o.o.o.',
   ], { o: '#c070e0', y: '#ffb0f0', w: '#ffffff' }),
   /** A seed drifting on the wind, under its little tuft. */
-  /** A dewdrop on a growing flower (Morning dew). */
-  dew: sprite([
-    '...o...',
-    '..obo..',
-    '..obo..',
-    '.obbbo.',
-    'obwbbbo',
-    'obwbbbo',
-    'obbbbbo',
-    '.ooooo.',
-  ], { o: '#2a6ab0', b: '#7cc8f8', w: '#ffffff' }),
-  // A bee's hearts (thorns.ts): one it has, and one it has lost.
-  life: sprite(['ll.rr', 'lrrrr', 'rrrrd', '.rrd.', '..d..'], { l: '#ff9aa4', r: '#f0304a', d: '#a01838' }),
-  lostLife: sprite(['dd.dd', 'ddddd', 'ddddd', '.ddd.', '..d..'], { d: '#6a5248' }),
   windSeed: sprite([
     '.w.w.w.',
     '..www..',
@@ -183,12 +86,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '.bbbbb.',
     '..bbb..',
   ], { w: '#ffffff', k: '#8a6a4a', b: '#b07a44', B: '#e8c890' }),
-  /** Pollen on a flower no bee has come for yet. */
-  pollen: sprite([
-    'y...y..',
-    '..w...y',
-    '.y..y..',
-  ], { y: '#ffd84a', w: '#fffbe0' }),
   bee: sprite([
     '....ll..ll....',
     '...lwwllwwl...',
@@ -214,18 +111,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '..fOOOOOf...',
     '...O..O.....',
   ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
-  /** A scout bee: slim and quick, in the colours of a summer evening, its long feelers out. */
-  scout: sprite([
-    '.a...a......',
-    '..a.a.ll.l..',
-    '..fOlwwlwWl.',
-    '.fOHBBHBOkk.',
-    'fOHFbbFbOkKk',
-    'sOyybbybOkek',
-    '.fOYbbYbOkk.',
-    '..fOOOOOf...',
-    '...O..O.....',
-  ], { a: '#2b1d14', O: '#2b1d14', f: '#7a3a20', H: '#ffc890', F: '#ffe6c8', y: '#f08a3c', Y: '#c0582a', b: '#2b1d14', B: '#5a2a18', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#a0c8dc', w: '#f4fbff', W: '#d0e8f4' }),
   /** The queen: longer, in deep gold, a crown on her head. */
   queen: sprite([
     '...........P.P.P',
@@ -361,59 +246,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '.oWWWWWWWWWWWWWWWWo.',
     '.oo..............oo.',
   ], { o: '#5a3418', t: '#c89040', s: '#9a6a2c', y: '#f0c860', l: '#fbe39a', d: '#2b1d14', w: '#a8743e', W: '#7a4e28' }),
-  // The doorway of a warm hive, laid over the hive: ember light in a dark frame.
-  hiveDoor: sprite([
-    ...Array(8).fill('....................'),
-    '........oooo........',
-    '.......ooeeoo.......',
-    '.......oeaaeo.......',
-    '.......oeaaeo.......',
-    '.......oeaaeo.......',
-  ], { o: '#5a3418', e: '#d8581c', a: '#f88a24' }),
-  // Its light, breathing over it: a bright heart, and a shine on the straw and the step.
-  hiveGlow: sprite([
-    ...Array(7).fill('....................'),
-    '.......hhhhhh.......',
-    '......hh....hh......',
-    '.....hh..aa..hh.....',
-    '.....hh.awwa.hh.....',
-    '.....hh.awwa.hh.....',
-    '.....hh.wwww.hh.....',
-    '....................',
-    '......HHHHHHHH......',
-    '.......hhhhhh.......',
-    '....................',
-  ], { w: '#fff0a0', a: '#ffc040', h: '#ffa83870', H: '#ffc860a0' }),
-  arrow: sprite([
-    '....o...',
-    '....oo..',
-    'ooooyoo.',
-    'oyyyyyyo',
-    'oyyyyyyo',
-    'ooooyoo.',
-    '....oo..',
-    '....o...',
-  ], { o: '#2b1d14', y: '#ffe066' }),
-  pod: sprite([
-    '...gg...',
-    '..gllg..',
-    '.gllllg.',
-    '.glbblg.',
-    '.gbbbbg.',
-    '.gbbbbg.',
-    '..gbbg..',
-    '...gg...',
-  ], { g: '#2d5a1e', l: '#8fd068', b: '#c89040' }),
-  heart: sprite([
-    '.oo.oo..',
-    'orrorro.',
-    'orlrrro.',
-    'orrrrro.',
-    '.orrro..',
-    '..oro...',
-    '...o....',
-    '........',
-  ], { o: '#5a1020', r: '#e04a5a', l: '#ff9aa0' }),
 }
 
 /** Grass greens, darkest to lightest. */

@@ -33,36 +33,6 @@ const soil = (leaf: string, dark: string, light: string) => sprite([
 /** The icons drawn first, one for each skill as it was; the cells pick theirs below. */
 const OLD = {
   queen: ICONS.queen,
-  brood: sprite([
-    '..kkk.kkk..',
-    '.kWWWkWeWk.',
-    'kWeWWkWWWWk',
-    'kWWWkkkWWk.',
-    '.kkkWWWkk..',
-    '..kWWeWWk..',
-    '..kWWWWWk..',
-    '...kkkkk...',
-  ], { k: '#8a5a10', W: '#f6c430', e: '#fffbe8' }),
-  'royal-scent': sprite([
-    '...p...p...',
-    '..p.p.p.p..',
-    '.p...p...p.',
-    '.....p.....',
-    'k.k.k.k.k..',
-    'kYkYkYkYk..',
-    'kYYYWYYYk..',
-    'kkkkkkkkk..',
-  ], { p: '#c8a0f0', k: '#6a4010', Y: '#ffd02a', W: '#fffbe0' }),
-  'royal-jelly': sprite([
-    '...kkkkk...',
-    '..kWWWWWk..',
-    '.kWwwwwwWk.',
-    'kWwWWwwwwWk',
-    'kWwWwwwwwWk',
-    '.kWwwwwwWk.',
-    '..kWWWWWk..',
-    '...kkkkk...',
-  ], { k: '#8a5a10', W: '#f6c430', w: '#fff6e0' }),
   'scout-trips': sprite([
     '.k.k.k.k...',
     '...........',
@@ -370,81 +340,6 @@ const OLD = {
     '...ggggg...',
     '.....g.....',
   ], { o: '#f0a020', O: '#ffe070', y: '#ffd860', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
-  'warm-hive': sprite([
-    '...y...',
-    '.y.o.y.',
-    '..ooo..',
-    'yoOOOoy',
-    '..ooo..',
-    '.y.o.y.',
-    '...y...',
-  ], { y: '#ffd84a', o: '#f08a24', O: '#ffe680' }),
-  warmer: sprite([
-    '..kkk..',
-    '..kwk..',
-    '..kwk..',
-    '..krk..',
-    '..krk..',
-    '.krrrk.',
-    '.krRrk.',
-    '..kkk..',
-  ], { k: '#5a3a1e', w: '#eef8ff', r: '#d8402a', R: '#ff9a7a' }),
-  'warm-reach': sprite([
-    '.o...o...o.',
-    'o...o...o..',
-    '.o...o...o.',
-    '..o...o...o',
-    '.o...o...o.',
-    'ggggggggggg',
-  ], { o: '#f08a24', g: '#6a9a3a' }),
-  'hive-pull': sprite([
-    '..kkkkk..',
-    '.k.....k.',
-    'k..kkk..k',
-    'k.k...k.k',
-    'k.k.y.k.k',
-    'k.k..kk.k',
-    'k..k....k',
-    '.k..kkkk.',
-    '..k......',
-  ], { k: '#8a5a10', y: '#f6c430' }),
-  'pull-strength': sprite([
-    '....kkk....',
-    '...k...k...',
-    '...k...k...',
-    '..kkkkkkk..',
-    '.kyyyyyyyk.',
-    '.kyYyyyyyk.',
-    'kyYyyyyyyyk',
-    'kyyyyyyyyyk',
-    'kkkkkkkkkkk',
-  ], { k: '#5a3a1e', y: '#b08a5a', Y: '#e6d6b0' }),
-  rumble: sprite([
-    '....ooo....',
-    '...oyyyo...',
-    'k.oooooook.',
-    '.koyyyyyok.',
-    'k.oooooook.',
-    '.koyykyyok.',
-    'k.ooooooo.k',
-  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e' }),
-  'rumble-worth': sprite([
-    '..ooo....',
-    '.oyyyo.k.',
-    'ooooooo..',
-    'oyyyyyo.k',
-    'ooooooo..',
-    '.....YYY.',
-    '....YyyyY',
-    '.....YYY.',
-  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e', Y: '#fff2a0' }),
-  'rumble-reach': sprite([
-    'k.k.....k.k',
-    'k.k.ooo.k.k',
-    'k.k.oyo.k.k',
-    'k.k.ooo.k.k',
-    'ggggggggggg',
-  ], { o: '#8a5a10', y: '#f6c430', k: '#5a3a1e', g: '#6a9a3a' }),
   soil: soil('#5ab040', '#8a5a32', '#b98450'),
   'dark-soil': soil('#4caa3c', '#4a2e1c', '#7a5030'),
   'forest-soil': soil('#2e8a3a', '#2c2418', '#6a8a3c'),
@@ -573,13 +468,6 @@ const SCENT = (palette: Record<string, string>) => art([
 
 const BASKET = (palette: Record<string, string>, rows: string[]) => art(rows, { k: '#4a2e14', ...palette })
 
-/** A cell of comb, and where each sits in a growing cluster: the rows overlap so their walls are shared. */
-const COMB_CELL = art(['.k.', 'kWk', 'kek', '.k.'], { k: '#8a5a10', W: '#f6c430', e: '#ffe070' })
-const COMB_SPOTS = [[2, 1], [3, 1], [2, 2], [2, 0], [1, 1], [3, 2], [3, 0], [1, 2]].map(([c, r]) => [2 * c + (r % 2) - 1, 3 * r])
-const HOURGLASS = art(['kkkkk', '.kyk.', '..k..', '.k.k.', 'kyyyk', 'kkkkk'], { k: '#6a4a30', y: '#f6c430' })
-const MINI_BEE = art(['.ww.', 'kyyk', '.yk.'], { w: '#eef8ff', y: '#f6c430', k: INK })
-const LEAF = art(['g', 'G'], { g: '#7ac050', G: '#4a9a3a' })
-const EGG = art(['.e.', 'eEe', 'eEe', '.e.'], { e: '#d8d0c0', E: '#fffbf0' })
 const WAVE = art(['.yy...yy...y', 'y..y.y..y.y.', '....y....y..'], { y: '#f6c430' })
 const STAR = art(['..k..', '.kyk.', 'kyWyk', '.kyk.', '..k..'], { k: '#8a5a10', y: '#f6c430', W: '#ffffff' })
 
