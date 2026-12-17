@@ -715,6 +715,13 @@ describe('the honeycomb', () => {
     expect(waitsFor(ranks, families, top)).toBeNull()
     for (const end of ends) expect(waitsFor({ ...ranks, [end.skill]: end.n - 1 }, families, top), end.id).toBe(end.name)
   })
+  test('every price reads as exactly what it costs', () => {
+    const UNITS = ['', 'K', 'M', 'B', 'T', 'Q', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'Ud', 'Dd']
+    for (const c of CELLS) {
+      const [, n, unit] = formatNumber(c.price).match(/^([\d.]+)(\D*)$/)!
+      expect(Math.abs(+n * 1000 ** UNITS.indexOf(unit) / c.price - 1), `${c.id} costs ${c.price}, reads ${n}${unit}`).toBeLessThan(1e-9)
+    }
+  })
   test('no cell sits behind a dearer one', () => {
     for (const c of CELLS) if (cellBefore(c)) expect(c.price, c.id).toBeGreaterThanOrEqual(cellBefore(c)!.price)
   })

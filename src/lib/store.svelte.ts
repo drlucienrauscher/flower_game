@@ -181,7 +181,7 @@ function loadOrNew(): Garden {
 export const game: Garden = loadOrNew()
 
 /** What the player points at and has picked, and how often the panels have been refreshed. */
-export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null })
+export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false })
 
 /** Read the garden in a component: runs again at every refresh. */
 export function view<T>(read: (s: Garden) => T): T {
@@ -189,6 +189,12 @@ export function view<T>(read: (s: Garden) => T): T {
   return read(game)
 }
 export const refresh = () => ui.beat++
+/** Stop the garden, or let it run again. */
+export function togglePause() {
+  ui.paused = !ui.paused
+  stopPulling()
+  refresh()
+}
 
 /** What has happened since the field last looked. */
 export const news: News[] = []
@@ -282,7 +288,9 @@ export function startLoop(): () => void {
     frame = requestAnimationFrame(loop)
     const dt = Math.max(0, (now - last) / 1000)
     last = now
-    if (dt > AWAY_AFTER) comeBack(dt)
+    if (ui.paused) {
+      // Time stood still: a pause is never time away.
+    } else if (dt > AWAY_AFTER) comeBack(dt)
     else for (let left = dt; left > 0; left -= 0.1) step(game, Math.min(0.1, left), Math.random, news)
     if ((sinceBeat += dt) >= BEAT) {
       sinceBeat = 0

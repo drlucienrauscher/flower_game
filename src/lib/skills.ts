@@ -306,7 +306,9 @@ function paced(p: number) {
   const at = PACE.findIndex(([a]) => a >= x)
   const k = at < 0 ? PACE.length - 1 : Math.max(1, at)
   const [[a, b], [c, d]] = [PACE[k - 1], PACE[k]]
-  return Number((10 ** (b + ((x - a) * (d - b)) / (c - a))).toPrecision(2))
+  const v = 10 ** (b + ((x - a) * (d - b)) / (c - a))
+  // Whole pollen, and no more digits than are shown: the price read is the price paid.
+  return v < 100 ? Math.max(1, Math.round(v)) : Number(v.toPrecision(2))
 }
 /** A cell's price on its ladder, before it is paced. */
 export const ladderPrice = (id: SkillId, n: number) => skill(id).cellPrices?.[n - 1] ?? skill(id).prices[Math.floor((levelOf(id, n - 1) + 1 + levelOf(id, n)) / 2) - 1]

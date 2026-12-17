@@ -101,6 +101,11 @@
       ui.moving = -1
       return refresh()
     }
+    // Paused, flowers can still be picked and moved, but nothing in the air is caught.
+    if (ui.paused) {
+      ui.selected = at
+      return refresh()
+    }
     if (game.seed && Math.hypot(game.seed.x - x, game.seed.y - y) < 0.6 && plantFirst(game, news)) {
       chime('plant')
       return refresh()
@@ -466,7 +471,10 @@
       if (!f || queenAway(q!)) return
       const [x, y] = [px(f.x), px(f.y) + (still ? 0 : Math.sin(t * 6) * 4)]
       glow(x, y, 70, '#ffd02a', 0.3)
-      for (let k = 0; k < 3; k++) if ((k + Math.floor(t * 9)) % 2) twinkle(x + (f.left ? 30 : -30) + (Math.random() - 0.5) * 30, y + 10 + Math.random() * 30, 4, '#ffe680')
+      // Sparks in her wake, scattered anew nine times a second by the field's clock, so a pause holds them.
+      const beat = Math.floor(t * 9)
+      const scattered = (k: number, n: number) => (Math.sin(beat * 12.9898 + k * 78.233 + n * 37.719) * 43758.5453) % 1
+      for (let k = 0; k < 3; k++) if ((k + beat) % 2) twinkle(x + (f.left ? 30 : -30) + scattered(k, 0) * 15, y + 10 + Math.abs(scattered(k, 1)) * 30, 4, '#ffe680')
       stamp(iconPaint('queen'), x, y, f.left)
     }
 
@@ -653,11 +661,13 @@
     }
 
     let last = performance.now()
+    /** The field's own clock, which stands still while the garden is paused. */
+    let t = last / 1000
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw)
-      const dt = Math.min(0.1, (now - last) / 1000)
+      const dt = ui.paused ? 0 : Math.min(0.1, (now - last) / 1000)
       last = now
-      const t = now / 1000
+      t += dt
       fit()
       happenings(dt)
       ctx.clearRect(0, 0, canvas.width, canvas.height)

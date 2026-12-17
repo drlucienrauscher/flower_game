@@ -3,6 +3,10 @@ import { BEES, type BeeId } from './skills'
 import { createGrid, sprite, stamp, toDataUri, type PixelGrid } from './pixel'
 
 export const ICONS: Record<string, PixelGrid> = {
+  /** Two bars: pause the garden. */
+  pause: sprite(['oooo.oooo', ...Array(6).fill('oyyo.oyyo'), 'oooo.oooo'], { o: '#2b1d14', y: '#f6c430' }),
+  /** A triangle: let the garden run again. */
+  play: sprite(['oo......', 'oyoo....', 'oyyyoo..', 'oyyyyyoo', 'oyyyyyoo', 'oyyyoo..', 'oyoo....', 'oo......'], { o: '#2b1d14', y: '#7ac850' }),
   seed: sprite([
     '...oo...',
     '..obbo..',

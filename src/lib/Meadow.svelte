@@ -4,6 +4,7 @@
   // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier.
   import { onMount, untrack } from 'svelte'
   import { pixel } from './dot.svelte'
+  import { ui } from './store.svelte'
   import { GRASS_GREENS, SUNNY_GREENS } from './icons'
 
   /** How many patches wide the garden is, and the field that shows it. */
@@ -223,7 +224,7 @@
     let last = 0
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      if (now - last < 1000 / FPS) return
+      if (now - last < 1000 / FPS || ui.paused) return
       last = now
       draw(now)
     }

@@ -13,7 +13,7 @@
   import { HONEYCOMB } from './lib/skillIcons'
   import { sound, toggleSound } from './lib/sound.svelte'
   import { SPECIES } from './lib/species'
-  import { game, meant, pickUp, pull, resetGame, startLoop, stopPulling, ui, view } from './lib/store.svelte'
+  import { game, meant, pickUp, pull, resetGame, startLoop, stopPulling, togglePause, ui, view } from './lib/store.svelte'
 
   onMount(startLoop)
 
@@ -48,7 +48,10 @@
       stopPulling()
     } else if (e.key.toLowerCase() === 'm') pickUp(meant())
     else if (e.key.toLowerCase() === 'p') pull(meant())
-    else if (e.key.toLowerCase() === 'c') codexOpen = true
+    else if (e.key === ' ') {
+      e.preventDefault()
+      togglePause()
+    } else if (e.key.toLowerCase() === 'c') codexOpen = true
     else if (e.key.toLowerCase() === 'h') combOpen = true
   }
 </script>
@@ -112,10 +115,21 @@
   {:else}
     <button class="small" onclick={() => (confirmingReset = true)}>Start over</button>
     <button class="small" onclick={toggleSound}>{sound.on ? 'Sound: on' : 'Sound: off'}</button>
+    <button class="small pause" class:paused={ui.paused} title={ui.paused ? 'Play (Space)' : 'Pause (Space)'} onclick={togglePause}>
+      <PixelSprite grid={ui.paused ? ICONS.play : ICONS.pause} scale={2} />{ui.paused ? 'Play' : 'Pause'}
+    </button>
   {/if}
 </footer>
 
 <style>
+  .pause {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(1.5 * var(--p));
+  }
+  .pause.paused {
+    background: #fff2b0;
+  }
   header,
   footer {
     position: relative;
