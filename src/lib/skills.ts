@@ -179,9 +179,9 @@ export const SKILLS: Skill[] = [
     return {
       id: `kind-${f.id}`, section: 'flowers', names: kinds.slice(1).map((x) => x.name), family: f.id,
       effect: (n) =>
-        !POWER_EVERY[f.id][n] ? `Every ${f.id} becomes a ${kinds[n].name}, giving ×${formatTimes(1.55 ** n)} pollen`
-        : !POWER_EVERY[f.id][n - 1] ? `Every ${f.id} becomes a ${kinds[n].name} and gains its power, ${f.like}: ${f.likes.replace(/^Now and then (\w)/, (_, c: string) => c.toUpperCase())}. Every ${POWER_EVERY[f.id][n]}s`
-        : `Every ${f.id} becomes a ${kinds[n].name}, its power every ${POWER_EVERY[f.id][n]}s`,
+        !POWER_EVERY[f.id][n] ? `A ${f.id} becomes a ${kinds[n].name} when its bud opens, giving ×${formatTimes(1.55 ** n)} pollen`
+        : !POWER_EVERY[f.id][n - 1] ? `A ${f.id} becomes a ${kinds[n].name} when its bud opens, and gains its power, ${f.like}: ${f.likes.replace(/^Now and then (\w)/, (_, c: string) => c.toUpperCase())}. Every ${POWER_EVERY[f.id][n]}s`
+        : `A ${f.id} becomes a ${kinds[n].name} when its bud opens, its power every ${POWER_EVERY[f.id][n]}s`,
       prices: ladder(kinds.length - 1, ROAD_FIRST[k] * (k ? 3 : 1.5), ROAD_FIRST[k] * 1e7),
       // The kind that brings the power waits until the garden has two more families in it; but the daisies' and the
       // tulips' come early, so there are powers to play with soon.

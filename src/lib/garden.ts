@@ -1,7 +1,7 @@
 // The rules of the garden, with no drawing in them: flowers throw pollen into the air, gatherer bees and
 // the player catch it, and what is caught from a flower swells its bud. Plain data and plain functions; chance
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
-import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
+import { FAMILIES, SPECIES, familyOf, hasPower, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
   BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, BUD_WAIT, SUN_BUDS,
   SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, isLearned,
@@ -315,11 +315,10 @@ export function learn(s: Garden, id: string, news: News[] = []): boolean {
   if (!c || !canLearn(s, c)) return false
   s.pollen -= c.price
   s.ranks[c.skill] = c.n
-  if (c.skill.startsWith('kind-')) grow(s, c.skill.slice(5) as FamilyId, news)
   return true
 }
 
-/** Every flower of a family turns into the kind its upgrades have reached: found at once if it is new. */
+/** Every flower of a family turns at once into the kind its upgrades have reached (for the showcase gardens). */
 export function grow(s: Garden, f: FamilyId, news: News[] = []) {
   const id = kindOf(s, f)
   let any = false
@@ -359,7 +358,7 @@ export function seedDue(s: Garden): SpeciesId | undefined {
 export const budSize = (s: Garden, p: Plant) =>
   Math.max(2, Math.round(BUD * 1.13 ** species(p.species).index * budTimes(rank(s, 'eager-buds'))))
 /** Whether a flower's bud holds a kind not found yet. */
-export const isNewBud = (s: Garden, p: Plant) => !!p.bud && !s.codex.includes(p.bud)
+export const isNewBud = (s: Garden, p: Plant) => bringsNew(s, p)
 
 /** Puffs caught from a flower swell its bud; once it is full, what it holds is settled. */
 function swell(s: Garden, at: number, puffs: number) {
@@ -368,15 +367,13 @@ function swell(s: Garden, at: number, puffs: number) {
   p.fill += puffs
   if (p.fill < budSize(s, p)) return
   p.waited = 0
-  p.bud = p.species
+  p.bud = kindOf(s, familyOf(p.species))
 }
 
 /** Whether opening a flower's bud now would bring a kind not found yet. */
-export const bringsNew = (s: Garden, p: Plant) => !!p.bud && !s.codex.includes(p.bud)
+export const bringsNew = (s: Garden, p: Plant) => !!p.bud && !s.codex.includes(kindOf(s, familyOf(p.bud)))
 /** The kind of a family the garden grows now: its first, or the one its upgrades have reached. */
 export const kindOf = (s: Garden, f: FamilyId): SpeciesId => speciesIn(f)[Math.min(rank(s, `kind-${f}`), speciesIn(f).length - 1)].id
-/** How far a family has been upgraded: 0 for its first kind. */
-export const tierOf = (s: Garden, f: FamilyId) => speciesIn(f).findIndex((x) => x.id === kindOf(s, f))
 
 /** The free patch nearest to another. */
 function freeNear(s: Garden, at: number, rng: Rng): number {
@@ -393,6 +390,10 @@ function freeNear(s: Garden, at: number, rng: Rng): number {
 
 function plant(s: Garden, id: SpeciesId, at: number, news: News[]) {
   s.plots[at] = sprout(id)
+  found(s, id, news)
+}
+/** A kind comes into the codex, if it isn't there yet. */
+function found(s: Garden, id: SpeciesId, news: News[]) {
   if (s.codex.includes(id)) return
   s.codex.push(id)
   s.unseen.push(id)
@@ -400,8 +401,8 @@ function plant(s: Garden, id: SpeciesId, at: number, news: News[]) {
 }
 
 /**
- * Open a flower's bud: what it holds springs up on the nearest free patch, and some pollen flies. With no patch
- * free a kind not found yet waits in its bud, and any other is all pollen.
+ * Open a flower's bud: the flower turns into the kind its family's upgrades have reached, found then if it is new; that
+ * kind springs up on the nearest free patch too, and some pollen flies. With no patch free it is all pollen.
  */
 export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Math.random): boolean {
   const p = s.plots[at]
@@ -409,7 +410,15 @@ export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Mat
   const id = kindOf(s, familyOf(p.bud))
   const [r, c] = rowCol(at)
   const home = freeNear(s, at, rng)
-  if (home < 0 && !s.codex.includes(id)) return false
+  // A bud of the flower's own family turns it; one of another (from older gardens) needs a patch to be found on.
+  const turns = familyOf(p.species) === familyOf(id)
+  if (home < 0 && !turns && !s.codex.includes(id)) return false
+  if (turns && p.species !== id) {
+    // Kinds passed over on the way are found too.
+    const all = speciesIn(familyOf(id))
+    for (const x of all.slice(all.findIndex((x) => x.id === p.species) + 1, all.findIndex((x) => x.id === id) + 1)) found(s, x.id, news)
+    p.species = id
+  }
   if (home >= 0) {
     plant(s, id, home, news)
     news.push({ kind: 'sprout', from: at, at: home })
@@ -658,6 +667,13 @@ export function recentRates(s: Garden): Record<Tally, number> {
 export const CHIME_GAP = 0.35
 /** The flowers in bloom of a family, by patch. */
 const bloomsOf = (s: Garden, f: FamilyId) => s.plots.flatMap((p, at) => (p && p.grown >= 1 && familyOf(p.species) === f ? [at] : []))
+/** The flowers of a family in bloom that have its power. */
+const poweredOf = (s: Garden, f: FamilyId) => bloomsOf(s, f).filter((at) => hasPower(s.plots[at]!.species))
+/** How often a family's power comes round: as often as its finest kind in bloom brings it; 0 for never. */
+export function powerEvery(s: Garden, f: FamilyId): number {
+  const times = bloomsOf(s, f).map((at) => POWER_EVERY[f][speciesIn(f).findIndex((x) => x.id === s.plots[at]!.species)]).filter(Boolean)
+  return times.length ? Math.min(...times) : 0
+}
 const famAt = (s: Garden, at: number) => {
   const id = bloom(s, at)
   return id && familyOf(id)
@@ -716,7 +732,7 @@ function quake(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!rank(s, 'quake') || (w.nextQuake = (w.nextQuake ?? 30) - dt) > 0) return
   w.nextQuake = QUAKE_EVERY[rank(s, 'quake')]
   news.push({ kind: 'quake' })
-  for (const f of FAMILIES) if (tierOf(s, f.id) >= 0 && POWER_EVERY[f.id][tierOf(s, f.id)] && bloomsOf(s, f.id).length) usePower(s, f.id, rng, news)
+  for (const f of FAMILIES) if (powerEvery(s, f.id)) usePower(s, f.id, rng, news)
 }
 /** Where the slanting sunbeam crosses a row of the garden: further along at the top, as light comes down from the upper right. */
 export const sunAt = (sun: number, y: number) => sun + (SIDE / 2 - y) * 0.35
@@ -736,7 +752,7 @@ const span = (s: Garden): [number, number] => [(SIDE - widthOf(s)) / 2, (SIDE + 
  * wakes every flower it crosses, in the order it gets to them.
  */
 function strike(s: Garden, f: FamilyId, rng: Rng, news: News[]) {
-  const firsts = bloomsOf(s, f).filter((at) => entryOf(s, f, at).every((i) => famAt(s, i) !== f))
+  const firsts = poweredOf(s, f).filter((at) => entryOf(s, f, at).every((i) => famAt(s, i) !== f))
   if (firsts.length) lightFrom(s, f, firsts[Math.floor(rng() * firsts.length)], news)
 }
 /** The patches light crosses from the garden's side before it reaches a flower, nearest the side first. */
@@ -801,7 +817,7 @@ export function lightFrom(s: Garden, f: FamilyId, first: number, news: News[] = 
 /** A family uses its power, once. Returns the pollen it set free. */
 export function usePower(s: Garden, f: FamilyId, rng: Rng, news: News[]): number {
   let worth = 0
-  const all = bloomsOf(s, f)
+  const all = poweredOf(s, f)
   if (f === 'daisy' || f === 'rose' || f === 'lily') {
     for (const at of all) {
       const woke: number[] = []
@@ -832,9 +848,8 @@ export function usePower(s: Garden, f: FamilyId, rng: Rng, news: News[]): number
 function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!rank(s, 'pollen')) return
   for (const f of FAMILIES) {
-    const every = POWER_EVERY[f.id][tierOf(s, f.id)]
-    if (!every) continue
-    if (!bloomsOf(s, f.id).length) {
+    const every = powerEvery(s, f.id)
+    if (!every) {
       s.powers[f.id] = 0
       continue
     }

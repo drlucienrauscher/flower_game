@@ -5,7 +5,7 @@ import {
   move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
-import { FAMILIES, POWER_KIND, SPECIES, speciesIn, type SpeciesId } from './species'
+import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type SpeciesId } from './species'
 import { BURST_SECONDS, PETAL_REACH, POWER_EVERY, CELLS, FINDS, ROLES, type Role, GIFT_SECONDS, WAGGLE, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, withRoots } from './skills'
 import { CELL_ICONS } from './skillIcons'
 
@@ -239,9 +239,13 @@ describe('buds', () => {
       if (f.id !== 'daisy') s.ranks[`cross-${f.id}`] = 1
     }
     for (let open = openCells(s); open.length; open = openCells(s)) for (const c of open) learn(s, c.id)
+    // Each flower turns into its family's finest kind when its bud opens, and every kind on the way is found.
+    for (const f of FAMILIES) {
+      s.plots[k(FAMILIES.indexOf(f))]!.bud = speciesIn(f.id)[0].id
+      openBud(s, k(FAMILIES.indexOf(f)), [], dice())
+      expect(s.plots[k(FAMILIES.indexOf(f))]!.species).toBe(speciesIn(f.id).at(-1)!.id)
+    }
     expect(new Set(s.codex)).toEqual(new Set(SPECIES.map((x) => x.id)))
-    // Each family grows one kind, its finest.
-    for (const f of FAMILIES) expect(s.plots[k(FAMILIES.indexOf(f))]!.species).toBe(speciesIn(f.id).at(-1)!.id)
   })
   test('time away fills buds as far as the bees were catching', () => {
     const s = begun()
@@ -262,7 +266,8 @@ describe("the flowers' powers", () => {
     s.nextWild = 1e9
     // Every family grown to the kind that brings its power.
     for (const f of FAMILIES) s.ranks[`kind-${f.id}`] = POWER_KIND
-    for (const [r, c, id] of flowers) s.plots[r * SIDE + c] = sprout(id, 1)
+    // Each flower a kind with its family's power.
+    for (const [r, c, id] of flowers) s.plots[r * SIDE + c] = sprout(hasPower(id) ? id : speciesIn(familyOf(id))[POWER_KIND].id, 1)
     return s
   }
   const at = (r: number, c: number) => r * SIDE + c
@@ -356,15 +361,22 @@ describe("the flowers' powers", () => {
     expect(rings[1].beat).toBe(rings[0].beat)
     expect((rings[2].beat - rings[0].beat) * 0.05).toBeCloseTo(4 * CHIME_GAP, 1)
   })
-  test('an upgrade turns every flower of its family into the next kind, and finds it', () => {
-    const s = grand([[2, 2, 'common-daisy'], [3, 3, 'common-daisy'], [4, 4, 'red-tulip']])
-    for (const f of FAMILIES) delete s.ranks[`kind-${f.id}`]
-    s.plots[at(3, 3)]!.bud = 'common-daisy'
+  test('an upgrade turns a flower of its family into the next kind when its bud opens, and finds it', () => {
+    const s = begun()
+    s.plots.fill(null)
+    s.ranks.land = 3
+    s.nextWild = 1e9
+    s.codex.push('red-tulip')
+    for (const [r, c, id] of [[2, 2, 'common-daisy'], [3, 3, 'common-daisy'], [4, 4, 'red-tulip']] as const) s.plots[at(r, c)] = sprout(id, 1)
     s.pollen = 1e9
     const news: News[] = []
     expect(learn(s, 'kind-daisy-1', news)).toBe(true)
     expect(kindOf(s, 'daisy')).toBe('gerbera')
-    expect([s.plots[at(2, 2)]!.species, s.plots[at(3, 3)]!.species, s.plots[at(3, 3)]!.bud, s.plots[at(4, 4)]!.species]).toEqual(['gerbera', 'gerbera', 'gerbera', 'red-tulip'])
+    // Nothing changes until a bud opens.
+    expect([s.plots[at(2, 2)]!.species, s.plots[at(3, 3)]!.species, s.codex.includes('gerbera')]).toEqual(['common-daisy', 'common-daisy', false])
+    s.plots[at(3, 3)]!.bud = 'common-daisy'
+    expect(openBud(s, at(3, 3), news, dice())).toBe(true)
+    expect([s.plots[at(2, 2)]!.species, s.plots[at(3, 3)]!.species, s.plots[at(4, 4)]!.species]).toEqual(['common-daisy', 'gerbera', 'red-tulip'])
     expect(s.codex).toContain('gerbera')
     expect(news).toContainEqual({ kind: 'found', species: 'gerbera' })
     // The first two kinds have no power; the third brings it, and the fourth uses it more often.
@@ -624,6 +636,7 @@ describe('pollen', () => {
     s.powers.daisy = -1e9
     s.ranks.quake = 1
     s.ranks['kind-daisy'] = POWER_KIND
+    for (const p of s.plots) if (p?.species === 'common-daisy') p.species = speciesIn('daisy')[POWER_KIND].id
     s.weather!.nextQuake = 0.05
     const news: News[] = []
     run(s, 0.3, dice(), news)
@@ -798,9 +811,12 @@ describe('what the skills do', () => {
     run(s, BUD_WAIT + 0.5)
     expect(s.plots[HOME]!.bud).toBeUndefined()
     expect(s.puffs.filter((p) => p.kind === 'golden')).toHaveLength(0)
-    s.plots[HOME]!.bud = 'gerbera'
+    // A bud that would bring a kind not found yet waits.
+    s.ranks['kind-daisy'] = 1
+    s.plots[HOME]!.bud = 'common-daisy'
     run(s, 100)
-    expect(s.plots[HOME]!.bud).toBe('gerbera')
+    expect(s.plots[HOME]!.bud).toBe('common-daisy')
+    s.ranks['kind-daisy'] = 0
     s.ranks['self-open'] = 3
     s.puffs = []
     s.plots[HOME]!.bud = 'common-daisy'

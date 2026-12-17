@@ -130,8 +130,6 @@ export function load(text: string | null): Garden | null {
   s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.names.length)]] : []))))
   // Flowers once released pollen and had buds with nothing learned.
   if (before) Object.assign(s.ranks, { pollen: 1, buds: 1 })
-  // Each family grows one kind: the one its upgrades have reached.
-  for (const f of FAMILIES) grow(s, f.id)
   // The garden was once larger: what stood further out moves in.
   s.plots.forEach((p, at) => {
     if (!p || isOpen(s, at)) return
