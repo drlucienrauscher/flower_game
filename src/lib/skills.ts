@@ -9,7 +9,7 @@ export type CrossId = `cross-${Exclude<FamilyId, 'daisy'>}`
 export type SkillId =
   | 'pollen' | 'buds'
   | 'gatherers' | 'queen' | 'nuptial' | 'royal-flight' | 'eternal' | 'scout-home'
-  | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'species'
+  | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'species' | 'reach' | 'brush'
   | 'scouts' | 'scout-trips' | 'scout-dance' | 'long-dance' | 'scout-gold'
   | 'pollinators' | 'dust' | 'deep-drink' | 'shared-bloom' | 'long-visit'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'golden-scent' | 'pure-gold' | 'swift-scent' | 'gusts' | 'rain' | 'rainbow' | 'sunbeam' | 'quake' | 'burst-scent' | 'big-bursts' | 'shimmer' | 'long-shimmer'
@@ -36,10 +36,14 @@ export const LANDS = [3, 5, 7, 9] as const
 /** Every level of soil makes all flowers give this much more. */
 export const SOIL_TIMES = 1.6
 export const wingSpeed = (n: number) => 1.18 ** n
-export const basketOf = (n: number) => (n <= 8 ? 2 + n : 10 + 3 * (n - 8))
+/** How far from the cursor a click catches pollen, in patches. */
+/** How far a click catches pollen, in patches: a little at first, more with each of the hand's cells. */
+export const HAND_REACH = [0.35, 0.5, 1, 1.5]
+export const basketOf = (n: number) => (n <= 8 ? 5 + 2 * n : 21 + 4 * (n - 8))
 export const REST = [1, 0.6, 0.3, 0.1]
 /** How far round its catch a gatherer sweeps up more, in patches. */
-export const WIDE_SWEEP = [0, 0.3, 0.45, 0.6, 0.8]
+/** How near another puff must be for a gatherer to sweep it up with the one it came for, in patches. */
+export const WIDE_SWEEP = [0.5, 0.65, 0.8, 1, 1.3]
 /** What a flower gives while a pollinator sits on it, and the seconds that lasts once the bee is gone. */
 export const DRINK = [2, 2.5, 3, 3.5, 4, 5]
 export const DUST = [0, 4, 8, 14, 20]
@@ -169,8 +173,8 @@ const SOIL_PRICES = Array.from({ length: 40 }, (_, n) => round2(SOIL_FIRST * SOI
 export const SKILLS: Skill[] = [
   // --- Flowers ---
   { id: 'pollen', section: 'flowers', names: ['Pollen'], effect: () => `Every flower releases pollen, a puff each ${PUFF_EVERY[0]}s`, prices: [5] },
-  { id: 'buds', section: 'flowers', names: ['Buds'], effect: () => 'Pollen caught from a flower swells its bud. A full bud opens into another flower', prices: [8] },
-  { id: 'ripe-buds', section: 'flowers', names: ['Ripe buds'], effect: () => 'A full bud opens by itself, unless the flower in it is new', prices: [1500] },
+  { id: 'buds', section: 'flowers', names: ['Buds'], effect: () => 'Pollen caught from a flower swells its bud. A full bud, clicked, lets fly a seed that drifts a while, then takes root. It can be carried anywhere', prices: [8] },
+  { id: 'ripe-buds', section: 'flowers', names: ['Ripe buds'], effect: () => 'A full bud opens by itself into pollen, without a seed, unless the flower in it is new', prices: [1500] },
   { id: 'eager-buds', section: 'flowers', names: ['Eager buds', 'Plump buds', 'Hungry buds'], levels: [2, 5, 9], effect: (n) => `Buds take ${percent(1 - budTimes(n))} less pollen`, prices: ladder(9, 60, 1e14) },
   { id: 'bud-burst', section: 'flowers', names: ['Popping buds', 'Bursting buds'], levels: [2, 5], effect: (n) => `A bud opens with ${BUD_POP[n]} puffs of pollen`, prices: ladder(5, 500, 1e14) },
   { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun', 'Solstice sun'], effect: (n) => `A bud opens with ${SUN_BUDS[n] < 1 ? `${percent(SUN_BUDS[n])} of its puffs` : 'all its puffs'} golden`, prices: [3e3, 1.3e12, 1e16] },
@@ -201,15 +205,19 @@ export const SKILLS: Skill[] = [
   { id: 'land', section: 'flowers', names: ['Larger garden', 'Wide garden', 'Grand garden'], effect: (n) => `The garden grows to ${wide(n)} patches`, prices: [round2(100), round2(2e5), 2e9] },
   { id: 'busy', section: 'flowers', names: ['Busy blooms', 'Restless blooms'], levels: [3, 6], effect: (n) => `A flower puffs pollen every ${PUFF_EVERY[n]}s`, prices: ladder(6, 500, 1e10) },
   { id: 'full-bloom', section: 'flowers', names: ['Double blooms', 'Lavish blooms'], levels: [2, 5], effect: (n) => `${percent(DOUBLES[n])} of puffs come double`, prices: ladder(5, 1e3, 1e15) },
-  { id: 'kinds', section: 'flowers', names: ['Flower medley', 'Wild medley', 'Grand medley'], levels: [1, 3, 5], effect: (n) => `All flowers give ×${VARIETY[n]} for each different flower in the garden`, prices: ladder(5, 50, 1e16) },
-  { id: 'mix', section: 'flowers', names: ['Mixed borders', 'Cottage garden', 'Wild tangle'], levels: [2, 5, 8], effect: (n) => `+${percent(0.25 * likeTimes(n))} for each other kind beside a flower`, prices: ladder(8, 250, 1e15) },
+  { id: 'kinds', section: 'flowers', names: ['Flower medley', 'Wild medley', 'Grand medley'], levels: [1, 3, 5], effect: (n) => `All flowers give ×${VARIETY[n]} for each family in bloom in the garden`, prices: ladder(5, 50, 1e16) },
+  { id: 'mix', section: 'flowers', names: ['Mixed borders', 'Cottage garden', 'Wild tangle'], levels: [2, 5, 8], effect: (n) => `+${percent(0.25 * likeTimes(n))} for each other family beside a flower`, prices: ladder(8, 250, 1e15) },
+
+  // --- The hand ---
+  { id: 'reach', section: 'wild', names: ['Open hands', 'Wide hands', 'Sweeping hands'], effect: (n) => `A click catches all pollen within ${HAND_REACH[n]} patches`, prices: [180, 3e3, 1e5] },
+  { id: 'brush', section: 'wild', names: ['Feather touch'], effect: () => 'Pollen is caught wherever the cursor passes, without a click', prices: [1e4] },
 
   // --- Bees ---
   {
     id: 'gatherers', section: 'bees', names: ['Gatherer bee', 'Gatherer duo', 'Gatherer trio', 'Gatherer band', 'Gatherer swarm', 'Gatherer cloud'], levels: [1, 2, 3, 6, 14, 24],
     effect: (n) => (n === 1 ? '1 bee gathers pollen' : `${n} bees gather pollen`), prices: ladder(24, 12, 1e15),
     // The gatherers carry the late game: more bees at what fewer once cost.
-    cellPrices: [13, 220, 4500, 1.2e5, 7.4e9, 4.2e17],
+    cellPrices: [13, 150, 1500, 1.2e4, 3e6, 4.2e17],
   },
   {
     id: 'queen', section: 'bees', names: ['The queen'], prices: [3e7],
@@ -295,10 +303,10 @@ export const levelOf = (id: SkillId, n: number) => (n ? (skill(id).levels?.[n - 
  * which it runs straight. Fitted with the playthrough bots (sim/).
  */
 const PACE: [number, number][] = (globalThis as { __PACE?: [number, number][] }).__PACE ?? [
-  [1, 1.03], [2, 2.28], [3, 2.99], [4, 3.67], [5, 5.31], [6, 6.11], [7, 6.47], [8, 6.98],
-  [9, 7.75], [10, 8.99], [11, 9.83], [12, 10.38], [13, 10.61], [14, 10.93], [15, 11.15], [16, 11.26],
-  [17, 11.66], [18, 12.04], [19, 12.42], [20, 12.79], [21, 13.15], [22, 13.52], [23, 13.9], [24, 14.28],
-  [25, 14.65], [26, 15.02], [27, 15.42], [28, 15.79], [29, 16.16], [30, 16.54], [31, 16.91],
+  [1, 1.03], [2, 2.28], [3, 2.99], [4, 3.75], [5, 5.49], [6, 6.29], [7, 6.65], [8, 7.16],
+  [9, 7.93], [10, 9.17], [11, 10.01], [12, 10.56], [13, 10.79], [14, 11.11], [15, 11.33], [16, 11.44],
+  [17, 11.84], [18, 12.22], [19, 12.6], [20, 12.97], [21, 13.33], [22, 13.7], [23, 14.08], [24, 14.46],
+  [25, 14.83], [26, 15.2], [27, 15.6], [28, 15.97], [29, 16.34], [30, 16.72], [31, 17.09],
 ]
 function paced(p: number) {
   const x = Math.log10(p)
@@ -334,6 +342,8 @@ export const cellFlower = (c: Cell) => {
 type Hex = [number, number]
 const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['pollen', 'hive', [[2, 0]]],
+  ['reach', 'hive', [[0, 2], [-1, 3], [0, 3]]],
+  ['brush', 'reach-2', [[-2, 5]], [[-2, 4]]],
   ['buds', 'pollen-1', [[4, -2]]],
   ['kind-daisy', 'buds-1', [[9, -7], [10, -7], [9, -6]]],
   ['soil', 'buds-1', [[4, 0], [3, 1], [4, 1], [5, 1], [4, 2], [3, 2]]],

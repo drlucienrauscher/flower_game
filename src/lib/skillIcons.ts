@@ -1047,12 +1047,29 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   shimmer: [OLD.shimmer],
   'long-shimmer': [OLD['long-shimmer']],
 
-  // The hive
-
-
-
-
-
+  // The hand: rings of reach round the cursor, growing wider; then a feather that catches as it passes.
+  reach: [1, 2, 3].map((n) => {
+    const w = 5 + 2 * n
+    const c = (w - 1) / 2
+    return art(Array.from({ length: w }, (_, y) => Array.from({ length: w }, (_, x) => {
+      const d = Math.hypot(x - c, y - c)
+      return x === c && y === c ? 'Y' : Math.abs(d - c) < 0.6 ? 'r' : d < 1.2 ? 'y' : '.'
+    }).join('')), { r: '#f0a020', y: '#fff2a0', Y: '#ffffff' })
+  }),
+  brush: [
+    art([
+      '........kk',
+      '......kkwk',
+      '.....kwwWk',
+      '....kwwWk.',
+      '...kwwWk..',
+      '..kwwWk...',
+      '..kwWk....',
+      '.k.kk..y..',
+      'k......Y.y',
+      '.....y..y.',
+    ], { k: INK, w: '#fff6dc', W: '#d9bf8c', y: '#f6c430', Y: '#fff2a0' }),
+  ],
 }
 
 /** The icon of each cell with one of its own; New bees shows its bee and a family's cells their flowers. */

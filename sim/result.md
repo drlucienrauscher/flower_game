@@ -2,193 +2,191 @@
 
 | Player | Eternal queen | All flowers | Queen | Cells | Median wait | 90% wait | Longest | Waits >60s | >120s | >300s | Time in waits >60s |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| active | 47m50 | — | 25m31 | 131/131 | 19s | 59s | 73s | 12 | 0 | 0 | 13m21 |
-| bees | 118m40 | — | 44m14 | 131/131 | 29s | 151s | 345s | 37 | 16 | 1 | 85m52 |
-| casual | 70m52 | — | 36m31 | 131/131 | 28s | 82s | 124s | 23 | 1 | 0 | 33m28 |
-| flowers | 57m39 | 57m37 | 30m45 | 131/131 | 9s | 70s | 217s | 18 | 6 | 0 | 31m21 |
-| idle | 101m59 | — | 53m58 | 131/131 | 37s | 114s | 220s | 35 | 11 | 0 | 62m27 |
-| saver | 90m09 | — | 32m03 | 131/131 | 7s | 150s | 328s | 28 | 14 | 4 | 73m13 |
-| wild | 109m04 | — | 55m05 | 131/131 | 31s | 136s | 309s | 33 | 16 | 1 | 73m28 |
+| active | 49m12 | — | 21m28 | 135/135 | 17s | 49s | 96s | 9 | 0 | 0 | 11m35 |
+| bees | 122m44 | — | 32m24 | 135/135 | 22s | 148s | 394s | 41 | 18 | 4 | 94m55 |
+| casual | 67m21 | — | 26m42 | 135/135 | 20s | 67s | 156s | 18 | 2 | 0 | 27m35 |
+| flowers | 47m50 | — | 22m58 | 135/135 | 8s | 63s | 129s | 15 | 2 | 0 | 23m47 |
+| idle | 82m10 | — | 41m45 | 135/135 | 27s | 91s | 200s | 31 | 2 | 0 | 46m56 |
+| saver | 78m45 | — | 28m36 | 135/135 | 3s | 128s | 294s | 28 | 15 | 0 | 64m51 |
+| wild | 102m35 | 102m33 | 44m14 | 135/135 | 24s | 109s | 318s | 34 | 11 | 1 | 70m16 |
 
 ## active: clicks every second, looks every 2s, buys the cheapest
 
 **Longest waits**
 
-- 73s before wings-2 (1.6e+6) at 17m22
-- 71s before soil-1 (8.2e+1) at 2m57
-- 70s before land-2 (1.9e+6) at 19m41
-- 69s before rich-meadow-3 (3.0e+10) at 38m08
-- 69s before kind-daisy-3 (1.7e+10) at 34m05
-- 68s before kinds-2 (1.9e+6) at 18m31
-- 65s before busy-2 (1.4e+10) at 32m56
-- 64s before nuptial-2 (3.5e+10) at 41m09
+- 96s before kind-daisy-3 (2.5e+10) at 30m10
+- 96s before self-open-2 (3.9e+10) at 31m46
+- 91s before soil-1 (8.2e+1) at 3m19
+- 77s before quake-1 (6.0e+10) at 38m33
+- 68s before soil-6 (1.9e+16) at 49m08
+- 67s before busy-2 (2.2e+10) at 28m34
+- 67s before scout-dance-2 (4.5e+10) at 33m59
+- 66s before scouts-3 (4.5e+10) at 32m52
 
 **By quarter hour**
 
-- 0m00–15m00: 40 buys, longest wait 71s
-- 15m00–30m00: 29 buys, longest wait 73s
-- 30m00–45m00: 25 buys, longest wait 69s
-- 45m00–60m00: 37 buys, longest wait 32s
+- 0m00–15m00: 46 buys, longest wait 91s
+- 15m00–30m00: 33 buys, longest wait 67s
+- 30m00–45m00: 18 buys, longest wait 96s
+- 45m00–60m00: 38 buys, longest wait 68s
 
 **Flowers found**
 
-0m02 common-daisy, 4m16 gerbera, 7m24 red-tulip, 11m34 bizarre-tulip, 12m18 blue-daisy, 12m48 viceroy-tulip, 24m14 dog-rose, 26m10 red-rose, 29m21 madonna-lily, 32m15 tiger-lily, 34m06 crown-daisy, 42m24 snowdrop, 43m29 black-baccara, 43m48 bluebell, 44m28 yellow-flag, 45m08 semper-augustus, 45m46 stargazer-lily, 45m56 japanese-iris, 46m09 blue-rose, 46m11 foxglove, 46m17 peacock-iris, 46m21 regal-lily, 47m22 crown-imperial
+0m02 common-daisy, 4m22 gerbera, 7m38 red-tulip, 11m24 bizarre-tulip, 11m52 blue-daisy, 12m30 viceroy-tulip, 20m44 dog-rose, 21m43 red-rose, 24m23 madonna-lily, 27m30 tiger-lily, 30m11 crown-daisy, 39m19 snowdrop, 41m09 black-baccara, 41m38 bluebell, 44m45 yellow-flag, 45m37 semper-augustus, 46m00 stargazer-lily, 46m24 japanese-iris, 46m36 foxglove, 46m40 blue-rose, 46m51 peacock-iris, 46m53 regal-lily, 48m11 crown-imperial
 
 ## bees: casual, but the bees first
 
 **Longest waits**
 
-- 345s before scouts-2 (1.6e+7) at 55m60
-- 292s before gatherers-2 (3.3e+2) at 6m21
-- 265s before pollinators-3 (2.1e+7) at 61m40
-- 243s before dust-1 (5.1e+6) at 40m35
-- 224s before royal-flight-1 (2.2e+7) at 65m25
-- 219s before queen-1 (5.2e+6) at 44m14
-- 215s before scout-home-1 (1.8e+11) at 103m22
-- 200s before scout-gold-1 (9.4e+10) at 94m30
+- 394s before scout-home-1 (2.8e+11) at 101m47
+- 350s before scout-gold-1 (1.4e+11) at 85m13
+- 305s before wings-4 (2.4e+11) at 95m13
+- 304s before baskets-4 (1.3e+11) at 79m24
+- 251s before shared-bloom-2 (5.4e+11) at 108m59
+- 249s before royal-flight-2 (6.2e+10) at 71m52
+- 248s before scouts-3 (4.5e+10) at 61m08
+- 217s before nuptial-2 (5.3e+10) at 67m44
 
 **By quarter hour**
 
-- 0m00–15m00: 15 buys, longest wait 292s
-- 15m00–30m00: 24 buys, longest wait 124s
-- 30m00–45m00: 7 buys, longest wait 243s
-- 45m00–60m00: 7 buys, longest wait 345s
-- 60m00–75m00: 13 buys, longest wait 265s
-- 75m00–90m00: 13 buys, longest wait 160s
-- 90m00–105m00: 11 buys, longest wait 215s
-- 105m00–120m00: 41 buys, longest wait 177s
+- 0m00–15m00: 20 buys, longest wait 179s
+- 15m00–30m00: 29 buys, longest wait 89s
+- 30m00–45m00: 14 buys, longest wait 161s
+- 45m00–60m00: 15 buys, longest wait 124s
+- 60m00–75m00: 6 buys, longest wait 249s
+- 75m00–90m00: 5 buys, longest wait 350s
+- 90m00–105m00: 5 buys, longest wait 394s
+- 105m00–120m00: 28 buys, longest wait 251s
+- 120m00–135m00: 13 buys, longest wait 65s
 
 **Flowers found**
 
-0m08 common-daisy, 12m35 gerbera, 21m34 red-tulip, 25m21 bizarre-tulip, 26m17 blue-daisy, 28m03 viceroy-tulip, 57m20 dog-rose, 66m47 red-rose, 78m25 madonna-lily, 79m37 tiger-lily, 90m09 crown-daisy, 104m57 snowdrop, 108m25 black-baccara, 109m37 bluebell, 115m21 yellow-flag, 116m01 semper-augustus, 116m25 stargazer-lily, 116m33 japanese-iris, 116m41 foxglove, 116m41 blue-rose, 116m49 peacock-iris, 116m57 regal-lily, 118m01 crown-imperial
+0m08 common-daisy, 9m39 gerbera, 15m15 red-tulip, 20m53 bizarre-tulip, 21m02 blue-daisy, 22m14 viceroy-tulip, 39m07 dog-rose, 44m55 red-rose, 55m51 madonna-lily, 57m12 tiger-lily, 74m25 crown-daisy, 104m49 snowdrop, 109m53 black-baccara, 110m57 bluebell, 118m09 yellow-flag, 119m05 semper-augustus, 119m29 stargazer-lily, 119m53 japanese-iris, 120m01 blue-rose, 120m25 foxglove, 120m33 peacock-iris, 120m41 regal-lily, 122m09 crown-imperial
 
 ## casual: clicks every 4s, looks every 8s, buys the cheapest
 
 **Longest waits**
 
-- 124s before scouts-3 (3.0e+10) at 52m33
-- 110s before busy-2 (1.4e+10) at 47m59
-- 110s before nuptial-2 (3.5e+10) at 59m54
-- 106s before soil-1 (8.2e+1) at 3m16
-- 105s before wings-2 (1.6e+6) at 25m17
-- 98s before kinds-2 (1.9e+6) at 26m56
-- 96s before land-2 (1.9e+6) at 28m32
-- 93s before rich-meadow-3 (3.0e+10) at 55m24
+- 156s before self-open-2 (3.9e+10) at 40m41
+- 126s before cross-bell-1 (6.0e+10) at 54m11
+- 116s before scout-dance-2 (4.5e+10) at 44m21
+- 108s before kind-daisy-3 (2.5e+10) at 38m05
+- 104s before soil-1 (8.2e+1) at 3m13
+- 104s before scouts-3 (4.5e+10) at 42m25
+- 103s before long-shimmer-1 (4.5e+10) at 48m52
+- 96s before quake-1 (6.0e+10) at 52m05
 
 **By quarter hour**
 
-- 0m00–15m00: 26 buys, longest wait 106s
-- 15m00–30m00: 20 buys, longest wait 105s
-- 30m00–45m00: 25 buys, longest wait 84s
-- 45m00–60m00: 12 buys, longest wait 124s
-- 60m00–75m00: 48 buys, longest wait 84s
+- 0m00–15m00: 41 buys, longest wait 104s
+- 15m00–30m00: 29 buys, longest wait 68s
+- 30m00–45m00: 13 buys, longest wait 156s
+- 45m00–60m00: 11 buys, longest wait 126s
+- 60m00–75m00: 41 buys, longest wait 63s
 
 **Flowers found**
 
-0m08 common-daisy, 4m43 gerbera, 9m31 red-tulip, 16m27 bizarre-tulip, 17m31 blue-daisy, 18m52 viceroy-tulip, 34m48 dog-rose, 37m54 red-rose, 42m38 madonna-lily, 46m32 tiger-lily, 49m23 crown-daisy, 62m36 snowdrop, 63m25 black-baccara, 64m05 bluebell, 66m39 yellow-flag, 67m20 semper-augustus, 68m25 stargazer-lily, 69m13 blue-rose, 69m13 regal-lily, 69m13 japanese-iris, 69m13 peacock-iris, 69m13 foxglove, 70m41 crown-imperial
+0m08 common-daisy, 4m27 gerbera, 8m19 red-tulip, 12m19 bizarre-tulip, 13m23 blue-daisy, 14m19 viceroy-tulip, 25m45 dog-rose, 27m14 red-rose, 31m17 madonna-lily, 35m04 tiger-lily, 38m10 crown-daisy, 54m14 snowdrop, 56m32 black-baccara, 57m29 bluebell, 61m48 yellow-flag, 62m44 semper-augustus, 63m57 stargazer-lily, 64m30 japanese-iris, 64m38 foxglove, 64m46 regal-lily, 64m46 peacock-iris, 64m46 blue-rose, 66m23 crown-imperial
 
 ## flowers: casual, but the flowers first
 
 **Longest waits**
 
-- 217s before cross-rose-1 (3.6e+6) at 26m03
-- 148s before soil-3 (4.5e+6) at 28m31
-- 135s before cross-bell-1 (3.9e+10) at 46m16
-- 131s before kinds-2 (1.9e+6) at 20m41
-- 124s before mix-2 (2.0e+9) at 36m30
-- 123s before cross-iris-1 (1.4e+11) at 51m34
-- 111s before self-open-2 (2.5e+10) at 44m01
-- 106s before soil-1 (8.2e+1) at 3m16
+- 129s before cross-rose-1 (5.5e+6) at 20m01
+- 125s before cross-bell-1 (6.0e+10) at 36m44
+- 115s before busy-2 (2.2e+10) at 30m56
+- 114s before kind-daisy-3 (2.5e+10) at 32m50
+- 109s before self-open-2 (3.9e+10) at 34m39
+- 109s before cross-iris-1 (2.2e+11) at 41m10
+- 104s before soil-1 (8.2e+1) at 3m13
+- 100s before kind-rose-2 (1.1e+11) at 38m25
 
 **By quarter hour**
 
-- 0m00–15m00: 31 buys, longest wait 106s
-- 15m00–30m00: 18 buys, longest wait 217s
-- 30m00–45m00: 28 buys, longest wait 124s
-- 45m00–60m00: 54 buys, longest wait 135s
+- 0m00–15m00: 43 buys, longest wait 104s
+- 15m00–30m00: 35 buys, longest wait 129s
+- 30m00–45m00: 44 buys, longest wait 125s
+- 45m00–60m00: 13 buys, longest wait 66s
 
 **Flowers found**
 
-0m08 common-daisy, 4m19 gerbera, 7m31 red-tulip, 13m23 bizarre-tulip, 14m03 blue-daisy, 16m03 viceroy-tulip, 26m09 dog-rose, 30m04 red-rose, 34m32 madonna-lily, 38m43 tiger-lily, 42m13 crown-daisy, 46m16 snowdrop, 48m02 black-baccara, 50m03 bluebell, 51m40 yellow-flag, 52m45 semper-augustus, 54m14 stargazer-lily, 54m47 japanese-iris, 54m47 blue-rose, 55m03 foxglove, 55m11 regal-lily, 55m19 peacock-iris, 56m16 crown-imperial, 57m37 spanish-iris
+0m08 common-daisy, 4m02 gerbera, 6m59 red-tulip, 12m19 bizarre-tulip, 12m27 blue-daisy, 13m23 viceroy-tulip, 20m05 dog-rose, 22m23 red-rose, 25m29 madonna-lily, 27m55 tiger-lily, 32m54 crown-daisy, 36m49 snowdrop, 38m35 black-baccara, 39m31 bluebell, 41m17 yellow-flag, 42m29 semper-augustus, 43m42 stargazer-lily, 44m07 japanese-iris, 44m55 foxglove, 45m03 regal-lily, 45m03 blue-rose, 45m11 peacock-iris, 45m52 crown-imperial
 
 ## idle: clicks every 20s, looks every 30s, buys the cheapest, never tidies
 
 **Longest waits**
 
-- 220s before gatherers-1 (1.5e+1) at 7m41
-- 140s before buds-1 (8.0e+0) at 4m01
-- 139s before wings-2 (1.6e+6) at 39m21
-- 127s before kinds-2 (1.9e+6) at 41m29
-- 127s before scout-dance-2 (3.0e+10) at 73m29
-- 126s before nuptial-2 (3.5e+10) at 81m05
-- 125s before quake-1 (3.9e+10) at 83m10
-- 124s before land-2 (1.9e+6) at 43m33
+- 200s before gatherers-1 (1.5e+1) at 7m41
+- 160s before buds-1 (8.0e+0) at 4m21
+- 119s before rich-meadow-3 (4.5e+10) at 58m56
+- 117s before scout-dance-2 (4.5e+10) at 56m57
+- 117s before self-open-2 (3.9e+10) at 53m41
+- 114s before wings-2 (2.4e+6) at 31m04
+- 107s before soil-6 (1.9e+16) at 81m60
+- 102s before cross-bell-1 (6.0e+10) at 65m36
 
 **By quarter hour**
 
-- 0m00–15m00: 13 buys, longest wait 220s
-- 15m00–30m00: 22 buys, longest wait 72s
-- 30m00–45m00: 10 buys, longest wait 139s
-- 45m00–60m00: 20 buys, longest wait 112s
-- 60m00–75m00: 14 buys, longest wait 127s
-- 75m00–90m00: 9 buys, longest wait 126s
-- 90m00–105m00: 43 buys, longest wait 100s
+- 0m00–15m00: 17 buys, longest wait 200s
+- 15m00–30m00: 29 buys, longest wait 98s
+- 30m00–45m00: 21 buys, longest wait 114s
+- 45m00–60m00: 17 buys, longest wait 119s
+- 60m00–75m00: 14 buys, longest wait 102s
+- 75m00–90m00: 37 buys, longest wait 107s
 
 **Flowers found**
 
-0m30 common-daisy, 12m31 gerbera, 17m31 red-tulip, 28m03 bizarre-tulip, 28m03 blue-daisy, 31m34 viceroy-tulip, 52m08 dog-rose, 55m38 red-rose, 61m40 madonna-lily, 65m10 tiger-lily, 68m41 crown-daisy, 85m11 snowdrop, 87m41 black-baccara, 92m11 bluebell, 96m41 yellow-flag, 97m41 semper-augustus, 99m11 stargazer-lily, 99m11 japanese-iris, 99m41 regal-lily, 99m41 blue-rose, 99m41 foxglove, 99m41 peacock-iris, 101m11 crown-imperial
+0m30 common-daisy, 10m31 gerbera, 15m31 red-tulip, 21m32 bizarre-tulip, 22m02 blue-daisy, 23m32 viceroy-tulip, 40m35 dog-rose, 42m36 red-rose, 46m37 madonna-lily, 50m07 tiger-lily, 52m08 crown-daisy, 65m40 snowdrop, 68m11 black-baccara, 69m41 bluebell, 74m11 yellow-flag, 75m41 semper-augustus, 77m11 stargazer-lily, 77m41 japanese-iris, 78m11 blue-rose, 78m11 foxglove, 78m11 regal-lily, 78m41 peacock-iris, 80m41 crown-imperial
 
 ## saver: casual, saves for the dearest thing it can buy within 90s
 
 **Longest waits**
 
-- 328s before rain-2 (1.1e+11) at 67m14
-- 311s before queen-1 (5.2e+6) at 32m03
-- 306s before dust-1 (5.1e+6) at 37m10
-- 306s before bud-burst-2 (2.7e+11) at 78m00
-- 245s before kind-daisy-1 (1.5e+2) at 5m09
-- 243s before sunbeam-2 (4.7e+11) at 82m03
-- 239s before soil-3 (4.5e+6) at 41m09
-- 197s before full-bloom-1 (1.8e+3) at 13m38
+- 294s before sunbeam-2 (7.2e+11) at 66m49
+- 249s before bud-burst-2 (4.0e+11) at 61m55
+- 241s before kind-daisy-1 (1.5e+2) at 5m05
+- 221s before dust-1 (7.7e+6) at 32m18
+- 201s before cross-bell-1 (6.0e+10) at 51m30
+- 201s before soil-5 (3.8e+11) at 70m10
+- 191s before royal-flight-2 (6.2e+10) at 48m09
+- 190s before queen-1 (7.8e+6) at 28m36
 
 **By quarter hour**
 
-- 0m00–15m00: 9 buys, longest wait 245s
-- 15m00–30m00: 31 buys, longest wait 178s
-- 30m00–45m00: 7 buys, longest wait 311s
-- 45m00–60m00: 27 buys, longest wait 115s
-- 60m00–75m00: 5 buys, longest wait 328s
-- 75m00–90m00: 49 buys, longest wait 306s
-- 90m00–105m00: 3 buys, longest wait 21s
+- 0m00–15m00: 10 buys, longest wait 241s
+- 15m00–30m00: 35 buys, longest wait 190s
+- 30m00–45m00: 33 buys, longest wait 221s
+- 45m00–60m00: 6 buys, longest wait 201s
+- 60m00–75m00: 41 buys, longest wait 294s
+- 75m00–90m00: 10 buys, longest wait 102s
 
 **Flowers found**
 
-0m08 common-daisy, 5m23 gerbera, 19m41 red-tulip, 22m47 blue-daisy, 23m19 bizarre-tulip, 23m19 viceroy-tulip, 41m49 dog-rose, 46m32 red-rose, 57m45 madonna-lily, 59m06 tiger-lily, 69m45 snowdrop, 86m09 semper-augustus, 86m09 black-baccara, 86m17 yellow-flag, 86m17 crown-daisy, 86m17 blue-rose, 86m17 bluebell, 86m17 foxglove, 86m25 stargazer-lily, 87m05 japanese-iris, 88m09 crown-imperial, 89m13 regal-lily, 89m29 peacock-iris
+0m08 common-daisy, 5m23 gerbera, 18m52 red-tulip, 21m58 blue-daisy, 23m19 bizarre-tulip, 23m19 viceroy-tulip, 35m44 dog-rose, 38m02 red-rose, 43m59 madonna-lily, 45m03 tiger-lily, 51m32 snowdrop, 71m21 yellow-flag, 71m21 crown-daisy, 71m21 semper-augustus, 71m21 black-baccara, 71m21 blue-rose, 71m21 stargazer-lily, 71m21 bluebell, 71m21 foxglove, 71m53 japanese-iris, 71m53 peacock-iris, 73m53 crown-imperial, 75m53 regal-lily
 
 ## wild: casual, but wild pollen first
 
 **Longest waits**
 
-- 309s before rain-2 (1.1e+11) at 87m39
-- 293s before sweet-scent-3 (1.2e+7) at 51m35
-- 267s before big-bursts-1 (9.4e+10) at 82m31
-- 243s before rich-meadow-3 (3.0e+10) at 68m01
-- 237s before linger-1 (3.5e+2) at 9m48
-- 203s before sunbeam-2 (4.7e+11) at 100m32
-- 175s before long-shimmer-1 (3.0e+10) at 73m13
-- 153s before pure-gold-1 (2.4e+6) at 39m24
+- 318s before rain-2 (1.6e+11) at 74m53
+- 284s before gusts-2 (9.2e+11) at 94m48
+- 268s before sunbeam-2 (7.2e+11) at 90m04
+- 226s before big-bursts-1 (1.4e+11) at 69m35
+- 212s before rich-meadow-3 (4.5e+10) at 55m32
+- 206s before quake-1 (6.0e+10) at 63m22
+- 187s before linger-1 (3.5e+2) at 11m04
+- 173s before reach-1 (2.9e+2) at 7m58
 
 **By quarter hour**
 
-- 0m00–15m00: 11 buys, longest wait 237s
-- 15m00–30m00: 19 buys, longest wait 149s
-- 30m00–45m00: 16 buys, longest wait 153s
-- 45m00–60m00: 21 buys, longest wait 293s
-- 60m00–75m00: 10 buys, longest wait 243s
-- 75m00–90m00: 6 buys, longest wait 309s
-- 90m00–105m00: 37 buys, longest wait 203s
-- 105m00–120m00: 11 buys, longest wait 111s
+- 0m00–15m00: 12 buys, longest wait 187s
+- 15m00–30m00: 27 buys, longest wait 101s
+- 30m00–45m00: 22 buys, longest wait 158s
+- 45m00–60m00: 20 buys, longest wait 212s
+- 60m00–75m00: 5 buys, longest wait 318s
+- 75m00–90m00: 10 buys, longest wait 115s
+- 90m00–105m00: 39 buys, longest wait 284s
 
 **Flowers found**
 
-0m08 common-daisy, 14m27 gerbera, 22m23 red-tulip, 29m08 bizarre-tulip, 30m04 blue-daisy, 31m17 viceroy-tulip, 53m42 dog-rose, 55m43 red-rose, 60m11 madonna-lily, 64m05 tiger-lily, 78m09 crown-daisy, 94m09 snowdrop, 95m29 black-baccara, 97m05 bluebell, 103m21 yellow-flag, 103m45 semper-augustus, 104m17 stargazer-lily, 104m49 japanese-iris, 104m49 peacock-iris, 104m57 blue-rose, 104m57 foxglove, 105m05 regal-lily, 108m41 crown-imperial
+0m08 common-daisy, 14m19 gerbera, 22m31 red-tulip, 28m11 bizarre-tulip, 28m43 blue-daisy, 29m24 viceroy-tulip, 43m26 dog-rose, 44m39 red-rose, 48m34 madonna-lily, 52m21 tiger-lily, 65m51 crown-daisy, 81m29 snowdrop, 83m21 black-baccara, 84m01 bluebell, 96m09 yellow-flag, 96m49 semper-augustus, 98m01 stargazer-lily, 98m17 japanese-iris, 98m41 foxglove, 98m41 blue-rose, 98m49 peacock-iris, 99m05 regal-lily, 101m53 crown-imperial, 102m33 spanish-iris

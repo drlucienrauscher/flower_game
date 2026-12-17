@@ -6,16 +6,20 @@
   import FlowerPanel from './lib/FlowerPanel.svelte'
   import Honeycomb from './lib/Honeycomb.svelte'
   import Meadow from './lib/Meadow.svelte'
+  import PauseMenu from './lib/PauseMenu.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
+  import { installCursors } from './lib/cursors'
   import { formatDuration, formatNumber } from './lib/format'
   import { HIVE, airWidth, canLearn, openCells, queenOf, widthOf } from './lib/garden'
   import { ICONS } from './lib/icons'
   import { HONEYCOMB } from './lib/skillIcons'
-  import { sound, toggleSound } from './lib/sound.svelte'
+  import { chime, playMusic } from './lib/sound.svelte'
   import { SPECIES } from './lib/species'
-  import { game, meant, pickUp, pull, resetGame, startLoop, stopPulling, togglePause, ui, view } from './lib/store.svelte'
+  import { game, meant, pickUp, pull, releaseSeed, startLoop, stopPulling, togglePause, ui, view } from './lib/store.svelte'
 
   onMount(startLoop)
+  // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
+  installCursors(document.documentElement, 3)
 
   const top = $derived(
     view((s) => ({
@@ -30,8 +34,15 @@
   $effect(() => {
     if (!combOpen && size.wide !== top.wide) size = { wide: top.wide, across: top.across }
   })
-  /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
-  let confirmingReset = $state(false)
+  // Panels open and close with a tap.
+  let shown = { codexOpen: false, combOpen: false }
+  $effect(() => {
+    const now = { codexOpen, combOpen }
+    if (now.codexOpen !== shown.codexOpen || now.combOpen !== shown.combOpen) chime(now.codexOpen || now.combOpen ? 'open' : 'close')
+    shown = now
+  })
+  /** The music starts with the first click or key (browsers wait for one), and rests while the page is hidden. */
+  const wake = () => playMusic(true)
 
   /** A click on the grass round the garden, away from every panel, opens the queen's panel. */
   function offMeadow(e: PointerEvent) {
@@ -42,7 +53,16 @@
 
   function onkey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || codexOpen || combOpen) return
-    if (e.key === 'Escape') {
+    if (ui.paused) {
+      // The pause menu: Space or Escape plays on; nothing else reaches the garden.
+      if (e.key === ' ' || e.key === 'Escape') {
+        e.preventDefault()
+        togglePause()
+      }
+      return
+    }
+    if (e.key === 'Escape' && ui.carrying) releaseSeed()
+    else if (e.key === 'Escape') {
       if (ui.moving < 0 && ui.pulling < 0) ui.selected = -1
       ui.moving = -1
       stopPulling()
@@ -56,8 +76,10 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={offMeadow} />
+<svelte:window onkeydown={(e) => (wake(), onkey(e))} onpointerdown={(e) => (wake(), offMeadow(e))} />
+<svelte:document onvisibilitychange={wake} />
 <DiscoveryPopup />
+{#if ui.paused}<PauseMenu />{/if}
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 <Meadow {...size} />
 
@@ -108,17 +130,7 @@
 </main>
 
 <footer>
-  {#if confirmingReset}
-    <span class="footnote">Delete your garden and codex and start over?</span>
-    <button class="small danger" onclick={() => { confirmingReset = false; resetGame() }}>Yes, start over</button>
-    <button class="small" onclick={() => (confirmingReset = false)}>Keep playing</button>
-  {:else}
-    <button class="small" onclick={() => (confirmingReset = true)}>Start over</button>
-    <button class="small" onclick={toggleSound}>{sound.on ? 'Sound: on' : 'Sound: off'}</button>
-    <button class="small pause" class:paused={ui.paused} title={ui.paused ? 'Play (Space)' : 'Pause (Space)'} onclick={togglePause}>
-      <PixelSprite grid={ui.paused ? ICONS.play : ICONS.pause} scale={2} />{ui.paused ? 'Play' : 'Pause'}
-    </button>
-  {/if}
+  <button class="small pause" title="Pause (Space)" onclick={togglePause}><PixelSprite grid={ICONS.pause} scale={2} />Pause</button>
 </footer>
 
 <style>
@@ -126,9 +138,6 @@
     display: inline-flex;
     align-items: center;
     gap: calc(1.5 * var(--p));
-  }
-  .pause.paused {
-    background: #fff2b0;
   }
   header,
   footer {
@@ -229,14 +238,5 @@
     display: flex;
     gap: calc(4 * var(--p));
     align-items: center;
-  }
-  footer .danger {
-    background: var(--bad);
-    color: #fff;
-  }
-  .footnote {
-    color: #fff;
-    text-shadow: 2px 2px 0 var(--ink);
-    font-size: 0.85rem;
   }
 </style>

@@ -4,7 +4,7 @@
 import { FAMILIES, SPECIES, familyOf, hasPower, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
   BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, BUD_WAIT, SUN_BUDS,
-  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, isLearned,
+  HAND_REACH, SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, isLearned,
   levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
 
@@ -19,7 +19,6 @@ export const MARGIN = 0.9
 /** Most puffs in the air at once, so it stays smooth. */
 export const MOST_PUFFS = 320
 /** How far round the pointer the hand catches, in patches. */
-const HAND_REACH = 0.5
 /** Longest time away that still counts. */
 export const MOST_AWAY = 8 * 3600
 /** Puffs to catch from a common daisy for its first bud. */
@@ -139,6 +138,8 @@ export interface Garden {
   puffs: Puff[]
   /** A seed from the meadow, hovering by the hive until it is clicked: the first daisy's, then each new family's. */
   seed: { x: number; y: number; sway: number; species?: SpeciesId } | null
+  /** Seeds from opened buds, drifting over the garden before they plant themselves. */
+  drifts: Drift[]
   bees: Bee[]
   pollinators: Pollinator[]
   scouts: Scout[]
@@ -195,7 +196,7 @@ export const sprout = (id: SpeciesId, grown = 0): Plant => ({ species: id, grown
 /** Bare ground round a hive: the first daisy seed blows in from the meadow. */
 export function newGarden(): Garden {
   return {
-    version: 5, fixes: ['forest-soil'], pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], pollens: [], ranks: {}, powers: {}, chimes: [], puffs: [], seed: null, bees: [], pollinators: [], scouts: [],
+    version: 5, fixes: ['forest-soil'], pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], pollens: [], ranks: {}, powers: {}, chimes: [], puffs: [], seed: null, drifts: [], bees: [], pollinators: [], scouts: [],
     nextWild: 3, nextGust: 40, weather: newWeather(), shimmer: 0, income: 0, lost: 0, time: 0, lastId: 0, savedAt: 0,
   }
 }
@@ -250,10 +251,11 @@ const bloom = (s: Garden, at: number): SpeciesId | undefined => {
   const p = s.plots[at]
   return p && p.grown >= 1 ? p.species : undefined
 }
-export function kindsIn(s: Garden): number {
-  const kinds = new Set<SpeciesId>()
-  for (const p of s.plots) if (p && p.grown >= 1) kinds.add(p.species)
-  return kinds.size
+/** How many families are in bloom in the garden. */
+export function familiesIn(s: Garden): number {
+  const families = new Set<FamilyId>()
+  for (const p of s.plots) if (p && p.grown >= 1) families.add(familyOf(p.species))
+  return families.size
 }
 
 /** What a flower gets for where it stands. */
@@ -263,13 +265,14 @@ export function bonuses(s: Garden, at: number): Bonus[] {
   const out: Bonus[] = []
   const add = (why: string, extra: number, id: SkillId) => out.push({ why, times: 1 + extra * likeTimes(rank(s, id)) })
 
-  const kinds = new Set(beside(at).map((i) => bloom(s, i)).filter((id) => id && id !== me.species)).size
-  if (kinds) add(kinds === 1 ? 'Another kind beside it' : `${kinds} other kinds beside it`, 0.25 * kinds, 'mix')
+  // Other families beside it: kinds of its own family don't count, as a family grows one kind in the end.
+  const others = new Set(beside(at).map((i) => bloom(s, i)).filter((id) => id && familyOf(id) !== familyOf(me.species)).map((id) => familyOf(id!))).size
+  if (others) add(others === 1 ? 'Another family beside it' : `${others} other families beside it`, 0.25 * others, 'mix')
 
   const medley = VARIETY[rank(s, 'kinds')]
   if (medley > 1) {
-    const n = kindsIn(s)
-    if (n) out.push({ why: n === 1 ? 'Medley of 1 flower' : `Medley of ${n} flowers`, times: medley ** n })
+    const n = familiesIn(s)
+    if (n) out.push({ why: n === 1 ? 'Medley of 1 family' : `Medley of ${n} families`, times: medley ** n })
   }
   return out
 }
@@ -402,9 +405,10 @@ function found(s: Garden, id: SpeciesId, news: News[]) {
 
 /**
  * Open a flower's bud: the flower turns into the kind its family's upgrades have reached, found then if it is new; that
- * kind springs up on the nearest free patch too, and some pollen flies. With no patch free it is all pollen.
+ * kind's seed flies up to drift a while before it plants itself, and some pollen flies. A bud that opened by itself
+ * (`seeds` off) is all pollen.
  */
-export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Math.random): boolean {
+export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Math.random, seeds = true): boolean {
   const p = s.plots[at]
   if (!p?.bud) return false
   const id = kindOf(s, familyOf(p.bud))
@@ -419,16 +423,90 @@ export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Mat
     for (const x of all.slice(all.findIndex((x) => x.id === p.species) + 1, all.findIndex((x) => x.id === id) + 1)) found(s, x.id, news)
     p.species = id
   }
-  if (home >= 0) {
-    plant(s, id, home, news)
-    news.push({ kind: 'sprout', from: at, at: home })
-  }
+  // Its seed flies up and drifts a while before it plants itself.
+  // With no patch free it still flies: it can take a flower's place, or bursts into pollen when its time is up.
+  const worth = rateOf(s, at) * PUFF_EVERY[rank(s, 'busy')] * 1.5
+  if (seeds) s.drifts.push({ id: ++s.lastId, species: id, x: c + 0.5, y: r + 0.3, vx: (rng() - 0.5) * 0.8, vy: -0.4 - rng() * 0.3, age: 0, sway: rng() * 6, worth })
   delete p.bud
   p.fill = p.waited = 0
   const pops = BUD_POP[rank(s, 'bud-burst')]
   scatterBits(s, c + 0.5, r + 0.5, rateOf(s, at) * PUFF_EVERY[rank(s, 'busy')] * pops, pops, rng, familyOf(p.species), SUN_BUDS[rank(s, 'self-open')])
   news.push({ kind: 'pop', x: c + 0.5, y: r + 0.5 })
   return true
+}
+
+/** A seed from an opened bud: it drifts a while over the garden, and can be carried anywhere, before it plants itself. */
+export interface Drift {
+  id: number
+  species: SpeciesId
+  x: number
+  y: number
+  vx: number
+  vy: number
+  /** Seconds it has drifted, and whether the player holds it: a held seed waits. */
+  age: number
+  sway: number
+  held?: boolean
+  /** The pollen it bursts into when clicked; a new family's seed from the meadow has none, and is planted instead. */
+  worth?: number
+  meadow?: boolean
+}
+/** How long a seed drifts before it plants itself. */
+export const DRIFT_SECONDS = 5
+/** The patch under a point of the garden. */
+const patchAt = (x: number, y: number) => Math.max(0, Math.min(SIDE - 1, Math.floor(y))) * SIDE + Math.max(0, Math.min(SIDE - 1, Math.floor(x)))
+/** The drifting seed at a point, if one is there. */
+export const driftAt = (s: Garden, x: number, y: number): Drift | undefined =>
+  s.drifts.filter((d) => Math.hypot(d.x - x, d.y - y) < 0.5).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0]
+/** Plant a seed where the player put it, on an empty patch, or in place of the flower there. */
+export function sow(s: Garden, id: number, at: number, news: News[] = []): boolean {
+  const d = s.drifts.find((x) => x.id === id)
+  if (!d || !isOpen(s, at)) return false
+  s.drifts = s.drifts.filter((x) => x !== d)
+  plant(s, d.species, at, news)
+  return true
+}
+/** Plant a seed on the free patch nearest to a place; returns where, or -1 with none free (it drifts on). */
+export function sowNear(s: Garden, id: number, at: number, news: News[] = [], rng: Rng = Math.random): number {
+  const home = freeNear(s, at, rng)
+  if (home < 0 || !sow(s, id, home, news)) return -1
+  return home
+}
+/** A seed clicked bursts into pollen: a little more than one of its flower's puffs. */
+export function burstSeed(s: Garden, id: number, rng: Rng = Math.random): boolean {
+  const d = s.drifts.find((x) => x.id === id)
+  if (!d?.worth) return false
+  s.drifts = s.drifts.filter((x) => x !== d)
+  scatterBits(s, d.x, d.y, d.worth, 4, rng, familyOf(d.species))
+  return true
+}
+/** Let a held seed go: it drifts on, and soon plants itself. */
+export function letGo(s: Garden, id: number) {
+  const d = s.drifts.find((x) => x.id === id)
+  if (!d) return
+  d.held = false
+  d.age = Math.min(d.age, DRIFT_SECONDS - 2)
+}
+/** The seeds drift, gently slowing and swaying, inside the garden; those whose time is up plant themselves nearby. */
+function drift(s: Garden, dt: number, rng: Rng, news: News[]) {
+  const lo = (SIDE - widthOf(s)) / 2 + 0.3
+  const hi = (SIDE + widthOf(s)) / 2 - 0.3
+  for (const d of s.drifts) {
+    if (d.held) continue
+    d.age += dt
+    d.vx *= 1 - 0.7 * dt
+    d.vy *= 1 - 0.7 * dt
+    d.x = Math.max(lo, Math.min(hi, d.x + (d.vx + Math.sin(s.time * 0.9 + d.sway) * 0.12) * dt))
+    d.y = Math.max(lo, Math.min(hi, d.y + (d.vy + Math.sin(s.time * 1.3 + d.sway) * 0.1) * dt))
+    if (d.age < DRIFT_SECONDS) continue
+    const from = patchAt(d.x, d.y)
+    const at = freeNear(s, from, rng)
+    if (at >= 0) {
+      plant(s, d.species, at, news)
+      news.push({ kind: 'sprout', from, at })
+    } else news.push({ kind: 'pop', x: d.x, y: d.y })
+  }
+  s.drifts = s.drifts.filter((d) => d.held || d.age < DRIFT_SECONDS)
 }
 
 /** Pull up a flower, its bud with it. It stays found, and can be planted again. */
@@ -458,6 +536,18 @@ export function plantFirst(s: Garden, news: News[] = [], rng: Rng = Math.random)
   return true
 }
 
+/**
+ * Take a new family's seed from the meadow in the hand: it becomes a drifting seed like a bud's, to be carried to any
+ * patch. The very first, the daisy's, is planted by the hive with a click instead. Returns the seed's id, or 0.
+ */
+export function takeMeadowSeed(s: Garden, rng: Rng = Math.random): number {
+  if (!s.seed?.species) return 0
+  const d: Drift = { id: ++s.lastId, species: s.seed.species, x: s.seed.x, y: s.seed.y, vx: 0, vy: 0, age: 0, sway: rng() * 6, held: true, meadow: true }
+  s.drifts.push(d)
+  s.seed = null
+  return d.id
+}
+
 /** Put a puff in the air. When the air is full, its pollen joins one already there, so none is lost. */
 function release(s: Garden, p: Omit<Puff, 'id' | 'age' | 'sway'>, rng: Rng) {
   if (s.puffs.length < MOST_PUFFS) s.puffs.push({ ...p, id: ++s.lastId, age: 0, sway: rng() * 6 })
@@ -484,8 +574,13 @@ export function move(s: Garden, a: number, b: number): boolean {
 }
 
 /** Catch every puff near a point by hand. */
+/** How far from the cursor pollen is caught, in patches. */
+export const handReach = (s: Garden) => HAND_REACH[rank(s, 'reach')]
+/** Whether pollen is caught where the cursor passes, without a click. */
+export const brushes = (s: Garden) => rank(s, 'brush') > 0
 export function sweep(s: Garden, x: number, y: number, rng: Rng = Math.random, news: News[] = []): { pollen: number; caught: Puff[] } {
-  const caught = s.puffs.filter((p) => Math.hypot(p.x - x, p.y - y) < HAND_REACH)
+  const reach = handReach(s)
+  const caught = s.puffs.filter((p) => Math.hypot(p.x - x, p.y - y) < reach)
   if (!caught.length) return { pollen: 0, caught }
   const ids = new Set(caught.map((p) => p.id))
   s.puffs = s.puffs.filter((p) => !ids.has(p.id))
@@ -561,7 +656,7 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     if (!p) return
     p.id ??= ++s.lastId
     // A bud that brings a flower not found yet always waits for the player.
-    if (p.bud && (p.waited += dt) > BUD_WAIT && rank(s, 'ripe-buds') && !bringsNew(s, p)) openBud(s, at, news, rng)
+    if (p.bud && (p.waited += dt) > BUD_WAIT && rank(s, 'ripe-buds') && !bringsNew(s, p)) openBud(s, at, news, rng, false)
     if (p.grown < 1) {
       p.grown = Math.min(1, p.grown + dt / growSeconds(p.species))
       return
@@ -605,9 +700,13 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
   const [lo, hi] = airEdges(s)
   for (const p of s.puffs) {
     p.age += dt
-    if (p.kind === 'bit') {
-      p.vx *= 1 - 2.2 * dt
-      p.vy *= 1 - 2.2 * dt
+    // Bits settle fast; the garden's own pollen slows as it drifts out past the edge and hangs there for the bees,
+    // while wild and swift pollen sail on through.
+    const out = p.x > hi || p.y < lo || p.y > hi
+    const drag = p.kind === 'bit' ? 2.2 : out && p.kind !== 'wild' && p.kind !== 'swift' ? 1.6 : 0
+    if (drag) {
+      p.vx *= 1 - drag * dt
+      p.vy *= 1 - drag * dt
     }
     p.x += p.vx * dt
     p.y += (p.vy + Math.sin(s.time * 1.6 + p.sway) * 0.12) * dt
@@ -627,6 +726,7 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     s.seed.y += Math.sin(s.time + s.seed.sway) * 0.1 * dt
   }
 
+  drift(s, dt, rng, news)
   const home = flyBees(s, dt, rng, news)
   s.income += (home / dt - s.income) * Math.min(1, dt / INCOME_OVER)
   note(s, 'lost', lost * hiveTimes(s))
@@ -1140,7 +1240,7 @@ function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
     if (!goal && b.full < basket) {
       let best = 0
       for (const p of s.puffs) {
-        if (wanted.has(p.id) || gone.has(p.id) || p.age < 0.6 || p.x < lo - 0.3 || p.y < lo - 0.3 || p.x > hi + 0.3 || p.y > hi + 0.3) continue
+        if (wanted.has(p.id) || gone.has(p.id) || p.age < 0.6 || p.x < lo - 0.3 || p.y < lo - MARGIN || p.x > hi + MARGIN || p.y > hi + MARGIN) continue
         const pull = (p.kind === 'golden' || p.kind === 'burst' || p.kind === 'shimmer' ? 4 : 1) / (0.6 + Math.hypot(p.x - b.x, p.y - b.y))
         if (pull > best) {
           best = pull

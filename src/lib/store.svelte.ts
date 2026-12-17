@@ -1,6 +1,6 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, grow, isOpen, learn, newGarden, newWeather, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { SIDE, beAway, grow, isOpen, learn, letGo, sow, newGarden, newWeather, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
 import { ROLES, cellsOf, levelOf, type Role } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
 import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
@@ -91,6 +91,7 @@ export function load(text: string | null): Garden | null {
   if ((s.version as number) === 4) s.version = 5
   if (s.version !== 5 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   s.pollinators ??= []
+  s.drifts ??= []
   s.scouts ??= []
   s.powers ??= {}
   s.chimes = []
@@ -179,7 +180,7 @@ function loadOrNew(): Garden {
 export const game: Garden = loadOrNew()
 
 /** What the player points at and has picked, and how often the panels have been refreshed. */
-export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false })
+export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false, /** The drifting seed in the hand, and the flower it may take the place of. */ carrying: 0, replacing: null as { seed: number; at: number } | null })
 
 /** Read the garden in a component: runs again at every refresh. */
 export function view<T>(read: (s: Garden) => T): T {
@@ -187,10 +188,30 @@ export function view<T>(read: (s: Garden) => T): T {
   return read(game)
 }
 export const refresh = () => ui.beat++
+/** The seed in the hand goes back to drifting, and plants itself soon. */
+export function releaseSeed() {
+  if (ui.carrying) letGo(game, ui.carrying)
+  ui.carrying = 0
+  ui.replacing = null
+  refresh()
+}
+/** The answer to whether the seed in the hand takes the place of the flower it was dropped on. */
+export function replaceWithSeed(yes: boolean) {
+  const ask = ui.replacing
+  if (!ask) return
+  if (!yes) return releaseSeed()
+  pullUp(game, ask.at)
+  sow(game, ask.seed, ask.at, news)
+  ui.carrying = 0
+  ui.replacing = null
+  chime('plant')
+  refresh()
+}
 /** Stop the garden, or let it run again. */
 export function togglePause() {
   ui.paused = !ui.paused
   stopPulling()
+  chime(ui.paused ? 'pause' : 'play')
   refresh()
 }
 
@@ -231,7 +252,7 @@ export function pull(at: number) {
   stopPulling()
   pullUp(game, at)
   ui.selected = -1
-  chime('pop')
+  chime('pull')
   refresh()
 }
 

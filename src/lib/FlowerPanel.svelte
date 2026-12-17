@@ -5,7 +5,7 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { NUPTIAL_REST, ROYAL_REST } from './skills'
-  import { HIVE, canFly, nuptialOf, queenOf, recentRates, bonuses, boostOf, budSize, kindsIn, rank, rateOf } from './garden'
+  import { HIVE, canFly, nuptialOf, queenOf, recentRates, bonuses, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
   import { flyQueen, pickUp, pull, ui, view } from './store.svelte'
   import { family, familyOf, hasPower, species, type SpeciesId } from './species'
 
@@ -38,7 +38,7 @@
     view((s) => {
       const r = recentRates(s)
       return {
-        rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s),
+        rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, families: familiesIn(s),
         // Each kind of help, a minute over the last few seconds, once the garden has it.
         rows: [
           { what: `${s.bees.length} ${s.bees.length === 1 ? 'gatherer brings' : 'gatherers bring'}`, has: s.bees.length > 0, a: r.gatherers },
@@ -55,7 +55,7 @@
 
 {#snippet totals()}
   <dl>
-    <div><dt>Kinds in bloom</dt><dd>{garden.kinds}</dd></div>
+    <div><dt>Families in bloom</dt><dd>{garden.families}</dd></div>
     <div class="sum"><dt>Flowers give a minute</dt><dd>{formatNumber(garden.rate)}</dd></div>
     {#each garden.rows as x (x.what)}<div><dt>{x.what} a minute</dt><dd>{formatNumber(x.a)}</dd></div>{/each}
     {#if garden.bees}

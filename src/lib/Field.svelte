@@ -4,14 +4,15 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, takeGift,
+    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, takeGift, brushes, handReach, driftAt, sow, sowNear, letGo, takeMeadowSeed, burstSeed, DRIFT_SECONDS,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime, ring } from './sound.svelte'
   import { familyOf } from './species'
   import type { News, Plant } from './garden'
   import type { FamilyId } from './species'
-  import { game, news, refresh, stopPulling, ui, view } from './store.svelte'
+  import { game, news, refresh, replaceWithSeed, stopPulling, ui, view } from './store.svelte'
+  import ReplaceAsk from './ReplaceAsk.svelte'
   import { LINGER, RAIN_SECONDS, SUN_WIDE } from './skills'
   import { dotFor, pixel } from './dot.svelte'
 
@@ -79,9 +80,13 @@
 
   // --- The mouse ---
 
+  /** Whether the cursor is over the garden itself, and not over a panel above it. */
+  let onField = false
   function point(e: PointerEvent) {
     const box = canvas.getBoundingClientRect()
     mouse = { x: ((e.clientX - box.left) * SIZE) / box.width, y: ((e.clientY - box.top) * SIZE) / box.height }
+    onField = e.target === canvas
+    if (ui.carrying && Math.hypot(mouse.x - pickedAt.x, mouse.y - pickedAt.y) > 12) dragged = true
     const [c, r] = [Math.floor(spot().x), Math.floor(spot().y)]
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
     const over = isOpen(game, at) ? at : -1
@@ -89,11 +94,82 @@
   }
   const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
+  /** Catch all pollen within reach of the cursor: what was caught. */
+  function catchAt(x: number, y: number) {
+    const { pollen, caught } = sweep(game, x, y, Math.random, news)
+    if (caught.length) {
+      const gold = caught.some((p) => p.kind === 'golden')
+      for (const p of caught) scatter(px(p.x), px(p.y), p.kind === 'golden' ? '#ffc21a' : p.from ? POLLEN[p.from][1] : '#fff2b0', p.kind === 'golden' ? 14 : 5)
+      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: gold ? 34 : 24, color: gold ? '#ffd02a' : '#fff2b0' })
+      chime(gold ? 'gold' : 'catch')
+      refresh()
+    }
+    return caught
+  }
+
+  /** Where a seed was picked up, and whether it has been dragged since: then letting go of the button drops it. */
+  let pickedAt = { x: 0, y: 0 }
+  let dragged = false
+  /** Put the seed in the hand down: on an empty patch it is planted; on a flower, the player is asked first. */
+  function drop() {
+    const id = ui.carrying
+    const at = ui.hover
+    ui.carrying = 0
+    dragged = false
+    const seed = game.drifts.find((d) => d.id === id)
+    // Dropped on a flower of its own kind there is nothing to ask: it takes root on the nearest free patch.
+    const home = at >= 0 && seed && game.plots[at]?.species === seed.species ? sowNear(game, id, at, news) : -2
+    if (home >= 0) {
+      scatter(middle(home).x, middle(home).y, '#ffd0e8', 18)
+      chime('plant')
+    } else if (at < 0 || home === -1) letGo(game, id)
+    else if (game.plots[at]) {
+      ui.carrying = id
+      ui.replacing = { seed: id, at }
+    } else if (sow(game, id, at, news)) {
+      scatter(middle(at).x, middle(at).y, '#ffd0e8', 18)
+      chime('plant')
+    }
+    refresh()
+  }
+  /** Letting go of a seed: dragged, it is put down where the cursor is; only clicked, it bursts into pollen (a new family's from the meadow is planted by the hive). */
+  function up() {
+    if (!ui.carrying || ui.replacing) return
+    if (dragged) return drop()
+    const id = ui.carrying
+    const seed = game.drifts.find((d) => d.id === id)
+    ui.carrying = 0
+    if (seed?.meadow) {
+      const home = sowNear(game, id, HIVE, news)
+      if (home >= 0) chime('plant')
+      else letGo(game, id)
+    } else if (seed) {
+      const [x, y] = [px(seed.x), px(seed.y)]
+      if (burstSeed(game, id)) {
+        scatter(x, y, POWER_COLOR[familyOf(seed.species)], 14)
+        chime('pop')
+      } else letGo(game, id)
+    }
+    refresh()
+  }
+
   function down(e: PointerEvent) {
     if (e.button) return
     point(e)
     const at = ui.hover
     const { x, y } = spot()
+    if (ui.replacing || ui.carrying) return
+    const free = !ui.paused && ui.moving < 0
+    // A new family's seed from the meadow is taken in the hand like a bud's.
+    const meadow = free && game.seed?.species && Math.hypot(game.seed.x - x, game.seed.y - y) < 0.6 ? takeMeadowSeed(game) : 0
+    const seed = meadow ? game.drifts.find((d) => d.id === meadow) : free ? driftAt(game, x, y) : undefined
+    if (seed) {
+      seed.held = true
+      ui.carrying = seed.id
+      pickedAt = { ...mouse }
+      dragged = false
+      return refresh()
+    }
     if (ui.pulling !== at) stopPulling()
     if (ui.moving >= 0 && at >= 0) {
       if (move(game, ui.moving, at)) chime('plant')
@@ -115,26 +191,18 @@
     if (gift) {
       scatter(mouse.x, mouse.y, '#ffc21a', 18)
       words.push({ text: `+${formatNumber(gift)}`, x: mouse.x, y: mouse.y - 16, life: 1.4, size: 38, color: '#ffd02a' })
-      chime('found')
+      chime('gift')
       return refresh()
     }
-    const { pollen, caught } = sweep(game, x, y, Math.random, news)
+    const caught = catchAt(x, y)
     // The hive, once the queen lives in it, opens her panel.
     const patch = Math.floor(y) * SIDE + Math.floor(x)
     if (patch === HIVE && queenOf(game) && ui.moving < 0) {
       ui.selected = HIVE
       return refresh()
     }
-    if (caught.length) {
-      const gold = caught.some((p) => p.kind === 'golden')
-      for (const p of caught) scatter(px(p.x), px(p.y), p.kind === 'golden' ? '#ffc21a' : p.from ? POLLEN[p.from][1] : '#fff2b0', p.kind === 'golden' ? 14 : 5)
-      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: gold ? 34 : 24, color: gold ? '#ffd02a' : '#fff2b0' })
-      chime(gold ? 'gold' : 'catch')
-      refresh()
-    }
     const opened = at >= 0 && openBud(game, at, news)
     if (opened) {
-      chime('pop')
       if (game.unseen.length) ui.leaping = true
       refresh()
     } else if (at >= 0 && game.plots[at]?.bud) words.push({ text: 'No free patch', x: mouse.x, y: mouse.y - 40, life: 1.3, size: 26, color: '#ffb0a0' })
@@ -195,6 +263,30 @@
       c.fillRect(Math.round(x * ratio), Math.round(y * ratio), Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)))
     /** A filled box on whole art pixels in the garden. */
     const fill = (x: number, y: number, w: number, h: number) => rect(ctx, x + aside, y, w, h)
+    /**
+     * How far a catch reaches, round the cursor: a ring of pixels, dashed and turning slowly, warmer and brighter
+     * once the cursor catches by itself.
+     */
+    function reachRing(t: number) {
+      if (!onField || ui.paused || ui.moving >= 0 || ui.carrying || !rank(game, 'reach')) return
+      const radius = handReach(game) * PATCH
+      const dots = Math.max(16, Math.round((2 * Math.PI * radius) / ART))
+      const brush = brushes(game)
+      const spots: [number, number][] = []
+      for (let k = 0; k < dots; k += 1) {
+        if (k % 4 === 3) continue
+        const a = (k / dots) * 2 * Math.PI + t * 0.4
+        spots.push([Math.round((mouse.x + Math.cos(a) * radius) / ART) * ART, Math.round((mouse.y + Math.sin(a) * radius) / ART) * ART])
+      }
+      // A dark pixel under each, so the ring reads on flowers and grass alike.
+      ctx.fillStyle = '#2b1d14'
+      ctx.globalAlpha = 0.45
+      for (const [x, y] of spots) fill(x, y + ART, ART, ART)
+      ctx.fillStyle = brush ? '#ffd84a' : '#fff6dc'
+      ctx.globalAlpha = 0.95
+      for (const [x, y] of spots) fill(x, y, ART, ART)
+      ctx.globalAlpha = 1
+    }
     /** A sprite round a point, each of its pixels one art pixel. */
     const stamp = (img: HTMLCanvasElement, x: number, y: number, flip = false) => {
       const [left, top] = [Math.round((x + aside) * ratio - img.width / 2), Math.round(y * ratio - img.height / 2)]
@@ -240,12 +332,32 @@
         weatherPen.fillStyle = '#28406a'
         weatherPen.globalAlpha = 0.18 * on
         put(0, 0, wide, high)
-        weatherPen.fillStyle = '#cfe4ff'
-        weatherPen.globalAlpha = 0.6 * on
-        const drops = Math.round((wide * high) / 900)
+        // Drops slanting with the wind, far ones fainter, shorter and slower; each falls to a spot of its own on the
+        // ground and splashes there, then comes again somewhere else.
+        weatherPen.fillStyle = '#d8eaff'
+        const drops = Math.round((wide * high) / 700)
+        const dice = (k: number, n: number) => ((Math.sin(k * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1
         for (let k = 0; k < drops; k++) {
-          const fall = (k * 0.37 + t * (0.9 + (k % 3) * 0.15)) % 1
-          put(((k * 211.7) % (wide + 40)) - fall * 40, fall * (high + 20) - 10, 1, 7)
+          const near = k % 3 === 0
+          const [speed, long, alpha] = near ? [190, 6, 0.55] : [120, 4, 0.3]
+          // A drop's fall: from above the screen to where it lands, the same time for every drop of its depth.
+          const lands = high * (0.15 + 0.85 * dice(k, 1))
+          const takes = (high + 10) / speed
+          const time = t + dice(k, 2) * takes
+          const round = Math.floor(time / takes)
+          const y = -10 + (time / takes - round) * (high + 10)
+          const x = dice(k, round + 3) * (wide + high / 3) - (y + 10) / 3
+          if (y < lands) {
+            weatherPen.globalAlpha = alpha * on
+            // A slanting streak: one pixel aside for every three down.
+            for (let j = 0; j < long; j++) put(x + (long - j) / 3, y - long + j, 1, 1)
+          } else if (y < lands + speed * 0.15) {
+            // The splash, for a moment: two specks hopping out to either side.
+            weatherPen.globalAlpha = alpha * on * 0.9
+            const hop = Math.floor(((y - lands) / (speed * 0.15)) * 3)
+            put(x - 1 - hop, lands - hop, 1, 1)
+            put(x + 1 + hop, lands - hop, 1, 1)
+          }
         }
       }
       if (w.rainbow > 0) {
@@ -435,6 +547,18 @@
         if (p.kind === 'shimmer' && share >= 1) for (let k = 0; k < 4; k++) twinkle(x + 18 * Math.cos(t * 3 + k * 1.57), y + 18 * Math.sin(t * 3 + k * 1.57), 4, RAINBOW[(k + Math.floor(t * 6)) % RAINBOW.length])
         stamp(img, x, y)
         if (p.kind === 'golden' && share >= 1 && Math.sin(t * 8 + p.sway) > 0.1) twinkle(x + 12, y - 10, 3, '#fffbe0')
+      }
+      // Seeds from opened buds: glowing in their family's colour, quickening as they are about to land; the one in
+      // the hand follows the cursor, or waits over the flower it may replace.
+      for (const d of game.drifts) {
+        const held = d.id === ui.carrying
+        const asked = held && ui.replacing ? middle(ui.replacing.at) : undefined
+        const [x, y] = asked ? [asked.x, asked.y - 30] : held ? [mouse.x, mouse.y - 6] : [px(d.x), px(d.y)]
+        const late = !held && d.age > DRIFT_SECONDS - 1.5
+        const beat = Math.sin(t * (late ? 14 : 3) + d.sway) > 0
+        glow(x, y, beat ? 56 : 50, game.codex.includes(d.species) ? POWER_COLOR[familyOf(d.species)] : '#ff5aa0', held ? 0.45 : 0.32)
+        stamp(iconPaint('windSeed'), x, y + (held ? 0 : Math.round(Math.sin(t * 2 + d.sway) * 2) * ART))
+        twinkle(x + 22 * Math.cos(t * 2 + d.sway), y + 20 * Math.sin(t * 2 + d.sway), 4, '#ffffff')
       }
       if (game.seed) {
         const [x, y] = [px(game.seed.x), px(game.seed.y)]
@@ -629,32 +753,48 @@
     }
 
     let [brought, sinceHome, shake] = [0, 0, 0]
+    /** The weather and the meadow's seed as they were last frame: what began since has its sound. */
+    let was = { rain: false, rainbow: false, sun: false, seed: false }
     function happenings(dt: number) {
+      const w = game.weather
+      const now = { rain: (w?.rain ?? 0) > 0, rainbow: (w?.rainbow ?? 0) > 0, sun: w?.sun !== undefined, seed: !!game.seed }
+      for (const k of ['rain', 'rainbow', 'sun', 'seed'] as const) if (now[k] && !was[k]) chime(k)
+      was = now
       for (const n of news) {
         if (n.kind === 'home') brought += n.pollen
-        else if (n.kind === 'pop') scatter(px(n.x), px(n.y), '#ffd860', 12)
-        else if (n.kind === 'sprout') flights.push({ from: n.from, at: n.at, t: 0 })
-        else if (n.kind === 'found') chime('found')
+        else if (n.kind === 'pop') {
+          scatter(px(n.x), px(n.y), '#ffd860', 12)
+          chime('pop')
+        } else if (n.kind === 'sprout') {
+          flights.push({ from: n.from, at: n.at, t: 0 })
+          chime('sprout')
+        } else if (n.kind === 'found') chime('found')
         else if (n.kind === 'quake') {
+          chime('quake')
           shake = still ? 0 : 1.2
           // Dust jumps up off the ground all over the garden.
           for (let k = 0; k < 40; k++) scatter(EDGE + Math.random() * (SIZE - 2 * EDGE), EDGE + Math.random() * (SIZE - 2 * EDGE), '#c8a878', 1)
-        } else if (n.kind === 'shimmer') chime('found')
-        else if (n.kind === 'flight') chime(n.royal ? 'gold' : 'found')
+        } else if (n.kind === 'shimmer') chime('shimmer')
+        else if (n.kind === 'flight') chime(n.royal ? 'royal' : 'flight')
         else if (n.kind === 'power') {
           powers.push({ ...n, t: 0 })
           if (n.family === 'bell') ring(Math.floor(n.from / SIDE))
+          else chime(n.family)
           for (const at of n.woke) {
             const { x, y } = middle(at)
             scatter(x, y - 10, POWER_COLOR[n.family], 3)
           }
-        } else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
+        } else if (n.kind === 'gust') {
+          chime('gust')
+          for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
+        }
       }
       news.length = 0
       // Bees come home thick and fast: one number for all of them, now and then.
       sinceHome += dt
       if (brought && sinceHome > 0.7) {
         words.push({ text: `+${formatNumber(brought)}`, x: px(DOOR.x), y: px(DOOR.y) - 52, life: 1, size: 22, color: '#ffe89a' })
+        chime('home')
         brought = sinceHome = 0
       }
       if (words.length > 40) words = words.slice(-40)
@@ -670,6 +810,8 @@
       t += dt
       fit()
       happenings(dt)
+      // With a feather's touch, pollen is caught wherever the cursor rests or passes.
+      if (dt && onField && brushes(game)) catchAt(spot().x, spot().y)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       pen.clearRect(0, 0, paper.width, paper.height)
       aside = shake > 0 ? Math.sign(Math.sin(t * 70)) * ART : 0
@@ -707,6 +849,7 @@
         fill(b.x, b.y, b.size, b.size)
       }
       bits = bits.filter((b) => b.life > 0)
+      reachRing(t)
       for (const w of words) {
         w.y -= 42 * dt
         w.life -= 0.9 * dt
@@ -733,7 +876,8 @@
   })
 </script>
 
-<svelte:window onpointermove={point} />
+<svelte:window onpointermove={point} onpointerdown={point} onpointerup={up} onblur={() => (onField = false)} />
+<svelte:document onpointerleave={() => (onField = false)} />
 
 <div class="holder" bind:this={holder}>
   <!-- What the meadow keeps clear of wild flowers, and lights: the garden's patches. -->
@@ -742,6 +886,13 @@
   <canvas bind:this={canvas} data-wide={wide} aria-label="Your garden" onpointerdown={down}></canvas>
   <canvas bind:this={paper} class="paper" aria-hidden="true"></canvas>
   </div>
+  {#if ui.replacing && game.plots[ui.replacing.at]}
+    {@const seed = game.drifts.find((d) => d.id === ui.replacing!.seed)}
+    {@const at = middle(ui.replacing.at)}
+    {#if seed}
+      <ReplaceAsk from={game.plots[ui.replacing.at]!.species} to={game.codex.includes(seed.species) ? seed.species : undefined} x={(at.x / SIZE) * 100} y={(at.y / SIZE) * 100} onanswer={replaceWithSeed} />
+    {/if}
+  {/if}
 </div>
 <canvas bind:this={sky} class="sky" aria-hidden="true"></canvas>
 

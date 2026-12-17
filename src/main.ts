@@ -4,12 +4,10 @@ import './app.css'
 import App from './App.svelte'
 import SpriteSheet from './lib/SpriteSheet.svelte'
 import { installTiles } from './lib/icons'
-import { installCursors } from './lib/cursors'
 import { drawFlower } from './lib/flowerSprite'
 import { toDataUri } from './lib/pixel'
 
 installTiles(document.documentElement)
-installCursors(document.documentElement)
 
 // Pixel flower favicon.
 const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')

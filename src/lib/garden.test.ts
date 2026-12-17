@@ -2,7 +2,7 @@ import { BUD_WAIT, RAIN_SECONDS, SUN_CROSS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
   HIVE, MOST_PUFFS, CHIME_GAP, HOMING_SECONDS, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, takeGift, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, learn,
-  move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
+  DRIFT_SECONDS, burstSeed, sow, move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type SpeciesId } from './species'
@@ -18,6 +18,11 @@ function dice(seed = 1) {
 const k = (at: number) => (Math.floor(at / 7) + 1) * SIDE + (at % 7) + 1
 /** Where the first daisy stands. */
 const HOME = HIVE - 1
+/** The seeds drifting from opened buds, all planted now as their time runs out. */
+function land(s: Garden, news: News[] = []) {
+  for (const d of s.drifts) d.age = DRIFT_SECONDS
+  step(s, 0.001, dice(), news)
+}
 /** A new garden with its first daisy in bloom. */
 /** These bees bought (at least as many of each), and out of the hive at once. */
 function withBees(s: Garden, wants: Partial<Record<Role, number>>) {
@@ -67,12 +72,14 @@ describe('flowers', () => {
 
 describe('where flowers like to stand', () => {
   test('a flower by itself gets nothing extra', () => expect(bonuses(planted({ 0: 'common-daisy' }), k(0))).toEqual([]))
-  test('another kind beside it, but not the same kind twice, nor a sprout', () => {
-    const s = planted({ 8: 'common-daisy', 9: 'red-tulip', 7: 'red-tulip' })
+  test('another family beside it, but not the same family twice, nor its own, nor a sprout', () => {
+    const s = planted({ 8: 'common-daisy', 9: 'red-tulip', 7: 'bizarre-tulip' })
     expect(times(s, k(8))).toBe(1.25)
     s.plots[k(7)] = sprout('dog-rose', 1)
     expect(times(s, k(8))).toBe(1.5)
-    s.plots[k(7)]!.grown = 0.5
+    s.plots[k(7)] = sprout('gerbera', 1)
+    expect(times(s, k(8))).toBe(1.25)
+    s.plots[k(7)] = sprout('dog-rose', 0.5)
     expect(times(s, k(8))).toBe(1.25)
   })
   test('a move is told before it is made', () => {
@@ -160,12 +167,19 @@ describe('buds', () => {
     for (let n = 2; n <= 8; n++) {
       s.plots[HOME]!.bud = 'common-daisy'
       expect(openBud(s, HOME, [], dice())).toBe(true)
+      // Its seed drifts a while, and then plants itself.
+      expect(s.drifts).toHaveLength(1)
+      land(s)
       expect(s.plots.filter((p) => p?.species === 'common-daisy')).toHaveLength(n)
     }
     expect(s.unseen).toEqual([])
     s.puffs = []
     s.plots[HOME]!.bud = 'common-daisy'
     expect(openBud(s, HOME, [], dice())).toBe(true)
+    // Its seed flies all the same, to take a flower's place if it is carried; left alone it bursts.
+    expect(s.drifts).toHaveLength(1)
+    land(s)
+    expect(s.drifts).toHaveLength(0)
     expect(s.plots.filter(Boolean)).toHaveLength(8)
     expect(s.puffs.length).toBeGreaterThan(2)
   })
@@ -173,11 +187,27 @@ describe('buds', () => {
     const s = budded({ 8: ['common-daisy', 'red-tulip'] })
     const news: News[] = []
     expect(openBud(s, k(8), news, dice())).toBe(true)
+    land(s, news)
     const at = s.plots.findIndex((p) => p?.species === 'red-tulip')
     expect(isOpen(s, at)).toBe(true)
     expect(s.plots[k(8)]!.species).toBe('common-daisy')
     expect([s.codex, s.unseen]).toEqual([['common-daisy', 'red-tulip'], ['red-tulip']])
-    expect(news.map((n) => n.kind)).toEqual(['found', 'sprout', 'pop'])
+    expect(news.map((n) => n.kind)).toEqual(['pop', 'found', 'sprout'])
+  })
+  test("a bud's seed clicked bursts into pollen; carried, it is planted where it is put", () => {
+    const s = begun()
+    s.puffs = []
+    s.plots[HOME]!.bud = 'common-daisy'
+    openBud(s, HOME, [], dice())
+    const pollen = s.puffs.reduce((n, p) => n + p.worth, 0)
+    expect(burstSeed(s, s.drifts[0].id, dice())).toBe(true)
+    expect(s.drifts).toHaveLength(0)
+    expect(s.puffs.reduce((n, p) => n + p.worth, 0)).toBeGreaterThan(pollen)
+    s.plots[HOME]!.bud = 'common-daisy'
+    openBud(s, HOME, [], dice())
+    const free = s.plots.findIndex((p, i) => !p && isOpen(s, i))
+    expect(sow(s, s.drifts[0].id, free)).toBe(true)
+    expect(s.plots[free]?.species).toBe('common-daisy')
   })
   test('with no free patch a new flower waits in its bud until the garden grows', () => {
     const s = begun()
@@ -186,6 +216,7 @@ describe('buds', () => {
     expect(openBud(s, HOME)).toBe(false)
     s.ranks.land = 1
     expect(openBud(s, HOME)).toBe(true)
+    land(s)
     expect(s.plots.filter((p) => p?.species === 'red-tulip')).toHaveLength(1)
   })
   test("a new family's seed blows in from the meadow once its seeds are bought, and is planted by the hive when clicked", () => {
@@ -741,13 +772,13 @@ describe('the honeycomb', () => {
   test('cells are learned outward from the hive, each for its price', () => {
     const s = begun()
     s.pollen = 1e40
-    // One idea at a time: pollen, then buds, and then a few more with each.
+    // One idea at a time: pollen, then buds, and then a few more with each; the hand's first cell is there from the start.
     s.ranks = {}
-    expect(openCells(s).map((c) => c.id)).toEqual(['pollen-1'])
+    expect(openCells(s).map((c) => c.id).sort()).toEqual(['pollen-1', 'reach-1'])
     expect(learn(s, 'pollen-1')).toBe(true)
-    expect(openCells(s).map((c) => c.id)).toEqual(['buds-1'])
+    expect(openCells(s).map((c) => c.id).sort()).toEqual(['buds-1', 'reach-1'])
     expect(learn(s, 'buds-1')).toBe(true)
-    expect(openCells(s).map((c) => c.id).sort()).toEqual(['gatherers-1', 'kind-daisy-1', 'soil-1'])
+    expect(openCells(s).map((c) => c.id).sort()).toEqual(['gatherers-1', 'kind-daisy-1', 'reach-1', 'soil-1'])
     expect(learn(s, 'wings-1')).toBe(false)
     s.pollen = cell('gatherers-1')!.price
     expect(learn(s, 'gatherers-1')).toBe(true)
@@ -802,14 +833,19 @@ describe('what the skills do', () => {
     s.ranks['bud-burst'] = 1
     expect(open()).toBe(9)
   })
-  test('ripe buds open by themselves, but never into a new flower, and the sun gilds them', () => {
+  test('ripe buds open by themselves into pollen only, never into a new flower, and the sun gilds them', () => {
     const s = s0()
     s.plots[HOME]!.bud = 'common-daisy'
     run(s, 100)
     expect(s.plots[HOME]!.bud).toBe('common-daisy')
     s.ranks['ripe-buds'] = 1
+    const flowers = s.plots.filter(Boolean).length
     run(s, BUD_WAIT + 0.5)
     expect(s.plots[HOME]!.bud).toBeUndefined()
+    // Only a bud opened by hand lets a seed fly.
+    expect(s.drifts).toHaveLength(0)
+    run(s, 10)
+    expect(s.plots.filter(Boolean)).toHaveLength(flowers)
     expect(s.puffs.filter((p) => p.kind === 'golden')).toHaveLength(0)
     // A bud that would bring a kind not found yet waits.
     s.ranks['kind-daisy'] = 1
@@ -837,12 +873,12 @@ describe('what the skills do', () => {
     run(s, 2)
     expect(s.shimmer).toBe(0)
   })
-  test('a medley: every different flower makes all flowers give more, a second one of a kind does not', () => {
+  test('a medley: every family in bloom makes all flowers give more, another kind of one does not', () => {
     const s = planted({ 8: 'common-daisy', 40: 'red-tulip' })
     const plain = rateOf(s, k(8))
     s.ranks.kinds = 1
     expect(rateOf(s, k(8))).toBeCloseTo(plain * 1.25 ** 2)
-    s.plots[k(30)] = sprout('red-tulip', 1)
+    s.plots[k(30)] = sprout('bizarre-tulip', 1)
     expect(rateOf(s, k(8))).toBeCloseTo(plain * 1.25 ** 2)
     s.plots[k(30)] = sprout('dog-rose', 1)
     expect(rateOf(s, k(8))).toBeCloseTo(plain * 1.25 ** 3)
