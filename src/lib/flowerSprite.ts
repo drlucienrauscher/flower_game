@@ -22,7 +22,6 @@ const PINK: Ramp = { outline: '#6a2040', shade: '#e07aa0', base: '#ffa8c8', ligh
 const GERBERA: Ramp = { outline: '#6a1030', shade: '#c8305a', base: '#f8507a', light: '#ff9ab4', accent: '#6a1030' }
 const BLACK_RED: Ramp = { outline: '#14020a', shade: '#3a0612', base: '#5e0c1e', light: '#8e2032', accent: '#14020a' }
 const BLUE: Ramp = { outline: '#1a2a6a', shade: '#3050b0', base: '#4a7ae0', light: '#9ac0ff', accent: '#1a2a6a' }
-const CREAM: Ramp = { outline: '#5a4a30', shade: '#e0d0b0', base: '#fff4e0', light: '#ffffff', accent: '#a08030' }
 const ORANGE: Ramp = { outline: '#5a2408', shade: '#c85a10', base: '#f08a20', light: '#ffc060', accent: '#3a1408' }
 const STAR_PINK: Ramp = { outline: '#5a1030', shade: '#c03a6a', base: '#f06a98', light: '#ffc0d8', accent: '#8a1038' }
 const REGAL: Ramp = { outline: '#4a2a50', shade: '#a880b0', base: '#f6f0f4', light: '#ffffff', accent: '#7a3a80' }
@@ -34,11 +33,9 @@ const GHOST: Ramp = { outline: '#6a7a80', shade: '#d8e4e8', base: '#f8fcfc', lig
 const IRIS_BLUE: Ramp = { outline: '#2a2060', shade: '#5a50b0', base: '#8a80e0', light: '#c8c0ff', accent: '' }
 const IRIS_BLACK: Ramp = { outline: '#0a0412', shade: '#1e0c30', base: '#341650', light: '#5a3480', accent: '' }
 const PAINTED: Ramp = { outline: '#7a1858', shade: '#e858a8', base: '#ff8ac8', light: '#ffe0f0', accent: '#9a1868' }
-const SEASIDE: Ramp = { outline: '#4a3a70', shade: '#a090d0', base: '#cfc0f4', light: '#f4f0ff', accent: '#6a5aa0' }
 const CROWN: Ramp = { outline: '#7a5a10', shade: '#f0c030', base: '#ffe870', light: '#ffffff', accent: '#c08010' }
 
 const GOLD_CENTER: Ramp = { outline: '#6a4010', shade: '#c07818', base: '#f0b030', light: '#ffe070', accent: '' }
-const AMBER_CENTER: Ramp = { outline: '#5a3008', shade: '#a05a10', base: '#d88a20', light: '#ffc050', accent: '' }
 const BROWN_CENTER: Ramp = { outline: '#2e1808', shade: '#5a3010', base: '#8a5020', light: '#c08040', accent: '' }
 const STEM = { o: '#1e4a20', g: '#4caa3c', l: '#8ad860', s: '#2e7a2a' }
 const THORN = '#6e2a18'
@@ -50,66 +47,36 @@ type Look =
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
-  'oxeye-daisy': { head: 'daisy', ramp: WHITE, center: AMBER_CENTER, radius: 7.8, centerR: 2.6, petals: 10 },
-  'golden-marguerite': { head: 'daisy', ramp: YELLOW, center: AMBER_CENTER, radius: 7, centerR: 2.2, petals: 9 },
   gerbera: { head: 'daisy', ramp: GERBERA, center: BROWN_CENTER, radius: 8, centerR: 2.4, petals: 10, double: true },
-  'painted-daisy': { head: 'daisy', ramp: PAINTED, center: GOLD_CENTER, radius: 7.8, centerR: 2.2, petals: 12 },
   'blue-daisy': { head: 'daisy', ramp: BLUE, center: GOLD_CENTER, radius: 7.4, centerR: 2.2, petals: 11 },
-  'seaside-daisy': { head: 'daisy', ramp: SEASIDE, center: GOLD_CENTER, radius: 7.6, centerR: 2.4, petals: 16 },
   'crown-daisy': { head: 'daisy', ramp: CROWN, center: GOLD_CENTER, radius: 9.4, centerR: 2.6, petals: 13 },
-  'shasta-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 9, centerR: 2.6, petals: 11, double: true },
   'red-tulip': { head: 'tulip', ramp: RED },
-  'rembrandt-tulip': { head: 'tulip', ramp: CREAM },
-  zomerschoon: { head: 'tulip', ramp: WHITE },
   'bizarre-tulip': { head: 'tulip', ramp: YELLOW },
   'viceroy-tulip': { head: 'tulip', ramp: WHITE },
   'semper-augustus': { head: 'tulip', ramp: WHITE },
   'dog-rose': { head: 'rose', ramp: PINK },
   'red-rose': { head: 'rose', ramp: RED },
-  'white-rose': { head: 'rose', ramp: WHITE },
-  'tudor-rose': { head: 'rose', ramp: RED },
   'black-baccara': { head: 'rose', ramp: BLACK_RED },
   'blue-rose': { head: 'rose', ramp: BLUE },
   'yellow-flag': { head: 'iris', ramp: YELLOW },
-  'blue-flag': { head: 'iris', ramp: IRIS_BLUE },
-  'bearded-iris': { head: 'iris', ramp: LILAC },
-  'dutch-iris': { head: 'iris', ramp: BLUE },
   'japanese-iris': { head: 'iris', ramp: LILAC },
   'black-iris': { head: 'iris', ramp: IRIS_BLACK },
-  'florentine-iris': { head: 'iris', ramp: WHITE },
-  'netted-iris': { head: 'iris', ramp: IRIS_BLUE },
-  'copper-iris': { head: 'iris', ramp: ORANGE },
-  'siberian-iris': { head: 'iris', ramp: BLUE },
   'spanish-iris': { head: 'iris', ramp: BLUE },
-  'gladwyn-iris': { head: 'iris', ramp: LILAC },
-  'hungarian-iris': { head: 'iris', ramp: YELLOW },
   'peacock-iris': { head: 'iris', ramp: WHITE },
-  'mourning-iris': { head: 'iris', ramp: GHOST },
   snowdrop: { head: 'bell', ramp: GHOST },
-  harebell: { head: 'bell', ramp: RED },
   bluebell: { head: 'bell', ramp: BLUE },
-  'snakes-head': { head: 'bell', ramp: LILAC },
   foxglove: { head: 'bell', ramp: PAINTED },
   'crown-imperial': { head: 'bell', ramp: ORANGE },
   'canterbury-bells': { head: 'bell', ramp: IRIS_BLUE },
   'madonna-lily': { head: 'lily', ramp: WHITE },
   'tiger-lily': { head: 'lily', ramp: ORANGE },
   'stargazer-lily': { head: 'lily', ramp: STAR_PINK },
-  'easter-lily': { head: 'lily', ramp: CREAM },
   'regal-lily': { head: 'lily', ramp: REGAL },
-  'golden-rayed-lily': { head: 'lily', ramp: WHITE },
   'moth-orchid': { head: 'orchid', ramp: MOTH },
   'bee-orchid': { head: 'orchid', ramp: PINK },
-  'ladys-slipper': { head: 'orchid', ramp: { ...BLACK_RED, base: '#7a2a30', light: '#a84a40' } },
-  'vanilla-orchid': { head: 'orchid', ramp: GREEN_GOLD },
   'monkey-orchid': { head: 'orchid', ramp: { ...BLACK_RED, base: '#8a3c30', light: '#b05040' } },
-  'tiger-orchid': { head: 'orchid', ramp: YELLOW },
-  'dove-orchid': { head: 'orchid', ramp: WHITE },
   'flying-duck-orchid': { head: 'orchid', ramp: PAINTED },
-  'blue-vanda': { head: 'orchid', ramp: BLUE },
   'black-orchid': { head: 'orchid', ramp: GREEN_GOLD },
-  'gold-of-kinabalu': { head: 'orchid', ramp: YELLOW },
-  'darwins-orchid': { head: 'orchid', ramp: WHITE },
   'ghost-orchid': { head: 'orchid', ramp: GHOST },
 }
 
@@ -319,7 +286,7 @@ export function speciesSwatch(id: SpeciesId): { base: string; outline: string } 
 
 /** A representative swatch for each family (its wild species). */
 const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
-  daisy: 'golden-marguerite', tulip: 'red-tulip', rose: 'dog-rose', iris: 'blue-flag', lily: 'tiger-lily', bell: 'bluebell', orchid: 'moth-orchid',
+  daisy: 'crown-daisy', tulip: 'red-tulip', rose: 'dog-rose', iris: 'yellow-flag', lily: 'tiger-lily', bell: 'bluebell', orchid: 'moth-orchid',
 }
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])
 

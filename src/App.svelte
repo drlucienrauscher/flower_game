@@ -8,38 +8,40 @@
   import Meadow from './lib/Meadow.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import { formatDuration, formatNumber } from './lib/format'
-  import { airWidth, allFound, canLearn, dropSeed, luckNeeded, openCells, widthOf } from './lib/garden'
+  import { airWidth, canLearn, openCells, rank, widthOf } from './lib/garden'
   import { ICONS } from './lib/icons'
   import { HONEYCOMB } from './lib/skillIcons'
-  import { CELLS } from './lib/skills'
   import { sound, toggleSound } from './lib/sound.svelte'
-  import { SPECIES, species } from './lib/species'
-  import { game, refresh, resetGame, startLoop, ui, view } from './lib/store.svelte'
+  import { SPECIES } from './lib/species'
+  import { game, meant, pickUp, pull, resetGame, startLoop, stopPulling, ui, view } from './lib/store.svelte'
 
   onMount(startLoop)
 
   const top = $derived(
     view((s) => ({
-      pollen: s.pollen, income: s.income * 60, found: s.codex.length, hand: s.hand, wide: widthOf(s), across: airWidth(s),
+      pollen: s.pollen, income: s.income * 60, bees: rank(s, 'gatherers') > 0, found: s.codex.length, wide: widthOf(s), across: airWidth(s),
       cells: Object.values(s.ranks).reduce((a, b) => a + b, 0), ready: openCells(s).filter((c) => canLearn(s, c)).length,
-      luck: allFound(s) ? 1 : Math.min(1, s.luck / luckNeeded(s)),
     })),
   )
   let codexOpen = $state(false)
   let combOpen = $state(false)
+  /** The garden's size as it is shown: behind the open honeycomb it waits, so the player sees it grow. */
+  let size = $state({ wide: widthOf(game), across: airWidth(game) })
+  $effect(() => {
+    if (!combOpen && size.wide !== top.wide) size = { wide: top.wide, across: top.across }
+  })
   /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
   let confirmingReset = $state(false)
 
-  function throwAway() {
-    dropSeed(game)
-    refresh()
-  }
   function onkey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || codexOpen || combOpen) return
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || codexOpen || combOpen) return
     if (e.key === 'Escape') {
-      if (game.hand) throwAway()
-      else ui.selected = -1
-    } else if (e.key.toLowerCase() === 'c') codexOpen = true
+      if (ui.moving < 0 && ui.pulling < 0) ui.selected = -1
+      ui.moving = -1
+      stopPulling()
+    } else if (e.key.toLowerCase() === 'm') pickUp(meant())
+    else if (e.key.toLowerCase() === 'p') pull(meant())
+    else if (e.key.toLowerCase() === 'c') codexOpen = true
     else if (e.key.toLowerCase() === 'h') combOpen = true
   }
 </script>
@@ -47,7 +49,7 @@
 <svelte:window onkeydown={onkey} />
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
-<Meadow wide={top.wide} across={top.across} />
+<Meadow {...size} />
 
 <header>
   <div class="title panel">
@@ -59,13 +61,13 @@
       <PixelSprite grid={ICONS.puff} scale={5} label="Pollen" />
       <div>
         <strong>{formatNumber(top.pollen)}</strong>
-        <span title="What your bees bring home a minute">Bees: {formatNumber(top.income)} a minute</span>
+        {#if top.bees}<span title="What your bees bring home a minute">Bees: {formatNumber(top.income)} a minute</span>{:else}<span>Pollen</span>{/if}
       </div>
     </div>
     <button class="stat panel open-button" class:ready={top.ready} title="Open the honeycomb (H)" onclick={() => (combOpen = !combOpen)}>
       <PixelSprite grid={HONEYCOMB} scale={4} label="Honeycomb" />
       <div>
-        <strong>{top.cells}/{CELLS.length}</strong>
+        <strong>{top.cells}</strong>
         <span>{top.ready ? `${top.ready} ready` : 'Honeycomb'}</span>
       </div>
     </button>
@@ -73,7 +75,7 @@
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div>
         <strong>{top.found}/{SPECIES.length}</strong>
-        <span class="luck" title="The wind is looking for a new flower"><i style="width: {top.luck * 100}%"></i></span>
+        <span>Codex</span>
       </div>
     </button>
   </div>
@@ -81,18 +83,13 @@
 
 <main>
   <section class="garden">
-    {#if top.hand}
-      <div class="bar panel">
-        <PixelSprite grid={ICONS.windSeed} scale={2} /> <span>{species(top.hand).name}</span>
-        <button class="small" onclick={throwAway} title="Let it go (Esc)">Let go</button>
-      </div>
-    {:else if ui.away}
+    {#if ui.away}
       <div class="bar panel">
         <PixelSprite grid={ICONS.puff} scale={2} /> <span>+{formatNumber(ui.away.pollen)} while you were away for {formatDuration(ui.away.seconds)}</span>
         <button class="small" onclick={() => (ui.away = null)}>Nice</button>
       </div>
     {/if}
-    <Field />
+    <Field {...size} />
   </section>
   <aside>
     <FlowerPanel />
@@ -173,19 +170,6 @@
   .open-button.ready {
     background: #ffe89a;
   }
-  /* How close the next new flower is. */
-  .stat .luck {
-    display: block;
-    width: 88px;
-    height: 12px;
-    background: var(--paper-shade);
-    box-shadow: 0 0 0 2px var(--ink);
-  }
-  .luck i {
-    display: block;
-    height: 100%;
-    background: #ff7ab0;
-  }
   main {
     position: relative;
     display: grid;
@@ -200,8 +184,7 @@
   }
   .garden {
     position: relative;
-    display: flex;
-    justify-content: center;
+    min-width: 0;
   }
   /* Over the top edge of the field, so nothing shifts when it shows. */
   .bar {
@@ -214,6 +197,8 @@
     padding: var(--p) calc(3 * var(--p));
   }
   aside {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: calc(4 * var(--p));

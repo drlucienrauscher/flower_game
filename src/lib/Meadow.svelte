@@ -1,14 +1,16 @@
 <script lang="ts">
   // The grass the whole garden stands on, generated for the whole page so nothing repeats: smooth
   // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
-  // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier. One art pixel is one --p, like every sprite.
+  // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier.
   import { onMount, untrack } from 'svelte'
+  import { pixel } from './dot.svelte'
   import { GRASS_GREENS, SUNNY_GREENS } from './icons'
 
   /** How many patches wide the garden is, and the field that shows it. */
   let { wide, across }: { wide: number; across: number } = $props()
 
-  const P = 3
+  /** Screen pixels of one art pixel: the same as in the garden. */
+  const P = $derived(pixel.dot)
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
   const FPS = 6
 
@@ -21,10 +23,12 @@
   }
 
   let canvas: HTMLCanvasElement
+  /** Keeps the meadow within the page while the view moves away from it. */
+  let frame: HTMLDivElement
   let rebuild: (() => void) | undefined
   /** The sunny ground: where, how far and how sunny. */
   const warm = $derived({ reach: (wide - 1) / 2, sun: 0.75 })
-  const warmKey = $derived(`${warm.reach} ${across}`)
+  const warmKey = $derived(`${warm.reach} ${across} ${P}`)
   $effect(() => {
     void warmKey
     untrack(() => rebuild?.())
@@ -67,8 +71,8 @@
 
   const PETALS = ['#f4f0e0', '#f6d860', '#f2a0c0', '#a8c8f0', '#c8a8f0', '#f4f0e0']
 
-  /** What may grow at a point: a tuft of blades, a clover, or a tiny flower (none in the field's patches). */
-  function decoAt(x: number, y: number, inField: boolean): Deco | null {
+  /** What may grow at a point (first on the page, then counted from the garden's middle): a tuft of blades, a clover, or a tiny flower (none in the garden's patches). */
+  function decoAt(atX: number, atY: number, x: number, y: number, inField: boolean): Deco | null {
     const [deep, dark, , mid, light, tip] = GRASS_GREENS
     const r = hash(x, y, 9)
     const pixels: Deco['pixels'] = []
@@ -96,7 +100,7 @@
       pixels.push([0, top, petal === '#f6d860' ? '#c87a20' : '#f6c430', true])
       if (hash(x, y, 13) < 0.5) pixels.push([1, -1, light, false])
     } else return null
-    return { x, y, pixels, phase: hash(x, y, 14) * Math.PI * 2 }
+    return { x: atX, y: atY, pixels, phase: hash(x, y, 14) * Math.PI * 2 }
   }
 
   onMount(() => {
@@ -124,16 +128,20 @@
       canvas.height = H
       canvas.style.width = `${W * P}px`
       canvas.style.height = `${H * P}px`
+      frame.style.width = canvas.style.width
+      frame.style.height = canvas.style.height
       const [, dark, base, mid, light] = GRASS_GREENS
       const shades = [dark, base, base, mid]
       const speck = [light, dark]
       // How sunny a point is, in steps: full in the middle, fading out softly past the last warm patch.
       const side = field ? field.width / P : 0
-      const pitch = (side - 2) / across // a patch and its gap
-      const middle = (n: number) => 1 + pitch * (n + 0.5)
+      const pitch = side / across
+      const middle = (n: number) => pitch * (n + 0.5)
       const cx = field && warm ? (field.left + scrollX) / P + middle((across - 1) / 2) : 0
       const cy = field && warm ? (field.top + scrollY) / P + middle((across - 1) / 2) : 0
       const { reach, sun } = warm ?? {}
+      // The meadow is counted from the garden's middle, so it stays the same one when the view moves further away.
+      const [ox, oy] = [Math.round(cx), Math.round(cy)]
       const sunAt = (x: number, y: number) => {
         if (!field || !reach || !sun) return 0
         const d = ((Math.abs(x - cx) / pitch) ** 4 + (Math.abs(y - cy) / pitch) ** 4) ** 0.25
@@ -146,10 +154,11 @@
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           // Broad soft patches, smaller variation on top, dithered into a few greens.
-          const n = 0.55 * noise(x, y, 46, 1) + 0.3 * noise(x, y, 15, 2) + 0.15 * noise(x, y, 5, 3)
-          const v = n + (BAYER[y & 3][x & 3] / 16 - 0.5) * 0.18
+          const [mx, my] = [x - ox, y - oy]
+          const n = 0.55 * noise(mx, my, 46, 1) + 0.3 * noise(mx, my, 15, 2) + 0.15 * noise(mx, my, 5, 3)
+          const v = n + (BAYER[my & 3][mx & 3] / 16 - 0.5) * 0.18
           let rgb = shades[Math.max(0, Math.min(3, Math.floor((v - 0.2) * 6.5)))]
-          const s = hash(x, y, 4)
+          const s = hash(mx, my, 4)
           if (s < 0.012) rgb = speck[0]
           else if (s < 0.03) rgb = speck[1]
           const lit = SUNLIT[rgb][sunAt(x, y)]
@@ -157,18 +166,20 @@
           ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [lit[0], lit[1], lit[2], 255]
         }
       }
-      // No wild flowers among the field's patches, where they'd look like the real thing.
-      const box = field && { l: (field.left + scrollX) / P - 4, r: (field.right + scrollX) / P + 4, t: (field.top + scrollY) / P - 6, b: (field.bottom + scrollY) / P + 2 }
+      // Wild flowers right up to the garden's patches, but none on them, where they'd look like the real thing. They
+      // stand up to 6 pixels tall from their root.
+      const half = (pitch * wide) / 2
+      const box = field && { l: cx - half - 3, r: cx + half + 2, t: cy - half - 1, b: cy + half + 7 }
       // Scattered, not on a grid: one try per 7x7 cell, jittered within it.
       decos = []
       const C = 7
-      for (let cy = 0; cy * C < H + C; cy++) {
-        for (let cx = 0; cx * C < W + C; cx++) {
+      for (let cy = Math.floor(-oy / C); cy * C < H + C - oy; cy++) {
+        for (let cx = Math.floor(-ox / C); cx * C < W + C - ox; cx++) {
           if (hash(cx, cy, 5) > 0.55) continue
-          const x = cx * C + Math.floor(hash(cx, cy, 6) * C)
-          const y = cy * C + Math.floor(hash(cx, cy, 7) * C)
+          const x = ox + cx * C + Math.floor(hash(cx, cy, 6) * C)
+          const y = oy + cy * C + Math.floor(hash(cx, cy, 7) * C)
           const inField = !!box && x > box.l && x < box.r && y > box.t && y < box.b
-          const deco = decoAt(x, y, inField)
+          const deco = decoAt(x, y, x - ox, y - oy, inField)
           if (!deco) continue
           const sunny = sunAt(x, y)
           for (const p of deco.pixels) p.push(SUNLIT[p[2]]?.[sunny] ?? rgbOf(p[2]))
@@ -181,8 +192,8 @@
     /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
     function draw(now: number) {
       if (!ground) return
-      const frame = new ImageData(new Uint8ClampedArray(ground.data), W, H)
-      const d = frame.data
+      const picture = new ImageData(new Uint8ClampedArray(ground.data), W, H)
+      const d = picture.data
       const t = still ? 0 : now / 1000
       for (const deco of decos) {
         // Gusts roll across the meadow left to right; between them, now and then a single stir.
@@ -197,7 +208,7 @@
           ;[d[i], d[i + 1], d[i + 2]] = rgb!
         }
       }
-      ctx.putImageData(frame, 0, 0)
+      ctx.putImageData(picture, 0, 0)
     }
 
     build()
@@ -223,7 +234,7 @@
   })
 </script>
 
-<canvas bind:this={canvas} class="meadow" aria-hidden="true"></canvas>
+<div bind:this={frame} class="meadow" aria-hidden="true"><canvas bind:this={canvas}></canvas></div>
 
 <style>
   .meadow {
@@ -231,7 +242,11 @@
     left: 0;
     top: 0;
     z-index: -1;
+    overflow: clip;
     pointer-events: none;
+  }
+  canvas {
+    display: block;
     image-rendering: pixelated;
   }
 </style>

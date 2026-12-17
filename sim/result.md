@@ -1,42 +1,40 @@
 # Two simulated players
 
-## Player 1: a catch every 1s, a seed every 4s
+## Player 1: a catch every 1s, a bud every 2s
 
-- 1m  found 3  grow 5  stars 1  bees 1  soil 1  cells 7/276  open 22  land 0  air 7  grown 498/m  home 31/m  by hand 93%  longest wait 14s
-- 3m  found 7  grow 14  stars 5  bees 3  soil 5  cells 41/276  open 39  land 1  air 25  grown 39.8K/m  home 11.0K/m  by hand 84%  longest wait 6s
-- 5m  found 9  grow 21  stars 8  bees 5  soil 9  cells 71/276  open 41  land 2  air 54  grown 745K/m  home 556K/m  by hand 85%  longest wait 9s
-- 10m  found 14  grow 48  stars 20  bees 6  soil 12  cells 98/276  open 40  land 2  air 146  grown 18.4M/m  home 39.6M/m  by hand 82%  longest wait 26s
-- 20m  found 19  grow 48  stars 75  bees 8  soil 16  cells 133/276  open 39  land 2  air 121  grown 931M/m  home 13.8B/m  by hand 77%  longest wait 37s
-- 30m  found 24  grow 48  stars 126  bees 9  soil 18  cells 157/276  open 37  land 2  air 146  grown 9.09B/m  home 278B/m  by hand 75%  longest wait 48s
-- 45m  found 28  grow 48  stars 197  bees 10  soil 20  cells 173/276  open 36  land 2  air 123  grown 77.3B/m  home 2.60T/m  by hand 80%  longest wait 102s
-- 60m  found 32  grow 80  stars 278  bees 10  soil 22  cells 188/276  open 36  land 3  air 216  grown 1.06T/m  home 40.6T/m  by hand 76%  longest wait 119s
-- 90m  found 38  grow 80  stars 341  bees 12  soil 25  cells 212/276  open 29  land 3  air 194  grown 34.0T/m  home 2.94Q/m  by hand 72%  longest wait 142s
-- 120m  found 43  grow 80  stars 359  bees 13  soil 26  cells 225/276  open 25  land 3  air 173  grown 308T/m  home 44.1Q/m  by hand 72%  longest wait 303s
-- 180m  found 50  grow 80  stars 376  bees 14  soil 32  cells 258/276  open 9  land 3  air 184  grown 296Q/m  home 279Qi/m  by hand 71%  longest wait 295s
-- 240m  found 56  grow 80  stars 382  bees 14  soil 33  cells 262/276  open 6  land 3  air 134  grown 396Q/m  home 304Qi/m  by hand 66%  longest wait 920s
-- 300m  found 61  grow 80  stars 387  bees 14  soil 33  cells 264/276  open 5  land 3  air 186  grown 1.09Qi/m  home 1.04Sx/m  by hand 64%  longest wait 2340s
-- ALL FOUND at 311m, longest gap 857s
-- 360m  found 62  grow 80  stars 398  bees 14  soil 34  cells 266/276  open 5  land 3  air 181  grown 4.52Qi/m  home 5.97Sx/m  by hand 62%  longest wait 2051s
-- 480m  found 62  grow 80  stars 400  bees 14  soil 35  cells 269/276  open 3  land 3  air 179  grown 10.5Qi/m  home 12.2Sx/m  by hand 62%  longest wait 1850s
+- 1m  found 1  kinds 1  grow 1  buds opened 1  bees 0  soil 0  cells 1/322  open 8  land 0  air 0  grown 10/m  home 0/m  by hand 100%  longest wait 38s  full 0s
+- 3m  found 2  kinds 2  grow 2  buds opened 7  bees 1  soil 1  cells 6/322  open 24  land 0  air 0  grown 99/m  home 12/m  by hand 91%  longest wait 36s  full 0s
+- 5m  found 2  kinds 2  grow 2  buds opened 15  bees 1  soil 1  cells 10/322  open 28  land 0  air 0  grown 124/m  home 43/m  by hand 84%  longest wait 31s  full 0s
+- 10m  found 4  kinds 4  grow 4  buds opened 34  bees 2  soil 2  cells 19/322  open 29  land 1  air 0  grown 1.52K/m  home 256/m  by hand 81%  longest wait 42s  full 0s
+- 20m  found 7  kinds 7  grow 7  buds opened 99  bees 4  soil 6  cells 58/322  open 42  land 1  air 2  grown 166K/m  home 217K/m  by hand 71%  longest wait 46s  full 0s
+- 30m  found 10  kinds 10  grow 10  buds opened 154  bees 5  soil 11  cells 100/322  open 45  land 2  air 3  grown 43.3M/m  home 64.8M/m  by hand 78%  longest wait 42s  full 0s
+- 45m  found 15  kinds 15  grow 15  buds opened 217  bees 7  soil 14  cells 137/322  open 45  land 2  air 12  grown 3.10B/m  home 31.5B/m  by hand 78%  longest wait 59s  full 0s
+- 60m  found 16  kinds 16  grow 16  buds opened 303  bees 8  soil 16  cells 161/322  open 41  land 2  air 6  grown 47.3B/m  home 849B/m  by hand 78%  longest wait 57s  full 0s
+- 90m  found 22  kinds 22  grow 22  buds opened 408  bees 10  soil 20  cells 202/322  open 41  land 2  air 13  grown 78.4T/m  home 1.37Q/m  by hand 78%  longest wait 86s  full 0s
+- 120m  found 28  kinds 28  grow 28  buds opened 441  bees 12  soil 25  cells 253/322  open 34  land 2  air 15  grown 664Q/m  home 95.4Qi/m  by hand 74%  longest wait 114s  full 0s
+- ALL FOUND at 154m, longest gap 1202s
+- 180m  found 32  kinds 32  grow 32  buds opened 462  bees 13  soil 28  cells 272/322  open 26  land 2  air 14  grown 72.5Qi/m  home 11.6Sx/m  by hand 79%  longest wait 441s  full 0s
+- 240m  found 32  kinds 32  grow 32  buds opened 462  bees 13  soil 28  cells 278/322  open 24  land 2  air 14  grown 106Qi/m  home 12.5Sx/m  by hand 79%  longest wait 1357s  full 0s
+- 300m  found 32  kinds 32  grow 32  buds opened 462  bees 14  soil 29  cells 280/322  open 23  land 2  air 42  grown 169Qi/m  home 23.2Sx/m  by hand 79%  longest wait 1648s  full 0s
+- 360m  found 32  kinds 32  grow 32  buds opened 462  bees 14  soil 29  cells 284/322  open 19  land 2  air 19  grown 241Qi/m  home 68.4Sx/m  by hand 78%  longest wait 1499s  full 0s
 
-Found at minutes 0 1 1 2 2 3 4 4 5 6 7 8 10 11 13 15 16 18 20 22 25 27 30 33 36 39 43 46 50 54 58 63 68 73 78 83 88 94 100 107 113 120 127 134 141 149 157 165 174 184 193 203 213 224 235 246 258 270 283 297 311
-## Player 2: a catch every 5s, a seed every 12s
+Found at minutes 0 1 9 10 16 18 19 20 26 28 30 31 37 43 45 47 67 72 73 75 78 81 91 93 94 96 100 112 127 140 152 154
+## Player 2: a catch every 5s, a bud every 8s
 
-- 1m  found 3  grow 5  stars 1  bees 1  soil 1  cells 3/276  open 18  land 0  air 23  grown 496/m  home 27/m  by hand 70%  longest wait 21s
-- 3m  found 6  grow 10  stars 4  bees 2  soil 3  cells 22/276  open 31  land 1  air 42  grown 7.05K/m  home 2.45K/m  by hand 48%  longest wait 12s
-- 5m  found 9  grow 16  stars 7  bees 3  soil 5  cells 42/276  open 39  land 1  air 47  grown 58.7K/m  home 36.8K/m  by hand 44%  longest wait 11s
-- 10m  found 13  grow 33  stars 12  bees 5  soil 10  cells 83/276  open 42  land 2  air 177  grown 4.20M/m  home 13.4M/m  by hand 38%  longest wait 17s
-- 20m  found 18  grow 48  stars 37  bees 7  soil 13  cells 112/276  open 41  land 2  air 131  grown 111M/m  home 599M/m  by hand 35%  longest wait 57s
-- 30m  found 22  grow 48  stars 61  bees 8  soil 16  cells 133/276  open 40  land 2  air 155  grown 1.16B/m  home 11.6B/m  by hand 32%  longest wait 52s
-- 45m  found 27  grow 48  stars 94  bees 9  soil 18  cells 156/276  open 39  land 2  air 194  grown 9.93B/m  home 320B/m  by hand 29%  longest wait 59s
-- 60m  found 30  grow 48  stars 129  bees 9  soil 19  cells 167/276  open 37  land 2  air 203  grown 46.5B/m  home 1.49T/m  by hand 31%  longest wait 114s
-- 90m  found 36  grow 80  stars 188  bees 10  soil 22  cells 189/276  open 36  land 3  air 167  grown 1.99T/m  home 140T/m  by hand 29%  longest wait 168s
-- 120m  found 41  grow 80  stars 257  bees 12  soil 24  cells 209/276  open 29  land 3  air 182  grown 21.3T/m  home 3.23Q/m  by hand 20%  longest wait 233s
-- 180m  found 48  grow 80  stars 326  bees 13  soil 27  cells 230/276  open 23  land 3  air 236  grown 1.85Q/m  home 437Q/m  by hand 21%  longest wait 500s
-- 240m  found 54  grow 80  stars 342  bees 14  soil 31  cells 252/276  open 12  land 3  air 205  grown 162Q/m  home 132Qi/m  by hand 18%  longest wait 373s
-- 300m  found 59  grow 80  stars 341  bees 14  soil 33  cells 261/276  open 7  land 3  air 187  grown 1.98Qi/m  home 1.92Sx/m  by hand 14%  longest wait 812s
-- ALL FOUND at 335m, longest gap 847s
-- 360m  found 62  grow 80  stars 360  bees 14  soil 34  cells 266/276  open 5  land 3  air 211  grown 9.83Qi/m  home 13.2Sx/m  by hand 14%  longest wait 1363s
-- 480m  found 62  grow 80  stars 375  bees 14  soil 35  cells 268/276  open 4  land 3  air 191  grown 7.08Qi/m  home 9.66Sx/m  by hand 15%  longest wait 3420s
+- 1m  found 1  kinds 1  grow 1  buds opened 1  bees 0  soil 0  cells 1/322  open 8  land 0  air 7  grown 10/m  home 0/m  by hand 100%  longest wait 46s  full 0s
+- 3m  found 2  kinds 2  grow 2  buds opened 6  bees 1  soil 0  cells 4/322  open 17  land 0  air 2  grown 39/m  home 29/m  by hand 59%  longest wait 46s  full 0s
+- 5m  found 3  kinds 3  grow 3  buds opened 14  bees 1  soil 1  cells 12/322  open 29  land 0  air 1  grown 397/m  home 421/m  by hand 37%  longest wait 45s  full 0s
+- 10m  found 4  kinds 4  grow 4  buds opened 45  bees 2  soil 4  cells 35/322  open 38  land 1  air 2  grown 7.74K/m  home 9.78K/m  by hand 35%  longest wait 27s  full 0s
+- 20m  found 6  kinds 6  grow 6  buds opened 87  bees 3  soil 6  cells 54/322  open 42  land 1  air 3  grown 49.4K/m  home 76.1K/m  by hand 27%  longest wait 71s  full 0s
+- 30m  found 8  kinds 8  grow 8  buds opened 146  bees 5  soil 9  cells 85/322  open 42  land 2  air 4  grown 2.64M/m  home 17.4M/m  by hand 25%  longest wait 47s  full 0s
+- 45m  found 12  kinds 12  grow 12  buds opened 204  bees 6  soil 12  cells 114/322  open 44  land 2  air 26  grown 414M/m  home 4.32B/m  by hand 19%  longest wait 61s  full 0s
+- 60m  found 13  kinds 13  grow 13  buds opened 271  bees 7  soil 14  cells 133/322  open 47  land 2  air 25  grown 2.42B/m  home 37.3B/m  by hand 25%  longest wait 99s  full 0s
+- 90m  found 17  kinds 17  grow 17  buds opened 409  bees 8  soil 17  cells 175/322  open 44  land 2  air 14  grown 565B/m  home 14.8T/m  by hand 20%  longest wait 99s  full 0s
+- 120m  found 22  kinds 22  grow 22  buds opened 499  bees 10  soil 20  cells 202/322  open 41  land 2  air 18  grown 127T/m  home 6.84Q/m  by hand 21%  longest wait 128s  full 0s
+- ALL FOUND at 165m, longest gap 1253s
+- 180m  found 32  kinds 32  grow 32  buds opened 552  bees 13  soil 26  cells 261/322  open 30  land 2  air 18  grown 21.3Qi/m  home 3.10Sx/m  by hand 17%  longest wait 327s  full 0s
+- 240m  found 32  kinds 32  grow 32  buds opened 552  bees 13  soil 27  cells 271/322  open 26  land 2  air 8  grown 35.4Qi/m  home 7.52Sx/m  by hand 17%  longest wait 792s  full 0s
+- 300m  found 32  kinds 32  grow 32  buds opened 552  bees 13  soil 28  cells 274/322  open 25  land 2  air 28  grown 67.4Qi/m  home 21.8Sx/m  by hand 18%  longest wait 1203s  full 0s
+- 360m  found 32  kinds 32  grow 32  buds opened 552  bees 13  soil 28  cells 276/322  open 25  land 2  air 31  grown 67.6Qi/m  home 18.8Sx/m  by hand 20%  longest wait 1522s  full 0s
 
-Found at minutes 0 1 1 2 3 3 4 5 6 7 8 10 11 13 15 16 18 21 23 26 28 31 34 37 40 44 47 51 55 60 65 70 75 80 86 91 97 104 111 117 124 132 140 148 157 165 174 183 192 201 211 221 232 244 256 268 281 294 307 321 335
+Found at minutes 0 2 3 7 14 20 22 24 31 38 39 43 53 61 62 63 84 94 94 99 100 108 120 123 133 134 138 142 144 148 158 165

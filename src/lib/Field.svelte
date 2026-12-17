@@ -1,41 +1,49 @@
 <script lang="ts">
-  // The garden itself, on one canvas over the meadow: flowers, pollen, seeds and bees, and everything the
-  // mouse does there. A click catches pollen or a seed, or plants the seed in hand; a drag moves a flower.
-  import { onMount } from 'svelte'
+  // The garden itself, on one canvas over the meadow: flowers, their buds, pollen and bees, and everything
+  // the mouse does there. A click catches pollen, opens a bud and picks a flower; one in the hand is put down.
+  import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    DOOR, HIVE, SIDE, airEdges, airWidth, beeKind, catchSeed, isOpen, move, rank, ringOf, rowCol, sow, sowing, spreeTimes, swapTimes, sweep, warmthAt, widthOf,
+    DANCES, DOOR, HIVE, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, sweep, warmthAt,
   } from './garden'
-  import { POLLEN, beePaint, flowerPaint, iconPaint, puffPaint } from './paint'
+  import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime } from './sound.svelte'
   import { familyOf } from './species'
-  import { game, news, refresh, ui, view } from './store.svelte'
-  import { LINGER } from './skills'
+  import type { Plant } from './garden'
+  import { game, news, refresh, stopPulling, ui, view } from './store.svelte'
+  import { LINGER, pollinatorKind } from './skills'
+  import { dotFor, pixel } from './dot.svelte'
 
-  /** Screen pixels of a patch and of the edge round the garden, where pollen still drifts. */
+  /** Everything here is measured in units, a hundred to a patch, and drawn on whole art pixels. */
   const PATCH = 100
-  const EDGE = 52
-  /** Screen pixels of one art pixel: flowers, and small things. */
-  const BIG = 4
-  const SMALL = 3
+  /** Art pixels of a patch, and of the edge round the garden. */
+  const PATCH_ART = 27
+  const EDGE_ART = 14
+  /** Art pixels in a unit, and the units of one art pixel. */
+  const ratio = PATCH_ART / PATCH
+  const ART = 1 / ratio
+  /** The edge round the garden, where pollen still drifts. */
+  const EDGE = EDGE_ART * ART
 
-  const wide = $derived(view(widthOf))
-  /** The field shows 7 patches across, or 9 in the largest garden; `lo` is the first patch it shows. */
-  const across = $derived(view(airWidth))
+  /** How many patches wide the garden is, and how many the field shows; `lo` is the first of those. */
+  let { wide, across }: { wide: number; across: number } = $props()
   const lo = $derived((SIDE - across) / 2)
   const SIZE = $derived(across * PATCH + 2 * EDGE)
-  const holding = $derived(view((s) => s.hand))
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   let canvas: HTMLCanvasElement
+  let holder: HTMLDivElement
+  let stage: HTMLDivElement
+  /** Numbers are written on a canvas of their own, in the screen's pixels. */
+  let paper: HTMLCanvasElement
   /** The mouse on the canvas, in its pixels. */
   let mouse = { x: -999, y: -999 }
-  let drag: { from: number; x: number; y: number; moving: boolean; caught: boolean } | null = null
-  /** A patch clicked once with a different seed in hand: a second click plants over what stands there. */
-  let armed = -1
   let words: { text: string; x: number; y: number; life: number; size: number; color: string }[] = []
   let bits: { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }[] = []
   let streaks: { x: number; y: number; life: number; long: number }[] = []
+
+  /** New flowers on their way from their bud to their patch. */
+  let flights: { from: number; at: number; t: number }[] = []
 
   const RAINBOW = ['#ffd0e8', '#fff6c0', '#c8ffd8', '#c0e8ff', '#e0d0ff']
 
@@ -58,7 +66,6 @@
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
     const over = isOpen(game, at) ? at : -1
     if (ui.hover !== over) ui.hover = over
-    if (armed !== over) armed = -1
   }
   const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
@@ -66,50 +73,40 @@
     if (e.button) return
     point(e)
     const at = ui.hover
-    if (game.hand) {
-      const what = at >= 0 ? sowing(game, at) : null
-      if (what === 'replace' && armed !== at) armed = at
-      else if (what) {
-        armed = -1
-        sow(game, at, news)
-        chime('plant')
-      }
+    const { x, y } = spot()
+    if (ui.pulling !== at) stopPulling()
+    if (ui.moving >= 0 && at >= 0) {
+      if (move(game, ui.moving, at)) chime('plant')
+      ui.selected = at
+      ui.moving = -1
       return refresh()
     }
-    const { x, y } = spot()
-    // A new flower's seed goes before any other.
-    const near = game.seeds.filter((s) => Math.hypot(s.x - x, s.y - y) < 0.42).sort((a, b) => Number(b.fresh) - Number(a.fresh))[0]
-    if (near && catchSeed(game, near.id)) {
-      chime('seed')
+    if (game.seed && Math.hypot(game.seed.x - x, game.seed.y - y) < 0.6 && plantFirst(game, news)) {
+      chime('plant')
       return refresh()
     }
     const { pollen, caught } = sweep(game, x, y, Math.random, news)
+    // The hive, once the queen lives in it, opens her panel.
+    const patch = Math.floor(y) * SIDE + Math.floor(x)
+    if (patch === HIVE && queenOf(game) && ui.moving < 0) {
+      ui.selected = HIVE
+      return refresh()
+    }
     if (caught.length) {
       const gold = caught.some((p) => p.kind === 'golden')
       for (const p of caught) scatter(px(p.x), px(p.y), p.kind === 'golden' ? '#ffc21a' : p.from ? POLLEN[p.from][1] : '#fff2b0', p.kind === 'golden' ? 14 : 5)
-      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: (gold ? 34 : 24) * Math.min(1.5, 0.75 + spreeTimes(game) / 4), color: gold ? '#ffd02a' : spreeTimes(game) > 1 ? '#ffe070' : '#fff2b0' })
+      words.push({ text: `+${formatNumber(pollen)}`, x: mouse.x, y: mouse.y - 16, life: 1, size: gold ? 34 : 24, color: gold ? '#ffd02a' : '#fff2b0' })
       chime(gold ? 'gold' : 'catch')
       refresh()
     }
-    // The same press may go on to drag the flower under it, however full the air is.
-    drag = { from: at >= 0 && game.plots[at] ? at : -1, x: e.clientX, y: e.clientY, moving: false, caught: caught.length > 0 }
-  }
-
-  function moved(e: PointerEvent) {
-    point(e)
-    if (drag && drag.from >= 0 && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moving = true
-  }
-
-  function up() {
-    if (!drag) return
-    const { from, moving, caught } = drag
-    drag = null
-    if (moving) {
-      if (ui.hover >= 0 && move(game, from, ui.hover)) {
-        ui.selected = ui.hover
-        chime('plant')
-      }
-    } else if (!caught) ui.selected = ui.hover
+    const opened = at >= 0 && openBud(game, at, news)
+    if (opened) {
+      chime('pop')
+      if (game.unseen.length) ui.leaping = true
+      refresh()
+    } else if (at >= 0 && game.plots[at]?.bud) words.push({ text: 'No free patch', x: mouse.x, y: mouse.y - 40, life: 1.3, size: 26, color: '#ffb0a0' })
+    // A flower is picked whatever else the click does; a click beside them lets go of it, unless it caught something.
+    if (ui.moving < 0 && (game.plots[at] || !caught.length)) ui.selected = at
     refresh()
   }
 
@@ -117,55 +114,91 @@
 
   onMount(() => {
     const ctx = canvas.getContext('2d')!
-    const sharp = Math.max(1, Math.ceil(devicePixelRatio))
+    const pen = paper.getContext('2d')!
     let size = 0
-    /** Fit the canvas to the field; setting its size forgets how it was set up. */
+    let dot = 0
+    /** The garden's middle on the page. */
+    let center = { x: 0, y: 0 }
+    /** The garden has grown: the view moves away from it, garden and meadow together, from how it was shown before. */
+    function zoomOut(times: number, from: { x: number; y: number }) {
+      const meadow = document.querySelector<HTMLElement>('.meadow canvas')
+      const steps = [{ transform: `translate(${from.x - center.x}px, ${from.y - center.y}px) scale(${times})` }, { transform: 'none' }]
+      if (meadow) meadow.style.transformOrigin = `${center.x}px ${center.y}px`
+      for (const x of [stage, meadow]) x?.animate(steps, { duration: 1600, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' })
+    }
+    /** Fit the canvas: one art pixel is a whole number of screen pixels, the same as in the meadow, and on its grid. */
     function fit() {
+      const art = across * PATCH_ART + 2 * EDGE_ART
+      const room = Math.min(holder.parentElement!.clientWidth, Math.max(420, innerHeight - 130))
+      let want = dotFor(wide)
+      while (want > 1 && art * want > room) want--
+      const box = holder.parentElement!.getBoundingClientRect()
+      const left = box.left + scrollX + (box.width - art * want) / 2
+      const top = box.top + scrollY
+      holder.style.left = `${Math.round(left / want) * want - box.left - scrollX}px`
+      holder.style.top = `${Math.ceil(top / want) * want - top}px`
+      if (size === SIZE && dot === want) return
+      const before = dot && { dot, at: center }
       size = SIZE
-      canvas.width = canvas.height = size * sharp
-      ctx.scale(sharp, sharp)
-      ctx.imageSmoothingEnabled = false
-      ctx.textAlign = 'center'
+      dot = want
+      holder.style.width = holder.style.height = `${art * want}px`
+      canvas.width = canvas.height = art
+      paper.width = paper.height = art * want
+      pen.textAlign = 'center'
+      const now = holder.getBoundingClientRect()
+      center = { x: now.left + scrollX + now.width / 2, y: now.top + scrollY + now.height / 2 }
+      // The meadow follows at once, so that both move as one.
+      flushSync(() => (pixel.dot = want))
+      if (before && before.dot > want && !still) zoomOut(before.dot / want, before.at)
     }
     fit()
+    /** Moves all that stamps and fills sideways, in units: the rumble's shake. */
+    let aside = 0
 
-    const stamp = (img: HTMLCanvasElement, x: number, y: number, scale: number, flip = false) => {
-      const [w, h] = [img.width * scale, img.height * scale]
-      if (!flip) return ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
-      ctx.save()
-      ctx.translate(Math.round(x), 0)
-      ctx.scale(-1, 1)
-      ctx.drawImage(img, -Math.round(w / 2), Math.round(y - h / 2), w, h)
-      ctx.restore()
+    /** A filled box on whole art pixels. */
+    const fill = (x: number, y: number, w: number, h: number) => ctx.fillRect(Math.round((x + aside) * ratio), Math.round(y * ratio), Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)))
+    /** A sprite round a point, each of its pixels one art pixel. */
+    const stamp = (img: HTMLCanvasElement, x: number, y: number, flip = false) => {
+      const [left, top] = [Math.round((x + aside) * ratio - img.width / 2), Math.round(y * ratio - img.height / 2)]
+      if (flip) ctx.setTransform(-1, 0, 0, 1, left + img.width, top)
+      else ctx.setTransform(1, 0, 0, 1, left, top)
+      ctx.drawImage(img, 0, 0)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
     }
-    /** A four-pointed twinkle. */
+    /** A four-pointed twinkle: a pixel with four arms, or for a small one just the pixel. */
     const twinkle = (x: number, y: number, s: number, color: string) => {
       ctx.fillStyle = color
-      ctx.fillRect(Math.round(x - s / 2), Math.round(y - s * 1.5), s, s * 3)
-      ctx.fillRect(Math.round(x - s * 1.5), Math.round(y - s / 2), s * 3, s)
+      const [cx, cy] = [Math.round((x + aside) * ratio), Math.round(y * ratio)]
+      ctx.fillRect(cx, cy, 1, 1)
+      if (s < 4) return
+      ctx.fillRect(cx - 1, cy, 3, 1)
+      ctx.fillRect(cx, cy - 1, 1, 3)
     }
     /** A soft pixel glow: stacked boxes, faint at the rim. */
     const glow = (x: number, y: number, size: number, color: string, alpha: number) => {
       ctx.fillStyle = color
       for (const [w, h] of [[1, 0.5], [0.8, 0.8], [0.5, 1]]) {
         ctx.globalAlpha = alpha
-        ctx.fillRect(Math.round(x - (size * w) / 2), Math.round(y - (size * h) / 2), Math.round(size * w), Math.round(size * h))
+        fill(x - (size * w) / 2, y - (size * h) / 2, size * w, size * h)
       }
       ctx.globalAlpha = 1
     }
+    /** Letters whose pixels are art pixels too (the font has eight to its height). */
     const write = (text: string, x: number, y: number, size: number, color: string) => {
-      ctx.font = `${size}px Tiny5`
-      ctx.lineJoin = 'miter'
-      ctx.lineWidth = 6
-      ctx.strokeStyle = '#2b1d14'
-      ctx.strokeText(text, x, y)
-      ctx.fillStyle = color
-      ctx.fillText(text, x, y)
+      const large = Math.max(1, Math.round((size * 1.1) / (8 * dot)))
+      pen.font = `${8 * dot * large}px Tiny5`
+      pen.lineJoin = 'miter'
+      pen.lineWidth = 2 * dot
+      pen.strokeStyle = '#2b1d14'
+      const [px, py] = [Math.round(x * ratio) * dot, Math.round(y * ratio) * dot]
+      pen.strokeText(text, px, py)
+      pen.fillStyle = color
+      pen.fillText(text, px, py)
     }
     const box = (at: number, color: string) => {
       const { x, y } = middle(at)
       ctx.fillStyle = color
-      ctx.fillRect(x - PATCH / 2 + 3, y - PATCH / 2 + 3, PATCH - 6, PATCH - 6)
+      fill(x - PATCH / 2 + ART, y - PATCH / 2 + ART, PATCH - 2 * ART, PATCH - 2 * ART)
     }
 
     function ground() {
@@ -178,72 +211,154 @@
         if (warm) box(at, ringOf(at) > 1 ? '#f4ff7a1c' : '#f4ff7a38')
         ctx.fillStyle = '#ffffff30'
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          const [cx, cy] = [x + dx * (PATCH / 2 - 3), y + dy * (PATCH / 2 - 3)]
-          ctx.fillRect(Math.min(cx, cx - dx * 9), Math.min(cy, cy - dy * 3), 9, 3)
-          ctx.fillRect(Math.min(cx, cx - dx * 3), Math.min(cy, cy - dy * 9), 3, 9)
-        }
-        if (game.hand) {
-          const what = sowing(game, at)
-          if (what === 'star') box(at, '#ffd54a55')
-          else if (what === 'plant') box(at, '#ffffff22')
+          const [cx, cy] = [x + dx * (PATCH / 2 - ART), y + dy * (PATCH / 2 - ART)]
+          fill(Math.min(cx, cx - dx * 3 * ART), Math.min(cy, cy - dy * ART), 3 * ART, ART)
+          fill(Math.min(cx, cx - dx * ART), Math.min(cy, cy - dy * 3 * ART), ART, 3 * ART)
         }
       }
-      if (armed >= 0) box(armed, '#ff5a5a66')
       const look = ui.hover >= 0 ? ui.hover : ui.selected
       if (look >= 0) {
         const { x, y } = middle(look)
-        ctx.strokeStyle = '#fff6dc'
-        ctx.lineWidth = 3
-        ctx.strokeRect(x - PATCH / 2 + 4.5, y - PATCH / 2 + 4.5, PATCH - 9, PATCH - 9)
+        const [far, long] = [PATCH / 2 - ART, PATCH - 2 * ART]
+        ctx.fillStyle = ui.pulling === look ? '#ff5a4a' : '#fff6dc'
+        fill(x - far, y - far, long, ART)
+        fill(x - far, y + far - ART, long, ART)
+        fill(x - far, y - far, ART, long)
+        fill(x + far - ART, y - far, ART, long)
       }
     }
 
     function flowers(t: number) {
       game.plots.forEach((p, at) => {
-        if (at === HIVE) stamp(iconPaint('hive'), middle(at).x, middle(at).y, BIG)
-        if (!p || (drag?.moving && drag.from === at)) return
-        const { x, y } = middle(at)
-        const [edge, body] = POLLEN[familyOf(p.species)]
-        if (p.grown >= 1 && p.stars >= 3) glow(x, y, 92, body, 0.1 + 0.04 * Math.sin(t * 2 + at))
-        ctx.save()
-        // Rooted at its foot, its head leans with the wind that crosses the garden.
-        ctx.translate(x, y + 46)
-        if (!still) ctx.transform(1, 0, Math.sin(t * 1.3 - (at % SIDE) * 0.7 + at * 0.4) * 0.045, 1, 0, 0)
-        stamp(flowerPaint(p.species, p.grown), 0, -50, BIG)
-        ctx.restore()
-        for (let k = 0; k < p.stars; k++) {
-          const sx = x - (p.stars - 1) * 7 + k * 14
-          twinkle(sx, y + 45, 5, '#7a4a08')
-          twinkle(sx, y + 45, 3, '#ffe23a')
+        if (at === HIVE) {
+          const { x, y } = middle(at)
+          stamp(iconPaint('hive'), x, y - ART)
+          if (queenOf(game)) {
+            stamp(iconPaint('crown'), x, y - 11 * ART)
+            // Now and then she looks out of the door, a while to one side and a while to the other.
+            const turn = (t / 7) % 2
+            if (!still && turn % 1 < 0.45) stamp(iconPaint('queenPeek'), x + (turn < 1 ? -ART : ART), y + ART)
+          }
         }
-        if (p.stars === 5 && Math.sin(t * 4 + at * 2) > 0.7) twinkle(x + 30 * Math.sin(at * 3 + t * 0.7), y - 26 + 12 * Math.cos(at + t), 4, edge === '#e0a826' ? '#ffffff' : body)
+        if (!p || ui.moving === at || flights.some((f) => f.at === at)) return
+        const { x, y } = middle(at)
+        // A breath of wind crosses the garden now and then: each head nods one pixel over as it passes, and back.
+        const passing = (t * 2 - (at % SIDE) - 0.35 * Math.floor(at / SIDE)) % 16
+        const lean = !still && ((passing > 0 && passing < 1.6) || (passing > 2.6 && passing < 3.6)) ? 1 : 0
+        stamp(flowerPaint(p.species, p.grown, lean), x, y - ART)
+        // Pollen dust glitters on a boosted flower.
+        if (boostOf(p) > 1) for (let k = 0; k < 3; k++) {
+          const beat = (t * 0.7 + k / 3 + at * 0.13) % 1
+          if (beat < 0.6) twinkle(x - 24 + ((k * 37 + at * 11 + Math.floor(t * 0.7 + k / 3 + at * 0.13) * 23) % 48), y - 30 + beat * 50, beat < 0.3 ? 4 : 3, '#ffe680')
+        }
+        // A scout danced here: a pink spark rises now and then until its bud is settled.
+        if (p.danced && !p.bud && (t * 0.9 + at * 0.37) % 1 < 0.5) twinkle(x + 30, y - 4 - ((t * 0.9 + at * 0.37) % 1) * 40, 4, '#ff9ac8')
+        bud(p, x + 32, y + 16, t)
       })
+    }
+
+    /** A flower's bud beside it: it swells in three stages, and a full one wears the colours of what it holds. */
+    function bud(p: Plant, x: number, y: number, t: number) {
+      if (!p.bud) {
+        const share = p.fill / budSize(game, p)
+        if (share >= 0.3) stamp(budPaint(familyOf(p.species), share < 0.65 ? 0 : 1), x, y + (share < 0.65 ? 10 : 6))
+        return
+      }
+      const fresh = isNewBud(game, p)
+      const beat = !still && Math.sin(t * 4 + x) > 0
+      if (fresh) glow(x, y, beat ? 70 : 62, '#ff5aa0', 0.22)
+      glow(x, y, beat ? 50 : 44, fresh ? '#ffd0e8' : '#fff6dc', fresh ? 0.3 : 0.16)
+      stamp(budPaint(familyOf(p.bud), 2), x, y - (beat ? ART : 0))
+      if (fresh) for (let k = 0; k < 3; k++) twinkle(x + 30 * Math.cos(t * 1.5 + k * 2.1), y + 28 * Math.sin(t * 1.5 + k * 2.1), 4, '#ffffff')
+    }
+
+    /** A new flower's seed leaps in a bow from its bud to its patch. */
+    function leaps(dt: number, t: number) {
+      for (const f of flights) {
+        f.t += dt * 1.3
+        const [a, b] = [middle(f.from), middle(f.at)]
+        const [x, y] = [a.x + (b.x - a.x) * f.t, a.y + (b.y - a.y) * f.t - 70 * Math.sin(Math.PI * Math.min(1, f.t))]
+        if (f.t >= 1) scatter(b.x, b.y, '#ffd0e8', 18)
+        else {
+          glow(x, y, 44, '#ffd0e8', 0.3)
+          stamp(iconPaint('windSeed'), x, y)
+          twinkle(x + 18 * Math.cos(t * 9), y + 18 * Math.sin(t * 9), 4, '#ffffff')
+        }
+      }
+      flights = flights.filter((f) => f.t < 1)
+      if (ui.leaping && !flights.length) ui.leaping = false
+    }
+
+    /**
+     * How much of a drifting thing shows: it fades in and out pixel by pixel near the field's edges, each at a
+     * spot of its own (by its `sway`), so no line shows where they come from.
+     */
+    const showing = (p: { x: number; y: number; sway: number }) => {
+      const out = EDGE / PATCH
+      const own = ((p.sway * 7) % 1) * 0.6
+      const [l, r] = [p.x - lo + out, lo + across - p.x + out]
+      const [u, d] = [p.y - lo + out, lo + across - p.y + out]
+      return Math.max(0, Math.min(1, (Math.min(l, r) - 0.06 - own) / 0.45, (Math.min(u, d) - 0.06) / 0.3))
     }
 
     function air(t: number) {
       const life = LINGER[rank(game, 'linger')]
       for (const p of game.puffs) {
         const [x, y] = [px(p.x), px(p.y)]
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.age * 3 + (p.from ? 0 : 1), (life - p.age) / 2))
-        const prize = p.kind === 'golden' || p.kind === 'burst' || p.kind === 'shimmer'
-        if (p.kind === 'shimmer') for (let k = 0; k < 4; k++) twinkle(x + 18 * Math.cos(t * 3 + k * 1.57), y + 18 * Math.sin(t * 3 + k * 1.57), 4, RAINBOW[(k + Math.floor(t * 6)) % RAINBOW.length])
-        stamp(puffPaint(p), x, y, prize || p.kind === 'wild' ? SMALL : p.kind === 'flower' ? 2 : SMALL)
-        if (p.kind === 'golden' && Math.sin(t * 8 + p.sway) > 0.1) twinkle(x + 12, y - 10, 3, '#fffbe0')
-        ctx.globalAlpha = 1
+        const share = Math.min(showing(p), p.age * 3 + (p.from ? 0 : 1), (life - p.age) / 2)
+        const img = faded(puffPaint(p), share)
+        if (!img) continue
+        if (p.kind === 'shimmer' && share >= 1) for (let k = 0; k < 4; k++) twinkle(x + 18 * Math.cos(t * 3 + k * 1.57), y + 18 * Math.sin(t * 3 + k * 1.57), 4, RAINBOW[(k + Math.floor(t * 6)) % RAINBOW.length])
+        stamp(img, x, y)
+        if (p.kind === 'golden' && share >= 1 && Math.sin(t * 8 + p.sway) > 0.1) twinkle(x + 12, y - 10, 3, '#fffbe0')
       }
-      for (const s of game.seeds) {
-        const [x, y] = [px(s.x), px(s.y)]
-        const beat = 1 + 0.12 * Math.sin(t * 4 + s.sway)
-        if (s.fresh) glow(x, y, 74 * beat, '#ff5aa0', 0.3)
-        glow(x, y, 46 * beat, s.fresh ? '#ffd0e8' : '#fff6dc', s.fresh ? 0.4 : 0.22)
-        stamp(iconPaint('windSeed'), x, y, s.fresh ? BIG : SMALL)
-        if (s.fresh) for (let k = 0; k < 3; k++) twinkle(x + 34 * Math.cos(t * 1.5 + k * 2.1), y + 30 * Math.sin(t * 1.5 + k * 2.1), 4, '#ffffff')
+      if (game.seed) {
+        const [x, y] = [px(game.seed.x), px(game.seed.y)]
+        const img = faded(iconPaint('windSeed'), showing(game.seed))
+        if (img) {
+          glow(x, y, Math.sin(t * 3) > 0 ? 68 : 62, '#ff5aa0', 0.22)
+          glow(x, y, 44, '#ffd0e8', 0.35)
+          stamp(img, x, y)
+          for (let k = 0; k < 3; k++) twinkle(x + 34 * Math.cos(t * 1.5 + k * 2.1), y + 30 * Math.sin(t * 1.5 + k * 2.1), 4, '#ffffff')
+        }
       }
       const kind = beeKind(game)
       for (const b of game.bees) {
         if (b.rest > 0) continue
-        stamp(beePaint(kind, b.full > 0), px(b.x), px(b.y) + (still ? 0 : Math.sin(t * 9 + b.x) * 3), SMALL, b.left)
+        const bob = still ? 0 : Math.sin(t * 9 + b.x) * 3
+        if (b.royal) glow(px(b.x), px(b.y) + bob, 36, '#ffd02a', 0.3)
+        stamp(beePaint(kind, b.full > 0), px(b.x), px(b.y) + bob, b.left)
       }
+    }
+
+    /** The pollinators: up in the air, or sitting on a flower and rocking a pixel now and then as they drink. */
+    function pollinators(t: number) {
+      game.pollinators.forEach((b, k) => {
+        if (b.rest > 0) return
+        const sway = still ? 0 : b.sits > 0 ? (Math.sin(t * 5 + k * 2) > 0.6 ? ART : 0) : Math.sin(t * 7 + k * 2) * 4
+        if (b.royal) glow(px(b.x), px(b.y) + sway, 44, '#ffd02a', 0.3)
+        stamp(pollinatorPaint(pollinatorKind(k)), px(b.x), px(b.y) + sway, b.left)
+      })
+    }
+
+    /** The scouts: in the air on their way, and while dancing a figure of eight over a flower, its trail glittering. */
+    function scouts(t: number) {
+      game.scouts.forEach((b, k) => {
+        if (b.doing === 'home' || b.doing === 'away') return
+        let [x, y, left] = [px(b.x), px(b.y), b.left]
+        if (b.doing === 'dance' && !still) {
+          const w = ((DANCES - b.t) / DANCES) * Math.PI * 6
+          ;[x, y, left] = [x + Math.sin(w) * 26, y + Math.sin(2 * w) * 9, Math.cos(w) < 0]
+          for (let n = 1; n < 6; n++) {
+            const v = w - n * 0.35
+            if ((n + Math.floor(t * 8)) % 2) twinkle(x - Math.sin(w) * 26 + Math.sin(v) * 26, y - Math.sin(2 * w) * 9 + Math.sin(2 * v) * 9 + 6, n < 3 ? 4 : 3, '#ffc0e0')
+          }
+        }
+        const share = b.doing === 'dance' ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
+        const img = faded(scoutPaint(), share)
+        if (img && b.royal) glow(x, y, 36, '#ffd02a', 0.3 * share)
+        if (img) stamp(img, x, y + (still || b.doing === 'dance' ? 0 : Math.sin(t * 11 + k * 3) * 3), left)
+      })
     }
 
     let [brought, sinceHome, shake] = [0, 0, 0]
@@ -251,16 +366,16 @@
       for (const n of news) {
         if (n.kind === 'home') brought += n.pollen
         else if (n.kind === 'pop') scatter(px(n.x), px(n.y), '#ffd860', 12)
-        else if (n.kind === 'star') {
-          const { x, y } = middle(n.at)
-          scatter(x, y, '#ffe23a', 30)
-          chime('star')
-        } else if (n.kind === 'fed') scatter(middle(n.at).x, middle(n.at).y, '#ffe89a', 8)
+        else if (n.kind === 'sprout') flights.push({ from: n.from, at: n.at, t: 0 })
         else if (n.kind === 'found') chime('found')
         else if (n.kind === 'rumble') {
           shake = still ? 0 : 0.5
           for (let k = 0; k < 10; k++) scatter(px(DOOR.x) + (Math.random() - 0.5) * 60, px(DOOR.y), '#ffe08a', 1)
         } else if (n.kind === 'shimmer') chime('found')
+        else if (n.kind === 'hatch') {
+          scatter(px(DOOR.x), px(DOOR.y) - 20, n.royal ? '#ffd02a' : '#fff2b0', n.royal ? 18 : 8)
+          chime(n.royal ? 'gold' : 'plant')
+        }
         else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
       }
       news.length = 0
@@ -279,15 +394,15 @@
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       const t = now / 1000
-      if (size !== SIZE) fit()
+      fit()
       happenings(dt)
-      ctx.clearRect(0, 0, SIZE, SIZE)
-      ctx.save()
-      if (shake > 0) ctx.translate(Math.round(Math.sin(t * 70) * 3), 0)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      pen.clearRect(0, 0, paper.width, paper.height)
+      aside = shake > 0 ? Math.sign(Math.sin(t * 70)) * ART : 0
       shake -= dt
       ground()
       flowers(t)
-      ctx.restore()
+      aside = 0
       // While it shimmers, the whole garden twinkles.
       if (game.shimmer > 0) for (let k = 0; k < 26; k++) {
         const beat = Math.sin(t * 5 + k * 2.4)
@@ -296,11 +411,14 @@
       for (const s of streaks) {
         s.x += 620 * dt
         s.life -= dt
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.28 * Math.min(1, s.life)})`
-        ctx.fillRect(s.x, s.y, s.long, 3)
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.28 * Math.max(0, Math.min(1, s.life, s.x / 160, (SIZE - s.x - s.long) / 160))})`
+        fill(s.x, s.y, s.long, 3)
       }
       streaks = streaks.filter((s) => s.life > 0)
+      pollinators(t)
+      scouts(t)
       air(t)
+      leaps(dt, t)
       for (const b of bits) {
         b.x += b.vx * dt
         b.y += b.vy * dt
@@ -308,51 +426,57 @@
         b.life -= dt
         ctx.fillStyle = b.color
         ctx.globalAlpha = Math.max(0, Math.min(1, b.life * 3))
-        ctx.fillRect(b.x, b.y, b.size, b.size)
+        fill(b.x, b.y, b.size, b.size)
       }
       bits = bits.filter((b) => b.life > 0)
       for (const w of words) {
         w.y -= 42 * dt
         w.life -= 0.9 * dt
-        ctx.globalAlpha = Math.max(0, Math.min(1, w.life * 3))
+        pen.globalAlpha = Math.max(0, Math.min(1, w.life * 3))
         write(w.text, w.x, w.y, w.size, w.color)
       }
       words = words.filter((w) => w.life > 0)
-      ctx.globalAlpha = 1
+      pen.globalAlpha = ctx.globalAlpha = 1
 
-      const lifted = drag?.moving ? game.plots[drag.from] : null
-      if (drag && lifted) {
-        stamp(flowerPaint(lifted.species, lifted.grown), mouse.x, mouse.y - 10, BIG)
-        if (ui.hover >= 0 && ui.hover !== drag.from) {
-          const change = Math.round((swapTimes(game, drag.from, ui.hover) - 1) * 100)
+      if (ui.pulling >= 0) {
+        const { x, y } = middle(ui.pulling)
+        write('Sure?', x, y - 40, 26, '#ffb0a0')
+      }
+      const lifted = game.plots[ui.moving]
+      if (lifted) {
+        stamp(flowerPaint(lifted.species, lifted.grown), mouse.x, mouse.y - 10)
+        if (ui.hover >= 0 && ui.hover !== ui.moving) {
+          const change = Math.round((swapTimes(game, ui.moving, ui.hover) - 1) * 100)
           write(change ? `${change > 0 ? '+' : ''}${change}%` : '=', mouse.x, mouse.y - 62, 30, change > 0 ? '#b8ff7a' : change < 0 ? '#ff9a8a' : '#fff6dc')
         }
-      }
-      if (game.hand) {
-        stamp(flowerPaint(game.hand, 1), mouse.x + 2, mouse.y - 46, 3)
-        stamp(iconPaint('windSeed'), mouse.x + 2, mouse.y + 2, SMALL)
       }
     })
     return () => cancelAnimationFrame(frame)
   })
 </script>
 
-<svelte:window onpointerup={up} onpointermove={moved} />
+<svelte:window onpointermove={point} />
 
-<div class="holder" style="--size: {SIZE}px">
+<div class="holder" bind:this={holder}>
   <!-- What the meadow keeps clear of wild flowers, and lights: the garden's patches. -->
   <div class="field" style="inset: {(EDGE / SIZE) * 100}%"></div>
-  <canvas bind:this={canvas} data-wide={wide} class:holding={holding !== null} aria-label="Your garden" onpointerdown={down}></canvas>
+  <div class="stage" bind:this={stage}>
+  <canvas bind:this={canvas} data-wide={wide} aria-label="Your garden" onpointerdown={down}></canvas>
+  <canvas bind:this={paper} class="paper" aria-hidden="true"></canvas>
+  </div>
 </div>
 
 <style>
   .holder {
     position: relative;
-    width: min(100%, var(--size), max(420px, 100vh - 130px));
-    aspect-ratio: 1;
+    flex: none;
   }
   .field {
     position: absolute;
+  }
+  .stage {
+    position: absolute;
+    inset: 0;
   }
   canvas {
     position: absolute;
@@ -362,5 +486,8 @@
     touch-action: none;
     cursor: var(--cursor-point);
     image-rendering: pixelated;
+  }
+  .paper {
+    pointer-events: none;
   }
 </style>

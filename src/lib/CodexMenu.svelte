@@ -7,15 +7,15 @@
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { formatDuration, formatTimes } from './format'
-  import { growSeconds, valueOf } from './garden'
+  import { growSeconds, isOpen, isPulled, valueOf } from './garden'
   import { FAMILIES, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { game } from './store.svelte'
+  import { game, replant, view } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
   const found = new Set(game.codex)
   /** It opens on the flower found last. */
-  const latest = game.codex[game.codex.length - 1]
+  const latest = game.codex[game.codex.length - 1] ?? SPECIES[0].id
   let tab = $state<FamilyId>(familyOf(latest))
   let picked = $state<SpeciesId>(latest)
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
@@ -81,6 +81,10 @@
             <div title="How long it takes from seed to bloom"><dt>Grows</dt><dd><PixelSprite grid={ICONS.seed} scale={2} />{formatDuration(growSeconds(s.id))}</dd></div>
           </dl>
           <em>{s.lore}</em>
+          {#if view((g) => isPulled(g, s.id))}
+            {@const room = view((g) => g.plots.some((p, at) => !p && isOpen(g, at)))}
+            <button class="small plant" disabled={!room} onclick={() => replant(s.id) && onclose()}>{room ? 'Plant' : 'No free patch'}</button>
+          {/if}
         {:else}
           <strong>??? <RarityBadge rarity={rarityOf(picked)} /></strong>
         {/if}
@@ -193,6 +197,10 @@
     display: flex;
     align-items: center;
     gap: calc(2 * var(--p));
+  }
+  .plant {
+    align-self: flex-start;
+    margin: calc(2 * var(--p)) var(--p) var(--p);
   }
   .info em {
     font-size: 0.85rem;

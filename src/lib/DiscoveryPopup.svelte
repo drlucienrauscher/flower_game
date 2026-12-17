@@ -7,12 +7,12 @@
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { family, familyOf, species } from './species'
-  import { dismissDiscovery, view } from './store.svelte'
+  import { dismissDiscovery, ui, view } from './store.svelte'
 
   /** Clicks this soon after it shows were meant for the garden (catching pollen, say): they don't close it. */
   const GUARD_MS = 700
 
-  const current = $derived(view((s) => s.unseen[0]))
+  const current = $derived(ui.leaping ? undefined : view((s) => s.unseen[0]))
   const waiting = $derived(view((s) => s.unseen.length) - 1)
 
   let shownAt = 0

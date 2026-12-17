@@ -15,10 +15,8 @@ const SOUNDS = {
   catch: { notes: [], apart: 0, loud: 0.025 },
   gold: { notes: [1046.5, 1318.5], apart: 0.06, loud: 0.05 },
   pop: { notes: [392, 587.3, 784], apart: 0.04, loud: 0.04 },
-  seed: { notes: [659.3], apart: 0, loud: 0.05 },
   plant: { notes: [392, 523.3], apart: 0.07, loud: 0.05 },
   buy: { notes: [523.3, 784], apart: 0.07, loud: 0.04 },
-  star: { notes: [784, 987.8, 1318.5], apart: 0.08, loud: 0.05 },
   found: { notes: [523.3, 659.3, 784, 1046.5], apart: 0.1, loud: 0.07 },
 }
 /** Catching pollen plays a note of a five-note scale, so quick catching sounds like a tune. */

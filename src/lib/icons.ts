@@ -214,6 +214,51 @@ export const ICONS: Record<string, PixelGrid> = {
     '..fOOOOOf...',
     '...O..O.....',
   ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  /** A scout bee: slim and quick, in the colours of a summer evening, its long feelers out. */
+  scout: sprite([
+    '.a...a......',
+    '..a.a.ll.l..',
+    '..fOlwwlwWl.',
+    '.fOHBBHBOkk.',
+    'fOHFbbFbOkKk',
+    'sOyybbybOkek',
+    '.fOYbbYbOkk.',
+    '..fOOOOOf...',
+    '...O..O.....',
+  ], { a: '#2b1d14', O: '#2b1d14', f: '#7a3a20', H: '#ffc890', F: '#ffe6c8', y: '#f08a3c', Y: '#c0582a', b: '#2b1d14', B: '#5a2a18', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', s: '#d8d0c0', l: '#a0c8dc', w: '#f4fbff', W: '#d0e8f4' }),
+  /** The queen: longer, in deep gold, a crown on her head. */
+  queen: sprite([
+    '..........kYk.k',
+    '..........kYYYk',
+    '.....ll..llkkk.',
+    '....lwwllwwl...',
+    '....lwWllwWl...',
+    '.ffOOOOOOOOOf..',
+    'fOHHBBHHBBHOkk.',
+    'OHyFbbyFbbyOkKk',
+    'OyyybbyybbyOkek',
+    'OYyYbbYybbYOkkk',
+    '.fOYYbbYYbbOkk.',
+    '..fOOOOOOOOf...',
+    '...O..O..O.....',
+  ], { O: '#2b1d14', f: '#7a4a18', H: '#ffe070', F: '#fff2b0', y: '#e8a020', Y: '#b8701a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', l: '#b8a0d8', w: '#f4eeff', W: '#d8c8f0' }),
+  /** The queen looking out of the hive's door. */
+  queenPeek: sprite([
+    '.k.k.k.',
+    '.kYkYk.',
+    '.kYYYk.',
+    'kOOOOOk',
+    'kOeOeOk',
+    'kOOOOOk',
+    '.kHHHk.',
+  ], { k: '#2b1d14', Y: '#ffd02a', O: '#4a3424', e: '#fffbe8', H: '#e8a020' }),
+  /** A crown on a royal hive. */
+  crown: sprite([
+    'k..k..k',
+    'kYkYkYk',
+    'kYYWYYk',
+    'kkkkkkk',
+  ], { k: '#6a4010', Y: '#ffd02a', W: '#fffbe0' }),
   /** A gatherer bee with pollen in its sack. */
   gathererFull: sprite([
     '...ll.ll....',

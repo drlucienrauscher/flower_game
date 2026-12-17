@@ -9,30 +9,30 @@
 <script lang="ts">
   // The hive's honeycomb, opened over the garden: clusters of cells round the hive, one idea each. A cell is
   // one rank of a skill, bought once with pollen, and can be bought once the cell it grows from is (a line
-  // joins them). Pointing at a cell shows what it does.
+  // joins them). Only the cells learned and those within reach show; the rest of the comb stays a surprise. Pointing at a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
   import Flower from './Flower.svelte'
   import { BEE_SPRITES, ICONS } from './icons'
   import { HONEYCOMB, SKILL_ICONS } from './skillIcons'
   import { formatNumber } from './format'
   import { canLearn, missingFor } from './garden'
-  import { BEES, CELLS, cell, cellEffect, isLearned, skill, skillIcon, type Cell, type LikeId, type SkillId } from './skills'
-  import { game, learnCell, view as look } from './store.svelte'
+  import { BEES, CELLS, cell, cellEffect, isLearned, skill, skillFlower, type Cell, type PlainSkillId } from './skills'
+  import { learnCell, view as look } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
-  /** How each cell stands: learned, ready to buy, saving for it, or locked; and how far the pollen has got. */
+  /** How each cell stands: learned, ready to buy, saving for it, or hidden; and how far the pollen has got. */
   const states = $derived(
     look((s) =>
       CELLS.map((c) => {
         if (isLearned(s.ranks, c)) return 'learned'
-        if (missingFor(s, c)) return 'locked'
+        if (missingFor(s, c)) return 'hidden'
         return canLearn(s, c) ? 'ready' : `saving ${Math.min(100, Math.floor((100 * s.pollen) / c.price))}`
       }),
     ),
   )
   const pollen = $derived(look((s) => formatNumber(s.pollen)))
-  const iconOf = (c: Cell) => (c.skill === 'species' ? BEE_SPRITES[BEES[c.n]] : SKILL_ICONS[c.skill as Exclude<SkillId, LikeId | 'species'>])
+  const iconOf = (c: Cell) => (c.skill === 'species' ? BEE_SPRITES[BEES[c.n]] : SKILL_ICONS[c.skill as PlainSkillId])
   /** The cell under the pointer (or focused): its card shows. */
   let hovered = $state<string | null>(null)
   let viewW = $state(600)
@@ -90,8 +90,14 @@
 
   // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
   const MOST_ZOOM = 2
-  /** Out far enough to see the whole comb (a little more), but never smaller than a third. */
-  const leastZoom = $derived(Math.max(0.2, Math.min(1, (0.9 * viewW) / naturalW, (0.9 * viewH) / naturalH)))
+  /** The part of the comb that shows so far: its left, top, right and bottom. */
+  const shown = $derived.by(() => {
+    const at = [origin, ...CELLS.flatMap((c, k) => (states[k] === 'hidden' ? [] : [spot(c)]))]
+    const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])]
+    return [Math.min(...xs) - MARGIN, Math.min(...ys) - MARGIN, Math.max(...xs) + MARGIN, Math.max(...ys) + MARGIN]
+  })
+  /** Out far enough to see all of it. */
+  const leastZoom = $derived(Math.max(0.2, Math.min(1, viewW / (shown[2] - shown[0]), viewH / (shown[3] - shown[1]))))
   const centre = $derived(view.at ?? origin)
   const zoom = $derived(Math.min(MOST_ZOOM, Math.max(leastZoom, view.zoom)))
   /** Keep the middle of the view over the comb. */
@@ -111,7 +117,7 @@
   }
   function seeAll() {
     view.zoom = leastZoom
-    view.at = [naturalW / 2, naturalH / 2]
+    view.at = [(shown[0] + shown[2]) / 2, (shown[1] + shown[3]) / 2]
   }
   function seeHive() {
     view.zoom = 1
@@ -190,8 +196,6 @@
   const OUTER = pixelHex(CELL_W, CELL_H)
   const INNER = pixelHex(CELL_W - 2 * PX, CELL_H - 2 * PX, PX, PX)
 
-  /** What a locked cell waits for. */
-  const missing = (c: Cell) => (isLearned(game.ranks, c) ? null : missingFor(game, c))
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape' || (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey)) onclose()
   }
@@ -236,7 +240,7 @@
       <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
       <!-- Each cell joined to the one it grows from: across a gap, the line shows the way, turning its corners. -->
       {#each CELLS as c, k (c.id)}
-        <polyline class="link" class:learned={states[k] === 'learned'} class:open={states[k] === 'ready' || states[k].startsWith('saving')} points={LINKS[k]} />
+        {#if states[k] !== 'hidden'}<polyline class="link" class:learned={states[k] === 'learned'} class:open={states[k] === 'ready' || states[k].startsWith('saving')} points={LINKS[k]} />{/if}
       {/each}
     </svg>
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
@@ -245,9 +249,9 @@
         <span class="icon"><PixelSprite grid={ICONS.hive} scale={2} /></span>
       </span>
     </div>
-    {#each CELLS as c, k (c.id)}
+    {#each CELLS as c, k (c.id)}{#if states[k] !== 'hidden'}
       {@const [x, y] = spot(c)}
-      {@const flower = skillIcon(skill(c.skill))}
+      {@const flower = skillFlower(skill(c.skill))}
       {@const [how, saved] = states[k].split(' ')}
       <button
         class="cell {how}"
@@ -266,7 +270,7 @@
           </span>
         </span>
       </button>
-    {/each}
+    {/if}{/each}
     {#if hovered}
       {@const c = cell(hovered)!}
       {@const how = states[CELLS.indexOf(c)]}
@@ -281,7 +285,6 @@
           {#if how !== 'learned'}<span class="price" class:short={how !== 'ready'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(c.price)}</span>{/if}
         </div>
         <p>{cellEffect(c)}</p>
-        {#if how === 'locked' && missing(c) !== skill(c.skill).name}<p class="status">After {missing(c)}</p>{/if}
       </div>
     {/if}
    </div>
@@ -402,12 +405,6 @@
   .cell:focus-visible .hex {
     background: #f6c430;
   }
-  .cell.locked .hex {
-    background: #c9b48c;
-  }
-  .cell.locked:hover .hex {
-    background: #d8c8a4;
-  }
   .cell.ready .hex::before {
     background: #fff0a0;
   }
@@ -436,19 +433,12 @@
     transform: scale(2);
     transform-origin: center;
   }
-  .cell.locked .hex::before {
-    background: #d8c8a4;
-  }
   /* In reach but not yet paid for: faded, its middle filling with honey as your pollen grows towards its price. */
   .cell.saving .hex::before {
     background: linear-gradient(to top, #f8e08a var(--saved), #e6d8b8 var(--saved));
   }
   .cell.saving .icon {
     opacity: 0.6;
-  }
-  .cell.locked .icon {
-    opacity: 0.35;
-    filter: grayscale(1);
   }
   .cell.ready {
     cursor: var(--cursor-point);
@@ -492,8 +482,5 @@
   }
   .card p {
     margin: var(--p) 0 0;
-  }
-  .card .status {
-    color: var(--muted);
   }
 </style>
