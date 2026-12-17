@@ -5,9 +5,9 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { NUPTIAL_REST, ROYAL_REST } from './skills'
-  import { HIVE, canFly, nuptialOf, queenOf, bonuses, boostOf, budSize, kindsIn, rank, rateOf } from './garden'
+  import { HIVE, canFly, nuptialOf, queenOf, recentRates, bonuses, boostOf, budSize, kindsIn, rank, rateOf } from './garden'
   import { flyQueen, pickUp, pull, ui, view } from './store.svelte'
-  import { family, familyOf, species, type SpeciesId } from './species'
+  import { family, familyOf, hasPower, species, type SpeciesId } from './species'
 
   const at = $derived(ui.moving >= 0 ? ui.moving : ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
   const shown = $derived(
@@ -26,7 +26,7 @@
           if (!q) return undefined
           return {
             flights: [
-              { kind: 'nuptial' as const, name: 'Nuptial flight', has: true, rest: q.nuptialRest, of: NUPTIAL_REST[nuptialOf(s)], ready: canFly(s, 'nuptial') },
+              { kind: 'nuptial' as const, name: 'Nuptial flight', has: !rank(s, 'eternal'), rest: q.nuptialRest, of: NUPTIAL_REST[nuptialOf(s)], ready: canFly(s, 'nuptial') },
               { kind: 'royal' as const, name: 'Royal flight', has: !!rank(s, 'royal-flight'), rest: q.royalRest, of: ROYAL_REST[rank(s, 'royal-flight')], ready: canFly(s, 'royal') },
             ].filter((f) => f.has),
             flying: !!q.flight,
@@ -34,9 +34,35 @@
         })
       : undefined,
   )
-  const garden = $derived(view((s) => ({ rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s), caught: s.income * 60, lost: s.lost * 60, bees: s.bees.length > 0 })))
+  const garden = $derived(
+    view((s) => {
+      const r = recentRates(s)
+      return {
+        rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s),
+        // Each kind of help, a minute over the last few seconds, once the garden has it.
+        rows: [
+          { what: `${s.bees.length} ${s.bees.length === 1 ? 'gatherer brings' : 'gatherers bring'}`, has: s.bees.length > 0, a: r.gatherers },
+          { what: `${s.pollinators.length} ${s.pollinators.length === 1 ? 'pollinator adds' : 'pollinators add'}`, has: s.pollinators.length > 0, a: r.pollinators },
+          { what: 'The queen adds', has: !!rank(s, 'queen'), a: r.queen },
+          { what: `${s.scouts.length} ${s.scouts.length === 1 ? 'scout gives' : 'scouts give'}`, has: s.scouts.length > 0, a: r.scouts },
+        ].filter((x) => x.has).map((x) => ({ ...x, a: x.a * 60 })),
+        lost: r.lost * 60, share: Math.round((100 * r.lost) / Math.max(1e-9, r.gatherers + r.lost)), bees: s.bees.length > 0,
+      }
+    }),
+  )
 
 </script>
+
+{#snippet totals()}
+  <dl>
+    <div><dt>Kinds in bloom</dt><dd>{garden.kinds}</dd></div>
+    <div class="sum"><dt>Flowers give a minute</dt><dd>{formatNumber(garden.rate)}</dd></div>
+    {#each garden.rows as x (x.what)}<div><dt>{x.what} a minute</dt><dd>{formatNumber(x.a)}</dd></div>{/each}
+    {#if garden.bees}
+      <div class="lost"><dt>Lost a minute</dt><dd>{formatNumber(garden.lost)} · {garden.share}%</dd></div>
+    {/if}
+  </dl>
+{/snippet}
 
 <section class="panel">
   {#if shown}
@@ -45,7 +71,7 @@
       <div class="face"><Flower species={shown.species} progress={shown.grown} scale={3} /></div>
       <div>
         <h2>{s.name}</h2>
-        <p class="hint">{family(familyOf(shown.species)).likes}</p>
+        {#if hasPower(shown.species)}<p class="hint">{family(familyOf(shown.species)).likes}</p>{/if}
       </div>
     </div>
     <dl>
@@ -65,6 +91,9 @@
       <div class="face"><PixelSprite grid={ICONS.queen} scale={3} label="The queen" /></div>
       <h2>The queen</h2>
     </div>
+    <!-- The queen lives in the hive, where the garden's totals show too. -->
+    <h3>Your garden</h3>
+    {@render totals()}
     {#if queen.flights.length}
       <div class="flights">
         {#each queen.flights as f (f.kind)}
@@ -77,14 +106,7 @@
     {/if}
   {:else}
     <h2>Your garden</h2>
-    <dl>
-      <div><dt>Kinds in bloom</dt><dd>{garden.kinds}</dd></div>
-      <div class="sum"><dt>Flowers give a minute</dt><dd>{formatNumber(garden.rate)}</dd></div>
-      {#if garden.bees}
-        <div><dt>Bees catch a minute</dt><dd>{formatNumber(garden.caught)}</dd></div>
-        <div class="lost"><dt>Lost a minute</dt><dd>{formatNumber(garden.lost)} · {Math.round((100 * garden.lost) / Math.max(1e-9, garden.caught + garden.lost))}%</dd></div>
-      {/if}
-    </dl>
+    {@render totals()}
   {/if}
 </section>
 
@@ -95,8 +117,12 @@
     flex-direction: column;
     gap: calc(2 * var(--p));
   }
-  h2 {
+  h2,
+  h3 {
     margin: 0;
+  }
+  h3 {
+    font-size: 0.85rem;
   }
   .do {
     display: flex;

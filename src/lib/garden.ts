@@ -3,8 +3,8 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROLES, ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, LANDS, LINGER, PUFF_EVERY, PULL, PULL_REACH, REST, RUMBLE, RUMBLE_WORTH, SELF_OPEN,
-  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WARMTH, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
+  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROLES, ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, SELF_OPEN,
+  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
   levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
 
@@ -42,6 +42,8 @@ export interface Plant {
   since: number
   /** How much more it gives for a pollinator's visit, and the seconds that still lasts. */
   lift?: number
+  /** Who boosted it: a pollinator, or the queen on her nuptial flight. */
+  liftBy?: 'pollinators' | 'queen'
   glow?: number
   /** Seconds since a power last woke it, for the field to show. */
   woke?: number
@@ -103,6 +105,8 @@ export interface Scout {
   left: boolean
   /** Golden puffs it carries back. */
   gold: number
+  /** Seconds it has circled the hive with its gift. */
+  circled?: number
 }
 
 /** The queen, once she has come: her flights. */
@@ -141,13 +145,18 @@ export interface Garden {
   queen?: Queen
   nextWild: number
   nextGust: number
-  nextRumble: number
+  /** Rain and sun: a shower's seconds left and the rainbow's after it, and the sunbeam's place as it crosses the garden. */
+  weather?: Weather
   /** Seconds of shimmer left: everything puffs twice as fast. */
   shimmer: number
   /** What the bees bring home a second, over the last minute or so. */
   income: number
   /** The pollen a second that fades or drifts off before anyone catches it, over the last minute or so. */
   lost: number
+  /** Pollen brought home and lost in each of the last seconds, for the totals the player sees. */
+  recent?: { at: number; sums: Partial<Record<Tally, number[]>> }
+  /** Changes to old saves already made to this garden, by name. */
+  fixes?: string[]
   /** Seconds played, the last id given, and when it was saved (ms). */
   time: number
   lastId: number
@@ -161,7 +170,7 @@ export type News =
   | { kind: 'sprout'; from: number; at: number }
   | { kind: 'found'; species: SpeciesId }
   | { kind: 'gust' }
-  | { kind: 'rumble'; reach: number }
+  | { kind: 'quake' }
   | { kind: 'shimmer' }
   | { kind: 'flight'; royal: boolean }
   /**
@@ -170,13 +179,24 @@ export type News =
    */
   | { kind: 'power'; family: FamilyId; from: number; woke: number[]; beams?: [number, number, number, number, number][]; delays?: number[] }
 
+export interface Weather {
+  nextRain: number
+  rain: number
+  rainbow: number
+  nextSun: number
+  nextQuake?: number
+  /** Where the sunbeam is, across the garden in patches, while it shines. */
+  sun?: number
+}
+export const newWeather = (): Weather => ({ nextRain: 45, rain: 0, rainbow: 0, nextSun: 25 })
+
 export const sprout = (id: SpeciesId, grown = 0): Plant => ({ species: id, grown, fill: 0, waited: 0, since: 0 })
 
 /** Bare ground round a hive: the first daisy seed blows in from the meadow. */
 export function newGarden(): Garden {
   return {
-    version: 5, pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], pollens: [], ranks: {}, powers: {}, chimes: [], puffs: [], seed: null, bees: [], pollinators: [], scouts: [],
-    nextWild: 3, nextGust: 40, nextRumble: 30, shimmer: 0, income: 0, lost: 0, time: 0, lastId: 0, savedAt: 0,
+    version: 5, fixes: ['forest-soil'], pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], pollens: [], ranks: {}, powers: {}, chimes: [], puffs: [], seed: null, bees: [], pollinators: [], scouts: [],
+    nextWild: 3, nextGust: 40, weather: newWeather(), shimmer: 0, income: 0, lost: 0, time: 0, lastId: 0, savedAt: 0,
   }
 }
 
@@ -213,12 +233,6 @@ export const airEdges = (s: Garden): [number, number] => [(SIDE - airWidth(s)) /
 /** Whether a patch is part of the garden yet. */
 export const isOpen = (s: Garden, at: number): boolean => at >= 0 && at !== HIVE && ringOf(at) <= (widthOf(s) - 1) / 2
 
-/** How much more a flower gives for the hive's warmth: full right round the hive, half further out. */
-export function warmthAt(s: Garden, at: number): number {
-  const ring = ringOf(at)
-  if (!rank(s, 'warm-hive') || ring > 1 + rank(s, 'warm-reach')) return 0
-  return WARMTH[rank(s, 'warmer')] * (ring > 1 ? 0.5 : 1)
-}
 
 // --- What flowers give ---
 
@@ -263,8 +277,6 @@ export function bonuses(s: Garden, at: number): Bonus[] {
     const n = kindsIn(s)
     if (n) out.push({ why: n === 1 ? 'Medley of 1 flower' : `Medley of ${n} flowers`, times: medley ** n })
   }
-  const warm = warmthAt(s, at)
-  if (warm) out.push({ why: 'Warm ground', times: 1 + warm })
   return out
 }
 
@@ -534,7 +546,9 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
   const haste = s.shimmer > 0 ? 2 : 1
   s.shimmer = Math.max(0, s.shimmer - dt)
   keepHive(s, dt, rng)
+  const { rainy, rainbow } = weather(s, dt)
   usePowers(s, dt, rng, news)
+  quake(s, dt, rng, news)
   flyPollinators(s, dt, rng)
   flyScouts(s, dt, rng)
 
@@ -553,13 +567,14 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     const often = Math.min(2, boost)
     p.glow = Math.max(0, (p.glow ?? 0) - dt)
     if (p.woke !== undefined && (p.woke += dt) > 2) delete p.woke
-    p.since += dt * haste * often
+    p.since += dt * haste * often * (rainy ? RAIN_HASTE : 1)
     if (p.since < every) return
     p.since -= every
     const [r, c] = rowCol(at)
     const worth = (rateOf(s, at) * every * boost) / often / (1 + double)
+    if (boost > 1) note(s, p.liftBy ?? 'pollinators', rateOf(s, at) * every * (boost - 1) * hiveTimes(s))
     for (let twice = rng() < double ? 2 : 1; twice > 0; twice--) {
-      const golden = rng() < gold
+      const golden = rainbow || rng() < gold
       release(s, {
         kind: golden ? 'golden' : 'flower', x: c + 0.3 + rng() * 0.4, y: r + 0.3, vx: 0.08 + rng() * 0.2, vy: -0.32 + rng() * 0.42,
         worth: worth * (golden ? goldTimes(s) : 1), from: familyOf(p.species), by: p.id,
@@ -577,28 +592,12 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     for (let k = 0; k < 14 + 3 * rank(s, 'gusts'); k++) blowIn(s, rng, worth, true)
     news.push({ kind: 'gust' })
   }
-  if (rank(s, 'rumble') && (s.nextRumble -= dt) <= 0) {
-    s.nextRumble = RUMBLE[rank(s, 'rumble')]
-    const reach = 1 + rank(s, 'rumble-reach')
-    s.plots.forEach((p, at) => {
-      if (!p || p.grown < 1 || ringOf(at) > reach) return
-      const [r, c] = rowCol(at)
-      for (let k = 0; k < 2; k++) {
-        release(s, {
-          kind: 'flower', x: c + 0.2 + rng() * 0.6, y: r + 0.3, vx: (rng() - 0.5) * 0.5, vy: -0.5 + rng() * 0.4,
-          worth: (rateOf(s, at) * RUMBLE_WORTH[rank(s, 'rumble-worth')]) / 2, from: familyOf(p.species), by: p.id,
-        }, rng)
-      }
-    })
-    news.push({ kind: 'rumble', reach })
-  }
   // A seed blows in from the meadow: the first daisy's over the bare garden, and each new family's once its seeds are bought.
   if (!s.seed && s.time > 2 && !s.plots.some(Boolean)) s.seed = { x: airEdges(s)[0] - 0.4, y: SIDE / 2 - 0.3, sway: rng() * 6 }
   const due = s.seed || !s.plots.some(Boolean) ? undefined : seedDue(s)
   if (due) s.seed = { x: airEdges(s)[0] - 0.4, y: SIDE / 2 - 0.3, sway: rng() * 6, species: due }
 
   const [lo, hi] = airEdges(s)
-  const pulled = pullIn(s, dt, rng, news)
   for (const p of s.puffs) {
     p.age += dt
     if (p.kind === 'bit') {
@@ -623,8 +622,38 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     s.seed.y += Math.sin(s.time + s.seed.sway) * 0.1 * dt
   }
 
-  const home = flyBees(s, dt, rng, news) + pulled
+  const home = flyBees(s, dt, rng, news)
   s.income += (home / dt - s.income) * Math.min(1, dt / INCOME_OVER)
+  note(s, 'lost', lost * hiveTimes(s))
+}
+
+/** How many seconds back the totals the player sees reach. */
+export const RECENT_SECONDS = 10
+/** What the garden keeps count of, second by second: pollen brought home by gatherers, lost off the edge, added by pollinators' and the queen's boosts, and given by scouts. */
+export type Tally = 'gatherers' | 'lost' | 'pollinators' | 'queen' | 'scouts'
+/** Adds pollen to its tally for the second it falls in, clearing seconds that have passed out of reach. */
+function note(s: Garden, what: Tally, pollen: number) {
+  const now = Math.floor(s.time)
+  if (!s.recent?.sums || now - s.recent.at >= RECENT_SECONDS) s.recent = { at: now, sums: {} }
+  const w = s.recent
+  for (; w.at < now; w.at++) for (const xs of Object.values(w.sums)) xs[(w.at + 1) % RECENT_SECONDS] = 0
+  ;(w.sums[what] ??= Array(RECENT_SECONDS).fill(0))[now % RECENT_SECONDS] += pollen
+}
+/** Each tally as pollen a second over the last few seconds. */
+export function recentRates(s: Garden): Record<Tally, number> {
+  const out = { gatherers: 0, lost: 0, pollinators: 0, queen: 0, scouts: 0 }
+  const w = s.recent
+  if (!w?.sums) return out
+  const now = Math.floor(s.time)
+  // The second under way counts for as much of it as has passed.
+  const span = Math.min(s.time, RECENT_SECONDS - 1 + (s.time % 1))
+  if (span <= 0) return out
+  // Each slot holds one second: the latest one tallied, or one before it; seconds since then held nothing.
+  const secondOf = (i: number) => w.at - ((w.at - i + RECENT_SECONDS) % RECENT_SECONDS)
+  for (const [k, xs] of Object.entries(w.sums) as [Tally, number[]][]) {
+    out[k] = xs.reduce((n, x, i) => n + (secondOf(i) > now - RECENT_SECONDS ? x : 0), 0) / span
+  }
+  return out
 }
 
 // --- The flowers' powers ---
@@ -646,7 +675,9 @@ function wake(s: Garden, at: number, woke: number[], rng: Rng, times = 1): numbe
   if (!p || p.grown < 1 || woke.includes(at)) return 0
   woke.push(at)
   p.woke = 0
-  const worth = rateOf(s, at) * BURST_SECONDS * times
+  // A boosted flower's burst is boosted too.
+  const worth = rateOf(s, at) * BURST_SECONDS * times * boostOf(p)
+  if (boostOf(p) > 1) note(s, p.liftBy ?? 'pollinators', (worth * (boostOf(p) - 1) * hiveTimes(s)) / boostOf(p))
   const [r, c] = rowCol(at)
   for (let k = 0; k < 2; k++) {
     release(s, {
@@ -657,6 +688,42 @@ function wake(s: Garden, at: number, woke: number[], rng: Rng, times = 1): numbe
   return worth
 }
 
+
+// --- The weather ---
+
+/** Showers come and go, each with a rainbow after it, and sunbeams sweep the garden, turning the pollen they touch golden. */
+function weather(s: Garden, dt: number): { rainy: boolean; rainbow: boolean } {
+  const w = (s.weather ??= newWeather())
+  if (rank(s, 'rain')) {
+    if (w.rain > 0) {
+      if ((w.rain -= dt) <= 0) [w.rain, w.rainbow] = [0, RAINBOW_SECONDS[rank(s, 'rainbow')]]
+    } else if ((w.nextRain -= dt) <= 0) [w.nextRain, w.rain] = [RAIN_EVERY[rank(s, 'rain')], RAIN_SECONDS]
+  }
+  const rainbow = w.rainbow > 0
+  w.rainbow = Math.max(0, w.rainbow - dt)
+  if (rank(s, 'sunbeam')) {
+    const [lo, hi] = airEdges(s)
+    if (w.sun !== undefined) {
+      w.sun += ((hi - lo + 2 * MARGIN + 2 * SUN_WIDE) / SUN_CROSS) * dt
+      for (const p of s.puffs) if (p.kind !== 'golden' && p.kind !== 'shimmer' && Math.abs(sunAt(w.sun, p.y) - p.x) < SUN_WIDE / 2) {
+        p.kind = 'golden'
+        p.worth *= goldTimes(s)
+      }
+      if (w.sun > hi + MARGIN + SUN_WIDE * 2) delete w.sun
+    } else if ((w.nextSun -= dt) <= 0) [w.nextSun, w.sun] = [SUN_EVERY[rank(s, 'sunbeam')], lo - MARGIN - SUN_WIDE]
+  }
+  return { rainy: w.rain > 0, rainbow }
+}
+/** An earthquake: the ground shakes, and every flower uses its power at once. */
+function quake(s: Garden, dt: number, rng: Rng, news: News[]) {
+  const w = (s.weather ??= newWeather())
+  if (!rank(s, 'quake') || (w.nextQuake = (w.nextQuake ?? 30) - dt) > 0) return
+  w.nextQuake = QUAKE_EVERY[rank(s, 'quake')]
+  news.push({ kind: 'quake' })
+  for (const f of FAMILIES) if (tierOf(s, f.id) >= 0 && POWER_EVERY[f.id][tierOf(s, f.id)] && bloomsOf(s, f.id).length) usePower(s, f.id, rng, news)
+}
+/** Where the slanting sunbeam crosses a row of the garden: further along at the top, as light comes down from the upper right. */
+export const sunAt = (sun: number, y: number) => sun + (SIDE / 2 - y) * 0.35
 
 /** Patches light runs a second, from flower to flower. */
 export const BEAM_SPEED = 14
@@ -804,34 +871,6 @@ function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
 /** The hive's door, where bees leave from and come home to. */
 export const DOOR = { x: SIDE / 2, y: SIDE / 2 + 0.15 }
 
-/** The hive's pull: pollen within its reach drifts to the door, and is in. */
-function pullIn(s: Garden, dt: number, rng: Rng, news: News[]): number {
-  const reach = PULL_REACH[rank(s, 'hive-pull')]
-  if (!reach) return 0
-  const speed = PULL[rank(s, 'pull-strength')]
-  const inside = new Set<Puff>()
-  let home = 0
-  for (const p of s.puffs) {
-    const far = Math.hypot(DOOR.x - p.x, DOOR.y - p.y)
-    if (far > reach || p.age < 0.6) continue
-    // Close by it pulls up to three times as hard.
-    const go = speed * (1 + 2 / (1 + far * far)) * dt
-    if (far < 0.3 + go) {
-      inside.add(p)
-      home += p.worth * hiveTimes(s)
-    } else {
-      p.x += ((DOOR.x - p.x) / far) * go
-      p.y += ((DOOR.y - p.y) / far) * go
-    }
-  }
-  if (!inside.size) return 0
-  s.puffs = s.puffs.filter((p) => !inside.has(p))
-  for (const p of inside) taken(s, p, rng, news)
-  earn(s, home)
-  news.push({ kind: 'home', pollen: home })
-  return home
-}
-
 // --- The queen ---
 
 /** How many bees of a kind the hive keeps: as many as the honeycomb has bought. */
@@ -855,6 +894,8 @@ function keepHive(s: Garden, dt: number, rng: Rng) {
   if (!q) return
   q.nuptialRest = Math.max(0, q.nuptialRest - dt)
   q.royalRest = Math.max(0, q.royalRest - dt)
+  // The eternal queen is always out on her nuptial flight, between royal ones.
+  if (!q.flight && rank(s, 'eternal')) q.flight = { kind: 'nuptial', t: 0, ...DOOR, left: false, waved: 0 }
   if (q.flight) fly(s, q, dt, rng)
 }
 
@@ -863,7 +904,10 @@ export const FLIGHT_SECONDS = { nuptial: 14, royal: 18 }
 /** Whether the queen can set off on a flight now. */
 export const canFly = (s: Garden, kind: 'nuptial' | 'royal') => {
   const q = queenOf(s)
-  return !!q && !q.flight && (kind === 'nuptial' || !!rank(s, 'royal-flight')) && (kind === 'nuptial' ? q.nuptialRest : q.royalRest) <= 0
+  if (!q) return false
+  // The eternal queen breaks off her endless nuptial flight for a royal one.
+  if (rank(s, 'eternal')) return kind === 'royal' && !!rank(s, 'royal-flight') && q.flight?.kind !== 'royal' && q.royalRest <= 0
+  return !q.flight && (kind === 'nuptial' || !!rank(s, 'royal-flight')) && (kind === 'nuptial' ? q.nuptialRest : q.royalRest) <= 0
 }
 /** Send the queen on a flight. */
 export function sendQueen(s: Garden, kind: 'nuptial' | 'royal', news: News[] = []): boolean {
@@ -902,8 +946,12 @@ function fly(s: Garden, q: Queen, dt: number, rng: Rng) {
   const f = q.flight!
   f.t += dt
   if (f.t >= FLIGHT_SECONDS[f.kind]) {
-    q.flight = undefined
-    return
+    // Her figure of eight ends at the door, where the eternal queen begins it again.
+    if (f.kind === 'nuptial' && rank(s, 'eternal')) f.t -= FLIGHT_SECONDS.nuptial
+    else {
+      q.flight = undefined
+      return
+    }
   }
   const at = flightAt(s, f.kind, f.t)
   if (Math.abs(at.x - f.x) > 0.01) f.left = at.x < f.x
@@ -916,6 +964,7 @@ function fly(s: Garden, q: Queen, dt: number, rng: Rng) {
       if (Math.hypot(c + 0.5 - f.x, r + 0.5 - f.y) > 0.75) return
       if ((p.glow ?? 0) > 0 && (p.lift ?? 0) > NUPTIAL_LIFT[n]) return
       p.lift = NUPTIAL_LIFT[n]
+      p.liftBy = 'queen'
       p.glow = Math.max(p.glow ?? 0, NUPTIAL_LASTS[n])
     })
   } else if (f.t >= 8 && f.t < 15) {
@@ -982,6 +1031,7 @@ function flyPollinators(s: Garden, dt: number, rng: Rng) {
 function raise(s: Garden, p: Plant | null, lift: number, dt: number) {
   if (!p || p.grown < 1 || ((p.glow ?? 0) > 0 && (p.lift ?? 0) > lift)) return
   p.lift = lift
+  p.liftBy = 'pollinators'
   p.glow = DUST[rank(s, 'dust')] + dt * 1.5
 }
 
@@ -990,11 +1040,18 @@ const RING = { x: 1.05, y: 0.6 }
 /** Where a circling scout is, `t` of the way round. */
 export const ringAt = (t: number) => ({ x: DOOR.x + Math.cos(t) * RING.x, y: DOOR.y - 0.3 + Math.sin(t) * RING.y })
 
+/** How long a homing scout circles with its gift before it carries it in. */
+export const HOMING_SECONDS = 5
 /** The scouts: far off beyond the meadow, and home with a gift of pollen, circling the hive until the player takes it. */
 function flyScouts(s: Garden, dt: number, rng: Rng) {
   const go = 1.5 * dt
   for (const b of s.scouts) {
     if (b.doing === 'circle') {
+      // Homing scouts give the player one turn round the hive to take the gift, then carry it in.
+      if (rank(s, 'scout-home') && (b.circled = (b.circled ?? 0) + dt) > HOMING_SECONDS) {
+        giveGift(s, b, rng)
+        continue
+      }
       b.t += dt * 1.3
       const at = ringAt(b.t)
       b.left = Math.sin(b.t) > 0
@@ -1025,8 +1082,13 @@ export const giftOf = (s: Garden, b: Scout) => gardenRate(s) * GIFT_SECONDS * GI
 /** Take the gift of a scout circling the hive near (x, y): its pollen, its golden puffs, and with a waggle dance a shimmer. */
 export function takeGift(s: Garden, x: number, y: number, rng: Rng = Math.random, news: News[] = []): number {
   const b = s.scouts.find((b) => b.doing === 'circle' && Math.hypot(b.x - x, b.y - y) < 0.6)
-  if (!b) return 0
+  return b ? giveGift(s, b, rng, news) : 0
+}
+/** A scout's gift, in: its pollen, its golden puffs, and with a waggle dance a shimmer. */
+function giveGift(s: Garden, b: Scout, rng: Rng, news: News[] = []): number {
+  b.circled = 0
   const gift = giftOf(s, b)
+  note(s, 'scouts', gift)
   earn(s, gift)
   b.gold = FINDS[rank(s, 'scout-gold')]
   bringGold(s, b, rng)
@@ -1092,6 +1154,7 @@ function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
     } else if (fly(b, DOOR.x, DOOR.y)) {
       if (b.load) {
         home += b.load
+        note(s, 'gatherers', b.load)
         earn(s, b.load)
         news.push({ kind: 'home', pollen: b.load })
       }

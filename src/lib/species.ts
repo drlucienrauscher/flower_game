@@ -89,3 +89,7 @@ export const species = (id: SpeciesId) => BY_ID.get(id)!
 export const familyOf = (id: SpeciesId): FamilyId => species(id).family
 export const family = (id: FamilyId): Family => FAMILIES.find((f) => f.id === id)!
 export const speciesIn = (f: FamilyId): Species[] => SPECIES.filter((s) => s.family === f)
+
+/** Which kind of its family brings the family's power: the third. The first two have none. */
+export const POWER_KIND = 2
+export const hasPower = (id: SpeciesId) => speciesIn(familyOf(id)).findIndex((x) => x.id === id) >= POWER_KIND

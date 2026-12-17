@@ -4,7 +4,7 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sweep, takeGift, warmthAt,
+    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, takeGift,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime, ring } from './sound.svelte'
@@ -12,7 +12,7 @@
   import type { News, Plant } from './garden'
   import type { FamilyId } from './species'
   import { game, news, refresh, stopPulling, ui, view } from './store.svelte'
-  import { LINGER } from './skills'
+  import { LINGER, RAIN_SECONDS, SUN_WIDE } from './skills'
   import { dotFor, pixel } from './dot.svelte'
 
   /** Everything here is measured in units, a hundred to a patch, and drawn on whole art pixels. */
@@ -37,6 +37,8 @@
   let stage: HTMLDivElement
   /** Numbers are written on a canvas of their own, in the screen's pixels. */
   let paper: HTMLCanvasElement
+  /** The weather's layer, over the whole screen. */
+  let sky: HTMLCanvasElement
   /** The mouse on the canvas, in its pixels. */
   let mouse = { x: -999, y: -999 }
   let words: { text: string; x: number; y: number; life: number; size: number; color: string }[] = []
@@ -58,6 +60,10 @@
   let flights: { from: number; at: number; t: number }[] = []
 
   const RAINBOW = ['#ffd0e8', '#fff6c0', '#c8ffd8', '#c0e8ff', '#e0d0ff']
+  /** The rainbow after a shower, from its outside in. */
+  const BOW = ['#ff6a6a', '#ffa64a', '#ffe060', '#7ad86a', '#6aa8ff', '#a888ff']
+  /** When the rainbow showing came out. */
+  let rainbowFrom: number | undefined
 
   const px = (n: number) => EDGE + (n - lo) * PATCH
   const middle = (at: number) => {
@@ -136,6 +142,7 @@
   onMount(() => {
     const ctx = canvas.getContext('2d')!
     const pen = paper.getContext('2d')!
+    const weatherPen = sky.getContext('2d')!
     let size = 0
     let dot = 0
     /** The garden's middle on the page. */
@@ -173,7 +180,7 @@
       if (before && before.dot > want && !still) zoomOut(before.dot / want, before.at)
     }
     fit()
-    /** Moves all that stamps and fills sideways, in units: the rumble's shake. */
+    /** Moves all that stamps and fills sideways, in units: an earthquake's shake. */
     let aside = 0
 
     /** A filled box on whole art pixels. */
@@ -194,6 +201,76 @@
       if (s < 4) return
       ctx.fillRect(cx - 1, cy, 3, 1)
       ctx.fillRect(cx, cy - 1, 1, 3)
+    }
+    /** The weather, over the whole screen on a layer of its own: a shower and the rainbow after it, and a sunbeam sweeping across. */
+    const skies = (t: number) => {
+      const w = game.weather
+      // The layer keeps the garden's art pixels, lined up with them.
+      const [wide, high] = [Math.ceil(innerWidth / dot) + 1, Math.ceil(innerHeight / dot) + 1]
+      if (sky.width !== wide || sky.height !== high) {
+        ;[sky.width, sky.height] = [wide, high]
+        sky.style.width = `${wide * dot}px`
+        sky.style.height = `${high * dot}px`
+      }
+      weatherPen.clearRect(0, 0, wide, high)
+      if (!w || (w.rain <= 0 && w.rainbow <= 0 && w.sun === undefined)) return
+      const box = canvas.getBoundingClientRect()
+      // Where the garden is on the layer, in its pixels, and a garden unit there.
+      const [gx, gy] = [box.left / dot, box.top / dot]
+      const sx = (units: number) => gx + units * ratio
+      const sy = (units: number) => gy + units * ratio
+      const put = (x: number, y: number, w: number, h: number) => weatherPen.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+      const fade = (left: number, of: number) => Math.max(0, Math.min(1, left / 1.2, (of - left) / 1.2))
+      if (w.rain > 0) {
+        const on = fade(w.rain, RAIN_SECONDS)
+        weatherPen.fillStyle = '#28406a'
+        weatherPen.globalAlpha = 0.18 * on
+        put(0, 0, wide, high)
+        weatherPen.fillStyle = '#cfe4ff'
+        weatherPen.globalAlpha = 0.6 * on
+        const drops = Math.round((wide * high) / 900)
+        for (let k = 0; k < drops; k++) {
+          const fall = (k * 0.37 + t * (0.9 + (k % 3) * 0.15)) % 1
+          put(((k * 211.7) % (wide + 40)) - fall * 40, fall * (high + 20) - 10, 1, 7)
+        }
+      }
+      if (w.rainbow > 0) {
+        // A wide bow over the garden, rising from below the screen and fading softly where it nears the ground.
+        const on = Math.min(1, w.rainbow / 1.5, (t - (rainbowFrom ??= t)) / 1.5)
+        const cx = sx(SIZE / 2)
+        const [cy, r] = [high + high * 0.15, Math.max(wide * 0.45, high * 0.95)]
+        BOW.forEach((color, k) => {
+          weatherPen.fillStyle = color
+          const band = r - k * 4
+          for (let x = Math.max(0, Math.floor(cx - band)); x <= Math.min(wide, cx + band); x++) {
+            const dx = (x - cx) / band
+            const y = cy - band * Math.sqrt(Math.max(0, 1 - dx * dx))
+            weatherPen.globalAlpha = 0.3 * on * Math.min(1, (1 - Math.abs(dx)) * 4)
+            put(x, y, 1, 4)
+          }
+        })
+      } else rainbowFrom = undefined
+      if (w.sun !== undefined) {
+        // A slanting beam the height of the screen, soft at its sides, coming and going at the garden's edges.
+        const [lo2, hi2] = airEdges(game)
+        const on = Math.max(0, Math.min(1, (w.sun - lo2 + 1 + SUN_WIDE) / 1.5, (hi2 + 1 + 2 * SUN_WIDE - w.sun) / 1.5))
+        const half = (SUN_WIDE * PATCH * ratio) / 2
+        weatherPen.fillStyle = '#fff2b0'
+        for (let y = 0; y < high; y += 2) {
+          const x = sx(px(sunAt(w.sun, lo + ((y - gy) / ratio - EDGE) / PATCH)))
+          for (const [part, alpha] of [[1, 0.1], [0.6, 0.1], [0.25, 0.12]]) {
+            weatherPen.globalAlpha = alpha * on
+            put(x - half * part, y, 2 * half * part, 2)
+          }
+        }
+        weatherPen.globalAlpha = on
+        weatherPen.fillStyle = '#fffbe0'
+        for (let k = 0; k < 14; k++) {
+          const y = ((k * 0.13 + t * 0.25) % 1) * high
+          if (Math.sin(t * 4 + k * 2) > 0.3) put(sx(px(sunAt(w.sun, lo + ((y - gy) / ratio - EDGE) / PATCH))) + Math.sin(t * 2 + k) * half * 0.6, y, 1, 1)
+        }
+      }
+      weatherPen.globalAlpha = 1
     }
     /** A soft pixel glow: stacked boxes, faint at the rim. */
     const glow = (x: number, y: number, size: number, color: string, alpha: number) => {
@@ -227,9 +304,7 @@
         if (!isOpen(game, at)) continue
         const { x, y } = middle(at)
         // Each patch: a breath of light, and its four corners.
-        const warm = warmthAt(game, at)
         box(at, '#ffffff12')
-        if (warm) box(at, ringOf(at) > 1 ? '#f4ff7a1c' : '#f4ff7a38')
         ctx.fillStyle = '#ffffff30'
         for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
           const [cx, cy] = [x + dx * (PATCH / 2 - ART), y + dy * (PATCH / 2 - ART)]
@@ -531,9 +606,10 @@
         else if (n.kind === 'pop') scatter(px(n.x), px(n.y), '#ffd860', 12)
         else if (n.kind === 'sprout') flights.push({ from: n.from, at: n.at, t: 0 })
         else if (n.kind === 'found') chime('found')
-        else if (n.kind === 'rumble') {
-          shake = still ? 0 : 0.5
-          for (let k = 0; k < 10; k++) scatter(px(DOOR.x) + (Math.random() - 0.5) * 60, px(DOOR.y), '#ffe08a', 1)
+        else if (n.kind === 'quake') {
+          shake = still ? 0 : 1.2
+          // Dust jumps up off the ground all over the garden.
+          for (let k = 0; k < 40; k++) scatter(EDGE + Math.random() * (SIZE - 2 * EDGE), EDGE + Math.random() * (SIZE - 2 * EDGE), '#c8a878', 1)
         } else if (n.kind === 'shimmer') chime('found')
         else if (n.kind === 'flight') chime(n.royal ? 'gold' : 'found')
         else if (n.kind === 'power') {
@@ -572,6 +648,7 @@
       flowers(t)
       powerAir(t)
       aside = 0
+      skies(t)
       // While it shimmers, the whole garden twinkles.
       if (game.shimmer > 0) for (let k = 0; k < 26; k++) {
         const beat = Math.sin(t * 5 + k * 2.4)
@@ -635,6 +712,7 @@
   <canvas bind:this={paper} class="paper" aria-hidden="true"></canvas>
   </div>
 </div>
+<canvas bind:this={sky} class="sky" aria-hidden="true"></canvas>
 
 <style>
   .holder {
@@ -659,5 +737,13 @@
   }
   .paper {
     pointer-events: none;
+  }
+  canvas.sky {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: auto;
+    height: auto;
+    pointer-events: none;
+    z-index: 5;
   }
 </style>

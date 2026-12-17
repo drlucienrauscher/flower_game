@@ -1,6 +1,6 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, grow, isOpen, learn, newGarden, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { SIDE, beAway, grow, isOpen, learn, newGarden, newWeather, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
 import { ROLES, cellsOf, levelOf, type Role } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
 import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
@@ -29,7 +29,7 @@ function withMeadow(old: Garden): Garden {
 const RENAMED: Record<string, string> = { 'seed-wind': 'eager-buds', 'seed-burst': 'bud-burst', 'last-bloom': 'self-open' }
 /** A garden from when new flowers came from seeds: one flower of each kind stays. */
 function withBuds(old: Garden): Garden {
-  const { version, pollen, made, codex, unseen, nextWild, nextGust, nextRumble, shimmer, income, time, lastId, savedAt } = old
+  const { version, pollen, made, codex, unseen, nextWild, nextGust, shimmer, income, time, lastId, savedAt } = old
   void version
   const ranks: Record<string, number> = {}
   for (const [id, n] of Object.entries(old.ranks)) ranks[RENAMED[id] ?? id.replace(/^meadow-/, 'cross-')] = n
@@ -39,7 +39,7 @@ function withBuds(old: Garden): Garden {
     if (!p) return
     if (!first.has(p.species)) first.set(p.species, (plots[at] = { species: p.species, grown: p.grown, fill: 0, waited: 0, since: p.since }))
   })
-  const s: Garden = { ...newGarden(), pollen, made, codex, unseen, nextWild, nextGust, nextRumble, shimmer, income, time, lastId, savedAt, plots, ranks: ranks as Ranks }
+  const s: Garden = { ...newGarden(), pollen, made, codex, unseen, nextWild, nextGust, shimmer, income, time, lastId, savedAt, plots, ranks: ranks as Ranks }
   // Kinds found but no longer planted come back, as far as there is room: new ones grow from them.
   for (const id of codex) {
     const at = plots.findIndex((p, i) => !p && isOpen(s, i))
@@ -98,6 +98,7 @@ export function load(text: string | null): Garden | null {
   s.pollens ??= ['wild', ...new Set(s.plots.flatMap((p) => (p ? [familyOf(p.species)] : [])))]
   delete (s as { chains?: unknown }).chains
   s.lost ??= 0
+  s.weather ??= newWeather()
   const known = new Set<string>(SPECIES.map((x) => x.id))
   withFewerFlowers(s)
   s.plots = s.plots.map((p) => (p && known.has(p.species) ? p : null))
@@ -113,6 +114,12 @@ export function load(text: string | null): Garden | null {
   // The grand garden was once an upgrade of its own; now it is the garden's third.
   const old = s.ranks as Record<string, number | undefined>
   if (old['grand-garden']) s.ranks.land = 3
+  // Forest soil came in as the third soil: a garden from before it keeps the soil it had.
+  s.fixes ??= []
+  if (!s.fixes.includes('forest-soil')) {
+    if ((s.ranks.soil ?? 0) >= 3) s.ranks.soil! += 1
+    s.fixes.push('forest-soil')
+  }
   // From when every kind of a family grew side by side: the family grows the finest kind of it found, everywhere.
   if (!Object.keys(old).some((k) => k.startsWith('kind-'))) {
     for (const f of FAMILIES) {

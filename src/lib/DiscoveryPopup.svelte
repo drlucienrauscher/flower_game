@@ -6,7 +6,7 @@
   import RarityBadge from './RarityBadge.svelte'
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
-  import { family, familyOf, species } from './species'
+  import { family, familyOf, hasPower, species } from './species'
   import { dismissDiscovery, ui, view } from './store.svelte'
 
   /** Clicks this soon after it shows were meant for the garden (catching pollen, say): they don't close it. */
@@ -52,7 +52,7 @@
         <h2>{species(current).name}</h2>
         <RarityBadge rarity={rarityOf(current)} />
         <p class="lore">{species(current).lore}</p>
-        <p class="likes">{family(familyOf(current)).likes}</p>
+        {#if hasPower(current)}<p class="likes">{family(familyOf(current)).likes}</p>{/if}
         <button class="primary">{waiting > 0 ? `Next (${waiting} more)` : 'Continue'}</button>
       </div>
     </div>

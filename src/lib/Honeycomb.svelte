@@ -27,7 +27,8 @@
     look((s) =>
       CELLS.map((c) => {
         if (isLearned(s.ranks, c)) return 'learned'
-        if (missingFor(s, c)) return 'hidden'
+        // The Eternal queen shows from the start, far off at the top of the comb, where every part of it meets.
+        if (missingFor(s, c)) return c.skill === 'eternal' ? 'goal' : 'hidden'
         return canLearn(s, c) ? 'ready' : `saving ${Math.min(100, Math.floor((100 * s.pollen) / c.price))}`
       }),
     ),
@@ -93,8 +94,18 @@
   const origin = place([0, 0])
   /** Where an icon sits in its cell: in the middle, on the same grid of art pixels as the cell's rim. */
   const iconSpot = (g: PixelGrid) => `left: ${PX * Math.floor((CELL_W / PX - g[0].length) / 2)}px; top: ${PX * Math.floor((CELL_H / PX - g.length) / 2)}px`
-  /** The line from each cell to the one it grows from, along the comb. */
-  const LINKS = CELLS.map((c) => [c.from === 'hive' ? origin : spot(cell(c.from)!), ...c.via.map(([q, r]) => place(hexAt(q, r))), spot(c)].map((p) => p.join(',')).join(' '))
+  /** The line from each cell to each one it grows from, along the comb: to, from, and its points. */
+  const way = (c: Cell, from: string, via: [number, number][]) =>
+    [from === 'hive' ? origin : spot(cell(from)!), ...via.map(([q, r]) => place(hexAt(q, r))), spot(c)].map((p) => p.join(',')).join(' ')
+  const INDEX = new Map(CELLS.map((c, k) => [c.id, k]))
+  const LINKS = CELLS.flatMap((c, k) => [{ to: k, from: c.from, points: way(c, c.from, c.via) }, ...c.joins.map((j) => ({ to: k, from: j.from, points: way(c, j.from, j.via) }))])
+  /** How a line stands: hidden till both its ends show; gold once its cell is learned, or, into the Eternal queen, once the cell it comes from is. */
+  const linkState = (l: (typeof LINKS)[number], st: string[]) => {
+    const [to, from] = [st[l.to], l.from === 'hive' ? 'learned' : st[INDEX.get(l.from)!]]
+    if (to === 'hidden' || from === 'hidden') return 'hidden'
+    if (to === 'learned' || (to === 'goal' && from === 'learned')) return 'learned'
+    return to === 'ready' || to.startsWith('saving') ? 'open' : 'far'
+  }
 
   // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
   const MOST_ZOOM = 2
@@ -263,8 +274,9 @@
       </defs>
       <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
       <!-- Each cell joined to the one it grows from: across a gap, the line shows the way, turning its corners. -->
-      {#each CELLS as c, k (c.id)}
-        {#if states[k] !== 'hidden'}<polyline class="link" class:learned={states[k] === 'learned'} class:open={states[k] === 'ready' || states[k].startsWith('saving')} points={LINKS[k]} />{/if}
+      {#each LINKS as l, k (k)}
+        {@const how = linkState(l, states)}
+        {#if how !== 'hidden'}<polyline class="link {how}" points={l.points} />{/if}
       {/each}
     </svg>
     <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
@@ -462,6 +474,10 @@
   }
   .cell.learned .hex {
     background: #8a5a10;
+  }
+  /* The Eternal queen, far off: dim till every part of the comb reaches her. */
+  .cell.goal .icon {
+    opacity: 0.45;
   }
   /* Learned: the whole cell turns to honey. */
   .cell.learned .hex::before {
