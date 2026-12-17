@@ -159,6 +159,10 @@ const SOIL_STEP = 3
 
 /** The first price of each family's road: its first flower from the buds of the one before. */
 const ROAD_FIRST = [40, 5e3, 6e5, 4e7, 2e9, 3e10, 5e11]
+/** The tulips come early: a second family soon makes the garden a different place. */
+const TULIPS_FIRST = 400
+/** The first two kinds of the families that come early: the second brings the family's power. */
+const EARLY: Partial<Record<FamilyId, [number, number]>> = { daisy: [60, 3e3], tulip: [1800, 6e3] }
 /** The soils, one long ladder of levels. */
 const SOIL_PRICES = Array.from({ length: 40 }, (_, n) => round2(SOIL_FIRST * SOIL_STEP ** n))
 
@@ -179,13 +183,14 @@ export const SKILLS: Skill[] = [
         : !POWER_EVERY[f.id][n - 1] ? `Every ${f.id} becomes a ${kinds[n].name} and gains its power, ${f.like}: ${f.likes.replace(/^Now and then (\w)/, (_, c: string) => c.toUpperCase())}. Every ${POWER_EVERY[f.id][n]}s`
         : `Every ${f.id} becomes a ${kinds[n].name}, its power every ${POWER_EVERY[f.id][n]}s`,
       prices: ladder(kinds.length - 1, ROAD_FIRST[k] * (k ? 3 : 1.5), ROAD_FIRST[k] * 1e7),
-      // The kind that brings the power waits until the garden has two more families in it.
-      cellPrices: [ROAD_FIRST[k] * (k ? 3 : 1.5), (ROAD_FIRST[k + 2] ?? ROAD_FIRST[k] * 200) * 3, ROAD_FIRST[k] * 1e7].map(round2),
+      // The kind that brings the power waits until the garden has two more families in it; but the daisies' and the
+      // tulips' come early, so there are powers to play with soon.
+      cellPrices: [EARLY[f.id]?.[0] ?? ROAD_FIRST[k] * (k ? 3 : 1.5), EARLY[f.id]?.[1] ?? (ROAD_FIRST[k + 2] ?? ROAD_FIRST[k] * 200) * 3, ROAD_FIRST[k] * 1e7].map(round2),
     }
   }),
   ...FAMILIES.slice(1).map((f, k): Skill => ({
     id: `cross-${f.id as Exclude<FamilyId, 'daisy'>}`, section: 'flowers', names: [`${f.id[0].toUpperCase()}${f.id.slice(1)} seeds`],
-    effect: () => `A ${species(speciesIn(f.id)[0].id).name} seed blows in from the meadow`, prices: ladder(3, ROAD_FIRST[k + 1], ROAD_FIRST[k + 1] * 1e5),
+    effect: () => `A ${species(speciesIn(f.id)[0].id).name} seed blows in from the meadow`, prices: ladder(3, k ? ROAD_FIRST[k + 1] : TULIPS_FIRST, ROAD_FIRST[k + 1] * 1e5),
   })),
   {
     id: 'soil', section: 'flowers', names: ['Rich soil', 'Dark soil', 'Forest soil', 'Deep soil', 'Volcanic soil', 'Ancient soil'], levels: [2, 8, 12, 16, 26, 40],
@@ -193,7 +198,7 @@ export const SKILLS: Skill[] = [
     // Forest soil comes cheap, so Deep soil keeps the price it had before Forest soil split its leap.
     cellPrices: [SOIL_PRICES[0], SOIL_PRICES[4], SOIL_PRICES[9], SOIL_PRICES[11], SOIL_PRICES[20], SOIL_PRICES[32]],
   },
-  { id: 'land', section: 'flowers', names: ['Larger garden', 'Wide garden', 'Grand garden'], effect: (n) => `The garden grows to ${wide(n)} patches`, prices: [round2(200), round2(2e5), 2e9] },
+  { id: 'land', section: 'flowers', names: ['Larger garden', 'Wide garden', 'Grand garden'], effect: (n) => `The garden grows to ${wide(n)} patches`, prices: [round2(100), round2(2e5), 2e9] },
   { id: 'busy', section: 'flowers', names: ['Busy blooms', 'Restless blooms'], levels: [3, 6], effect: (n) => `A flower puffs pollen every ${PUFF_EVERY[n]}s`, prices: ladder(6, 500, 1e10) },
   { id: 'full-bloom', section: 'flowers', names: ['Double blooms', 'Lavish blooms'], levels: [2, 5], effect: (n) => `${percent(DOUBLES[n])} of puffs come double`, prices: ladder(5, 1e3, 1e15) },
   { id: 'kinds', section: 'flowers', names: ['Flower medley', 'Wild medley', 'Grand medley'], levels: [1, 3, 5], effect: (n) => `All flowers give ×${VARIETY[n]} for each different flower in the garden`, prices: ladder(5, 50, 1e16) },
@@ -290,10 +295,10 @@ export const levelOf = (id: SkillId, n: number) => (n ? (skill(id).levels?.[n - 
  * which it runs straight. Fitted with the playthrough bots (sim/).
  */
 const PACE: [number, number][] = (globalThis as { __PACE?: [number, number][] }).__PACE ?? [
-  [1, 1.03], [2, 2.28], [3, 2.99], [4, 3.57], [5, 5.11], [6, 5.91], [7, 6.27], [8, 6.78],
-  [9, 7.55], [10, 8.79], [11, 9.63], [12, 10.18], [13, 10.41], [14, 10.73], [15, 10.95], [16, 11.06],
-  [17, 11.46], [18, 11.84], [19, 12.22], [20, 12.59], [21, 12.95], [22, 13.32], [23, 13.7], [24, 14.08],
-  [25, 14.45], [26, 14.82], [27, 15.22], [28, 15.59], [29, 15.96], [30, 16.34], [31, 16.71],
+  [1, 1.03], [2, 2.28], [3, 2.99], [4, 3.67], [5, 5.31], [6, 6.11], [7, 6.47], [8, 6.98],
+  [9, 7.75], [10, 8.99], [11, 9.83], [12, 10.38], [13, 10.61], [14, 10.93], [15, 11.15], [16, 11.26],
+  [17, 11.66], [18, 12.04], [19, 12.42], [20, 12.79], [21, 13.15], [22, 13.52], [23, 13.9], [24, 14.28],
+  [25, 14.65], [26, 15.02], [27, 15.42], [28, 15.79], [29, 16.16], [30, 16.54], [31, 16.91],
 ]
 function paced(p: number) {
   const x = Math.log10(p)

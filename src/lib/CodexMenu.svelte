@@ -10,7 +10,7 @@
   import { goldTimes, isOpen, isPulled, rank, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import { BURST_BITS, SHIMMER_SECONDS } from './skills'
-  import { FAMILIES, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
+  import { FAMILIES, POWER_KIND, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { game, replant, view } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -97,7 +97,7 @@
     <div class="family-head">
       <div>
         <strong>{countFor(fam.id) ? fam.name : '???'}</strong>
-        {#if countFor(fam.id)}<span class="hint">{fam.likes}</span>{/if}
+        {#if rank(game, `kind-${fam.id}`) >= POWER_KIND}<span class="hint">{fam.likes}</span>{/if}
       </div>
     </div>
 
