@@ -245,8 +245,6 @@ describe('buds', () => {
     expect(breedsNext(s, s.plots[k(17)]!)).toBe('blue-daisy')
     expect(opened(k(17), 'gerbera')).toBe(1)
     expect(s.chains.daisy).toBe(0)
-    s.ranks['step-daisy'] = 2
-    expect(chainOf(s, 'daisy')).toBe(5)
   })
   test("a scout's dance counts the bud more on its chain, and makes a new family likelier, never past certain", () => {
     const s = begun()

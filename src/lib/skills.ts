@@ -82,7 +82,7 @@ export const SHIMMER_SECONDS = [10, 15, 20]
 export const budTimes = (n: number) => 0.9 ** n
 /** How many of a family's buds open as the next kind of it: none before it is learned. */
 /** Every how many buds of a family open as the next kind of it, by rank (none at 0). */
-export const CHAIN = [0, 10, 9, 7, 5, 4]
+export const CHAIN = [0, 10]
 /** How many buds of one family open as the first flower of the family after. */
 export const CROSS = [0, 0.08, 0.13, 0.2]
 /** Puffs of its flower's pollen that fly when a bud opens. */
@@ -138,9 +138,8 @@ const SOIL_STEP = 3
 
 /** The first price of each family's road: its first flower from the buds of the one before. */
 const ROAD_FIRST = [40, 5e3, 6e5, 4e7, 2e9, 3e10, 5e11]
-const STEP_NAMES: Record<FamilyId, [string, string]> = {
-  daisy: ['Daisy chain', 'Daisy crown'], tulip: ['Tulip fever', 'Tulip mania'], rose: ['Rose breeding', 'Old roses'],
-  lily: ['Lily breeding', 'Lily pond'], bell: ['Bell ringing', 'Full peal'], iris: ['Iris breeding', 'Rainbow irises'], orchid: ['Orchid hunting', 'Orchid fever'],
+const STEP_NAMES: Record<FamilyId, string> = {
+  daisy: 'Daisy chain', tulip: 'Tulip fever', rose: 'Rose breeding', lily: 'Lily breeding', bell: 'Bell ringing', iris: 'Iris breeding', orchid: 'Orchid hunting',
 }
 
 const likes = (id: string) => (n: number) => `${id} count ×${formatTimes(likeTimes(n))}`
@@ -155,7 +154,7 @@ export const SKILLS: Skill[] = [
   { id: 'bud-burst', section: 'flowers', names: ['Popping buds', 'Bursting buds'], levels: [2, 5], effect: (n) => `A bud opens with ${BUD_POP[n]} puffs of pollen`, prices: ladder(5, 500, 1e14) },
   { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun'], levels: [2, 5], effect: (n) => `Buds open by themselves after ${SELF_OPEN[n]}s, but one that brings another kind waits for you`, prices: ladder(5, 3e3, 1e15) },
   ...FAMILIES.map((f, k): Skill => ({
-    id: `step-${f.id}`, section: 'flowers', names: STEP_NAMES[f.id], levels: [1, 4], family: f.id,
+    id: `step-${f.id}`, section: 'flowers', names: [STEP_NAMES[f.id]], levels: [1], family: f.id,
     effect: (n) => `Every ${CHAIN[n]}th ${f.id} bud opens as the next kind of ${f.id}`,
     prices: ladder(5, ROAD_FIRST[k] * (k ? 2 : 1), k ? ROAD_FIRST[k] * 1e7 : 1e9),
   })),
@@ -271,7 +270,7 @@ type Hex = [number, number]
 const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['pollen', 'hive', [[2, 0]]],
   ['buds', 'pollen-1', [[2, 2]]],
-  ['step-daisy', 'buds-1', [[4, 0], [5, 0]]],
+  ['step-daisy', 'buds-1', [[4, 0]]],
   ['soil', 'buds-1', [[0, 2], [-1, 3], [-2, 4], [-2, 3], [-1, 2]]],
   ['gatherers', 'hive', [[-2, 0], [-3, 1], [-4, 2], [-4, 3], [-3, 2], [-2, 1]]],
   ['sweet-scent', 'hive', [[0, -2], [1, -2], [2, -2]]],
@@ -323,17 +322,17 @@ const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['royal-jelly', 'brood-1', [[-15, 8]]],
   ['like-daisy', 'mix-1', [[5, 7]]],
   ['cross-tulip', 'step-daisy-1', [[9, -1]], [[5, -1]]],
-  ['step-tulip', 'cross-tulip-1', [[9, 1], [10, 1]]],
+  ['step-tulip', 'cross-tulip-1', [[9, 1]]],
   ['cross-rose', 'step-tulip-1', [[11, -1]]],
-  ['step-rose', 'cross-rose-1', [[11, -3], [12, -4]]],
+  ['step-rose', 'cross-rose-1', [[11, -3]]],
   ['cross-lily', 'step-rose-1', [[13, -3]]],
-  ['step-lily', 'cross-lily-1', [[13, -1], [14, -1]]],
+  ['step-lily', 'cross-lily-1', [[13, -1]]],
   ['cross-bell', 'step-lily-1', [[15, -3]]],
-  ['step-bell', 'cross-bell-1', [[15, -5], [15, -6]]],
+  ['step-bell', 'cross-bell-1', [[15, -5]]],
   ['cross-iris', 'step-bell-1', [[17, -5]]],
-  ['step-iris', 'cross-iris-1', [[17, -7], [17, -8]]],
+  ['step-iris', 'cross-iris-1', [[17, -7]]],
   ['cross-orchid', 'step-iris-1', [[19, -7]]],
-  ['step-orchid', 'cross-orchid-1', [[19, -5], [19, -4]]],
+  ['step-orchid', 'cross-orchid-1', [[19, -5]]],
   ['like-tulip', 'like-daisy-1', [[7, 7]]],
   ['like-rose', 'like-tulip-1', [[5, 9]]],
   ['like-lily', 'like-rose-1', [[7, 9]]],
