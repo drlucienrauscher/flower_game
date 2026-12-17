@@ -3,8 +3,8 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, SELF_OPEN,
-  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
+  BEES, BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, GIFT_SECONDS, WAGGLE, FINDS,  NUPTIAL_LASTS, NUPTIAL_LIFT, NUPTIAL_REST,  ROYAL_REST,  WAVE, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, RAINBOW_SECONDS, SUN_CROSS, SUN_EVERY, SUN_WIDE, LANDS, LINGER, PUFF_EVERY, REST, BUD_WAIT, SUN_BUDS,
+  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, BURST_SECONDS, PETAL_REACH, POWER_EVERY, SWIFT, TRIP, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, isLearned,
   levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
 
@@ -238,7 +238,7 @@ export const isOpen = (s: Garden, at: number): boolean => at >= 0 && at !== HIVE
 
 export const valueOf = (id: SpeciesId) => 1.55 ** species(id).index
 /** Seconds from sprout to bloom. */
-export const growSeconds = (id: SpeciesId) => 5 * 1.08 ** species(id).index
+export const growSeconds = (id: SpeciesId) => 3 * 1.05 ** species(id).index
 
 export interface Bonus {
   why: string
@@ -417,7 +417,7 @@ export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Mat
   delete p.bud
   p.fill = p.waited = 0
   const pops = BUD_POP[rank(s, 'bud-burst')]
-  scatterBits(s, c + 0.5, r + 0.5, rateOf(s, at) * PUFF_EVERY[rank(s, 'busy')] * pops, pops, rng, familyOf(p.species))
+  scatterBits(s, c + 0.5, r + 0.5, rateOf(s, at) * PUFF_EVERY[rank(s, 'busy')] * pops, pops, rng, familyOf(p.species), SUN_BUDS[rank(s, 'self-open')])
   news.push({ kind: 'pop', x: c + 0.5, y: r + 0.5 })
   return true
 }
@@ -455,10 +455,13 @@ function release(s: Garden, p: Omit<Puff, 'id' | 'age' | 'sway'>, rng: Rng) {
   else s.puffs[Math.floor(rng() * s.puffs.length)].worth += p.worth
 }
 /** Pollen flying apart from a point, shared between bits. */
-function scatterBits(s: Garden, x: number, y: number, pollen: number, many: number, rng: Rng, from?: FamilyId) {
+/** Scatter pollen round a point in bits, so many of them (a share, rounded) golden. */
+function scatterBits(s: Garden, x: number, y: number, pollen: number, many: number, rng: Rng, from?: FamilyId, golden = 0) {
+  const gold = Math.round(many * golden)
   for (let k = 0; k < many; k++) {
     const a = ((k + rng() * 0.6) / many) * Math.PI * 2
-    release(s, { kind: 'bit', x, y, vx: Math.cos(a) * 1.9, vy: Math.sin(a) * 1.9, worth: pollen / many, from }, rng)
+    const [kind, worth] = k < gold ? (['golden', (pollen / many) * goldTimes(s)] as const) : (['bit', pollen / many] as const)
+    release(s, { kind, x, y, vx: Math.cos(a) * 1.9, vy: Math.sin(a) * 1.9, worth, from }, rng)
   }
 }
 
@@ -549,9 +552,9 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     if (!p) return
     p.id ??= ++s.lastId
     // A bud that brings a flower not found yet always waits for the player.
-    if (p.bud && (p.waited += dt) > SELF_OPEN[rank(s, 'self-open')] && !bringsNew(s, p)) openBud(s, at, news, rng)
+    if (p.bud && (p.waited += dt) > BUD_WAIT && rank(s, 'ripe-buds') && !bringsNew(s, p)) openBud(s, at, news, rng)
     if (p.grown < 1) {
-      p.grown = Math.min(1, p.grown + (dt / growSeconds(p.species)) * growTimes(rank(s, 'sprouts')))
+      p.grown = Math.min(1, p.grown + dt / growSeconds(p.species))
       return
     }
     if (!rank(s, 'pollen')) return

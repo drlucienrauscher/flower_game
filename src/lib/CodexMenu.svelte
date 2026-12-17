@@ -7,7 +7,7 @@
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { formatDuration, formatTimes } from './format'
-  import { goldTimes, growSeconds, isOpen, isPulled, rank, valueOf } from './garden'
+  import { goldTimes, isOpen, isPulled, rank, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import { BURST_BITS, SHIMMER_SECONDS } from './skills'
   import { FAMILIES, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
@@ -57,7 +57,7 @@
         </button>
       {/each}
       <button class="small family-tab" class:active={tab === 'pollen'} role="tab" aria-selected={tab === 'pollen'} onclick={() => (tab = 'pollen')}>
-        Pollen <small>{caught.size}/{POLLEN_KINDS.length}</small>
+        Pollen <small>{POLLEN_KINDS.filter((k) => caught.has(k.id)).length}/{POLLEN_KINDS.length}</small>
       </button>
     </div>
 
@@ -123,7 +123,6 @@
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
           <dl class="stats">
             <div title="Pollen it gives, against a Common Daisy"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />×{formatTimes(valueOf(s.id))}</dd></div>
-            <div title="How long it takes from seed to bloom"><dt>Grows</dt><dd><PixelSprite grid={ICONS.seed} scale={2} />{formatDuration(growSeconds(s.id))}</dd></div>
           </dl>
           <em>{s.lore}</em>
           {#if view((g) => isPulled(g, s.id))}

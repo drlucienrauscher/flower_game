@@ -1,4 +1,4 @@
-import { RAIN_SECONDS, SUN_CROSS } from './skills'
+import { BUD_WAIT, RAIN_SECONDS, SUN_CROSS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
   HIVE, MOST_PUFFS, CHIME_GAP, HOMING_SECONDS, recentRates, kindOf, lightFrom, usePower, SIDE, giftOf, takeGift, beAway, sitsFor, beesOf, bonuses, boostOf, budSize, queenOf, sendQueen, canFly, gardenRate, isOpen, isPulled, learn,
@@ -782,17 +782,25 @@ describe('what the skills do', () => {
     s.ranks['bud-burst'] = 1
     expect(open()).toBe(9)
   })
-  test('morning sun opens buds that wait, but never a new flower', () => {
+  test('ripe buds open by themselves, but never into a new flower, and the sun gilds them', () => {
     const s = s0()
     s.plots[HOME]!.bud = 'common-daisy'
     run(s, 100)
     expect(s.plots[HOME]!.bud).toBe('common-daisy')
-    s.ranks['self-open'] = 5
-    run(s, 1)
+    s.ranks['ripe-buds'] = 1
+    run(s, BUD_WAIT + 0.5)
     expect(s.plots[HOME]!.bud).toBeUndefined()
+    expect(s.puffs.filter((p) => p.kind === 'golden')).toHaveLength(0)
     s.plots[HOME]!.bud = 'gerbera'
     run(s, 100)
     expect(s.plots[HOME]!.bud).toBe('gerbera')
+    s.ranks['self-open'] = 3
+    s.puffs = []
+    s.plots[HOME]!.bud = 'common-daisy'
+    run(s, BUD_WAIT + 0.2)
+    const bits = s.puffs.filter((p) => p.kind === 'golden' || p.kind === 'bit')
+    expect(bits.length).toBeGreaterThan(0)
+    expect(bits.every((p) => p.kind === 'golden')).toBe(true)
   })
   test('a shimmer makes flowers puff twice as fast for a while', () => {
     const s = s0()

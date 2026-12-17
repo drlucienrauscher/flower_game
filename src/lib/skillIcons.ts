@@ -372,18 +372,6 @@ const OLD = {
     'k..ggggg..k',
     'kk.......kk',
   ], { k: '#2b1d14', g: '#6ab04a', G: '#a0d870', r: '#e85a7a', Y: '#ffe070' }),
-  sprouts: sprite([
-    '....GG.GG..',
-    '...GgGGgG..',
-    '....GgkG...',
-    '.....k.....',
-    '..G..k.....',
-    '.Ggk.k..G..',
-    '..kk.k.kgG.',
-    '...k.k.kk..',
-    '.bbbbbbbbb.',
-    '..bbbbbbb..',
-  ], { g: '#4caa3c', G: '#8ad060', k: '#2e6a24', b: '#8a5a32' }),
   busy: sprite([
     '.y....y....',
     'yWy..yWy.y.',
@@ -544,6 +532,22 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       'y...gg....y',
     ], { p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a', y: '#ffd860', W: '#fffbe0' }),
   ],
+  // A full bud splitting open by itself, its pollen spilling out.
+  'ripe-buds': [
+    art([
+      '..y.....y..',
+      '....y.y....',
+      '..y.kkk.y..',
+      '...kPpPk...',
+      '..kPpppPk..',
+      '..kPpYpPk..',
+      '...kpppk...',
+      '..g.kgk.g..',
+      '..Gg.g.gG..',
+      '...GggggG..',
+      '.....g.....',
+    ], { k: '#6a2a40', p: '#f8a0c0', P: '#e05a8a', Y: '#ffe070', y: '#ffd860', g: '#4a9a3a', G: '#7cc455' }),
+  ],
   'self-open': [
     OLD['self-open'],
     art([
@@ -559,6 +563,20 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '.pp.pPp.pp.',
       '...ggggg...',
     ], { o: '#f0a020', O: '#ffe070', W: '#ffffff', y: '#ffd860', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
+    // The longest day: a blazing sun, and every bud under it wide open.
+    art([
+      'y...y.y...y',
+      '.y.ooooo.y.',
+      '..oOOOOOo..',
+      'yyoOOWWOoyy',
+      '..oOOOOOo..',
+      '.y.ooooo.y.',
+      'y...y.y...y',
+      'pPp.pPp.pPp',
+      'PYP.PYP.PYP',
+      'pPp.pPp.pPp',
+      '.g...g...g.',
+    ], { o: '#f07a10', O: '#ffd040', W: '#ffffff', y: '#ffe070', p: '#e05a8a', P: '#f8a0c0', Y: '#ffe070', g: '#4a9a3a' }),
   ],
   soil: [OLD.soil, OLD['dark-soil'], OLD['forest-soil'], OLD['deep-soil'], OLD['fire-soil'], OLD['old-soil']],
   land: [
@@ -577,19 +595,6 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       'kk........kk',
     ], { k: INK, g: '#6ab04a', G: '#a0d870', r: '#e85a7a', b: '#6a8ae8', Y: '#ffe070' }),
     OLD['grand-garden'],
-  ],
-  sprouts: [
-    OLD.sprouts,
-    art([
-      '.G...G...G.',
-      'GgG.GgG.GgG',
-      '.k...k...k.',
-      '.k.G.k.G.k.',
-      '.kGgGkGgGk.',
-      '.k.k.k.k.k.',
-      'bbbbbbbbbbb',
-      '.bbbbbbbbb.',
-    ], { g: '#4caa3c', G: '#8ad060', k: '#2e6a24', b: '#8a5a32' }),
   ],
   busy: [
     OLD.busy,

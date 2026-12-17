@@ -13,8 +13,8 @@ export type SkillId =
   | 'scouts' | 'scout-trips' | 'scout-dance' | 'long-dance' | 'scout-gold'
   | 'pollinators' | 'dust' | 'deep-drink' | 'shared-bloom' | 'long-visit'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'golden-scent' | 'pure-gold' | 'swift-scent' | 'gusts' | 'rain' | 'rainbow' | 'sunbeam' | 'quake' | 'burst-scent' | 'big-bursts' | 'shimmer' | 'long-shimmer'
-  | 'eager-buds' | 'bud-burst' | 'self-open' | KindId | CrossId
-  | 'soil' | 'land' | 'sprouts' | 'busy' | 'full-bloom' | 'kinds' | 'mix'
+  | 'eager-buds' | 'bud-burst' | 'ripe-buds' | 'self-open' | KindId | CrossId
+  | 'soil' | 'land' | 'busy' | 'full-bloom' | 'kinds' | 'mix'
 
 /** The skills with an icon of their own; the others show a flower or a bee. */
 export type PlainSkillId = Exclude<SkillId, KindId | CrossId | 'species'>
@@ -112,8 +112,10 @@ export const PETAL_REACH = 3
 /** Puffs of its flower's pollen that fly when a bud opens. */
 export const BUD_POP = [4, 6, 9, 12, 16, 20]
 /** Seconds until a bud opens by itself. */
-export const SELF_OPEN = [Infinity, 60, 40, 25, 12, 4]
-export const growTimes = (n: number) => 1.5 ** n
+/** Seconds a full bud waits before it opens by itself. */
+export const BUD_WAIT = 2
+/** How many of the puffs a bud opens with are golden, with the sun on it. */
+export const SUN_BUDS = [0, 0.25, 0.5, 1]
 /** Every different flower in the garden multiplies all flowers by this: one more kind always beats one more of the best. */
 export const VARIETY = [1, 1.25, 1.28, 1.3, 1.32, 1.35]
 export const DOUBLES = [0, 0.1, 0.2, 0.3, 0.4, 0.5]
@@ -164,9 +166,10 @@ export const SKILLS: Skill[] = [
   // --- Flowers ---
   { id: 'pollen', section: 'flowers', names: ['Pollen'], effect: () => `Every flower releases pollen, a puff each ${PUFF_EVERY[0]}s`, prices: [5] },
   { id: 'buds', section: 'flowers', names: ['Buds'], effect: () => 'Pollen caught from a flower swells its bud. A full bud opens into another flower', prices: [8] },
+  { id: 'ripe-buds', section: 'flowers', names: ['Ripe buds'], effect: () => 'A full bud opens by itself, unless the flower in it is new', prices: [1500] },
   { id: 'eager-buds', section: 'flowers', names: ['Eager buds', 'Plump buds', 'Hungry buds'], levels: [2, 5, 9], effect: (n) => `Buds take ${percent(1 - budTimes(n))} less pollen`, prices: ladder(9, 60, 1e14) },
   { id: 'bud-burst', section: 'flowers', names: ['Popping buds', 'Bursting buds'], levels: [2, 5], effect: (n) => `A bud opens with ${BUD_POP[n]} puffs of pollen`, prices: ladder(5, 500, 1e14) },
-  { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun'], levels: [2, 5], effect: (n) => `Buds open by themselves after ${SELF_OPEN[n]}s, but one that brings a new flower waits for you`, prices: ladder(5, 3e3, 1e15) },
+  { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun', 'Solstice sun'], effect: (n) => `A bud opens with ${SUN_BUDS[n] < 1 ? `${percent(SUN_BUDS[n])} of its puffs` : 'all its puffs'} golden`, prices: [3e3, 1.3e12, 1e16] },
   ...FAMILIES.map((f, k): Skill => {
     const kinds = speciesIn(f.id)
     return {
@@ -191,7 +194,6 @@ export const SKILLS: Skill[] = [
     cellPrices: [SOIL_PRICES[0], SOIL_PRICES[4], SOIL_PRICES[9], SOIL_PRICES[11], SOIL_PRICES[20], SOIL_PRICES[32]],
   },
   { id: 'land', section: 'flowers', names: ['Larger garden', 'Wide garden', 'Grand garden'], effect: (n) => `The garden grows to ${wide(n)} patches`, prices: [round2(200), round2(2e5), 2e9] },
-  { id: 'sprouts', section: 'flowers', names: ['Quick sprouts', 'Spring sprouts'], levels: [2, 4], effect: (n) => `New flowers grow ×${formatTimes(growTimes(n))} as fast`, prices: ladder(4, 450, 1e10) },
   { id: 'busy', section: 'flowers', names: ['Busy blooms', 'Restless blooms'], levels: [3, 6], effect: (n) => `A flower puffs pollen every ${PUFF_EVERY[n]}s`, prices: ladder(6, 500, 1e10) },
   { id: 'full-bloom', section: 'flowers', names: ['Double blooms', 'Lavish blooms'], levels: [2, 5], effect: (n) => `${percent(DOUBLES[n])} of puffs come double`, prices: ladder(5, 1e3, 1e15) },
   { id: 'kinds', section: 'flowers', names: ['Flower medley', 'Wild medley', 'Grand medley'], levels: [1, 3, 5], effect: (n) => `All flowers give ×${VARIETY[n]} for each different flower in the garden`, prices: ladder(5, 50, 1e16) },
@@ -355,11 +357,11 @@ const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['linger', 'rich-meadow-1', [[7, -12]]],
   ['land', 'kinds-1', [[12, -7], [12, -8], [13, -8]]],
   ['mix', 'land-1', [[14, -10], [14, -11], [15, -11]], [[13, -7], [14, -8]]],
-  ['sprouts', 'soil-1', [[6, -1], [7, -2]], [[5, 0]]],
-  ['busy', 'sprouts-1', [[8, -1], [9, -1]]],
-  ['full-bloom', 'sprouts-1', [[6, 2], [7, 1]]],
+  ['full-bloom', 'soil-1', [[6, -1], [7, -2]], [[5, 0]]],
+  ['busy', 'full-bloom-1', [[8, -1], [9, -1]]],
   ['bud-burst', 'eager-buds-1', [[7, -10], [6, -9]]],
-  ['self-open', 'bud-burst-1', [[7, -8], [8, -8]]],
+  ['ripe-buds', 'bud-burst-1', [[9, -12]]],
+  ['self-open', 'bud-burst-1', [[7, -8], [8, -8], [7, -7]]],
   ['burst-scent', 'linger-1', [[3, -12]]],
   ['golden-scent', 'burst-scent-1', [[3, -14], [4, -15]]],
   ['big-bursts', 'burst-scent-1', [[1, -10]]],
