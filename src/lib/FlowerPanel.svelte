@@ -1,12 +1,13 @@
 <script lang="ts">
   // The top of the right column: the flower pointed at or picked, what it gives and why; or the garden's total.
   import Flower from './Flower.svelte'
+  import HiveCells from './HiveCells.svelte'
   import { formatNumber, formatTimes } from './format'
   import PixelSprite from './PixelSprite.svelte'
   import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
-  import { DANCE, ROLES, cell, type Role } from './skills'
-  import { HIVE, beeKind, beesOf, breedsNext, chainOf, nextKind, broodRoom, eggEvery, hatchedAll, queenOf, bonuses, boostOf, budSize, budsInto, kindsIn, rank, rateOf } from './garden'
-  import { pickUp, pull, raise, ui, view } from './store.svelte'
+  import { NUPTIAL_REST, ROLES, ROYAL_REST, cell, type Role } from './skills'
+  import { HIVE, beeKind, breedsNext, canFly, SHORTEST_LIFE, beeIn, canRaise, chainOf, lifeOf, nextCell, nextKind, queenOf, raiseTime, slotsOf, bonuses, boostOf, budSize, kindsIn, rank, rateOf } from './garden'
+  import { flyQueen, giveCell, pickUp, pull, ui, view } from './store.svelte'
   import { family, familyOf, species, type SpeciesId } from './species'
 
   const at = $derived(ui.moving >= 0 ? ui.moving : ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
@@ -15,32 +16,43 @@
       const p = at >= 0 ? s.plots[at] : null
       return p && {
         ...p, bonuses: [...bonuses(s, at), ...(boostOf(p) > 1 ? [{ why: 'Pollinated', times: boostOf(p) }] : [])], rate: rateOf(s, at) * boostOf(p) * 60, size: rank(s, 'buds') ? budSize(s, p) : 0,
-        // A flower not found yet is only told by its family.
         // Its family's chain: how far along, and what its bud opens as if opened now.
         chain: chainOf(s, familyOf(p.species)) && nextKind(p.species) ? { at: Math.min(s.chains[familyOf(p.species)] ?? 0, chainOf(s, familyOf(p.species))), every: chainOf(s, familyOf(p.species)), next: p.bud && breedsNext(s, p) } : null,
         nextName: (id: SpeciesId) => (s.codex.includes(id) ? species(id).name : `New ${familyOf(id)}`),
-        into: withOwn(p.species, budsInto(s, p.species, p.danced ? DANCE[rank(s, 'scout-dance')] : 1)).map((x) => ({ chance: x.chance, name: s.codex.includes(x.species) ? species(x.species).name : `New ${familyOf(x.species)}` })),
       }
     }),
   )
-  /** What buds open as, with what is left for the flower's own kind. */
   /** The name of a flower's chain: its family's first breeding cell. */
   const chainName = (id: SpeciesId) => cell(`step-${familyOf(id)}-1`)!.name
-  const withOwn = (own: SpeciesId, into: { species: SpeciesId; chance: number }[]) => [...into, { species: own, chance: 1 - into.reduce((n, x) => n + x.chance, 0) }]
   /** The queen, once the hive is picked. */
   const queen = $derived(
     ui.selected === HIVE
       ? view((s) => {
           const q = queenOf(s)
-          return q && { raise: q.raise, egg: q.egg, every: eggEvery(s), hatched: hatchedAll(s), room: broodRoom(s), royal: Object.values(q.royal).reduce((a, b) => a + b, 0), all: Object.fromEntries(ROLES.map((r) => [r, beesOf(s, r)])) as Record<Role, number> }
+          if (!q) return undefined
+          const next = nextCell(s)
+          const cells = q.cells.map((role, k) => {
+            const b = beeIn(s, k)
+            return { role, life: b ? Math.max(0, b.life) / lifeOf(s) : 0, left: b?.life ?? 0, raising: k === next ? q.raising / raiseTime(s) : null }
+          })
+          return {
+            slots: slotsOf(s), life: lifeOf(s), raise: raiseTime(s), next, raising: next >= 0 ? q.raising / raiseTime(s) : 0,
+            all: cells.filter((c) => c.left > 0).length, cells,
+            choices: ROLES.filter((r) => canRaise(s, r)),
+            flights: [
+              { kind: 'nuptial' as const, name: 'Nuptial flight', has: !!rank(s, 'nuptial'), rest: q.nuptialRest, of: NUPTIAL_REST[rank(s, 'nuptial')], ready: canFly(s, 'nuptial') },
+              { kind: 'royal' as const, name: 'Royal flight', has: !!rank(s, 'royal-flight'), rest: q.royalRest, of: ROYAL_REST[rank(s, 'royal-flight')], ready: canFly(s, 'royal') },
+            ].filter((f) => f.has),
+            flying: !!q.flight,
+          }
         })
       : undefined,
   )
-  const ROLE_NAMES: Record<Role, string> = { gatherers: 'Gatherer bees', pollinators: 'Pollinators', scouts: 'Scouts' }
+  const ROLE_NAMES: Record<Role, string> = { gatherers: 'Gatherer', pollinators: 'Pollinator', scouts: 'Scout' }
   const kind = $derived(view(beeKind))
   /** Each role's icon, as the kind of bee the hive keeps. */
   const roleIcon = (r: Role) => (r === 'gatherers' ? GATHERER_SPRITES[kind].empty : r === 'pollinators' ? BEE_SPRITES[kind] : SCOUT_SPRITES[kind])
-  const garden = $derived(view((s) => ({ rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s), caught: s.income * 60, lost: s.lost * 60, bees: rank(s, 'gatherers') > 0 })))
+  const garden = $derived(view((s) => ({ rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, kinds: kindsIn(s), caught: s.income * 60, lost: s.lost * 60, bees: s.bees.length > 0 })))
 
 </script>
 
@@ -59,12 +71,10 @@
       {#if shown.size}
         {@const full = shown.bud ? 1 : Math.min(1, shown.fill / shown.size)}
         <div class="bud"><dt>Bud</dt><dd><span class="progress"><span style="width: {full * 100}%"></span></span>{shown.bud ? shown.size : Math.floor(shown.fill)}/{shown.size}</dd></div>
-        {#if shown.danced && !shown.bud}<div class="into"><dt>Scout's dance</dt><dd>{shown.danced === 1 ? '1 bud' : `${shown.danced} buds`}</dd></div>{/if}
         {#if shown.chain}
           <div class="bud"><dt>{chainName(shown.species)}</dt><dd><span class="progress"><span style="width: {(shown.chain.at / shown.chain.every) * 100}%"></span></span>{shown.chain.at}/{shown.chain.every}</dd></div>
           {#if shown.chain.next}<div class="into"><dt>Opens as</dt><dd>{shown.nextName(shown.chain.next)}</dd></div>{/if}
         {/if}
-        {#each shown.into as x (x.name)}<div class="into"><dt>{x.name}</dt><dd>{Math.round(x.chance * 100)}%</dd></div>{/each}
       {/if}
       <div class="sum"><dt>{shown.grown < 1 ? 'Growing' : 'Gives a minute'}</dt><dd>{shown.grown < 1 ? `${Math.floor(shown.grown * 100)}%` : formatNumber(shown.rate)}</dd></div>
     </dl>
@@ -78,18 +88,21 @@
       <h2>The queen</h2>
     </div>
     <dl>
-      <div><dt>An egg every</dt><dd>{Math.round(queen.every)}s</dd></div>
-      <div class="bud"><dt>Next egg</dt><dd>{#if queen.hatched < queen.room}<span class="progress"><span style="width: {Math.min(1, queen.egg / queen.every) * 100}%"></span></span>{Math.ceil(queen.every - queen.egg)}s{:else}Hive full{/if}</dd></div>
-      <div><dt>Her bees</dt><dd>{queen.hatched}/{queen.room}</dd></div>
-      {#if queen.royal}<div><dt>Royal bees</dt><dd>{queen.royal}</dd></div>{/if}
+      <div><dt>Bees</dt><dd>{queen.all}/{queen.slots}</dd></div>
+      <div><dt>A bee lives</dt><dd>{Math.round(queen.life * SHORTEST_LIFE)}–{queen.life}s</dd></div>
+      <div class="bud"><dt>Raising</dt><dd>{#if queen.next >= 0}<span class="progress"><span style="width: {queen.raising * 100}%"></span></span>{Math.ceil(queen.raise * (1 - queen.raising))}s{:else}—{/if}</dd></div>
     </dl>
-    <div class="raise">
-      {#each ROLES as r (r)}
-        <button class="small" class:chosen={queen.raise === r} title="She raises {ROLE_NAMES[r].toLowerCase()}" onclick={() => raise(r)}>
-          <PixelSprite grid={roleIcon(r)} scale={2} /><span>{ROLE_NAMES[r]}</span><b>{queen.all[r]}</b>
-        </button>
-      {/each}
-    </div>
+    <HiveCells cells={queen.cells} choices={queen.choices} icon={roleIcon} names={ROLE_NAMES} onchoose={giveCell} />
+    {#if queen.flights.length}
+      <div class="flights">
+        {#each queen.flights as f (f.kind)}
+          <button class="small" disabled={!f.ready} onclick={() => flyQueen(f.kind)}>
+            <span class="rest" style="width: {f.ready ? 0 : queen.flying && f.rest === 0 ? 100 : (f.rest / f.of) * 100}%"></span>
+            <span>{f.name}</span>{#if !f.ready && f.rest > 0}<b>{Math.ceil(f.rest)}s</b>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
   {:else}
     <h2>Your garden</h2>
     <dl>
@@ -138,24 +151,22 @@
     background: #a8dcf0;
     box-shadow: 0 0 0 var(--p) var(--ink);
   }
-  .raise {
+  .flights {
     display: flex;
     flex-direction: column;
     gap: calc(2 * var(--p));
     margin-top: auto;
   }
-  .raise button {
+  .flights button {
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: calc(2 * var(--p));
-    text-align: left;
+    justify-content: space-between;
+    overflow: hidden;
   }
-  .raise button span {
-    flex: 1;
-  }
-  .raise .chosen,
-  .raise .chosen:hover {
-    background: #f6c430;
+  .flights .rest {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgb(0 0 0 / 0.12);
   }
   .bud dd {
     display: flex;

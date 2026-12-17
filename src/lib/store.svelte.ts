@@ -1,9 +1,9 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, isOpen, learn, newGarden, plantAgain, pullUp, sprout, step, type Garden, type News, type Plant, queenOf } from './garden'
+import { SIDE, beAway, fillHive, isOpen, learn, lifeOf, newGarden, plantAgain, pullUp, sendQueen, sprout, setCell, step, type Garden, type News, type Plant } from './garden'
 import type { Role } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
+import { SKILLS, SLOTS, ranksFromShop, withRoots, type Ranks } from './skills'
 import { chime } from './sound.svelte'
 
 /** The garden has a save of its own: gardens from before it stay untouched under their old key. */
@@ -100,6 +100,7 @@ export function load(text: string | null): Garden | null {
     // From when flowers had stars.
     delete (p as { stars?: number }).stars
   }
+  withQueen(s)
   // The comb may have been laid out anew since: what was learned keeps its way back to the hive.
   // The grand garden was once an upgrade of its own; now it is the garden's third.
   const old = s.ranks as Record<string, number | undefined>
@@ -115,6 +116,48 @@ export function load(text: string | null): Garden | null {
     s.plots[at] = null
   })
   return s
+}
+
+/**
+ * A garden from before the hive had cells: a queen comes with a hive big enough for the bees it had, each bee
+ * given a cell of its own and a life, spread out so they do not all die at once.
+ */
+function withQueen(s: Garden) {
+  const old = s.queen as unknown as { cells?: unknown; wants?: Record<Role, number>; hatched?: Record<string, number> } | undefined
+  if (old?.cells) return
+  const ranks = s.ranks as Record<string, number>
+  const hatched = old?.hatched ?? {}
+  // The comb's bees, and the queen's, may not all have flown out yet.
+  const had = old?.wants ?? {
+    gatherers: Math.max(s.bees.length, (ranks.gatherers ?? 0) + (hatched.gatherers ?? 0)),
+    pollinators: Math.max(s.pollinators.length, (ranks.pollinators ?? 0) + (hatched.pollinators ?? 0)),
+    scouts: Math.max(s.scouts.length, (ranks.scouts ?? 0) + (hatched.scouts ?? 0)),
+  }
+  delete s.queen
+  delete ranks.gatherers
+  for (const gone of ['brood', 'royal-scent', 'royal-jelly']) delete ranks[gone]
+  const all = had.gatherers + had.pollinators + had.scouts
+  if (!all && !ranks.queen) return
+  ranks.queen = 1
+  if (!old?.wants) {
+    const comb = SLOTS.findIndex((n) => n >= all)
+    ranks.comb = comb < 0 ? SLOTS.length - 1 : comb
+    if (had.pollinators) ranks.pollinators = 1
+    if (had.scouts) ranks.scouts = 1
+  }
+  const room = SLOTS[ranks.comb ?? 0]
+  const cells: (Role | null)[] = [...Array(had.scouts).fill('scouts'), ...Array(had.pollinators).fill('pollinators'), ...Array(had.gatherers).fill('gatherers')].slice(0, room).reverse()
+  while (cells.length < room) cells.push('gatherers')
+  s.queen = { cells, raising: 0, nuptialRest: 0, royalRest: 0 }
+  // The bees there are keep flying: each moves into a cell of its kind.
+  for (const [role, bees] of [['gatherers', s.bees], ['pollinators', s.pollinators], ['scouts', s.scouts]] as const) {
+    const mine = cells.flatMap((r, k) => (r === role ? [k] : []))
+    bees.splice(mine.length)
+    bees.forEach((b, k) => (b.cell = mine[k]))
+  }
+  fillHive(s)
+  const bees = [...s.bees, ...s.pollinators, ...s.scouts]
+  bees.forEach((b, k) => (b.life = lifeOf(s) * (0.3 + (0.7 * (k + 1)) / bees.length)))
 }
 
 function loadOrNew(): Garden {
@@ -181,11 +224,14 @@ export function pull(at: number) {
   refresh()
 }
 
-/** What the queen raises from now on. */
-export function raise(role: Role) {
-  const q = queenOf(game)
-  if (!q || q.raise === role) return
-  q.raise = role
+/** Send the queen on one of her flights. */
+export function flyQueen(kind: 'nuptial' | 'royal') {
+  if (sendQueen(game, kind, news)) refresh()
+}
+
+/** Give a cell of the hive to another kind of bee, or none. */
+export function giveCell(cell: number, role: Role | null) {
+  if (!setCell(game, cell, role)) return
   chime('plant')
   refresh()
 }

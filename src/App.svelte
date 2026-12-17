@@ -8,7 +8,7 @@
   import Meadow from './lib/Meadow.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import { formatDuration, formatNumber } from './lib/format'
-  import { airWidth, canLearn, openCells, rank, widthOf } from './lib/garden'
+  import { HIVE, airWidth, canLearn, openCells, queenOf, widthOf } from './lib/garden'
   import { ICONS } from './lib/icons'
   import { HONEYCOMB } from './lib/skillIcons'
   import { sound, toggleSound } from './lib/sound.svelte'
@@ -19,7 +19,7 @@
 
   const top = $derived(
     view((s) => ({
-      pollen: s.pollen, income: s.income * 60, bees: rank(s, 'gatherers') > 0, found: s.codex.length, wide: widthOf(s), across: airWidth(s),
+      pollen: s.pollen, income: s.income * 60, bees: s.bees.length > 0, found: s.codex.length, wide: widthOf(s), across: airWidth(s),
       cells: Object.values(s.ranks).reduce((a, b) => a + b, 0), ready: openCells(s).filter((c) => canLearn(s, c)).length,
     })),
   )
@@ -32,6 +32,13 @@
   })
   /** Reset asks for a second click in the page itself; browser dialogs are blocked in some embeds. */
   let confirmingReset = $state(false)
+
+  /** A click on the grass round the garden, away from every panel, opens the queen's panel. */
+  function offMeadow(e: PointerEvent) {
+    if (e.button || codexOpen || combOpen || ui.moving >= 0 || !queenOf(game)) return
+    if ((e.target as Element).closest('header, aside, footer, .panel, button, canvas[aria-label="Your garden"], [role="dialog"]')) return
+    ui.selected = HIVE
+  }
 
   function onkey(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || codexOpen || combOpen) return
@@ -46,7 +53,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={offMeadow} />
 <DiscoveryPopup />
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 <Meadow {...size} />

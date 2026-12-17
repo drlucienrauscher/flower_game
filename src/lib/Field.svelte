@@ -4,7 +4,7 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    DANCES, DOOR, HIVE, queenOf, SIDE, airEdges, beeKind, boostOf, breedsNext, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, sweep, warmthAt,
+    DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, breedsNext, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sweep, takeGift, warmthAt,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime } from './sound.svelte'
@@ -85,6 +85,14 @@
       chime('plant')
       return refresh()
     }
+    // A scout home with a gift: a click takes it.
+    const gift = takeGift(game, x, y, Math.random, news)
+    if (gift) {
+      scatter(mouse.x, mouse.y, '#ffc21a', 18)
+      words.push({ text: `+${formatNumber(gift)}`, x: mouse.x, y: mouse.y - 16, life: 1.4, size: 38, color: '#ffd02a' })
+      chime('found')
+      return refresh()
+    }
     const { pollen, caught } = sweep(game, x, y, Math.random, news)
     // The hive, once the queen lives in it, opens her panel.
     const patch = Math.floor(y) * SIDE + Math.floor(x)
@@ -106,7 +114,8 @@
       refresh()
     } else if (at >= 0 && game.plots[at]?.bud) words.push({ text: 'No free patch', x: mouse.x, y: mouse.y - 40, life: 1.3, size: 26, color: '#ffb0a0' })
     // A flower is picked whatever else the click does; a click beside them lets go of it, unless it caught something.
-    if (ui.moving < 0 && (game.plots[at] || !caught.length)) ui.selected = at
+    // Off the meadow, the click goes to the queen.
+    if (ui.moving < 0 && (game.plots[at] || !caught.length)) ui.selected = at < 0 && queenOf(game) ? HIVE : at
     refresh()
   }
 
@@ -233,8 +242,10 @@
         if (at === HIVE) {
           const { x, y } = middle(at)
           stamp(iconPaint('hive'), x, y - ART)
-          if (queenOf(game)) {
+          const q = queenOf(game)
+          if (q) {
             stamp(iconPaint('crown'), x, y - 11 * ART)
+            if (q.flight) return
             // Now and then she looks out of the door, a while to one side and a while to the other.
             const turn = (t / 7) % 2
             if (!still && turn % 1 < 0.45) stamp(iconPaint('queenPeek'), x + (turn < 1 ? -ART : ART), y + ART)
@@ -251,8 +262,6 @@
           const beat = (t * 0.7 + k / 3 + at * 0.13) % 1
           if (beat < 0.6) twinkle(x - 24 + ((k * 37 + at * 11 + Math.floor(t * 0.7 + k / 3 + at * 0.13) * 23) % 48), y - 30 + beat * 50, beat < 0.3 ? 4 : 3, '#ffe680')
         }
-        // A scout danced here: a pink spark rises now and then until its bud is settled.
-        if (p.danced && !p.bud && (t * 0.9 + at * 0.37) % 1 < 0.5) twinkle(x + 30, y - 4 - ((t * 0.9 + at * 0.37) % 1) * 40, 4, '#ff9ac8')
         bud(p, x + 32, y + 16, t)
       })
     }
@@ -332,7 +341,6 @@
       for (const b of game.bees) {
         if (b.rest > 0) continue
         const bob = still ? 0 : Math.sin(t * 9 + b.x) * 3
-        if (b.royal) glow(px(b.x), px(b.y) + bob, 36, '#ffd02a', 0.3)
         stamp(beePaint(kind, b.full > 0), px(b.x), px(b.y) + bob, b.left)
       }
     }
@@ -343,29 +351,40 @@
       game.pollinators.forEach((b, k) => {
         if (b.rest > 0) return
         const sway = still ? 0 : b.sits > 0 ? (Math.sin(t * 5 + k * 2) > 0.6 ? ART : 0) : Math.sin(t * 7 + k * 2) * 4
-        if (b.royal) glow(px(b.x), px(b.y) + sway, 44, '#ffd02a', 0.3)
         stamp(img, px(b.x), px(b.y) + sway, b.left)
       })
     }
 
-    /** The scouts: in the air on their way, and while dancing a figure of eight over a flower, its trail glittering. */
+    /** The queen on a flight: big and golden, sparks falling in her wake. */
+    function queenFlying(t: number) {
+      const q = queenOf(game)
+      const f = q?.flight
+      if (!f || queenAway(q!)) return
+      const [x, y] = [px(f.x), px(f.y) + (still ? 0 : Math.sin(t * 6) * 4)]
+      glow(x, y, 70, '#ffd02a', 0.3)
+      for (let k = 0; k < 3; k++) if ((k + Math.floor(t * 9)) % 2) twinkle(x + (f.left ? 30 : -30) + (Math.random() - 0.5) * 30, y + 10 + Math.random() * 30, 4, '#ffe680')
+      stamp(iconPaint('queen'), x, y, f.left)
+    }
+
+    /** The scouts: in the air on their way, and home with a gift, circling the hive in a glow with a trail of sparks. */
     function scouts(t: number) {
       const kind = beeKind(game)
       game.scouts.forEach((b, k) => {
         if (b.doing === 'home' || b.doing === 'away') return
-        let [x, y, left] = [px(b.x), px(b.y), b.left]
-        if (b.doing === 'dance' && !still) {
-          const w = ((DANCES - b.t) / DANCES) * Math.PI * 6
-          ;[x, y, left] = [x + Math.sin(w) * 26, y + Math.sin(2 * w) * 9, Math.cos(w) < 0]
-          for (let n = 1; n < 6; n++) {
-            const v = w - n * 0.35
-            if ((n + Math.floor(t * 8)) % 2) twinkle(x - Math.sin(w) * 26 + Math.sin(v) * 26, y - Math.sin(2 * w) * 9 + Math.sin(2 * v) * 9 + 6, n < 3 ? 4 : 3, '#ffc0e0')
+        const [x, y] = [px(b.x), px(b.y)]
+        const gift = b.doing === 'circle'
+        const share = gift ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
+        const img = faded(scoutPaint(kind), share)
+        if (!img) return
+        if (gift) {
+          const beat = !still && Math.sin(t * 5 + k) > 0
+          glow(x, y, beat ? 52 : 46, '#ffd02a', 0.32)
+          for (let n = 1; n < 5; n++) {
+            const trail = ringAt(b.t - n * 0.22)
+            if ((n + Math.floor(t * 8)) % 2) twinkle(px(trail.x), px(trail.y), n < 3 ? 4 : 3, '#ffe680')
           }
         }
-        const share = b.doing === 'dance' ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
-        const img = faded(scoutPaint(kind), share)
-        if (img && b.royal) glow(x, y, 36, '#ffd02a', 0.3 * share)
-        if (img) stamp(img, x, y + (still || b.doing === 'dance' ? 0 : Math.sin(t * 11 + k * 3) * 3), left)
+        stamp(img, x, y + (still ? 0 : Math.sin(t * 11 + k * 3) * 3), b.left)
       })
     }
 
@@ -381,9 +400,10 @@
           for (let k = 0; k < 10; k++) scatter(px(DOOR.x) + (Math.random() - 0.5) * 60, px(DOOR.y), '#ffe08a', 1)
         } else if (n.kind === 'shimmer') chime('found')
         else if (n.kind === 'hatch') {
-          scatter(px(DOOR.x), px(DOOR.y) - 20, n.royal ? '#ffd02a' : '#fff2b0', n.royal ? 18 : 8)
-          chime(n.royal ? 'gold' : 'plant')
-        }
+          scatter(px(DOOR.x), px(DOOR.y) - 20, '#fff2b0', 8)
+          chime('plant')
+        } else if (n.kind === 'died') scatter(px(n.x), px(n.y), '#c8bca8', 5)
+        else if (n.kind === 'flight') chime(n.royal ? 'gold' : 'found')
         else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
       }
       news.length = 0
@@ -425,6 +445,7 @@
       streaks = streaks.filter((s) => s.life > 0)
       pollinators(t)
       scouts(t)
+      queenFlying(t)
       air(t)
       leaps(dt, t)
       for (const b of bits) {

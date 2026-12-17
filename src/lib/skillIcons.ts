@@ -572,6 +572,14 @@ const SCENT = (palette: Record<string, string>) => art([
 
 const BASKET = (palette: Record<string, string>, rows: string[]) => art(rows, { k: '#4a2e14', ...palette })
 
+/** A cell of comb, and where each sits in a growing cluster: the rows overlap so their walls are shared. */
+const COMB_CELL = art(['.k.', 'kWk', 'kek', '.k.'], { k: '#8a5a10', W: '#f6c430', e: '#ffe070' })
+const COMB_SPOTS = [[2, 1], [3, 1], [2, 2], [2, 0], [1, 1], [3, 2], [3, 0], [1, 2]].map(([c, r]) => [2 * c + (r % 2) - 1, 3 * r])
+const HOURGLASS = art(['kkkkk', '.kyk.', '..k..', '.k.k.', 'kyyyk', 'kkkkk'], { k: '#6a4a30', y: '#f6c430' })
+const MINI_BEE = art(['.ww.', 'kyyk', '.yk.'], { w: '#eef8ff', y: '#f6c430', k: INK })
+const LEAF = art(['g', 'G'], { g: '#7ac050', G: '#4a9a3a' })
+const EGG = art(['.e.', 'eEe', 'eEe', '.e.'], { e: '#d8d0c0', E: '#fffbf0' })
+const WAVE = art(['.yy...yy...y', 'y..y.y..y.y.', '....y....y..'], { y: '#f6c430' })
 const STAR = art(['..k..', '.kyk.', 'kyWyk', '.kyk.', '..k..'], { k: '#8a5a10', y: '#f6c430', W: '#ffffff' })
 
 /** The cells of the bees that fly, drawn as the kind of bee the hive keeps: alone, then in groups. */
@@ -770,7 +778,8 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
 
   // Bees
-  ...beeGroups('honeybee'),
+  pollinators: [beeGroups('honeybee').pollinators[0]],
+  scouts: [beeGroups('honeybee').scouts[0]],
   baskets: [
     OLD.baskets,
     OLD['big-baskets'],
@@ -909,20 +918,11 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'long-dance': [OLD['long-dance']],
   'scout-gold': [OLD['scout-gold']],
   queen: [OLD.queen],
-  brood: [
-    OLD.brood,
-    art([
-      '.kkk.kkk.kkk.',
-      'kWeWkWWWkWeWk',
-      'kWWWkWeWkWWWk',
-      '.kkkWkkkWkkk.',
-      '..kWeWkWWWk..',
-      '..kWWWkWeWk..',
-      '...kkk.kkk...',
-    ], { k: '#8a5a10', W: '#f6c430', e: '#fffbe8' }),
-  ],
-  'royal-scent': [OLD['royal-scent']],
-  'royal-jelly': [OLD['royal-jelly']],
+  comb: [2, 3, 4, 5, 6, 7, 8].map((n) => group(10, 10, at(COMB_CELL, COMB_SPOTS.slice(0, n)))),
+  'long-life': [1, 2, 3].map((n) => group(11, 9, [[HOURGLASS, 6, 0], [MINI_BEE, 0, 1], ...at(LEAF, Array.from({ length: n }, (_, k) => [k * 2, 6]))])),
+  'busy-queen': [1, 2, 3].map((n) => group(11, 9, [[ICONS.crown, 2, 0], ...at(EGG, Array.from({ length: n }, (_, k) => [1 + k * 3, 5]))])),
+  nuptial: [6, 9, 12].map((w) => group(13, 9, [[ICONS.crown, 0, 0], [LOOPS(w), 13 - w, 5]])),
+  'royal-flight': [1, 2].map((n) => group(13, 10, [[ICONS.crown, 3, 0], ...at(WAVE, Array.from({ length: n }, (_, k) => [0, 5 + k * 3]))])),
 
   // Wild pollen
   'sweet-scent': [
@@ -1075,7 +1075,7 @@ export const CELL_ICONS: Record<string, PixelGrid> = Object.fromEntries(
 )
 /** A cell's icon as the garden stands: the bees that fly show as the kind of bee the hive keeps. */
 export function cellIcon(c: Cell, kind: BeeId): PixelGrid | undefined {
-  if (c.skill !== 'gatherers' && c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
+  if (c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
   if (!BEE_GROUPS.has(kind)) BEE_GROUPS.set(kind, beeGroups(kind))
   return BEE_GROUPS.get(kind)![c.skill][c.n - 1]
 }
