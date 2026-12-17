@@ -22,6 +22,29 @@ const SOUNDS = {
 /** Catching pollen plays a note of a five-note scale, so quick catching sounds like a tune. */
 const SCALE = [523.3, 587.3, 659.3, 784, 880, 1046.5]
 
+/** The bells' notes, row by row from the top: a major scale from D5 down to C4, so a column of bells is a chord. */
+export const BELL_NOTES = [587.3, 523.3, 493.9, 440, 392, 349.2, 329.6, 293.7, 261.6]
+
+/** A bell rings: its note, and the faint, high overtone that makes a bell sound like one, dying away slowly. */
+export function ring(row: number) {
+  if (!sound.on || document.hidden) return
+  context ??= new AudioContext()
+  if (context.state === 'suspended') void context.resume()
+  const at = context.currentTime
+  for (const [times, loud] of [[1, 0.06], [2, 0.02], [2.76, 0.012]]) {
+    const tone = context.createOscillator()
+    const gain = context.createGain()
+    tone.type = 'sine'
+    tone.frequency.value = BELL_NOTES[row] * times
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(loud, at + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 1.6 / times)
+    tone.connect(gain).connect(context.destination)
+    tone.start(at)
+    tone.stop(at + 1.7)
+  }
+}
+
 export function chime(kind: keyof typeof SOUNDS) {
   if (!sound.on || document.hidden) return
   context ??= new AudioContext()

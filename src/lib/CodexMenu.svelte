@@ -1,13 +1,15 @@
 <script lang="ts">
-  // The codex as a menu: a tab for each family, a slot for each flower. What is not found yet shows only as a
-  // question mark with its rarity.
+  // The codex as a menu: a tab for each family, a slot for each flower, and a tab for the kinds of pollen. What is not
+  // found yet shows only as a question mark.
   import Flower from './Flower.svelte'
   import PixelSprite from './PixelSprite.svelte'
   import RarityBadge from './RarityBadge.svelte'
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { formatDuration, formatTimes } from './format'
-  import { growSeconds, isOpen, isPulled, valueOf } from './garden'
+  import { goldTimes, growSeconds, isOpen, isPulled, rank, valueOf } from './garden'
+  import { POLLEN_KINDS, type PollenId } from './pollen'
+  import { BURST_BITS, SHIMMER_SECONDS } from './skills'
   import { FAMILIES, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { game, replant, view } from './store.svelte'
 
@@ -16,10 +18,17 @@
   const found = new Set(game.codex)
   /** It opens on the flower found last. */
   const latest = game.codex[game.codex.length - 1] ?? SPECIES[0].id
-  let tab = $state<FamilyId>(familyOf(latest))
+  let tab = $state<FamilyId | 'pollen'>(familyOf(latest))
   let picked = $state<SpeciesId>(latest)
+  const caught = new Set<string>(game.pollens)
+  let pickedPollen = $state<PollenId>(game.pollens[game.pollens.length - 1] ?? 'wild')
+  const pollenKind = $derived(POLLEN_KINDS.find((k) => k.id === pickedPollen)!)
+  /** What a kind of pollen from the meadow is worth or does, as the hive's upgrades stand. */
+  const worthOf = (id: PollenId): string | undefined =>
+    id === 'wild' ? '×1' : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}`
+      : id === 'burst' ? `${BURST_BITS[rank(game, 'big-bursts')]} bits` : undefined
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
-  const fam = $derived(family(tab))
+  const fam = $derived(family(tab === 'pollen' ? 'daisy' : tab))
 
   function open(f: FamilyId) {
     tab = f
@@ -47,8 +56,44 @@
           {countFor(f.id) ? f.name : '???'} <small>{countFor(f.id)}/{speciesIn(f.id).length}</small>
         </button>
       {/each}
+      <button class="small family-tab" class:active={tab === 'pollen'} role="tab" aria-selected={tab === 'pollen'} onclick={() => (tab = 'pollen')}>
+        Pollen <small>{caught.size}/{POLLEN_KINDS.length}</small>
+      </button>
     </div>
 
+    {#if tab === 'pollen'}
+      <div class="slots">
+        {#each POLLEN_KINDS as k (k.id)}
+          {@const known = caught.has(k.id)}
+          <button class="slot" class:found={known} class:picked={pickedPollen === k.id} onclick={() => (pickedPollen = k.id)} title={known ? k.name : 'Not found yet'}>
+            {#if known}
+              <span class="grain"><PixelSprite grid={k.picture()} scale={5} /></span>
+              <span>{k.name}</span>
+            {:else}
+              <span class="unknown">?</span>
+              <span>???</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+      <div class="detail">
+        <div class="info">
+          {#if caught.has(pickedPollen)}
+            <strong>{pollenKind.name}</strong>
+            {@const worth = worthOf(pickedPollen)}
+            {#if worth || pickedPollen === 'shimmer'}
+              <dl class="stats">
+                {#if worth}<div title="What one is worth against wild pollen"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{worth}</dd></div>{/if}
+                {#if pickedPollen === 'shimmer'}<div title="How long the garden shimmers once it is caught"><dt>Shimmer</dt><dd>{formatDuration(SHIMMER_SECONDS[rank(game, 'long-shimmer')])}</dd></div>{/if}
+              </dl>
+            {/if}
+            <em>{pollenKind.lore}</em>
+          {:else}
+            <strong>???</strong>
+          {/if}
+        </div>
+      </div>
+    {:else}
     <div class="family-head">
       <div>
         <strong>{countFor(fam.id) ? fam.name : '???'}</strong>
@@ -90,6 +135,7 @@
         {/if}
       </div>
     </div>
+    {/if}
   </div>
 </div>
 
@@ -173,6 +219,11 @@
     box-shadow:
       inset 0 0 0 1px var(--ink),
       inset 0 0 0 3px #ffe066;
+  }
+  .grain {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
   }
   .unknown {
     font-size: 1.8rem;

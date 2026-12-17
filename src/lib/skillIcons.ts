@@ -778,8 +778,9 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
 
   // Bees
-  pollinators: [beeGroups('honeybee').pollinators[0]],
-  scouts: [beeGroups('honeybee').scouts[0]],
+  gatherers: beeGroups('honeybee').gatherers,
+  pollinators: beeGroups('honeybee').pollinators,
+  scouts: beeGroups('honeybee').scouts,
   baskets: [
     OLD.baskets,
     OLD['big-baskets'],
@@ -918,10 +919,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'long-dance': [OLD['long-dance']],
   'scout-gold': [OLD['scout-gold']],
   queen: [OLD.queen],
-  comb: [2, 3, 4, 5, 6, 7, 8].map((n) => group(10, 10, at(COMB_CELL, COMB_SPOTS.slice(0, n)))),
-  'long-life': [1, 2, 3].map((n) => group(11, 9, [[HOURGLASS, 6, 0], [MINI_BEE, 0, 1], ...at(LEAF, Array.from({ length: n }, (_, k) => [k * 2, 6]))])),
-  'busy-queen': [1, 2, 3].map((n) => group(11, 9, [[ICONS.crown, 2, 0], ...at(EGG, Array.from({ length: n }, (_, k) => [1 + k * 3, 5]))])),
-  nuptial: [6, 9, 12].map((w) => group(13, 9, [[ICONS.crown, 0, 0], [LOOPS(w), 13 - w, 5]])),
+  nuptial: [9, 12].map((w) => group(13, 9, [[ICONS.crown, 0, 0], [LOOPS(w), 13 - w, 5]])),
   'royal-flight': [1, 2].map((n) => group(13, 10, [[ICONS.crown, 3, 0], ...at(WAVE, Array.from({ length: n }, (_, k) => [0, 5 + k * 3]))])),
 
   // Wild pollen
@@ -1075,7 +1073,7 @@ export const CELL_ICONS: Record<string, PixelGrid> = Object.fromEntries(
 )
 /** A cell's icon as the garden stands: the bees that fly show as the kind of bee the hive keeps. */
 export function cellIcon(c: Cell, kind: BeeId): PixelGrid | undefined {
-  if (c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
+  if (c.skill !== 'gatherers' && c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
   if (!BEE_GROUPS.has(kind)) BEE_GROUPS.set(kind, beeGroups(kind))
   return BEE_GROUPS.get(kind)![c.skill][c.n - 1]
 }

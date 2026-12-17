@@ -4,12 +4,13 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, breedsNext, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sweep, takeGift, warmthAt,
+    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sweep, takeGift, warmthAt,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
-  import { chime } from './sound.svelte'
+  import { chime, ring } from './sound.svelte'
   import { familyOf } from './species'
-  import type { Plant } from './garden'
+  import type { News, Plant } from './garden'
+  import type { FamilyId } from './species'
   import { game, news, refresh, stopPulling, ui, view } from './store.svelte'
   import { LINGER } from './skills'
   import { dotFor, pixel } from './dot.svelte'
@@ -41,6 +42,17 @@
   let words: { text: string; x: number; y: number; life: number; size: number; color: string }[] = []
   let bits: { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }[] = []
   let streaks: { x: number; y: number; life: number; long: number }[] = []
+
+  /** The flowers' powers being shown, each with the seconds since it was used. */
+  let powers: (Extract<News, { kind: 'power' }> & { t: number })[] = []
+  /** Each family's colour, for the light of its power. */
+  const POWER_COLOR: Record<FamilyId, string> = {
+    daisy: '#ffe680', tulip: '#ff9ab8', rose: '#ff7aa0', lily: '#bfe8ff', bell: '#d8c4ff', iris: '#fff6c0',
+  }
+  /** How long each power shows, in seconds. */
+  const POWER_SHOWS: Record<FamilyId, number> = { daisy: 0.9, tulip: 1.2, rose: 1.3, lily: 1.1, bell: 0.8, iris: 1.4 }
+  /** How long a power shows: light for as long as it runs, and a while after. */
+  const showsFor = (n: { family: FamilyId; delays?: number[] }) => (n.delays ? Math.max(...n.delays) / BEAM_SPEED + 0.9 : POWER_SHOWS[n.family])
 
   /** New flowers on their way from their bud to their patch. */
   let flights: { from: number; at: number; t: number }[] = []
@@ -256,6 +268,8 @@
         // A breath of wind crosses the garden now and then: each head nods one pixel over as it passes, and back.
         const passing = (t * 2 - (at % SIDE) - 0.35 * Math.floor(at / SIDE)) % 16
         const lean = !still && ((passing > 0 && passing < 1.6) || (passing > 2.6 && passing < 3.6)) ? 1 : 0
+        // Woken by a power: a warm flash round it that fades.
+        if (p.woke !== undefined && p.woke < 0.7) glow(x, y - 8, 84, '#fff2b0', 0.32 * (1 - p.woke / 0.7))
         stamp(flowerPaint(p.species, p.grown, lean), x, y - ART)
         // Pollen dust glitters on a boosted flower.
         if (boostOf(p) > 1) for (let k = 0; k < 3; k++) {
@@ -275,12 +289,6 @@
       }
       const fresh = isNewBud(game, p)
       const beat = !still && Math.sin(t * 4 + x) > 0
-      // Its family's chain is full: opened now, it brings the next kind, ringed in gold.
-      const bred = breedsNext(game, p)
-      if (bred) {
-        glow(x, y, beat ? 70 : 62, '#ffd02a', 0.3)
-        for (let k = 0; k < 4; k++) twinkle(x + 30 * Math.cos(t * 2 + k * 1.57), y + 28 * Math.sin(t * 2 + k * 1.57), 4, '#ffe680')
-      }
       if (fresh) glow(x, y, beat ? 70 : 62, '#ff5aa0', 0.22)
       glow(x, y, beat ? 50 : 44, fresh ? '#ffd0e8' : '#fff6dc', fresh ? 0.3 : 0.16)
       stamp(budPaint(familyOf(p.bud), 2), x, y - (beat ? ART : 0))
@@ -388,6 +396,134 @@
       })
     }
 
+    /** A line of art pixels from one point to another, in units, `w` pixels thick. */
+    function line(x0: number, y0: number, x1: number, y1: number, w: number) {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / ART))
+      for (let k = 0; k <= n; k++) fill(x0 + ((x1 - x0) * k) / n - (w * ART) / 2, y0 + ((y1 - y0) * k) / n - (w * ART) / 2, w * ART, w * ART)
+    }
+    /** The outline of a square round a point, `half` units out, `w` pixels thick. */
+    function square(x: number, y: number, half: number, w: number) {
+      const t = w * ART
+      fill(x - half, y - half, 2 * half, t)
+      fill(x - half, y + half - t, 2 * half, t)
+      fill(x - half, y - half, t, 2 * half)
+      fill(x + half - t, y - half, t, 2 * half)
+    }
+
+    /** What a power does to the ground: the patches it woke light up in its colour, and a daisy's ring and a lily's ripple spread over them. */
+    function powerGround(dt: number) {
+      // The bells' tune: a band of pale light sweeps the columns east to west, a column a beat.
+      if (game.chimes.length) {
+        const at = game.chimes[0] + Math.max(0, game.chimeIn ?? 0) / CHIME_GAP
+        ctx.globalAlpha = 0.24
+        ctx.fillStyle = POWER_COLOR.bell
+        fill(px(at), px(lo), PATCH, px(lo + across) - px(lo))
+        ctx.globalAlpha = 0.8
+        ctx.fillStyle = '#e8f6ff'
+        fill(px(at), px(lo), 2 * ART, px(lo + across) - px(lo))
+        ctx.globalAlpha = 1
+      }
+      for (const n of powers) {
+        n.t += dt
+        const left = 1 - n.t / showsFor(n)
+        if (left <= 0) continue
+        ctx.fillStyle = POWER_COLOR[n.family]
+        // Light wakes a patch only once it has got there.
+        const reached = n.delays ? n.woke.filter((_, k) => n.delays![k] <= beamGone(n)) : n.woke
+        for (const at of reached) {
+          ctx.globalAlpha = 0.3 * left
+          box(at, POWER_COLOR[n.family])
+        }
+        ctx.globalAlpha = 1
+        if (n.from < 0) continue
+        const { x, y } = middle(n.from)
+        if (n.family === 'daisy') {
+          // A ring of sunlight round the daisy, opening out over the eight patches.
+          ctx.globalAlpha = 0.6 * left
+          ctx.fillStyle = POWER_COLOR.daisy
+          square(x, y, PATCH * (0.6 + 0.9 * Math.min(1, n.t * 3)), 2)
+        } else if (n.family === 'lily') {
+          // Two ripples spreading out from the lily, as on still water.
+          for (const lag of [0, 0.25]) {
+            const k = Math.min(1, Math.max(0, (n.t - lag) * 1.6))
+            if (k <= 0) continue
+            ctx.globalAlpha = 0.55 * (1 - k)
+            ctx.fillStyle = POWER_COLOR.lily
+            square(x, y, PATCH * (0.5 + 2 * k), 1)
+          }
+        }
+        ctx.globalAlpha = 1
+      }
+      powers = powers.filter((n) => n.t < showsFor(n))
+    }
+
+    /** How far along its way a beam has come, in patches. */
+    const beamGone = (n: { t: number }) => n.t * BEAM_SPEED
+
+    /** What a power does in the air: beams of light, petals on the wind, a bell's sound running along its column. */
+    function powerAir(t: number) {
+      for (const n of powers) {
+        const left = 1 - n.t / showsFor(n)
+        if (left <= 0) continue
+        if (n.beams) {
+          // Light comes in from the garden's side and runs out along its beams, each from where the one before it
+          // reached; all it has crossed stays lit and fades.
+          const gone = beamGone(n)
+          for (const [x0, y0, x1, y1, from] of n.beams) {
+            const long = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1
+            const f = Math.min(1, (gone - from) / long)
+            if (f <= 0) continue
+            const [ex, ey] = [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f]
+            ctx.fillStyle = POWER_COLOR[n.family]
+            ctx.globalAlpha = 0.25 * left
+            line(px(x0), px(y0), px(ex), px(ey), 6)
+            ctx.globalAlpha = 0.85 * left
+            ctx.fillStyle = '#ffffff'
+            line(px(x0), px(y0), px(ex), px(ey), 2)
+            if (f < 1) twinkle(px(ex), px(ey), 5, '#ffffff')
+          }
+          ctx.globalAlpha = 1
+          continue
+        }
+        if (n.from < 0) continue
+        const { x, y } = middle(n.from)
+        if (n.family === 'rose') {
+          // Petals blowing east over the patches they wake.
+          for (let k = 0; k < 9; k++) {
+            const k1 = ((k * 0.37) % 1) * 0.4
+            const go = Math.max(0, n.t - k1) * 2.6
+            if (go <= 0 || go > 3.3) continue
+            ctx.globalAlpha = Math.min(1, 3.3 - go)
+            ctx.fillStyle = k % 3 ? '#ff8ab0' : '#ffd0e0'
+            fill(x + go * PATCH - 10, y - 30 + ((k * 23) % 50) + Math.sin(t * 7 + k) * 9, 2 * ART, ART)
+          }
+        } else if (n.family === 'bell') {
+          // The bell rings: a ring of sound swells out from it, and a note floats up.
+          for (const lag of [0, 0.25]) {
+            const grow = 14 + Math.max(0, n.t - lag) * 80
+            const w = 2 * ART
+            ctx.globalAlpha = 0.9 * left * (lag ? 0.5 : 1)
+            ctx.fillStyle = '#e8f6ff'
+            fill(x - grow, y - grow, 2 * grow, w)
+            fill(x - grow, y + grow - w, 2 * grow, w)
+            fill(x - grow, y - grow, w, 2 * grow)
+            fill(x + grow - w, y - grow, w, 2 * grow)
+          }
+          // A note, two art pixels a pixel.
+          const [nx, ny, u] = [x + 12 + Math.sin(n.t * 6) * 5, y - 34 - n.t * 45, 2 * ART]
+          ctx.globalAlpha = left
+          for (const [d, colour] of [[u / 2, '#2a4a80'], [0, '#ffffff']] as const) {
+            ctx.fillStyle = colour
+            fill(nx + d, ny + d + 5 * u, 3 * u, 2 * u)
+            fill(nx + d + 2 * u, ny + d, u, 6 * u)
+            fill(nx + d + 3 * u, ny + d + u, u, u)
+            fill(nx + d + 4 * u, ny + d + 2 * u, u, u)
+          }
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+
     let [brought, sinceHome, shake] = [0, 0, 0]
     function happenings(dt: number) {
       for (const n of news) {
@@ -399,12 +535,15 @@
           shake = still ? 0 : 0.5
           for (let k = 0; k < 10; k++) scatter(px(DOOR.x) + (Math.random() - 0.5) * 60, px(DOOR.y), '#ffe08a', 1)
         } else if (n.kind === 'shimmer') chime('found')
-        else if (n.kind === 'hatch') {
-          scatter(px(DOOR.x), px(DOOR.y) - 20, '#fff2b0', 8)
-          chime('plant')
-        } else if (n.kind === 'died') scatter(px(n.x), px(n.y), '#c8bca8', 5)
         else if (n.kind === 'flight') chime(n.royal ? 'gold' : 'found')
-        else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
+        else if (n.kind === 'power') {
+          powers.push({ ...n, t: 0 })
+          if (n.family === 'bell') ring(Math.floor(n.from / SIDE))
+          for (const at of n.woke) {
+            const { x, y } = middle(at)
+            scatter(x, y - 10, POWER_COLOR[n.family], 3)
+          }
+        } else if (n.kind === 'gust') for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
       }
       news.length = 0
       // Bees come home thick and fast: one number for all of them, now and then.
@@ -429,7 +568,9 @@
       aside = shake > 0 ? Math.sign(Math.sin(t * 70)) * ART : 0
       shake -= dt
       ground()
+      powerGround(dt)
       flowers(t)
+      powerAir(t)
       aside = 0
       // While it shimmers, the whole garden twinkles.
       if (game.shimmer > 0) for (let k = 0; k < 26; k++) {

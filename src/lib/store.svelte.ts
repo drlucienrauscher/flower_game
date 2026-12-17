@@ -1,14 +1,16 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, fillHive, isOpen, learn, lifeOf, newGarden, plantAgain, pullUp, sendQueen, sprout, setCell, step, type Garden, type News, type Plant } from './garden'
-import type { Role } from './skills'
+import { SIDE, beAway, grow, isOpen, learn, newGarden, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { ROLES, cellsOf, levelOf, type Role } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { SKILLS, SLOTS, ranksFromShop, withRoots, type Ranks } from './skills'
+import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
 import { chime } from './sound.svelte'
+import { showcase } from './showcase'
 
-/** The garden has a save of its own: gardens from before it stay untouched under their old key. */
-const SAVE_KEY = 'humblebee-garden-v1'
-const BROKEN_KEY = 'humblebee-garden-v1-unread'
+/** The garden has a save of its own: gardens from before it stay untouched under their old key. ?garden=<name> in the address plays another garden, with a save of its own; a family's name starts its showcase. */
+const NAMED = new URLSearchParams(location.search).get('garden')
+const SAVE_KEY = NAMED ? `humblebee-garden-v1-${NAMED}` : 'humblebee-garden-v1'
+const BROKEN_KEY = `${SAVE_KEY}-unread`
 const SAVE_EVERY = 10
 /** Seconds between two refreshes of the panels. */
 const BEAT = 0.12
@@ -59,20 +61,22 @@ const GONE: Record<FamilyId, string[]> = {
   tulip: ['rembrandt-tulip', 'zomerschoon'],
   rose: ['white-rose', 'tudor-rose'],
   lily: ['easter-lily', 'golden-rayed-lily'],
-  bell: ['harebell', 'snakes-head'],
-  iris: ['dutch-iris', 'gladwyn-iris', 'hungarian-iris', 'blue-flag', 'netted-iris', 'bearded-iris', 'copper-iris', 'siberian-iris', 'florentine-iris', 'mourning-iris'],
-  orchid: ['ladys-slipper', 'vanilla-orchid', 'tiger-orchid', 'dove-orchid', 'blue-vanda', 'gold-of-kinabalu', 'darwins-orchid'],
+  bell: ['harebell', 'snakes-head', 'canterbury-bells'],
+  iris: ['black-iris', 'dutch-iris', 'gladwyn-iris', 'hungarian-iris', 'blue-flag', 'netted-iris', 'bearded-iris', 'copper-iris', 'siberian-iris', 'florentine-iris', 'mourning-iris'],
 }
-/** Put the first flower of its family not found yet in the place of each that is gone. */
+/**
+ * Put the first flower of its family not found yet in the codex in the place of each that is gone (or let it go, if
+ * all are found), and in every patch where one grew, the family's finest.
+ */
 function withFewerFlowers(s: Garden) {
   for (const f of FAMILIES) {
     for (const old of GONE[f.id]) {
+      for (const p of s.plots) if ((p?.species as string) === old) p!.species = speciesIn(f.id).at(-1)!.id
       const was = (s.codex as string[]).indexOf(old)
       if (was < 0) continue
       const next = speciesIn(f.id).find((x) => !s.codex.includes(x.id))
       if (next) s.codex[was] = next.id
-      const p = s.plots.find((x) => (x?.species as string) === old)
-      if (p && next) p.species = next.id
+      else s.codex.splice(was, 1)
     }
   }
 }
@@ -88,7 +92,11 @@ export function load(text: string | null): Garden | null {
   if (s.version !== 5 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   s.pollinators ??= []
   s.scouts ??= []
-  s.chains ??= {}
+  s.powers ??= {}
+  s.chimes = []
+  // What was caught before the codex kept pollen: the meadow's, and each family in bloom.
+  s.pollens ??= ['wild', ...new Set(s.plots.flatMap((p) => (p ? [familyOf(p.species)] : [])))]
+  delete (s as { chains?: unknown }).chains
   s.lost ??= 0
   const known = new Set<string>(SPECIES.map((x) => x.id))
   withFewerFlowers(s)
@@ -100,14 +108,23 @@ export function load(text: string | null): Garden | null {
     // From when flowers had stars.
     delete (p as { stars?: number }).stars
   }
-  withQueen(s)
+  withoutCells(s)
   // The comb may have been laid out anew since: what was learned keeps its way back to the hive.
   // The grand garden was once an upgrade of its own; now it is the garden's third.
   const old = s.ranks as Record<string, number | undefined>
   if (old['grand-garden']) s.ranks.land = 3
+  // From when every kind of a family grew side by side: the family grows the finest kind of it found, everywhere.
+  if (!Object.keys(old).some((k) => k.startsWith('kind-'))) {
+    for (const f of FAMILIES) {
+      const best = Math.max(-1, ...speciesIn(f.id).map((x, k) => (s.codex.includes(x.id) ? k : -1)))
+      if (best > 0) old[`kind-${f.id}`] = best
+    }
+  }
   s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.names.length)]] : []))))
   // Flowers once released pollen and had buds with nothing learned.
   if (before) Object.assign(s.ranks, { pollen: 1, buds: 1 })
+  // Each family grows one kind: the one its upgrades have reached.
+  for (const f of FAMILIES) grow(s, f.id)
   // The garden was once larger: what stood further out moves in.
   s.plots.forEach((p, at) => {
     if (!p || isOpen(s, at)) return
@@ -119,51 +136,34 @@ export function load(text: string | null): Garden | null {
 }
 
 /**
- * A garden from before the hive had cells: a queen comes with a hive big enough for the bees it had, each bee
- * given a cell of its own and a life, spread out so they do not all die at once.
+ * A garden from when the queen raised every bee in cells of the hive: as many bees of each kind as it had cells for
+ * them are bought, and the queen, who comes much later now, leaves with her comb.
  */
-function withQueen(s: Garden) {
-  const old = s.queen as unknown as { cells?: unknown; wants?: Record<Role, number>; hatched?: Record<string, number> } | undefined
-  if (old?.cells) return
+function withoutCells(s: Garden) {
   const ranks = s.ranks as Record<string, number>
-  const hatched = old?.hatched ?? {}
-  // The comb's bees, and the queen's, may not all have flown out yet.
-  const had = old?.wants ?? {
-    gatherers: Math.max(s.bees.length, (ranks.gatherers ?? 0) + (hatched.gatherers ?? 0)),
-    pollinators: Math.max(s.pollinators.length, (ranks.pollinators ?? 0) + (hatched.pollinators ?? 0)),
-    scouts: Math.max(s.scouts.length, (ranks.scouts ?? 0) + (hatched.scouts ?? 0)),
+  const old = s.queen as unknown as { cells?: (Role | null)[]; nuptialRest?: number } | undefined
+  if (old?.cells) {
+    for (const role of ROLES) {
+      const want = old.cells.filter((r) => r === role).length
+      const all = cellsOf(role)
+      let n = 0
+      while (n < all && levelOf(role, n) < want) n++
+      if (n) ranks[role] = n
+      else delete ranks[role]
+    }
+    for (const gone of ['queen', 'comb', 'long-life', 'busy-queen', 'nuptial', 'royal-flight']) delete ranks[gone]
+    delete s.queen
+  } else if (s.queen && old?.nuptialRest === undefined) s.queen = { nuptialRest: 0, royalRest: 0 }
+  for (const bees of [s.bees, s.pollinators, s.scouts] as object[][]) for (const b of bees) {
+    delete (b as { life?: number }).life
+    delete (b as { cell?: number }).cell
   }
-  delete s.queen
-  delete ranks.gatherers
-  for (const gone of ['brood', 'royal-scent', 'royal-jelly']) delete ranks[gone]
-  const all = had.gatherers + had.pollinators + had.scouts
-  if (!all && !ranks.queen) return
-  ranks.queen = 1
-  if (!old?.wants) {
-    const comb = SLOTS.findIndex((n) => n >= all)
-    ranks.comb = comb < 0 ? SLOTS.length - 1 : comb
-    if (had.pollinators) ranks.pollinators = 1
-    if (had.scouts) ranks.scouts = 1
-  }
-  const room = SLOTS[ranks.comb ?? 0]
-  const cells: (Role | null)[] = [...Array(had.scouts).fill('scouts'), ...Array(had.pollinators).fill('pollinators'), ...Array(had.gatherers).fill('gatherers')].slice(0, room).reverse()
-  while (cells.length < room) cells.push('gatherers')
-  s.queen = { cells, raising: 0, nuptialRest: 0, royalRest: 0 }
-  // The bees there are keep flying: each moves into a cell of its kind.
-  for (const [role, bees] of [['gatherers', s.bees], ['pollinators', s.pollinators], ['scouts', s.scouts]] as const) {
-    const mine = cells.flatMap((r, k) => (r === role ? [k] : []))
-    bees.splice(mine.length)
-    bees.forEach((b, k) => (b.cell = mine[k]))
-  }
-  fillHive(s)
-  const bees = [...s.bees, ...s.pollinators, ...s.scouts]
-  bees.forEach((b, k) => (b.life = lifeOf(s) * (0.3 + (0.7 * (k + 1)) / bees.length)))
 }
 
 function loadOrNew(): Garden {
   const text = localStorage.getItem(SAVE_KEY)
   try {
-    return load(text) ?? newGarden()
+    return load(text) ?? (NAMED ? showcase(NAMED) : null) ?? newGarden()
   } catch {
     // Keep what could not be read, so it is not lost.
     localStorage.setItem(BROKEN_KEY, text!)
@@ -227,13 +227,6 @@ export function pull(at: number) {
 /** Send the queen on one of her flights. */
 export function flyQueen(kind: 'nuptial' | 'royal') {
   if (sendQueen(game, kind, news)) refresh()
-}
-
-/** Give a cell of the hive to another kind of bee, or none. */
-export function giveCell(cell: number, role: Role | null) {
-  if (!setCell(game, cell, role)) return
-  chime('plant')
-  refresh()
 }
 
 /** Plant a flower again that was pulled up. */

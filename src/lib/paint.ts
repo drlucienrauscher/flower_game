@@ -76,7 +76,7 @@ export const scoutPaint = (kind: BeeId) => paint(`scout ${kind}`, () => SCOUT_SP
 /** A family's pollen: its edge and its body. */
 export const POLLEN: Record<FamilyId, [string, string]> = {
   daisy: ['#e0a826', '#ffe680'], tulip: ['#c83a3a', '#ff9a8a'], rose: ['#d05a98', '#ffc0e0'], lily: ['#d87820', '#ffc27a'],
-  bell: ['#3a8ad0', '#a8dcff'], iris: ['#8050d0', '#d0b4ff'], orchid: ['#78a830', '#dcf5a0'],
+  bell: ['#3a8ad0', '#a8dcff'], iris: ['#8050d0', '#d0b4ff'],
 }
 
 export function puffPaint(p: Puff): HTMLCanvasElement {

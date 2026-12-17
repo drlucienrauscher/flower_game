@@ -43,7 +43,7 @@ const THORN = '#6e2a18'
 /** How a species looks. Daisies are rosettes; the others are drawn by hand (their ramp colours the bud). */
 type Look =
   | { head: 'daisy'; ramp: Ramp; center: Ramp; radius: number; centerR: number; petals: number; double?: boolean }
-  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'bell' | 'orchid'; ramp: Ramp }
+  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'bell'; ramp: Ramp }
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
@@ -60,24 +60,16 @@ const LOOKS: Record<SpeciesId, Look> = {
   'blue-rose': { head: 'rose', ramp: BLUE },
   'yellow-flag': { head: 'iris', ramp: YELLOW },
   'japanese-iris': { head: 'iris', ramp: LILAC },
-  'black-iris': { head: 'iris', ramp: IRIS_BLACK },
   'spanish-iris': { head: 'iris', ramp: BLUE },
   'peacock-iris': { head: 'iris', ramp: WHITE },
   snowdrop: { head: 'bell', ramp: GHOST },
   bluebell: { head: 'bell', ramp: BLUE },
   foxglove: { head: 'bell', ramp: PAINTED },
   'crown-imperial': { head: 'bell', ramp: ORANGE },
-  'canterbury-bells': { head: 'bell', ramp: IRIS_BLUE },
   'madonna-lily': { head: 'lily', ramp: WHITE },
   'tiger-lily': { head: 'lily', ramp: ORANGE },
   'stargazer-lily': { head: 'lily', ramp: STAR_PINK },
   'regal-lily': { head: 'lily', ramp: REGAL },
-  'moth-orchid': { head: 'orchid', ramp: MOTH },
-  'bee-orchid': { head: 'orchid', ramp: PINK },
-  'monkey-orchid': { head: 'orchid', ramp: { ...BLACK_RED, base: '#8a3c30', light: '#b05040' } },
-  'flying-duck-orchid': { head: 'orchid', ramp: PAINTED },
-  'black-orchid': { head: 'orchid', ramp: GREEN_GOLD },
-  'ghost-orchid': { head: 'orchid', ramp: GHOST },
 }
 
 /** A lighter version of a ramp, for the inner ring of double blooms. */
@@ -239,8 +231,7 @@ export function drawFlower(id: SpeciesId, stage: GrowthStage = 3): PixelGrid {
   const bottom = SPRITE_H - 1
   const look = LOOKS[id]
   const leaves = (y: number) => {
-    if (id === 'ghost-orchid') drawLeaves(grid, bottom - 1, 'tiny') // it has no leaves to speak of
-    else if (['tulip', 'iris', 'bell'].includes(look.head)) {
+    if (['tulip', 'iris', 'bell'].includes(look.head)) {
       stamp(grid, BLADE, CX - 5, y - 2)
       stamp(grid, mirror(BLADE), CX + 2, y - 3)
     } else drawLeaves(grid, y, 'full')
@@ -286,11 +277,11 @@ export function speciesSwatch(id: SpeciesId): { base: string; outline: string } 
 
 /** A representative swatch for each family (its wild species). */
 const FAMILY_SWATCH: Record<FamilyId, SpeciesId> = {
-  daisy: 'crown-daisy', tulip: 'red-tulip', rose: 'dog-rose', iris: 'yellow-flag', lily: 'tiger-lily', bell: 'bluebell', orchid: 'moth-orchid',
+  daisy: 'crown-daisy', tulip: 'red-tulip', rose: 'dog-rose', iris: 'yellow-flag', lily: 'tiger-lily', bell: 'bluebell',
 }
 export const familySwatch = (f: FamilyId) => speciesSwatch(FAMILY_SWATCH[f])
 
 /** The colour of each family's rich pollen on a bee, all easy to tell apart. */
 export const RICH_HUES: Record<FamilyId, string> = {
-  daisy: '#fff27a', tulip: '#f03a3a', rose: '#ff9ad0', lily: '#ff9a2b', bell: '#3fb8ff', iris: '#8a4cf0', orchid: '#b8f060',
+  daisy: '#fff27a', tulip: '#f03a3a', rose: '#ff9ad0', lily: '#ff9a2b', bell: '#3fb8ff', iris: '#8a4cf0',
 }
