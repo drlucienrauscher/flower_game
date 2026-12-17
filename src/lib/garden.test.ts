@@ -210,7 +210,7 @@ describe('buds', () => {
     expect(s.plots[free]?.species).toBe('common-daisy')
   })
   test("a free patch kept for a family takes its next bud's flower, however the bud opens, and other seeds pass it by", () => {
-    const s = budded({ 8: ['common-daisy', 'common-daisy'], 10: ['red-tulip'] })
+    const s = budded({ 8: ['common-daisy', 'common-daisy'], 10: ['red-tulip', 'red-tulip'] })
     const free = s.plots.map((p, i) => (!p && isOpen(s, i) ? i : -1)).filter((i) => i >= 0)
     const far = free.at(-1)!
     expect(wish(s, far, 'daisy')).toBe(true)

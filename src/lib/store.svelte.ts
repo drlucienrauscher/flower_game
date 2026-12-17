@@ -283,8 +283,14 @@ export function save() {
 }
 
 export function resetGame() {
+  // Everything of the old garden goes, the queen and other things a new one has none of included.
+  for (const key of Object.keys(game)) delete (game as unknown as Record<string, unknown>)[key]
   Object.assign(game, newGarden())
-  ui.selected = ui.moving = -1
+  ui.selected = ui.moving = ui.wishing = -1
+  ui.carrying = 0
+  ui.replacing = null
+  ui.leaping = false
+  news.length = 0
   stopPulling()
   ui.away = null
   save()
