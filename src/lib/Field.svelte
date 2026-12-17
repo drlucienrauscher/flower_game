@@ -4,7 +4,7 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    DANCES, DOOR, HIVE, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, sweep, warmthAt,
+    DANCES, DOOR, HIVE, queenOf, SIDE, airEdges, beeKind, boostOf, breedsNext, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, sweep, warmthAt,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime } from './sound.svelte'
@@ -266,6 +266,12 @@
       }
       const fresh = isNewBud(game, p)
       const beat = !still && Math.sin(t * 4 + x) > 0
+      // Its family's chain is full: opened now, it brings the next kind, ringed in gold.
+      const bred = breedsNext(game, p)
+      if (bred) {
+        glow(x, y, beat ? 70 : 62, '#ffd02a', 0.3)
+        for (let k = 0; k < 4; k++) twinkle(x + 30 * Math.cos(t * 2 + k * 1.57), y + 28 * Math.sin(t * 2 + k * 1.57), 4, '#ffe680')
+      }
       if (fresh) glow(x, y, beat ? 70 : 62, '#ff5aa0', 0.22)
       glow(x, y, beat ? 50 : 44, fresh ? '#ffd0e8' : '#fff6dc', fresh ? 0.3 : 0.16)
       stamp(budPaint(familyOf(p.bud), 2), x, y - (beat ? ART : 0))

@@ -4,7 +4,7 @@
 import { FAMILIES, SPECIES, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
   BEES, BUD_POP, BURST, BURST_BITS, CELLS, CROSS, DANCE, DANCE_BUDS, DOUBLES, BROOD, EGG_EVERY, FINDS, JELLY, ROYAL, ROYAL_SCENT, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS, LANDS, LINGER, PUFF_EVERY, PULL, PULL_REACH, REST, RUMBLE, RUMBLE_WORTH, SELF_OPEN,
-  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, STEP, SWIFT, TRIP, WARMTH, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
+  SHIMMER, SHARED, SHIMMER_SECONDS, SOIL_TIMES, VARIETY, VISIT, CHAIN, SWIFT, TRIP, WARMTH, WIDE_SWEEP, WILD_EVERY, basketOf, budTimes, cell, goldChance, growTimes, isLearned,
   levelOf, likeTimes, waitsFor, type Role, wildTimes, wingSpeed, type Cell, type Ranks, type SkillId,
 } from './skills'
 
@@ -45,6 +45,8 @@ export interface Plant {
   glow?: number
   /** How many of its next buds a scout's dance still counts for. */
   danced?: number
+  /** How many buds its bud counts for on its family's chain: more than one once a scout danced for it. */
+  counts?: number
 }
 
 export interface Puff {
@@ -127,6 +129,8 @@ export interface Garden {
   /** Found, but its pop-up not shown yet. */
   unseen: SpeciesId[]
   ranks: Ranks
+  /** Buds of each family opened since its chain last brought the next kind. */
+  chains: Partial<Record<FamilyId, number>>
   puffs: Puff[]
   /** The one seed of the game: the first daisy's, hovering over the bare garden until it is clicked. */
   seed: { x: number; y: number; sway: number } | null
@@ -141,6 +145,8 @@ export interface Garden {
   shimmer: number
   /** What the bees bring home a second, over the last minute or so. */
   income: number
+  /** The pollen a second that fades or drifts off before anyone catches it, over the last minute or so. */
+  lost: number
   /** Seconds played, the last id given, and when it was saved (ms). */
   time: number
   lastId: number
@@ -163,8 +169,8 @@ export const sprout = (id: SpeciesId, grown = 0): Plant => ({ species: id, grown
 /** Bare ground round a hive: the first daisy seed blows in from the meadow. */
 export function newGarden(): Garden {
   return {
-    version: 5, pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], ranks: {}, puffs: [], seed: null, bees: [], pollinators: [], scouts: [],
-    nextWild: 3, nextGust: 40, nextRumble: 30, shimmer: 0, income: 0, time: 0, lastId: 0, savedAt: 0,
+    version: 5, pollen: 0, made: 0, plots: Array(SIDE * SIDE).fill(null), codex: [], unseen: [], ranks: {}, chains: {}, puffs: [], seed: null, bees: [], pollinators: [], scouts: [],
+    nextWild: 3, nextGust: 40, nextRumble: 30, shimmer: 0, income: 0, lost: 0, time: 0, lastId: 0, savedAt: 0,
   }
 }
 
@@ -351,7 +357,6 @@ const whereIs = (s: Garden, id: SpeciesId) => s.plots.findIndex((p) => p?.specie
 export function budsInto(s: Garden, id: SpeciesId, times = 1): { species: SpeciesId; chance: number }[] {
   const out: { species: SpeciesId; chance: number }[] = []
   const add = (to: SpeciesId | undefined, chance: number) => to && chance && out.push({ species: to, chance })
-  add(nextKind(id), STEP[rank(s, `step-${familyOf(id)}`)])
   const over = nextFamily(id)
   if (over) add(over, CROSS[rank(s, `cross-${familyOf(over) as Exclude<FamilyId, 'daisy'>}`)])
   const all = out.reduce((n, x) => n + x.chance, 0) * times
@@ -373,9 +378,22 @@ function swell(s: Garden, at: number, puffs: number, rng: Rng) {
   let roll = rng()
   p.waited = 0
   const times = p.danced ? DANCE[rank(s, 'scout-dance')] : 1
-  if (p.danced) p.danced--
+  if (p.danced) {
+    p.counts = times
+    p.danced--
+  }
   // One bud of each new kind is enough.
   p.bud = budsInto(s, p.species, times).find((x) => (roll -= x.chance) < 0 && (s.codex.includes(x.species) || !s.plots.some((q) => q?.bud === x.species)))?.species ?? p.species
+}
+
+/** Every how many buds of a family open as the next kind of it; 0 while its chain isn't learned. */
+export const chainOf = (s: Garden, f: FamilyId) => CHAIN[rank(s, `step-${f}`)]
+/** What a flower's bud opens as if opened now because its chain is full; nothing if it opens as itself. */
+export function breedsNext(s: Garden, p: Plant): SpeciesId | undefined {
+  const [f, next] = [familyOf(p.species), nextKind(p.species)]
+  const every = chainOf(s, f)
+  if (p.bud !== p.species || !every || !next) return undefined
+  return (s.chains[f] ?? 0) + (p.counts ?? 1) >= every ? next : undefined
 }
 
 /** The free patch nearest to another. */
@@ -406,10 +424,15 @@ function plant(s: Garden, id: SpeciesId, at: number, news: News[]) {
 export function openBud(s: Garden, at: number, news: News[] = [], rng: Rng = Math.random): boolean {
   const p = s.plots[at]
   if (!p?.bud) return false
-  const id = p.bud
+  const bred = breedsNext(s, p)
+  const id = bred ?? p.bud
   const [r, c] = rowCol(at)
   const home = freeNear(s, at, rng)
-  if (home < 0 && isNewBud(s, p)) return false
+  if (home < 0 && !s.codex.includes(id)) return false
+  // A bud of a flower with a kind after it counts on its family's chain: every so many, one opens as that kind.
+  const f = familyOf(p.species)
+  if (p.bud === p.species && chainOf(s, f) && nextKind(p.species)) s.chains[f] = ((s.chains[f] ?? 0) + (p.counts ?? 1)) % chainOf(s, f)
+  delete p.counts
   if (home >= 0) {
     plant(s, id, home, news)
     news.push({ kind: 'sprout', from: at, at: home })
@@ -542,7 +565,7 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     if (!p) return
     p.id ??= ++s.lastId
     // A bud with a new flower always waits for the player.
-    if (p.bud && (p.waited += dt) > SELF_OPEN[rank(s, 'self-open')] && !isNewBud(s, p)) openBud(s, at, news, rng)
+    if (p.bud && (p.waited += dt) > SELF_OPEN[rank(s, 'self-open')] && !isNewBud(s, p) && !breedsNext(s, p)) openBud(s, at, news, rng)
     if (p.grown < 1) {
       p.grown = Math.min(1, p.grown + (dt / growSeconds(p.species)) * growTimes(rank(s, 'sprouts')))
       return
@@ -605,7 +628,13 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
     p.y += (p.vy + Math.sin(s.time * 1.6 + p.sway) * 0.12) * dt
   }
   const life = LINGER[rank(s, 'linger')]
-  s.puffs = s.puffs.filter((p) => p.age < life && p.x < hi + MARGIN && p.y > lo - MARGIN && p.y < hi + MARGIN)
+  let lost = 0
+  s.puffs = s.puffs.filter((p) => {
+    const stays = p.age < life && p.x < hi + MARGIN && p.y > lo - MARGIN && p.y < hi + MARGIN
+    if (!stays) lost += p.worth
+    return stays
+  })
+  s.lost += ((lost * hiveTimes(s)) / dt - s.lost) * Math.min(1, dt / INCOME_OVER)
 
   if (s.seed) {
     // It blows in, and then hovers beside the hive.
@@ -660,6 +689,7 @@ export const beesOf = (s: Garden, role: Role) => rank(s, role) + (s.queen?.hatch
 /** Whether the next bee of a kind to join should be one of her royal ones. */
 const royalDue = (s: Garden, role: Role, all: { royal?: boolean }[]) => all.filter((b) => b.royal).length < (s.queen?.royal[role] ?? 0)
 /** How fast all bees fly: their wings and the queen's scent. */
+/** How fast the gatherers fly: their wings, and the queen's scent. */
 export const flySpeed = (s: Garden) => wingSpeed(rank(s, 'wings')) * ROYAL_SCENT[rank(s, 'royal-scent')]
 const none = (): Record<Role, number> => ({ gatherers: 0, pollinators: 0, scouts: 0 })
 export const queenOf = (s: Garden): Queen | undefined => (rank(s, 'queen') ? (s.queen ??= { raise: 'gatherers', egg: 0, hatched: none(), royal: none() }) : undefined)
@@ -695,12 +725,15 @@ function flyTo(b: { x: number; y: number; left: boolean }, x: number, y: number,
 
 /** How long a pollinator sits on a flower, and where: on top of its head, seen from the patch's corner. */
 export const SITS = 10
+/** How long a pollinator stays on each flower. */
+export const sitsFor = (s: Garden) => VISIT[rank(s, 'long-visit')]
 const PERCH = { x: 0.5, y: 0.07 }
 
 /** The pollinators: from flower to flower, each where no other is, and home for a moment when there is no other. */
 function flyPollinators(s: Garden, dt: number, rng: Rng) {
   while (s.pollinators.length < beesOf(s, 'pollinators')) s.pollinators.push({ ...DOOR, at: -1, last: -1, sits: 0, rest: rng() * 1.5, left: false, royal: royalDue(s, 'pollinators', s.pollinators) })
-  const go = 1.1 * flySpeed(s) * dt
+  // Pollinators take their time: no wings make them hurry from flower to flower.
+  const go = 0.8 * dt
   const inBloom = (at: number) => (s.plots[at]?.grown ?? 0) >= 1
   s.pollinators.forEach((b) => {
     if (b.rest > 0) {
@@ -722,7 +755,7 @@ function flyPollinators(s: Garden, dt: number, rng: Rng) {
     }
     const [r, c] = rowCol(b.at)
     if (!flyTo(b, c + PERCH.x, r + PERCH.y, go)) return
-    b.sits = (b.sits || SITS) - dt
+    b.sits = (b.sits || sitsFor(s)) - dt
     const lift = (DRINK[rank(s, 'deep-drink')] - 1) * (b.royal ? ROYAL : 1)
     raise(s, s.plots[b.at], lift, dt)
     const share = SHARED[rank(s, 'shared-bloom')]
@@ -743,13 +776,13 @@ const STAGE = { x: 0.5, y: -0.2 }
 /** Whether a scout's dance would do something for a flower: in bloom, no bud yet, a new kind possible, and no dance on it. */
 const worthDancing = (s: Garden, at: number) => {
   const p = s.plots[at]
-  return !!p && p.grown >= 1 && !p.bud && !p.danced && budsInto(s, p.species).length > 0
+  return !!p && p.grown >= 1 && !p.bud && !p.danced && (budsInto(s, p.species).length > 0 || (!!chainOf(s, familyOf(p.species)) && !!nextKind(p.species)))
 }
 
 /** The scouts: out into the meadow, back after a while, a dance over a flower, and home to rest. */
 function flyScouts(s: Garden, dt: number, rng: Rng) {
   while (s.scouts.length < beesOf(s, 'scouts')) s.scouts.push({ ...DOOR, doing: 'home', t: 1 + rng() * 4, at: -1, tx: 0, ty: 0, left: false, gold: 0, royal: royalDue(s, 'scouts', s.scouts) })
-  const go = 1.5 * flySpeed(s) * dt
+  const go = 1.5 * ROYAL_SCENT[rank(s, 'royal-scent')] * dt
   const taken = (b: Scout, at: number) => s.scouts.some((o) => o !== b && o.at === at)
   for (const b of s.scouts) {
     b.t -= dt

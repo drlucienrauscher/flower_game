@@ -840,6 +840,29 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   rest: [OLD.rest],
   'wide-sweep': [OLD['wide-sweep']],
   dust: [OLD.dust],
+  // A bee resting on a flower while the hours pass: a small hourglass, then the low afternoon sun.
+  'long-visit': [
+    art([
+      '..ww.....kkk',
+      '.kyky....kYk',
+      '..yk......k.',
+      '.p.p.....kYk',
+      'ppYpp....kkk',
+      '.p.p........',
+      '..g.........',
+      '..g.........',
+    ], { w: '#eef8ff', y: '#f6c430', k: INK, Y: '#ffe070', p: '#e86a98', g: '#4a9a3a' }),
+    art([
+      '..ww.....oo.',
+      '.kyky...oOOo',
+      '..yk....oOOo',
+      '.p.p.....oo.',
+      'ppYpp.......',
+      '.p.p...rrrrr',
+      '..g.........',
+      '..g.........',
+    ], { w: '#eef8ff', y: '#f6c430', k: INK, Y: '#ffe070', p: '#e86a98', g: '#4a9a3a', o: '#f08a3c', O: '#ffd060', r: '#e8a070' }),
+  ],
   'deep-drink': [
     OLD['deep-drink'],
     art([

@@ -88,6 +88,8 @@ export function load(text: string | null): Garden | null {
   if (s.version !== 5 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   s.pollinators ??= []
   s.scouts ??= []
+  s.chains ??= {}
+  s.lost ??= 0
   const known = new Set<string>(SPECIES.map((x) => x.id))
   withFewerFlowers(s)
   s.plots = s.plots.map((p) => (p && known.has(p.species) ? p : null))

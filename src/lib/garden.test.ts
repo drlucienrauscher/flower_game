@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import {
-  HIVE, MOST_PUFFS, SIDE, beAway, beesOf, bonuses, boostOf, budSize, eggEvery, hatchedAll, queenOf, budsInto, gardenRate, isOpen, isPulled, kindsIn, learn,
+  HIVE, MOST_PUFFS, SIDE, beAway, sitsFor, beesOf, bonuses, boostOf, breedsNext, budSize, chainOf, eggEvery, hatchedAll, queenOf, budsInto, gardenRate, isOpen, isPulled, kindsIn, learn,
   mirrorOf, move, newGarden, nextKind, openBud, plantAgain, pullUp, openCells, plantFirst, rateOf, sprout, step, swapTimes, sweep, valueOf, type Garden, type News, type Puff,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, SPECIES, speciesIn, type SpeciesId } from './species'
-import { CELLS, FINDS, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor } from './skills'
+import { CELLS, DANCE, FINDS, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor } from './skills'
 import { CELL_ICONS } from './skillIcons'
 
 /** The same chances every time. */
@@ -215,38 +215,65 @@ describe('buds', () => {
     expect(openBud(s, HOME)).toBe(true)
     expect(s.plots.filter((p) => p?.species === 'red-tulip')).toHaveLength(1)
   })
-  test('what else a bud may open as is learned: nothing at first, then the next kind and the next family', () => {
+  test('what else a bud may open as by chance is learned: nothing at first, then the next family', () => {
     const s = begun()
     expect(budsInto(s, 'common-daisy')).toEqual([])
     s.ranks['step-daisy'] = 1
     s.ranks['cross-tulip'] = 1
-    expect(budsInto(s, 'common-daisy')).toEqual([{ species: 'gerbera', chance: 0.1 }, { species: 'red-tulip', chance: 0.08 }])
+    expect(budsInto(s, 'common-daisy')).toEqual([{ species: 'red-tulip', chance: 0.08 }])
     expect(budsInto(s, 'red-tulip')).toEqual([])
-    s.ranks['step-daisy'] = 5
-    expect(budsInto(s, 'common-daisy')[0].chance).toBe(0.5)
   })
-  test('buds open as often as they say, one of each new kind at a time', () => {
+  test("every tenth bud of a family opens as the next kind of the flower it is opened on", () => {
     const s = begun()
-    s.ranks['step-daisy'] = 5
-    const rng = dice()
-    let next = 0
-    for (let n = 0; n < 2000; n++) {
-      const p = s.plots[HOME]!
-      delete p.bud
-      p.fill = 99
-      catchFrom(s, HOME, rng)
-      if (p.bud === 'gerbera') next++
+    s.ranks.land = 3
+    const opened = (at: number, id: SpeciesId) => {
+      s.plots[at] = { ...sprout(id, 1), bud: id }
+      openBud(s, at, [], dice())
+      return s.plots.filter((p) => p && p.species === nextKind(id)).length
     }
-    expect(next / 2000).toBeGreaterThan(0.45)
-    expect(next / 2000).toBeLessThan(0.55)
-    s.plots[k(17)] = { ...sprout('red-tulip', 1), bud: 'gerbera' }
-    for (let n = 0; n < 50; n++) {
-      const p = s.plots[HOME]!
-      delete p.bud
-      p.fill = 99
-      catchFrom(s, HOME, rng)
-      expect(p.bud).toBe('common-daisy')
-    }
+    // Nothing counts until the chain is learned.
+    for (let n = 0; n < 12; n++) opened(HOME, 'common-daisy')
+    expect(s.chains.daisy ?? 0).toBe(0)
+    s.ranks['step-daisy'] = 1
+    for (let n = 0; n < 9; n++) expect(opened(HOME, 'common-daisy')).toBe(0)
+    expect(s.chains.daisy).toBe(9)
+    // The last of a family has no next kind: its buds don't count.
+    expect(opened(k(17), 'crown-daisy')).toBe(0)
+    expect(s.chains.daisy).toBe(9)
+    // The tenth: the player picks which flower's bud it is.
+    s.plots[k(17)] = { ...sprout('gerbera', 1), bud: 'gerbera' }
+    expect(breedsNext(s, s.plots[k(17)]!)).toBe('blue-daisy')
+    expect(opened(k(17), 'gerbera')).toBe(1)
+    expect(s.chains.daisy).toBe(0)
+    s.ranks['step-daisy'] = 2
+    expect(chainOf(s, 'daisy')).toBe(5)
+  })
+  test("a scout's dance counts the bud more on its chain, and makes a new family likelier, never past certain", () => {
+    const s = begun()
+    s.ranks['step-daisy'] = 1
+    const p = s.plots[HOME]!
+    p.danced = 1
+    p.fill = 99
+    catchFrom(s, HOME, dice())
+    expect([p.bud, p.counts, p.danced]).toEqual(['common-daisy', DANCE[0], 0])
+    s.ranks.land = 1
+    openBud(s, HOME, [], dice())
+    expect(s.chains.daisy).toBe(DANCE[0])
+    s.ranks['cross-tulip'] = 1
+    expect(budsInto(s, 'common-daisy', 4)[0].chance).toBeCloseTo(0.32)
+    expect(budsInto(s, 'common-daisy', 40)[0].chance).toBeCloseTo(1)
+  })
+  test('a bud that brings another kind waits to be opened by hand', () => {
+    const s = begun()
+    s.ranks['step-daisy'] = 1
+    s.ranks['self-open'] = 2
+    s.chains.daisy = 9
+    s.plots[HOME]!.bud = 'common-daisy'
+    run(s, 60)
+    expect(s.plots[HOME]!.bud).toBe('common-daisy')
+    s.chains.daisy = 3
+    run(s, 60)
+    expect(s.chains.daisy).toBeGreaterThan(3)
   })
   test('a flower pulled up stays found, and can be planted again once', () => {
     const s = planted({ 8: 'common-daisy', 9: 'gerbera' })
@@ -280,7 +307,7 @@ describe('buds', () => {
       if (f.id !== 'daisy') s.ranks[`cross-${f.id}`] = 1
     }
     const met = new Set<SpeciesId>(['common-daisy'])
-    for (const id of met) for (const x of budsInto(s, id)) met.add(x.species)
+    for (const id of met) for (const x of [...budsInto(s, id).map((x) => x.species), nextKind(id)]) if (x) met.add(x)
     expect(met.size).toBe(SPECIES.length)
     // And there is room for all of them.
     s.ranks.land = 2
@@ -384,12 +411,22 @@ describe('pollen', () => {
     run(s, 20)
     expect(boostOf(s.plots[k(23)]!)).toBe(1)
   })
-  test("a scout's dance makes a new kind likelier, never past certain", () => {
+  test('wings speed up the gatherers only; pollinators stay longer on each flower with long visits', () => {
+    const flown = (ranks: Garden['ranks']) => {
+      const s = begun()
+      Object.assign(s.ranks, ranks, { pollinators: 1 })
+      step(s, 0.1, dice())
+      const b = s.pollinators[0]
+      Object.assign(b, { rest: 0, x: 0, y: 0, at: -1 })
+      const from = { x: b.x, y: b.y }
+      step(s, 0.1, dice())
+      return Math.hypot(b.x - from.x, b.y - from.y)
+    }
+    expect(flown({ wings: 4 })).toBeCloseTo(flown({}))
     const s = begun()
-    s.ranks['step-daisy'] = 1
-    expect(budsInto(s, 'common-daisy', 4)[0].chance).toBeCloseTo(0.4)
-    s.ranks['step-daisy'] = 2
-    expect(budsInto(s, 'common-daisy', 4)[0].chance).toBeCloseTo(1)
+    expect(sitsFor(s)).toBe(10)
+    s.ranks['long-visit'] = 2
+    expect(sitsFor(s)).toBe(20)
   })
   test('scouts fly off, come back, and dance over a flower that can bud into something new', () => {
     const s = planted({ 23: 'common-daisy', 25: 'red-tulip' })

@@ -12,7 +12,7 @@ export type SkillId =
   | 'gatherers' | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'species'
   | 'queen' | 'brood' | 'royal-scent' | 'royal-jelly'
   | 'scouts' | 'scout-trips' | 'scout-dance' | 'long-dance' | 'scout-gold'
-  | 'pollinators' | 'dust' | 'deep-drink' | 'shared-bloom'
+  | 'pollinators' | 'dust' | 'deep-drink' | 'shared-bloom' | 'long-visit'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'golden-scent' | 'pure-gold' | 'swift-scent' | 'gusts' | 'burst-scent' | 'big-bursts' | 'shimmer' | 'long-shimmer'
   | 'eager-buds' | 'bud-burst' | 'self-open' | StepId | CrossId
   | 'warm-hive' | 'warmer' | 'warm-reach' | 'hive-pull' | 'pull-strength' | 'rumble' | 'rumble-worth' | 'rumble-reach'
@@ -45,6 +45,8 @@ export const WIDE_SWEEP = [0, 0.3, 0.45, 0.6, 0.8]
 /** What a flower gives while a pollinator sits on it, and the seconds that lasts once the bee is gone. */
 export const DRINK = [2, 2.5, 3, 3.5, 4, 5]
 export const DUST = [0, 4, 8, 14, 20]
+/** How many seconds a pollinator stays on each flower. */
+export const VISIT = [10, 15, 20]
 /** The share of a bee's boost that the flowers round it get: those right beside it at first, then all eight. */
 export const SHARED = [0, 0.5, 0.5, 0.75, 1]
 /** The bees the queen can raise. */
@@ -59,7 +61,7 @@ export const JELLY = [0, 0.1, 0.2, 0.35]
 export const ROYAL = 3
 /** Seconds a scout is away in the meadow; how much its dance raises the chance of a new kind; for how many buds; and the golden puffs it brings back. */
 export const TRIP = [60, 45, 32, 22]
-export const DANCE = [2, 2.5, 3, 4]
+export const DANCE = [2, 3, 3, 4]
 export const DANCE_BUDS = [1, 2, 3]
 export const FINDS = [0, 2, 4, 7]
 /** Seconds between two puffs of wild pollen (more often while there is no other), and of a flower. */
@@ -79,7 +81,8 @@ export const SHIMMER_SECONDS = [10, 15, 20]
 /** How many puffs a bud takes, against none learned. */
 export const budTimes = (n: number) => 0.9 ** n
 /** How many of a family's buds open as the next kind of it: none before it is learned. */
-export const STEP = [0, 0.1, 0.2, 0.3, 0.4, 0.5]
+/** Every how many buds of a family open as the next kind of it, by rank (none at 0). */
+export const CHAIN = [0, 10, 9, 7, 5, 4]
 /** How many buds of one family open as the first flower of the family after. */
 export const CROSS = [0, 0.08, 0.13, 0.2]
 /** Puffs of its flower's pollen that fly when a bud opens. */
@@ -150,10 +153,10 @@ export const SKILLS: Skill[] = [
   { id: 'buds', section: 'flowers', names: ['Buds'], effect: () => 'Pollen caught from a flower swells its bud. A full bud opens into another flower', prices: [8] },
   { id: 'eager-buds', section: 'flowers', names: ['Eager buds', 'Plump buds', 'Hungry buds'], levels: [2, 5, 9], effect: (n) => `Buds take ${percent(1 - budTimes(n))} less pollen`, prices: ladder(9, 60, 1e14) },
   { id: 'bud-burst', section: 'flowers', names: ['Popping buds', 'Bursting buds'], levels: [2, 5], effect: (n) => `A bud opens with ${BUD_POP[n]} puffs of pollen`, prices: ladder(5, 500, 1e14) },
-  { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun'], levels: [2, 5], effect: (n) => `Buds open by themselves after ${SELF_OPEN[n]}s, but a new flower's waits for you`, prices: ladder(5, 3e3, 1e15) },
+  { id: 'self-open', section: 'flowers', names: ['Morning sun', 'Midday sun'], levels: [2, 5], effect: (n) => `Buds open by themselves after ${SELF_OPEN[n]}s, but one that brings another kind waits for you`, prices: ladder(5, 3e3, 1e15) },
   ...FAMILIES.map((f, k): Skill => ({
     id: `step-${f.id}`, section: 'flowers', names: STEP_NAMES[f.id], levels: [1, 4], family: f.id,
-    effect: (n) => `${percent(STEP[n])} of ${f.id} buds open as the next kind of ${f.id}`,
+    effect: (n) => `Every ${CHAIN[n]}th ${f.id} bud opens as the next kind of ${f.id}`,
     prices: ladder(5, ROAD_FIRST[k] * (k ? 2 : 1), k ? ROAD_FIRST[k] * 1e7 : 1e9),
   })),
   ...FAMILIES.slice(1).map((f, k): Skill => ({
@@ -183,7 +186,7 @@ export const SKILLS: Skill[] = [
     id: 'baskets', section: 'bees', names: ['Pollen baskets', 'Woven baskets', 'Deep baskets', 'Wax baskets', 'Golden baskets'], levels: [2, 4, 8, 10, 13],
     effect: (n) => `${basketOf(n)} puffs a trip`, prices: [...ladder(8, 160, 1e9), ...ladder(5, 8e9, 1e17)],
   },
-  { id: 'wings', section: 'bees', names: ['Quick wings', 'Strong wings', 'Swift wings', 'Storm wings'], levels: [2, 4, 6, 8], effect: (n) => `Bees fly ×${formatTimes(wingSpeed(n))} as fast`, prices: ladder(8, 250, 1e12) },
+  { id: 'wings', section: 'bees', names: ['Quick wings', 'Strong wings', 'Swift wings', 'Storm wings'], levels: [2, 4, 6, 8], effect: (n) => `Gatherers fly ×${formatTimes(wingSpeed(n))} as fast`, prices: ladder(8, 250, 1e12) },
   { id: 'rest', section: 'bees', names: ['Quick rest'], levels: [2], effect: (n) => `Bees rest ${REST[n]}s between trips`, prices: ladder(3, 500, 1e8) },
   { id: 'wide-sweep', section: 'bees', names: ['Wide sweep'], levels: [3], effect: (n) => `Bees sweep up all pollen within ${WIDE_SWEEP[n]} patches`, prices: ladder(4, 5e3, 1e14) },
   { id: 'species', section: 'bees', names: BEES.slice(1).map((b) => BEE_NAMES[b]), effect: (n) => `All your bees become ${BEE_NAMES[BEES[n]].toLowerCase()}: all pollen ×${2 ** n}`, prices: ladder(4, 2e4, 1e15) },
@@ -191,20 +194,21 @@ export const SKILLS: Skill[] = [
     id: 'pollinators', section: 'bees', names: ['Pollinator', 'Pollinator duo', 'Pollinator band', 'Pollinator swarm'], levels: [1, 2, 4, 8],
     effect: (n) => `${n === 1 ? '1 bee flies' : `${n} bees fly`} from flower to flower. The one it sits on gives ×${DRINK[0]}`, prices: ladder(8, 300, 1e15),
   },
+  { id: 'long-visit', section: 'bees', names: ['Long visits', 'Lazy afternoons'], effect: (n) => `Pollinators stay ${VISIT[n]}s on each flower`, prices: ladder(2, 6e7, 5e11) },
   { id: 'dust', section: 'bees', names: ['Pollen dust'], levels: [3], effect: (n) => `A flower's boost lasts ${DUST[n]}s after its pollinator leaves`, prices: ladder(4, 900, 1e12) },
   { id: 'deep-drink', section: 'bees', names: ['Deep drink', 'Nectar feast'], levels: [2, 5], effect: (n) => `The flower a pollinator sits on gives ×${formatTimes(DRINK[n])}`, prices: ladder(5, 2.5e3, 1e15) },
   { id: 'shared-bloom', section: 'bees', names: ['Shared bloom', 'Shared garden'], levels: [1, 4], effect: (n) => `The ${n === 1 ? '4 flowers beside' : '8 flowers round'} a pollinator's get ${percent(SHARED[n])} of its boost`, prices: ladder(4, 1e4, 1e15) },
   {
     id: 'scouts', section: 'bees', names: ['Scout', 'Scout pair', 'Scout troop'], prices: ladder(3, 1e4, 1e9), family: 'tulip',
-    effect: (n) => `${n === 1 ? '1 scout flies' : `${n} scouts fly`} into the meadow and dances over a flower: its next bud is ×${DANCE[0]} as likely to be new`,
+    effect: (n) => `${n === 1 ? '1 scout flies' : `${n} scouts fly`} into the meadow and dances over a flower: its next bud counts ×${DANCE[0]} on its chain`,
   },
   { id: 'scout-trips', section: 'bees', names: ['Quick trips'], levels: [3], effect: (n) => `Scouts come back after ${TRIP[n]}s`, prices: ladder(3, 3e4, 1e11) },
-  { id: 'scout-dance', section: 'bees', names: ['Waggle dance', 'Wild dance'], levels: [1, 3], effect: (n) => `A dance makes a new kind ×${formatTimes(DANCE[n])} as likely`, prices: ladder(3, 1e5, 1e13) },
+  { id: 'scout-dance', section: 'bees', names: ['Waggle dance', 'Wild dance'], levels: [1, 3], effect: (n) => `A danced bud counts ×${DANCE[n]} on its chain, and a new family is ×${DANCE[n]} as likely`, prices: ladder(3, 1e5, 1e13) },
   { id: 'long-dance', section: 'bees', names: ['Long dance'], levels: [2], effect: (n) => `A dance counts for the next ${DANCE_BUDS[n]} buds`, prices: ladder(2, 3e5, 1e12) },
   { id: 'scout-gold', section: 'bees', names: ['Golden finds'], levels: [3], effect: (n) => `Scouts bring back ${FINDS[n]} puffs of golden pollen`, prices: ladder(3, 1e6, 1e14) },
   { id: 'queen', section: 'bees', names: ['The queen'], effect: () => `She lays an egg every ${EGG_EVERY}s, sooner for every kind in bloom. Up to ${BROOD[0]} bees hatch`, prices: [3e7] },
   { id: 'brood', section: 'bees', names: ['Larger brood', 'Great brood'], levels: [2, 4], effect: (n) => `Up to ${BROOD[n]} of her bees`, prices: ladder(4, 1e8, 1e16) },
-  { id: 'royal-scent', section: 'bees', names: ['Royal scent'], levels: [4], effect: (n) => `All bees fly ×${formatTimes(ROYAL_SCENT[n])} as fast`, prices: ladder(4, 3e8, 1e17) },
+  { id: 'royal-scent', section: 'bees', names: ['Royal scent'], levels: [4], effect: (n) => `Gatherers and scouts fly ×${formatTimes(ROYAL_SCENT[n])} as fast`, prices: ladder(4, 3e8, 1e17) },
   { id: 'royal-jelly', section: 'bees', names: ['Royal jelly'], levels: [3], effect: (n) => `${percent(JELLY[n])} of her eggs hatch a royal bee, worth ${ROYAL} of its kind`, prices: ladder(3, 1e9, 1e17) },
 
   // --- Wild pollen ---
@@ -306,6 +310,7 @@ const LAYOUT: [SkillId, string, Hex[], Hex[]?][] = [
   ['species', 'rest-1', [[-11, 4], [-11, 3], [-12, 3], [-12, 4]]],
   ['deep-drink', 'pollinators-1', [[-7, 5], [-7, 4]]],
   ['dust', 'deep-drink-1', [[-9, 7]]],
+  ['long-visit', 'dust-1', [[-11, 9], [-12, 10]]],
   ['scouts', 'pollinators-1', [[-7, 9], [-8, 10], [-9, 11]], [[-4, 5], [-4, 6]]],
   ['shared-bloom', 'deep-drink-1', [[-8, 8], [-9, 9]], [[-7, 7]]],
   ['scout-trips', 'scouts-1', [[-5, 9]]],
