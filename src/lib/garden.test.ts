@@ -213,6 +213,11 @@ describe('buds', () => {
     const s = budded({ 8: ['common-daisy', 'common-daisy'], 10: ['red-tulip', 'red-tulip'] })
     const free = s.plots.map((p, i) => (!p && isOpen(s, i) ? i : -1)).filter((i) => i >= 0)
     const far = free.at(-1)!
+    // Only once flowers bud.
+    const buds = s.ranks.buds
+    s.ranks.buds = 0
+    expect(wish(s, far, 'daisy')).toBe(false)
+    s.ranks.buds = buds || 1
     expect(wish(s, far, 'daisy')).toBe(true)
     expect(wish(s, HIVE, 'daisy')).toBe(false)
     // Another family's seed never lands there.

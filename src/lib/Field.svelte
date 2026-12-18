@@ -4,7 +4,7 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, brushes, handReach, driftAt, sow, sowNear, letGo, wish, wishOf, kindOf, takeMeadowSeed, burstSeed, DRIFT_SECONDS,
+    BEAM_SPEED, CHIME_GAP, DOOR, HIVE, queenAway, queenOf, SIDE, airEdges, beeKind, boostOf, budSize, isNewBud, isOpen, move, openBud, plantFirst, rank, ringOf, rowCol, swapTimes, ringAt, sunAt, sweep, brushes, handReach, driftAt, sow, sowNear, letGo, wish, wishOf, kindOf, canWish, takeMeadowSeed, burstSeed, DRIFT_SECONDS,
   } from './garden'
   import { POLLEN, beePaint, budPaint, faded, flowerPaint, iconPaint, pollinatorPaint, puffPaint, scoutPaint } from './paint'
   import { chime, ring } from './sound.svelte'
@@ -217,7 +217,7 @@
     }
     const caught = catchAt(x, y)
     // A free patch, clicked without catching anything: choose the flower it keeps for.
-    if (at >= 0 && at !== HIVE && !game.plots[at] && isOpen(game, at) && !caught.length && wishKinds().length) {
+    if (at >= 0 && at !== HIVE && !game.plots[at] && isOpen(game, at) && !caught.length && canWish(game) && wishKinds().length) {
       ui.wishing = at
       ui.selected = -1
       chime('open')

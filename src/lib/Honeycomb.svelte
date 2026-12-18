@@ -292,7 +292,7 @@
       <button
         class="cell {how}"
         style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px; --saved: {saved ?? 0}%"
-        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? 'Learned' : `${formatNumber(c.price)} pollen`}"
+        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? `Learned for ${formatNumber(c.price)} pollen` : `${formatNumber(c.price)} pollen`}"
         aria-disabled={how !== 'ready'}
         onmouseenter={() => (hovered = c.id)}
         onmouseleave={() => hovered === c.id && (hovered = null)}
@@ -316,7 +316,7 @@
       >
         <div class="head">
           <b>{c.name}</b>
-          {#if how !== 'learned'}<span class="price" class:short={how !== 'ready'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(c.price)}</span>{/if}
+          <span class="price" class:short={how !== 'ready' && how !== 'learned'} class:paid={how === 'learned'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(c.price)}</span>
         </div>
         <p>{cellEffect(c)}</p>
       </div>
@@ -512,6 +512,12 @@
   }
   .card .price.short {
     color: var(--muted);
+  }
+  /* Already paid: still there to read, but quiet. */
+  .card .price.paid {
+    color: var(--muted);
+    opacity: 0.55;
+    filter: grayscale(1);
   }
   .card p {
     margin: var(--p) 0 0;

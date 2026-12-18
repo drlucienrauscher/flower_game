@@ -384,9 +384,11 @@ export const kindOf = (s: Garden, f: FamilyId): SpeciesId => speciesIn(f)[Math.m
 
 /** The family a free patch is kept for, if any. */
 export const wishOf = (s: Garden, at: number): FamilyId | undefined => (s.plots[at] || !isOpen(s, at) ? undefined : s.wishes[at])
+/** Whether free patches can be kept for a family yet: only once flowers bud. */
+export const canWish = (s: Garden) => rank(s, 'buds') > 0
 /** Keep a free patch for a family's next flower, or free it again. */
 export function wish(s: Garden, at: number, family: FamilyId | null): boolean {
-  if (s.plots[at] || !isOpen(s, at) || at === HIVE) return false
+  if (s.plots[at] || !isOpen(s, at) || at === HIVE || (family && !canWish(s))) return false
   if (family) s.wishes[at] = family
   else delete s.wishes[at]
   return true
