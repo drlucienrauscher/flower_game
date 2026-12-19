@@ -7,10 +7,10 @@
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { formatTimes } from './format'
-  import { goldTimes, rank, valueOf } from './garden'
+  import { goldTimes, rank, silverTimes, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import {
-    BLOOM_FAR, BLOOM_INTO, BURST_BITS, COLOURS, COLOUR_TIMES, COMET_FLIES, COMET_MANY, SHIMMER_SECONDS, SHIMMER_TIMES, SPARK_JUMPS, SILVER_TIMES, WAVE_LIFTS, WAVE_WIDE,
+    BLOOM_FAR, BLOOM_INTO, BURST_BITS, COLOURS, COLOUR_TIMES, COMET_FLIES, COMET_MANY, SHIMMER_SECONDS, SHIMMER_TIMES, SPARK_JUMPS, WAVE_LIFTS, WAVE_WIDE,
   } from './skills'
   import { FAMILIES, POWER_KIND, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { game, view } from './store.svelte'
@@ -29,7 +29,7 @@
   const worthOf = (id: PollenId): string | undefined =>
     id === 'yellow' ? '×1'
       : (COLOURS as readonly string[]).includes(id) ? `×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}`
-      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${SILVER_TIMES}` : undefined
+      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${silverTimes(game)}` : undefined
   /** What becomes of it, in a sentence or two, as the hive's upgrades stand. */
   const doesOf = (id: PollenId): string => {
     const [jumps, wide, long] = [SPARK_JUMPS[rank(game, 'spark-chain')], rank(game, 'wide-wave'), rank(game, 'long-comet')]
@@ -142,7 +142,7 @@
           {@const s = species(picked)}
           <strong>{s.name} <RarityBadge rarity={rarityOf(s.id)} /></strong>
           <dl class="stats">
-            <div title="Pollen it gives, against a Common Daisy"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />×{formatTimes(valueOf(s.id))}</dd></div>
+            <div title="Pollen it gives, against a Common Daisy"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />×{formatTimes(valueOf(game, s.id))}</dd></div>
           </dl>
           <em>{s.lore}</em>
         {:else}

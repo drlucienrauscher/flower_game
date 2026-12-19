@@ -1,7 +1,7 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, grow, isOpen, learn, newGarden, newWeather, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
-import { ROLES, cellsOf, levelOf, type Role } from './skills'
+import { SIDE, beAway, isOpen, learn, newGarden, newWeather, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { ALL_GREATS, cellsOf, levelOf } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
 import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
 import { POLLEN_KINDS, type PollenId } from './pollen'
@@ -98,6 +98,12 @@ export function load(text: string | null): Garden | null {
   // Spring and butterflies on their way are not kept either.
   ;[s.waves, s.comets, s.clocks] = [[], [], []]
   s.scouts ??= []
+  s.orchids ??= []
+  s.masons ??= []
+  s.emeralds ??= []
+  // Calls and the night's game are not kept.
+  for (const gone of ['call', 'night']) delete (s as unknown as Record<string, unknown>)[gone]
+  for (const bees of [s.scouts, s.orchids, s.masons]) for (const b of bees) if (b.doing === 'call') b.doing = 'wait'
   s.powers ??= {}
   s.chimes = []
   // The codex once kept pollen by the family it came from; now all of that is plain yellow.
@@ -145,6 +151,14 @@ export function load(text: string | null): Garden | null {
       if (best > 0) old[`kind-${f.id}`] = best
     }
   }
+  // The queen was once a cell like any other, and an Eternal queen the last; now she comes home last of all, to a garden with everything.
+  if (!s.fixes.includes('bee-tree')) {
+    if (!old.eternal) {
+      delete old.queen
+      delete s.queen
+    } else for (const id of [...ALL_GREATS, 'queen' as const]) old[id] ||= 1
+    s.fixes.push('bee-tree')
+  }
   s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.names.length)]] : []))))
   // Flowers once released pollen and had buds with nothing learned.
   if (before) Object.assign(s.ranks, { pollen: 1, buds: 1 })
@@ -164,9 +178,9 @@ export function load(text: string | null): Garden | null {
  */
 function withoutCells(s: Garden) {
   const ranks = s.ranks as Record<string, number>
-  const old = s.queen as unknown as { cells?: (Role | null)[]; nuptialRest?: number } | undefined
+  const old = s.queen as unknown as { cells?: (string | null)[]; royalRest?: number } | undefined
   if (old?.cells) {
-    for (const role of ROLES) {
+    for (const role of ['gatherers', 'pollinators', 'scouts'] as const) {
       const want = old.cells.filter((r) => r === role).length
       const all = cellsOf(role)
       let n = 0
@@ -176,7 +190,7 @@ function withoutCells(s: Garden) {
     }
     for (const gone of ['queen', 'comb', 'long-life', 'busy-queen', 'nuptial', 'royal-flight']) delete ranks[gone]
     delete s.queen
-  } else if (s.queen && old?.nuptialRest === undefined) s.queen = { nuptialRest: 0, royalRest: 0 }
+  } else if (s.queen) s.queen = { royalRest: old?.royalRest ?? 0 }
   for (const bees of [s.bees, s.pollinators, s.scouts] as object[][]) for (const b of bees) {
     delete (b as { life?: number }).life
     delete (b as { cell?: number }).cell
@@ -185,6 +199,8 @@ function withoutCells(s: Garden) {
 
 function loadOrNew(): Garden {
   const text = localStorage.getItem(SAVE_KEY)
+  // A garden from before the bee tree is kept as it was beside the new one.
+  if (text && !text.includes('"bee-tree"') && !localStorage.getItem(`${SAVE_KEY}-before-bee-tree`)) localStorage.setItem(`${SAVE_KEY}-before-bee-tree`, text)
   try {
     return load(text) ?? (NAMED ? showcase(NAMED) : null) ?? newGarden()
   } catch {
@@ -220,9 +236,9 @@ export function learnCell(id: string) {
   refresh()
 }
 
-/** Send the queen on one of her flights. */
-export function flyQueen(kind: 'nuptial' | 'royal') {
-  if (sendQueen(game, kind, news)) refresh()
+/** Send the queen over the whole meadow. */
+export function flyQueen() {
+  if (sendQueen(game, news)) refresh()
 }
 
 export function dismissDiscovery() {

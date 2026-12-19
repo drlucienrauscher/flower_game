@@ -1,9 +1,9 @@
 // A pixel icon for each cell of the honeycomb, every one its own. New bees shows the bee of its cell, and a family's cells
 // its flowers (see Honeycomb.svelte).
-import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
+import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
 import { PUFF_HUES } from './paint'
 import { createGrid, sprite, stamp, type PixelGrid } from './pixel'
-import { RING_OUT, CELLS, type BeeId, type Cell, type PlainSkillId } from './skills'
+import { RING_OUT, CELLS, type BeeId, type PlainSkillId } from './skills'
 
 const INK = '#2b1d14'
 
@@ -437,7 +437,9 @@ const BEE_COLOURS: Record<BeeId, Record<string, string>> = {
   bumblebee: { y: '#f6c430', k: INK, r: '#f08a3c' },
   'mason-bee': { y: '#8ab0e0', k: '#22385a', r: '#3a5a8a' },
   'carpenter-bee': { y: '#8a7ab0', k: '#1a1424', r: '#2a2238' },
-  'orchid-bee': { y: '#2aa86a', k: '#0e2a18', r: '#e8c040' },
+  'orchid-bee': { y: '#c060e0', k: '#2a0e34', r: '#f0b828' },
+  'emerald-bee': { y: '#2ad07a', k: '#0a2a1c', r: '#ffd84a' },
+  'night-bee': { y: '#9a7cff', k: '#1a1238', r: '#ffe680' },
 }
 const BLOSSOM = art(['.p.p.', 'ppYpp', '.p.p.', '..g..', '..g..'], { p: '#e86a98', Y: '#ffe070', g: '#4a9a3a' })
 const LOOPS = (w: number) => art(Array.from({ length: 3 }, (_, y) => Array.from({ length: w }, (_, x) => ((x + (y === 1 ? 2 : 0)) % 4 === 1 ? 'o' : '.')).join('')), { o: '#f08a3c' })
@@ -570,34 +572,60 @@ function forkIcon(forks: number) {
   return art(rows.map((r) => r.join('')), { W: '#fff6dc', p: '#ff70c8', s: '#ffe070' })
 }
 
-/** The cells of the bees that fly, drawn as the kind of bee the hive keeps: alone, then in groups. */
-function beeGroups(kind: BeeId) {
-  const c = { ...BEE_COLOURS[kind], w: '#eef8ff' }
-  const mini = art(['.ww.', 'kyrk', '.yk.'], c)
-  const tiny = art(['.w.', 'ryk'], c)
-  return {
-    gatherers: [
-      GATHERER_SPRITES[kind].full,
-      group(11, 8, at(mini, [[1, 1], [6, 4]])),
-      group(11, 8, at(mini, [[0, 4], [4, 0], [7, 4]])),
-      group(12, 9, at(mini, [[0, 0], [8, 0], [4, 3], [0, 6], [8, 6]])),
-      group(11, 9, at(tiny, [[0, 0], [4, 0], [8, 0], [2, 3], [6, 3], [0, 6], [4, 6], [8, 6]])),
-      group(13, 11, at(tiny, [[2, 0], [6, 0], [10, 0], [0, 2], [4, 2], [8, 2], [2, 4], [6, 4], [10, 4], [0, 6], [4, 6], [8, 6], [2, 8], [6, 8]])),
-    ],
-    pollinators: [
-      BEE_SPRITES[kind],
-      group(11, 9, [[BLOSSOM, 3, 3], ...at(mini, [[0, 0], [7, 1]])]),
-      group(13, 10, [[BLOSSOM, 4, 3], ...at(mini, [[0, 0], [9, 0], [0, 6], [9, 6]])]),
-      group(13, 11, [[BLOSSOM, 4, 3], ...at(tiny, [[1, 0], [5, 0], [9, 0], [0, 4], [10, 4], [1, 8], [5, 9], [9, 8]])]),
-    ],
-    scouts: [
-      SCOUT_SPRITES[kind],
-      group(12, 8, [[LOOPS(12), 0, 5], ...at(mini, [[1, 0], [7, 1]])]),
-      group(13, 9, [[LOOPS(13), 0, 6], ...at(mini, [[0, 0], [5, 2], [9, 0]])]),
-    ],
+/** A bee of each kind, small and smaller, for groups of them. */
+const beeColours = (kind: BeeId) => ({ ...BEE_COLOURS[kind], w: '#eef8ff' })
+const mini = (kind: BeeId) => art(['.ww.', 'kyrk', '.yk.'], beeColours(kind))
+const tiny = (kind: BeeId) => art(['.w.', 'ryk'], beeColours(kind))
+/** Two or three bees of a kind, full size, one behind the other. */
+const flock = (kind: BeeId, many: number) => many > 2 ? group(22, 23, [[BEE_SPRITES[kind], 7, 0], [BEE_SPRITES[kind], 0, 6], [BEE_SPRITES[kind], 7, 12]]) : group(21, 18, [[BEE_SPRITES[kind], 6, 0], [BEE_SPRITES[kind], 0, 7]])
+
+/** A puff of plain pollen in a colour, as in the garden. */
+const PUFF = (hue: number) => art(['.bb..', 'bWbbe', 'bbbbe', '.eee.'], { e: PUFF_HUES[hue][0], b: PUFF_HUES[hue][1], W: '#fffbe0' })
+const ARROW = art(['..a..', '.aaa.', 'aaaaa', '..a..', '..a..'], { a: '#3a9a4a' })
+/** Light round something in the middle: so many pixels out, dashed. */
+const halo = (size: number, rings: number[], color: string) => {
+  const g = createGrid(size, size)
+  const c = (size - 1) / 2
+  for (const far of rings) for (let k = 0; k < far * 8; k++) {
+    const a = (k / (far * 8)) * Math.PI * 2
+    if (k % 4 !== 3) g[Math.round(c + Math.sin(a) * far)][Math.round(c + Math.cos(a) * far)] = color
   }
+  return g
 }
-const BEE_GROUPS = new Map<BeeId, ReturnType<typeof beeGroups>>()
+/** Something in the middle of a halo. */
+const inHalo = (p: PixelGrid, size: number, rings: number[], color: string) => group(size, size, [[halo(size, rings, color), 0, 0], [p, Math.floor((size - p[0].length) / 2), Math.floor((size - p.length) / 2)]])
+const GEM = (c: [string, string, string]) => art(['.kkkkk.', 'kWlllmk', 'klWlmmk', '.klmmk.', '..kmk..', '...k...'], { k: INK, W: '#ffffff', l: c[0], m: c[1], s: c[2] })
+const [GREEN_GEM, RED_GEM, BLUE_GEM] = [GEM(['#7affb0', '#1cb868', '']), GEM(['#ff9aa0', '#d8304a', '']), GEM(['#9ad8ff', '#2a7ae0', ''])]
+/** A drop of scent, in the colours of orchids. */
+const DROP = art(['..k..', '.kPk.', '.kPk.', 'kPWpk', 'kPppk', 'kpppk', '.kkk.'], { k: '#5a1a5a', P: '#ffb0f0', p: '#d860c8', W: '#ffffff' })
+const FEELER = (n: number) => art(['e.......e', '.e.....e.', '..e...e..', '..e...e..', '...e.e...'].map((x) => x), { e: n > 1 ? '#f0b828' : '#2a0e34' })
+/** A patch of puffs on a bee's belly. */
+const BELLY = (n: number) => group(16, 15, [[BEE_SPRITES['mason-bee'], 1, 0], ...at(PUFF(0), n > 1 ? [[0, 10], [5, 11], [10, 10], [3, 8], [8, 8]] : [[3, 9], [8, 9]])])
+const MOON = (phase: number) => art(Array.from({ length: 13 }, (_, y) => Array.from({ length: 13 }, (_, x) => {
+  const d = Math.hypot(x - 6, y - 6)
+  if (d > 6.3) return '.'
+  if (phase < 3 && Math.hypot(x - 6 - (phase === 1 ? 3 : 6), y - 5) < 5.6) return '.'
+  return d > 5.4 ? 'e' : (x * 7 + y * 5) % 17 === 0 ? 's' : 'm'
+}).join('')), { m: '#fff6c8', e: '#d8c070', s: '#e0cc88' })
+const STARLET = art(['.s.', 'sWs', '.s.'], { s: '#b8a0ff', W: '#ffffff' })
+/** A pot of honey that shines like the moon. */
+const MOONPOT = art([
+  '..kkkkkkk..',
+  '.kmmmmmmmk.',
+  '..kkkkkkk..',
+  '.kpPpmpppk.',
+  'kpPppmmpppk',
+  'kpPpppmpppk',
+  'kppppppppdk',
+  'kdppppppddk',
+  '.kdddddddk.',
+  '..kkkkkkk..',
+], { k: '#1a1238', m: '#fff0a0', p: '#7a5cf0', P: '#c8b8ff', d: '#4a34b0' })
+const ZED = (c: string) => art(['zzzz', '..z.', '.z..', 'zzzz'], { z: c })
+/** Silver in a drop of quicksilver, or with the moon in it. */
+const SILVER = (moon: boolean) => moon
+  ? group(20, 18, [[MOON(1), 7, 0], [ICONS.silverPuff, 0, 18 - ICONS.silverPuff.length]])
+  : group(17, 15, [[ICONS.silverPuff, 0, 0], [art(['.kk.', 'kWsk', 'kssk', '.kk.'], { k: '#4a5a78', W: '#ffffff', s: '#b8c8e8' }), 12, 5], [art(['.kk.', 'kWsk', '.kk.'], { k: '#4a5a78', W: '#ffffff', s: '#b8c8e8' }), 9, 11]])
 
 const RAYS = { r: '#ff6a7a', o: '#ffa040', y: '#ffe060', g: '#5ad080', b: '#5ab0ff', p: '#b47aff', W: '#ffffff' }
 const PAINTS = { y: '#ffe680', o: '#ff9a3c', r: '#ff6470', v: '#c08cff', b: '#6cc4ff' }
@@ -617,7 +645,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'spread-bell': [1, 2, 3].map((n) => echoIcon(n)),
   'spread-orchid': [5, 8, 12].map((n) => walkIcon(n)),
   'sparks-orchid': [2, 4].map((n) => sparksIcon(n)),
-  'split-orchid': [1, 2, 3].map((n) => forkIcon(n)),
+  'split-orchid': [forkIcon(3)],
   buds: [OLD.buds],
   'eager-buds': [
     OLD['eager-buds'],
@@ -754,9 +782,74 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
 
   // Bees
-  gatherers: beeGroups('honeybee').gatherers,
-  pollinators: beeGroups('honeybee').pollinators,
-  scouts: beeGroups('honeybee').scouts,
+  gatherers: [
+    GATHERER_SPRITES.honeybee.full,
+    group(11, 8, at(mini('honeybee'), [[1, 1], [6, 4]])),
+    group(11, 8, at(mini('honeybee'), [[0, 4], [4, 0], [7, 4]])),
+    group(12, 9, at(mini('honeybee'), [[0, 0], [8, 0], [4, 3], [0, 6], [8, 6]])),
+    group(11, 9, at(tiny('honeybee'), [[0, 0], [4, 0], [8, 0], [2, 3], [6, 3], [0, 6], [4, 6], [8, 6]])),
+    group(13, 11, at(tiny('honeybee'), [[2, 0], [6, 0], [10, 0], [0, 2], [4, 2], [8, 2], [2, 4], [6, 4], [10, 4], [0, 6], [4, 6], [8, 6], [2, 8], [6, 8]])),
+  ],
+  waggle: [group(19, 14, [[LOOPS(19), 0, 0], [GATHERER_SPRITES.honeybee.empty, 3, 2], [LOOPS(19), 0, 11]])],
+  pollinators: [
+    BEE_SPRITES.bumblebee,
+    group(11, 9, [[BLOSSOM, 3, 3], ...at(mini('bumblebee'), [[0, 0], [7, 1]])]),
+    group(13, 10, [[BLOSSOM, 4, 3], ...at(mini('bumblebee'), [[0, 0], [9, 0], [0, 6], [9, 6]])]),
+    group(13, 11, [[BLOSSOM, 4, 3], ...at(tiny('bumblebee'), [[1, 0], [5, 0], [9, 0], [0, 4], [10, 4], [1, 8], [5, 9], [9, 8]])]),
+  ],
+  scouts: [BEE_SPRITES['carpenter-bee'], flock('carpenter-bee', 2), flock('carpenter-bee', 3)],
+  'scout-self': [group(19, 18, [[art([
+    'g.......g',
+    '.gg...gg.',
+    '...g.g...',
+    'kPPk.kPPk',
+    'kPppkpppk',
+    'kPpp.pppk',
+    'kpppppprk',
+    '.kkkkkkk.',
+  ], { k: '#5a1a3a', P: '#ffc0dc', p: '#f07aae', r: '#c84a80', g: '#5ac040' }), 5, 10], ...at(PUFF(0), [[7, 5], [1, 2], [13, 2], [7, 0]])])],
+  'orchid-bees': [BEE_SPRITES['orchid-bee'], flock('orchid-bee', 2), flock('orchid-bee', 3)],
+  'orchid-scent': [
+    inHalo(DROP, 15, [7], '#e88adc'),
+    group(19, 13, [[DROP, 1, 0], [DROP, 13, 0], [DROP, 7, 6]]),
+    group(23, 17, [[halo(17, [8], '#e88adc'), 3, 0], ...at(DROP, [[9, 0], [3, 5], [15, 5], [9, 10]])]),
+  ],
+  'orchid-quick': [group(15, 16, [[FEELER(1), 7, 0], [BEE_SPRITES['orchid-bee'], 0, 5]]), group(19, 17, [[FEELER(2), 9, 0], [BEE_SPRITES['orchid-bee'], 3, 5], [WAVE, 0, 14]])],
+  'orchid-self': [group(19, 18, [[art([
+    '..kkk...',
+    '..kgk...',
+    '.kkkkk..',
+    'kPWwwpk.',
+    'kPwwwpk.',
+    'kPpppdk.',
+    'kppppdk.',
+    '.kkkkk..',
+  ], { k: '#5a1a5a', g: '#f0b828', P: '#ffd0f8', W: '#ffffff', w: '#f8e0ff', p: '#d860c8', d: '#a03a98' }), 0, 9], [BLOSSOM, 13, 0], ...at(art(['d'], { d: '#e88adc' }), [[8, 8], [10, 6], [12, 7], [7, 5], [10, 9]]), [mini('orchid-bee'), 2, 2]])],
+  'emerald-bees': [BEE_SPRITES['emerald-bee'], flock('emerald-bee', 2), flock('emerald-bee', 3)],
+  'emerald-lift': [group(17, 10, [[PUFF(1), 0, 3], [ARROW, 6, 2], [PUFF(3), 12, 3]]), group(17, 16, [[PUFF(0), 0, 11], [ARROW, 6, 5], [PUFF(4), 12, 0], [STARLET, 13, 6]])],
+  'emerald-gems': [inHalo(GREEN_GEM, 13, [6], '#5cf0a0'), group(17, 15, [[GREEN_GEM, 0, 0], [PUFF(2), 11, 1], [PUFF(4), 1, 9], [RED_GEM, 9, 8]]), group(21, 17, [[ICONS.crown, 7, 0], [RED_GEM, 0, 6], [GREEN_GEM, 7, 10], [BLUE_GEM, 14, 6]])],
+  'emerald-wide': [inHalo(mini('emerald-bee'), 15, [7], '#2ad07a'), inHalo(BEE_SPRITES['emerald-bee'], 23, [8, 11], '#2ad07a')],
+  'mason-bees': [BEE_SPRITES['mason-bee'], flock('mason-bee', 2)],
+  'mason-load': [BELLY(1), BELLY(2)],
+  'mason-quick': [
+    group(17, 16, [[BEE_SPRITES['mason-bee'], 0, 0], [art(['.kkkk..', 'kWwwwk.', 'kwwwwk.', 'kwwwwk.', '.kkkkk.', '.....kk'], { k: INK, W: '#ffffff', w: '#b8e4ff' }), 9, 9]]),
+    art([
+      '....kkkkkkk....',
+      '..kkwwwwwwwkk..',
+      '.kwwwbbbbbwwwk.',
+      'kwwwbBkkkbbwwwk',
+      'kwwbBkkWkkbbwwk',
+      'kwwbbkkkkkbbwwk',
+      '.kwwbbkkkbbwwk.',
+      '..kkwwbbbwwkk..',
+      '....kkkkkkk....',
+    ], { k: '#141c2b', w: '#eef8ff', b: '#4a8ad8', B: '#9acaff', W: '#ffffff' }),
+  ],
+  'mason-self': [group(19, 19, [[BEE_SPRITES['mason-bee'], 2, 0], [PUFF(4), 1, 12], [PUFF(2), 13, 13], [ICONS.burstPuff, 5, 10]])],
+  'night-bees': [BEE_SPRITES['night-bee']],
+  'night-glow': [group(17, 13, [[MOON(1), 0, 0], [STARLET, 12, 2]]), group(18, 14, [[MOON(2), 0, 1], [STARLET, 13, 0], [STARLET, 15, 8]]), group(23, 23, [[halo(23, [8, 11], '#9a7cff'), 0, 0], [MOON(3), 5, 5]])],
+  'night-honey': [MOONPOT, group(21, 19, [[MOONPOT, 0, 9], [MOONPOT, 10, 9], [MOONPOT, 5, 0]])],
+  'night-calm': [group(19, 17, [[BEE_SPRITES['night-bee'], 0, 6], [ZED('#7a5cf0'), 12, 2]]), group(21, 20, [[BEE_SPRITES['night-bee'], 0, 9], [ZED('#7a5cf0'), 11, 6], [ZED('#b8a0ff'), 16, 0], [STARLET, 1, 1]])],
   baskets: [
     OLD.baskets,
     OLD['big-baskets'],
@@ -906,11 +999,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
   'scout-gold': [OLD['scout-gold']],
   queen: [OLD.queen],
-  nuptial: [9, 12].map((w) => group(13, 9, [[ICONS.crown, 0, 0], [LOOPS(w), 13 - w, 5]])),
-  'royal-flight': [1, 2].map((n) => group(13, 10, [[ICONS.crown, 3, 0], ...at(WAVE, Array.from({ length: n }, (_, k) => [0, 5 + k * 3]))])),
-  eternal: [group(16, 17, [[ICONS.queen, 0, 0], [art(['.GGG..GGG.', 'G...GG...G', '.GGG..GGG.'], { G: '#ffd02a' }), 3, 14]])],
-
-  // Wild pollen
+  // Nature
   'sweet-scent': [
     OLD['sweet-scent'],
     SCENT({ a: '#f0b020', b: '#fff2a0' }),
@@ -990,6 +1079,30 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     ], { w: '#dfe8f0', k: '#7fa8c0', y: '#f6b820' }),
   ],
   // A cloud, raining harder at each rank.
+  quicksilver: [SILVER(false), SILVER(true)],
+  petrichor: [art([
+    '..b.....b....b.',
+    '..b..b..b....b.',
+    '.....b.....b...',
+    '.b.........b...',
+    '.b.....pp....b.',
+    '.....pPpp....b.',
+    '....kPpppk.....',
+    '..b.kpppgk..b..',
+    '..b..kggk...b..',
+    '......g........',
+    '.ww...g...ww...',
+    'w..w.kkk.w..w..',
+    '...kkdDdkk..ww.',
+    '.kkdDdddDdkk...',
+    'kdddddDdddddk..',
+    '.kkkkkkkkkkk...',
+  ], { b: '#5aa8f0', p: '#f07aae', P: '#ffd0e4', k: INK, g: '#4aa83a', d: '#4a2e1c', D: '#7a5030', w: '#c8dce8' })],
+  'wild-garden': [1, 2].map((n) => {
+    const bloom = (c: string) => art(['.p.', 'pYp', '.p.', '.g.', '.g.', 'gg.'], { p: c, Y: '#fff2a0', g: '#3f8f34' })
+    const all = ['#f06a8a', '#ffffff', '#8a6af0', '#ffb030', '#5aa8f0', '#f08ad8', '#e84a4a']
+    return n < 2 ? group(15, 11, [[bloom(all[0]), 0, 4], [bloom(all[2]), 4, 1], [bloom(all[3]), 8, 5], [bloom(all[4]), 12, 2], [PUFF(3), 7, 0]]) : group(21, 18, [...all.map((c, k): [PixelGrid, number, number] => [bloom(c), k * 3, 8 + ((k * 5) % 4)]), [ICONS.bloomPuff, 5, 0]])
+  }),
   rain: [
     art([
       '...kkk.....',
@@ -1351,13 +1464,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
 }
 
-/** The icon of each cell with one of its own; New bees shows its bee and a family's cells their flowers. */
+/** The icon of each cell with one of its own; a family's cells show their flowers. */
 export const CELL_ICONS: Record<string, PixelGrid> = Object.fromEntries(
   CELLS.flatMap((c) => (c.skill in ICONS_OF ? [[c.id, ICONS_OF[c.skill as PlainSkillId][c.n - 1]]] : [])),
 )
-/** A cell's icon as the garden stands: the bees that fly show as the kind of bee the hive keeps. */
-export function cellIcon(c: Cell, kind: BeeId): PixelGrid | undefined {
-  if (c.skill !== 'gatherers' && c.skill !== 'pollinators' && c.skill !== 'scouts') return CELL_ICONS[c.id]
-  if (!BEE_GROUPS.has(kind)) BEE_GROUPS.set(kind, beeGroups(kind))
-  return BEE_GROUPS.get(kind)![c.skill][c.n - 1]
-}

@@ -139,6 +139,23 @@ function dark(): Garden {
   return s
 }
 
+/** The bees that call, and the emerald bees, opened with ?garden=callers; and the night bees' game with ?garden=night, a shimmer every few seconds. */
+function callers(): Garden {
+  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 2, scouts: 2, 'scout-trips': 2, 'orchid-bees': 2, 'orchid-scent': 2, 'orchid-quick': 2, 'mason-bees': 1, 'mason-quick': 2, 'emerald-bees': 2, 'emerald-gems': 2 })
+  s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
+  for (const f of FAMILIES) s.powers[f.id] = -1e12
+  s.gaps = { spark: 1e9, bloom: 1e9, wave: 1e9, comet: 1e9 }
+  return s
+}
+function night(): Garden {
+  const s = woven({ pollen: 1, land: 2, colours: 4, shimmer: 1, 'night-bees': 1, 'night-glow': 1, gatherers: 3 })
+  s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
+  for (const f of FAMILIES) s.powers[f.id] = -1e12
+  s.weather!.soon = true
+  s.nextShimmer = 2
+  return s
+}
+
 /** A showcase garden for a family's power, the garden at its end, a garden for the weather, or none. */
 export function showcase(name: string): Garden | null {
   if (name === 'endgame') return endgame()
@@ -146,6 +163,8 @@ export function showcase(name: string): Garden | null {
   if (name === 'spark') return spark()
   if (name === 'bells') return bells()
   if (name === 'dark') return dark()
+  if (name === 'callers') return callers()
+  if (name === 'night') return night()
   if (name in SHOWS) return pollen(SHOWS[name as keyof typeof SHOWS])
   if (WEATHER[name]) return weather(name)
   const shown = FAMILIES.find((f) => f.id === name)?.id

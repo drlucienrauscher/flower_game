@@ -131,7 +131,16 @@ const SOUNDS = {
   pull: () => run([523.3, 349.2], 0.08, 0.045),
   /** A seed blows in from the meadow: high and airy. */
   seed: () => run([1568, 2093, 1760], 0.09, 0.02, 0.5, 'sine'),
-  /** A scout's gift taken: a sparkling run. */
+  /** A bee calls: two soft notes, like a question. */
+  call: () => run([659.3, 880], 0.11, 0.035, 0.35, 'sine'),
+  /** The queen comes home: a fanfare over a long warm chord. */
+  crowned: () => {
+    for (const pitch of [261.6, 392, 523.3, 659.3]) note(pitch, context!.currentTime, 4, 0.02, 'sine')
+    run([523.3, 659.3, 784, 1046.5, 784, 1046.5, 1318.5, 1568], 0.14, 0.05, 0.7)
+  },
+  /** A night bee gets away: a small sigh. */
+  dawn: () => run([784, 587.3, 440], 0.12, 0.03, 0.5, 'sine'),
+  /** A bee's present is taken: a sparkling run. */
   gift: () => run([784, 1046.5, 1318.5, 1568, 2093], 0.05, 0.04, 0.3, 'sine'),
   /** The garden shimmers: a glittering slide up. */
   shimmer: () => run([659.3, 784, 987.8, 1174.7, 1318.5, 1568, 1975.5], 0.04, 0.03, 0.5, 'sine'),
@@ -237,6 +246,15 @@ export function leapNote(k: number) {
   const c = audio()
   noise(c.currentTime, 0.05, 0.05, 'highpass', 3000, 6000, 0.005)
   for (const [times, loud] of [[1, 0.03], [2, 0.008]]) note(hz(lastRoot + 5 + k) * times, c.currentTime, 0.35 / times, loud, 'triangle')
+}
+
+/** The k-th night bee of a shimmer is caught: the five-note scale, climbing on with every one. */
+export function nightNote(k: number) {
+  if (quiet()) return
+  const c = audio()
+  const steps = [0, 2, 4, 7, 9]
+  const pitch = 392 * 2 ** ((steps[k % 5] + 12 * Math.min(3, Math.floor(k / 5))) / 12)
+  for (const [times, loud] of [[1, 0.05], [2, 0.014], [3, 0.006]]) note(pitch * times, c.currentTime, 0.9 / times, loud, 'sine')
 }
 
 // --- The music ---

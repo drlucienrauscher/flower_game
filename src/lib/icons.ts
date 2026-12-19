@@ -1,6 +1,6 @@
 // Hand-drawn pixel icons and background tiles.
-import { BEES, type BeeId } from './skills'
-import { createGrid, sprite, stamp, toDataUri, type PixelGrid } from './pixel'
+import type { BeeId } from './skills'
+import { sprite, stamp, toDataUri, type PixelGrid } from './pixel'
 
 /** A grain of special pollen: the same round, spiky grain for each, in its own colours, with a sign of what it does in its heart. */
 function grain(colors: { o: string; b: string; B: string; d: string }, sign: string[], inks: Record<string, string>): PixelGrid {
@@ -283,20 +283,60 @@ export const ICONS: Record<string, PixelGrid> = {
     '..fOOOOOOOf...',
     '...O..O..O....',
   ], { O: '#0c0a10', f: '#2a2030', H: '#8a7ab0', F: '#b8a8e0', q: '#2a2238', Y: '#1a1424', k: '#3a3048', K: '#5a4a70', e: '#eef8ff', s: '#2a2238', l: '#5a5a7a', d: '#9a9ab8', W: '#b8b8d0' }),
-  /** An orchid bee: shining metallic green. */
+  /** An orchid bee: shining violet with a tail of gold, its long tongue curled out ahead. */
   orchidBee: sprite([
+    '....ll..ll.....',
+    '...lwwllwwl....',
+    '...lwWllwWl....',
+    '..fOOOOOOOf....',
+    '.fOZHFHHHHOkk..',
+    'fOzzFggGggOkKk.',
+    'sOzzgGggggOkek.',
+    'fOzYgYggYgOkkks',
+    '.fOZYYYYYYOkk.s',
+    '..fOOOOOOOf..s.',
+    '...O..O..O.....',
+  ], { O: '#2a0e34', f: '#4a1e58', H: '#f0a0ff', F: '#ffe0ff', g: '#b04ad0', G: '#e08af4', Y: '#7a2a9a', z: '#f0b828', Z: '#fff080', k: '#3a1248', K: '#6a3a7c', e: '#fff0ff', s: '#e8b840', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  /** An emerald bee: head and back like cut emerald, its tail banded in yellow and black. */
+  emeraldBee: sprite([
     '....ll..ll....',
     '...lwwllwwl...',
     '...lwWllwWl...',
     '..fOOOOOOOf...',
-    '.fOHHFHHHZOkk.',
-    'fOHgFggGgzOkKk',
-    'sOgggGgggzOkek',
-    'fOYgYggYgzOkkk',
-    '.fOYYYYYYZOkk.',
+    '.fOybyFGFGOkk.',
+    'fOybybGFgGOgGk',
+    'sOybybgGFgOgek',
+    'fOYbYbgggGOggk',
+    '.fOYbYdddgOkk.',
     '..fOOOOOOOf...',
     '...O..O..O....',
-  ], { O: '#0e2a18', f: '#1e4a30', H: '#7ae0a8', F: '#c8ffd8', g: '#2aa86a', G: '#a8f0c0', Y: '#147a48', z: '#e8c040', Z: '#fff080', k: '#123a22', K: '#2a5a3a', e: '#eef8ff', s: '#2a5a3a', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  ], { O: '#0a2a1c', f: '#1c5a3c', F: '#d8ffe4', G: '#5cf0a0', g: '#1cb868', d: '#0e7a48', y: '#ffd84a', Y: '#d09a20', b: '#2a2414', k: '#0e4a2e', e: '#f4fff0', s: '#2a5a3a', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  /** A night bee: deep violet, its great eyes shining in the dark. */
+  nightBee: sprite([
+    '....ww..ww.....',
+    '...wWWwwWWw....',
+    '...wWlWWlWw....',
+    '..kkkkkkkkk....',
+    '.kpPkpPkpPkkk..',
+    'kpPkppkppkyyYk.',
+    'kppkppkppkyYyk.',
+    'kdpkdpkdpkkyykk',
+    '.kdkddkddkkkk..',
+    '..kkkkkkkkk....',
+    '...k..k..k.....',
+  ], { k: '#1a1238', p: '#7a5cf0', P: '#b8a0ff', d: '#4a34b0', l: '#c8b8ff', w: '#a898f0', W: '#f4f0ff', y: '#ffe680', Y: '#ffffff' }),
+  /** What a carpenter bee brings home: petals tied up with a blade of grass. */
+  present: sprite([
+    '..gg.gg..',
+    '...ggg...',
+    '.kkkgkkk.',
+    'kPPpgpPPk',
+    'kPppgpppk',
+    'kgggGgggk',
+    'kPppgpppk',
+    'kpppgpprk',
+    '.kkkkkkk.',
+  ], { k: '#5a1a3a', P: '#ffc0dc', p: '#f07aae', r: '#c84a80', g: '#5ac040', G: '#b8f080' }),
   // A straw skep on a wooden stand, 20x17: drawn at the same pixel size as bees and flowers.
   hive: sprite([
     '........oooo........',
@@ -392,65 +432,15 @@ export const BEE_SPRITES: Record<BeeId, PixelGrid> = {
   'mason-bee': ICONS.masonBee,
   'carpenter-bee': ICONS.carpenterBee,
   'orchid-bee': ICONS.orchidBee,
+  'emerald-bee': ICONS.emeraldBee,
+  'night-bee': ICONS.nightBee,
 }
 
-/** A gatherer of one species, its legs bare and with its sack of pollen. */
-const gathererOf = (body: string[], colours: Record<string, string>) => ({
-  empty: sprite([...body, '...O..O.....'], colours),
-  full: sprite([...body, '..OSZSSO....', '..OSSSXO....', '...OXXO.....'], { ...colours, S: '#f08a24', Z: '#ffe680', X: '#c0601a' }),
-})
-/** Gatherer bees by the species of the hive's bees: smaller than its worker bees, in the same colours. */
-export const GATHERER_SPRITES: Record<BeeId, { empty: PixelGrid; full: PixelGrid }> = {
+/** A night bee that gathers by day: smaller, like the honeybees beside it, its legs bare or with a sack of pollen. */
+const SMALL_NIGHT = ['...ww.ww....', '..wWWwWWw...', '..kkkkkkk...', '.kpPkpPkkk..', 'kpPkppkyyYk.', 'kppkppkyYyk.', '.kdkddkkyk..', '..kkkkkkk...']
+const NIGHT = { k: '#1a1238', p: '#7a5cf0', P: '#b8a0ff', d: '#4a34b0', w: '#a898f0', W: '#f4f0ff', y: '#ffe680', Y: '#ffffff', S: '#f08a24', Z: '#ffe680', X: '#c0601a' }
+/** The bees that gather, smaller than the rest. */
+export const GATHERER_SPRITES = {
   honeybee: { empty: ICONS.gatherer, full: ICONS.gathererFull },
-  'bumblebee': gathererOf([
-    '...ll.ll....',
-    '..lwwlwWl...',
-    '.ffOOOOOff..',
-    'fOQQBBHBOkk.',
-    'fOrQbbFbOkKk',
-    'fOrrbbybOkek',
-    '.fORbbYbOkk.',
-    '..fOOOOOf...',
-  ], { O: '#2b1d14', f: '#6a4a30', H: '#ffe98a', F: '#fff2b0', y: '#f6c430', Y: '#d9932a', b: '#2b1d14', B: '#4a3424', k: '#3a2a1e', K: '#6a5242', e: '#fffbe8', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4', Q: '#ffd0a0', r: '#f08a3c', R: '#c0602a' }),
-  'mason-bee': gathererOf([
-    '...ll.ll....',
-    '..lwwlwWl...',
-    '..fOOOOOf...',
-    '.fOHFHHHOkk.',
-    'fOHyFyyFOkKk',
-    'sOyyyFyyOkek',
-    '.fOYYYYYOkk.',
-    '..fOOOOOf...',
-  ], { O: '#141c2b', f: '#2a3448', H: '#8ab0e0', F: '#b8d4f4', y: '#3a5a8a', Y: '#22385a', k: '#1c2438', K: '#3a4a68', e: '#eef8ff', s: '#3a4a68', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
-  'carpenter-bee': gathererOf([
-    '..lll.lll...',
-    '..lddlddl...',
-    '..fOOOOOf...',
-    '.fOHHqqqOkk.',
-    'fOHqFqqqOkKk',
-    'sOqqqqqqOkek',
-    '.fOYYYYYOkk.',
-    '..fOOOOOf...',
-  ], { O: '#0c0a10', f: '#2a2030', H: '#8a7ab0', F: '#b8a8e0', q: '#2a2238', Y: '#1a1424', k: '#3a3048', K: '#5a4a70', e: '#eef8ff', s: '#2a2238', l: '#5a5a7a', d: '#9a9ab8', W: '#b8b8d0' }),
-  'orchid-bee': gathererOf([
-    '...ll.ll....',
-    '..lwwlwWl...',
-    '..fOOOOOf...',
-    '.fOHFHHZOkk.',
-    'fOHgFgGzOkKk',
-    'sOggGggzOkek',
-    '.fOYYYYZOkk.',
-    '..fOOOOOf...',
-  ], { O: '#0e2a18', f: '#1e4a30', H: '#7ae0a8', F: '#c8ffd8', g: '#2aa86a', G: '#a8f0c0', Y: '#147a48', z: '#e8c040', Z: '#fff080', k: '#123a22', K: '#2a5a3a', e: '#eef8ff', s: '#2a5a3a', l: '#8fb8cc', w: '#eef8ff', W: '#c8e4f4' }),
+  'night-bee': { empty: sprite([...SMALL_NIGHT, '...k..k.....'], NIGHT), full: sprite([...SMALL_NIGHT, '..kSZSSk....', '..kSSSXk....', '...kXXk.....'], NIGHT) },
 }
-
-/** A scout of each species: a gatherer's body, no pollen, its long feelers out ahead. */
-export const SCOUT_SPRITES: Record<BeeId, PixelGrid> = Object.fromEntries(
-  BEES.map((kind) => {
-    const body = GATHERER_SPRITES[kind].empty
-    const g = createGrid(body[0].length, body.length + 2)
-    stamp(g, body, 0, 2)
-    for (const [x, y] of [[9, 4], [9, 3], [9, 2], [9, 1], [8, 0], [10, 4], [11, 3], [11, 2], [11, 1], [11, 0]]) g[y][x] = '#2b1d14'
-    return [kind, g]
-  }),
-) as Record<BeeId, PixelGrid>

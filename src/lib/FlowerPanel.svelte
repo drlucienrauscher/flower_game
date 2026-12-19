@@ -4,8 +4,8 @@
   import { formatNumber, formatTimes } from './format'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { NUPTIAL_REST, ROYAL_REST } from './skills'
-  import { HIVE, canFly, nuptialOf, queenOf, recentRates, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
+  import { ROYAL_REST } from './skills'
+  import { HIVE, canFly, queenOf, recentRates, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
   import { flyQueen, ui, view } from './store.svelte'
   import { family, familyOf, hasPower, species, type SpeciesId } from './species'
 
@@ -24,13 +24,7 @@
       ? view((s) => {
           const q = queenOf(s)
           if (!q) return undefined
-          return {
-            flights: [
-              { kind: 'nuptial' as const, name: 'Nuptial flight', has: !rank(s, 'eternal'), rest: q.nuptialRest, of: NUPTIAL_REST[nuptialOf(s)], ready: canFly(s, 'nuptial') },
-              { kind: 'royal' as const, name: 'Royal flight', has: !!rank(s, 'royal-flight'), rest: q.royalRest, of: ROYAL_REST[rank(s, 'royal-flight')], ready: canFly(s, 'royal') },
-            ].filter((f) => f.has),
-            flying: !!q.flight,
-          }
+          return { rest: q.royalRest, ready: canFly(s) }
         })
       : undefined,
   )
@@ -41,10 +35,10 @@
         rate: s.plots.reduce((n, p, i) => n + (p ? rateOf(s, i) * boostOf(p) : 0), 0) * 60, families: familiesIn(s),
         // Each kind of help, a minute over the last few seconds, once the garden has it.
         rows: [
-          { what: `${s.bees.length} ${s.bees.length === 1 ? 'gatherer brings' : 'gatherers bring'}`, has: s.bees.length > 0, a: r.gatherers },
-          { what: `${s.pollinators.length} ${s.pollinators.length === 1 ? 'pollinator adds' : 'pollinators add'}`, has: s.pollinators.length > 0, a: r.pollinators },
+          { what: `${s.bees.length} ${s.bees.length === 1 ? 'honeybee brings' : 'honeybees bring'}`, has: s.bees.length > 0, a: r.gatherers },
+          { what: `${s.pollinators.length} ${s.pollinators.length === 1 ? 'bumblebee adds' : 'bumblebees add'}`, has: s.pollinators.length > 0, a: r.pollinators },
           { what: 'The queen adds', has: !!rank(s, 'queen'), a: r.queen },
-          { what: `${s.scouts.length} ${s.scouts.length === 1 ? 'scout gives' : 'scouts give'}`, has: s.scouts.length > 0, a: r.scouts },
+          { what: `${s.scouts.length} ${s.scouts.length === 1 ? 'carpenter bee gives' : 'carpenter bees give'}`, has: s.scouts.length > 0, a: r.scouts },
         ].filter((x) => x.has).map((x) => ({ ...x, a: x.a * 60 })),
         lost: r.lost * 60, share: Math.round((100 * r.lost) / Math.max(1e-9, r.gatherers + r.lost)), bees: s.bees.length > 0,
       }
@@ -90,16 +84,12 @@
     <!-- The queen lives in the hive, where the garden's totals show too. -->
     <h3>Your garden</h3>
     {@render totals()}
-    {#if queen.flights.length}
-      <div class="flights">
-        {#each queen.flights as f (f.kind)}
-          <button class="small" disabled={!f.ready} onclick={() => flyQueen(f.kind)}>
-            <span class="rest" style="width: {f.ready ? 0 : queen.flying && f.rest === 0 ? 100 : (f.rest / f.of) * 100}%"></span>
-            <span>{f.name}</span>{#if !f.ready && f.rest > 0}<b>{Math.ceil(f.rest)}s</b>{/if}
-          </button>
-        {/each}
-      </div>
-    {/if}
+    <div class="flights">
+      <button class="small" disabled={!queen.ready} onclick={flyQueen}>
+        <span class="rest" style="width: {(queen.rest / ROYAL_REST) * 100}%"></span>
+        <span>Royal flight</span>{#if queen.rest > 0}<b>{Math.ceil(queen.rest)}s</b>{/if}
+      </button>
+    </div>
   {:else}
     <h2>Your garden</h2>
     {@render totals()}

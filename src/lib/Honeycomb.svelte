@@ -7,17 +7,18 @@
 </script>
 
 <script lang="ts">
-  // The hive's honeycomb, opened over the garden: clusters of cells round the hive, one idea each. A cell is
-  // one rank of a skill, bought once with pollen, and can be bought once the cell it grows from is (a line
-  // joins them). Only the cells learned and those within reach show; the rest of the comb stays a surprise. Pointing at a cell shows what it does.
+  // The hive's honeycomb, opened over the garden: one big hexagon of cells round the hive, a third of it for each path, flowers,
+  // nature and bees. A cell is one rank of a skill, bought once with pollen, and can be bought once the cell it grows from is:
+  // a bridge of wax joins them. The cells learned and those within reach show, and, dim, the next great upgrade of every
+  // branch; the rest is blank wax, still a surprise. Pointing at a cell shows what it does.
   import PixelSprite from './PixelSprite.svelte'
   import { drawFlower, growthStage } from './flowerSprite'
   import type { PixelGrid } from './pixel'
-  import { BEE_SPRITES, ICONS } from './icons'
-  import { HONEYCOMB, cellIcon } from './skillIcons'
+  import { ICONS } from './icons'
+  import { CELL_ICONS, HONEYCOMB } from './skillIcons'
   import { formatNumber } from './format'
-  import { beeKind, canLearn, missingFor } from './garden'
-  import { BEES, CELLS, cell, cellEffect, cellFlower, isLearned, skill, type Cell } from './skills'
+  import { canLearn, missingFor } from './garden'
+  import { CELLS, PAIRS, cell, cellEffect, cellFlower, cellWorth, inSight, isLearned, priceOf, skill, type Cell } from './skills'
   import { learnCell, view as look } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -27,18 +28,16 @@
     look((s) =>
       CELLS.map((c) => {
         if (isLearned(s.ranks, c)) return 'learned'
-        // The Eternal queen shows from the start, far off at the top of the comb, where every part of it meets.
-        if (missingFor(s, c)) return c.skill === 'eternal' ? 'goal' : 'hidden'
-        return canLearn(s, c) ? 'ready' : `saving ${Math.min(100, Math.floor((100 * s.pollen) / c.price))}`
+        if (missingFor(s, c)) return inSight(s.ranks, c) ? 'goal' : 'hidden'
+        return canLearn(s, c) ? 'ready' : `saving ${Math.min(100, Math.floor((100 * s.pollen) / priceOf(s.ranks, c)))}`
       }),
     ),
   )
   const pollen = $derived(look((s) => formatNumber(s.pollen)))
-  /** The kind of bee the hive keeps: the cells of the bees that fly show it. */
-  const kind = $derived(look(beeKind))
+  const price = (c: Cell) => look((s) => priceOf(s.ranks, c))
   const iconOf = (c: Cell) => {
     const flower = cellFlower(c)
-    return flower ? drawFlower(flower, growthStage(1)) : c.skill === 'species' ? BEE_SPRITES[BEES[c.n]] : cellIcon(c, kind)!
+    return flower ? drawFlower(flower, growthStage(1)) : CELL_ICONS[c.id]
   }
   /** The cell under the pointer (or focused): its card shows. */
   let hovered = $state<string | null>(null)
@@ -55,7 +54,7 @@
   const CELL_H = 64
   const SLANT = CELL_W / 4
   const ROW = CELL_H - SLANT
-  const MARGIN = 54
+  const MARGIN = 48
   /** Pixel centre of the grid cell at axial (q, r), from the hive's centre. */
   const hexAt = (q: number, r: number): [number, number] => [CELL_W * (q + r / 2), ROW * r]
   // The comb's bounds: every cell, with a margin.
@@ -69,9 +68,6 @@
   const place = ([x, y]: [number, number]): [number, number] => [x - minX, y - minY]
   const spot = (c: Cell) => place(hexAt(...c.at))
 
-  /** The comb behind: one tile of the hex grid (two rows), repeated, lined up with the hive's cell. */
-  const TILE_W = CELL_W
-  const TILE_H = 2 * ROW
   /**
    * A pointy-topped pixel hexagon w across and h tall: its outline stepped row by row (each row PX
    * tall, two PX wider each side than the one above it on the slants), clockwise from the top.
@@ -90,33 +86,33 @@
   const toPoints = (pts: [number, number][], dx = 0, dy = 0) => pts.map(([x, y]) => `${x + dx},${y + dy}`).join(' ')
   const toClip = (pts: [number, number][]) => `polygon(${pts.map(([x, y]) => `${x}px ${y}px`).join(', ')})`
   const hexPoints = ([cx, cy]: [number, number]) => toPoints(pixelHex(CELL_W, CELL_H), cx - CELL_W / 2, cy - CELL_H / 2)
-  const TILE_HEXES = ([[0, 0], [TILE_W, 0], [TILE_W / 2, ROW], [0, TILE_H], [TILE_W, TILE_H]] as [number, number][]).map(hexPoints)
   const origin = place([0, 0])
   /** Where an icon sits in its cell: in the middle, on the same grid of art pixels as the cell's rim. */
   const iconSpot = (g: PixelGrid) => `left: ${PX * Math.floor((CELL_W / PX - g[0].length) / 2)}px; top: ${PX * Math.floor((CELL_H / PX - g.length) / 2)}px`
-  /** The line from each cell to each one it grows from, along the comb: to, from, and its points. */
-  const way = (c: Cell, from: string, via: [number, number][]) =>
-    [from === 'hive' ? origin : spot(cell(from)!), ...via.map(([q, r]) => place(hexAt(q, r))), spot(c)].map((p) => p.join(',')).join(' ')
+  /** The bridge from each cell to the one it grows from, across the wall between them: to, from, its middle, and which way it runs. */
   const INDEX = new Map(CELLS.map((c, k) => [c.id, k]))
-  const LINKS = CELLS.flatMap((c, k) => [{ to: k, from: c.from, points: way(c, c.from, c.via) }, ...c.joins.map((j) => ({ to: k, from: j.from, points: way(c, j.from, j.via) }))])
-  /** How a line stands: hidden till both its ends show; gold once its cell is learned, or, into the Eternal queen, once the cell it comes from is. */
+  const LINKS = CELLS.flatMap((c, k) => {
+    if (c.skill === 'queen') return []
+    const [a, b] = [spot(c), c.from === 'hive' ? origin : spot(cell(c.from)!)]
+    return [{ to: k, from: c.from, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], way: a[1] === b[1] ? 'flat' : (a[0] - b[0]) * (a[1] - b[1]) > 0 ? 'down' : 'up' }]
+  })
+  /** How a bridge stands: there once both its ends show; gold once its cell is learned. */
   const linkState = (l: (typeof LINKS)[number], st: string[]) => {
     const [to, from] = [st[l.to], l.from === 'hive' ? 'learned' : st[INDEX.get(l.from)!]]
-    if (to === 'hidden' || from === 'hidden') return 'hidden'
-    if (to === 'learned' || (to === 'goal' && from === 'learned')) return 'learned'
-    return to === 'ready' || to.startsWith('saving') ? 'open' : 'far'
+    return from !== 'learned' || to === 'hidden' || to === 'goal' ? 'hidden' : to === 'learned' ? 'learned' : 'open'
+  }
+  /** A bridge's pixels, in art pixels round its middle, light over dark. */
+  const BRIDGES: Record<string, [number, number, number, number, boolean][]> = {
+    flat: [[-4, -2, 8, 5, true], [-4, -1, 8, 3, false]],
+    // Across a slanted wall: steps along the way between the two middles.
+    down: [-3, -2, -1, 0, 1, 2].flatMap((k): [number, number, number, number, boolean][] => [[k - 2, 2 * k - 1, 5, 3, true]]).concat([-3, -2, -1, 0, 1, 2].map((k) => [k - 1, 2 * k - 1, 3, 3, false])),
+    up: [-3, -2, -1, 0, 1, 2].flatMap((k): [number, number, number, number, boolean][] => [[-k - 3, 2 * k - 1, 5, 3, true]]).concat([-3, -2, -1, 0, 1, 2].map((k) => [-k - 2, 2 * k - 1, 3, 3, false])),
   }
 
   // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
   const MOST_ZOOM = 2
-  /** The part of the comb that shows so far: its left, top, right and bottom. */
-  const shown = $derived.by(() => {
-    const at = [origin, ...CELLS.flatMap((c, k) => (states[k] === 'hidden' ? [] : [spot(c)]))]
-    const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])]
-    return [Math.min(...xs) - MARGIN, Math.min(...ys) - MARGIN, Math.max(...xs) + MARGIN, Math.max(...ys) + MARGIN]
-  })
   /** Out far enough to see all of it. */
-  const leastZoom = $derived(Math.max(0.2, Math.min(1, viewW / (shown[2] - shown[0]), viewH / (shown[3] - shown[1]))))
+  const leastZoom = $derived(Math.max(0.2, Math.min(1, viewW / naturalW, viewH / naturalH)))
   const centre = $derived(view.at ?? origin)
   /**
    * The zooms the comb steps through: each keeps an art pixel a whole number of screen pixels, so the comb stays
@@ -143,7 +139,7 @@
   }
   function seeAll() {
     view.zoom = lowest
-    view.at = [(shown[0] + shown[2]) / 2, (shown[1] + shown[3]) / 2]
+    view.at = null
   }
   function seeHive() {
     view.zoom = 1
@@ -230,6 +226,7 @@
   /** A cell's hexagon in pixels, in the cell's own coordinates: its outline, and its middle one pixel in. */
   const OUTER = pixelHex(CELL_W, CELL_H)
   const INNER = pixelHex(CELL_W - 2 * PX, CELL_H - 2 * PX, PX, PX)
+  const DEEP = pixelHex(CELL_W - 6 * PX, CELL_H - 6 * PX, 3 * PX, 3 * PX)
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape' || (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey)) onclose()
@@ -237,7 +234,7 @@
 </script>
 
 <svelte:window onkeydown={onkey} />
-<div class="menu panel" role="dialog" aria-label="The hive's honeycomb" style="--outer: {toClip(OUTER)}; --inner: {toClip(INNER)}">
+<div class="menu panel" role="dialog" aria-label="The hive's honeycomb" style="--outer: {toClip(OUTER)}; --inner: {toClip(INNER)}; --deep: {toClip(DEEP)}">
   <div class="top">
     <h2><PixelSprite grid={HONEYCOMB} scale={1} />The hive's honeycomb</h2>
     <span class="pollen" title="Your pollen"><PixelSprite grid={ICONS.puff} scale={2} /><b>{pollen}</b></span>
@@ -267,32 +264,18 @@
   >
    <div class="board" style="width: {naturalW}px; height: {naturalH}px; transform: {boardMove}">
     <svg class="comb" width={naturalW} height={naturalH} aria-hidden="true">
-      <defs>
-        <pattern id="hive-comb-grid" patternUnits="userSpaceOnUse" x={origin[0]} y={origin[1]} width={TILE_W} height={TILE_H}>
-          {#each TILE_HEXES as points, k (k)}<polygon {points} />{/each}
-        </pattern>
-      </defs>
-      <rect x={-4000} y={-4000} width={naturalW + 8000} height={naturalH + 8000} fill="url(#hive-comb-grid)" />
-      <!-- Each cell joined to the one it grows from: across a gap, the line shows the way, turning its corners. -->
-      {#each LINKS as l, k (k)}
-        {@const how = linkState(l, states)}
-        {#if how !== 'hidden'}<polyline class="link {how}" points={l.points} />{/if}
-      {/each}
+      <!-- The whole comb in blank wax, each path in its own colour. -->
+      {#each CELLS as c (c.id)}<polygon class="wax {skill(c.skill).section}" points={hexPoints(spot(c))} />{/each}
     </svg>
-    <!-- The hive itself, in the middle: no skill, the comb grows from it. -->
-    <div class="cell root learned" title="The hive" style="left: {origin[0] - CELL_W / 2}px; top: {origin[1] - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px">
-      <span class="hex">
-        <span class="icon" style={iconSpot(ICONS.hive)}><PixelSprite grid={ICONS.hive} scale={PX} /></span>
-      </span>
-    </div>
     {#each CELLS as c, k (c.id)}{#if states[k] !== 'hidden'}
       {@const [x, y] = spot(c)}
-      {@const icon = iconOf(c)}
+      {@const icon = c.skill === 'queen' && states[k] !== 'learned' ? ICONS.hive : iconOf(c)}
       {@const [how, saved] = states[k].split(' ')}
       <button
-        class="cell {how}"
+        class="cell {how} {c.skill === 'queen' ? 'queen' : skill(c.skill).section}"
+        class:great={c.great}
         style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px; --saved: {saved ?? 0}%"
-        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? `Learned for ${formatNumber(c.price)} pollen` : `${formatNumber(c.price)} pollen`}"
+        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? 'Learned' : `${formatNumber(price(c))} pollen`}"
         aria-disabled={how !== 'ready'}
         onmouseenter={() => (hovered = c.id)}
         onmouseleave={() => hovered === c.id && (hovered = null)}
@@ -305,6 +288,12 @@
         </span>
       </button>
     {/if}{/each}
+    <svg class="comb bridges" width={naturalW} height={naturalH} aria-hidden="true">
+      {#each LINKS as l, k (k)}
+        {@const how = linkState(l, states)}
+        {#if how !== 'hidden'}<g class={how} transform="translate({l.at[0]} {l.at[1]}) scale({PX})">{#each BRIDGES[l.way] as [x, y, w, h, dark], n (n)}<rect {x} {y} width={w} height={h} class:dark />{/each}</g>{/if}
+      {/each}
+    </svg>
     {#if hovered}
       {@const c = cell(hovered)!}
       {@const how = states[CELLS.indexOf(c)]}
@@ -316,9 +305,13 @@
       >
         <div class="head">
           <b>{c.name}</b>
-          <span class="price" class:short={how !== 'ready' && how !== 'learned'} class:paid={how === 'learned'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(c.price)}</span>
+          {#if how !== 'learned'}<span class="price" class:short={how !== 'ready'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(price(c))}</span>{/if}
         </div>
         <p>{cellEffect(c)}</p>
+        {#if c.great && cellWorth(c)}<p class="worth">{cellWorth(c)}</p>{/if}
+        {#if c.great && PAIRS[c.skill]}
+          <div class="pairs">Better with {#each PAIRS[c.skill]! as id (id)}<span title={skill(id).names[0]}><PixelSprite grid={iconOf(cell(`${id}-1`)!)} scale={1} />{skill(id).names[0]}</span>{/each}</div>
+        {/if}
       </div>
     {/if}
    </div>
@@ -328,7 +321,9 @@
 <style>
   .menu {
     position: absolute;
-    inset: 0;
+    inset: 0 0 auto;
+    /* As tall as the window leaves room for, so most of the comb shows at once. */
+    height: max(100%, calc(100vh - 120px));
     z-index: 10;
     overflow: hidden;
     display: flex;
@@ -388,27 +383,35 @@
     overflow: visible;
     pointer-events: none;
   }
-  /* The line from a cell to the one it grows from: wax, gold once learned, bright once it can be. */
-  .comb .link {
-    stroke: #c9b48c;
-    stroke-width: 6;
-    stroke-dasharray: 6 4;
-    fill: none;
-    stroke-linejoin: round;
-  }
-  .comb .link.open {
-    stroke: #e8b830;
-    stroke-dasharray: none;
-  }
-  .comb .link.learned {
-    stroke: #8a5a10;
-    stroke-dasharray: none;
-  }
-  .comb polygon {
-    fill: none;
-    stroke: #e6d6b0;
-    stroke-width: 1;
+  /* Blank wax, in the colour of its path. */
+  .wax {
+    fill: #f1dfae;
+    stroke: #dcc489;
+    stroke-width: 2;
     shape-rendering: crispEdges;
+  }
+  .wax.flowers {
+    fill: #f3d8d2;
+    stroke: #dfb4ae;
+  }
+  .wax.wild {
+    fill: #d5e3bd;
+    stroke: #b0c592;
+  }
+  /* The bridge from a cell to the one it grows from. */
+  .bridges {
+    z-index: 4;
+  }
+  .bridges rect {
+    fill: #fff0a0;
+    shape-rendering: crispEdges;
+  }
+  .bridges .learned rect {
+    fill: #ffd84a;
+  }
+  .bridges rect.dark,
+  .bridges .learned rect.dark {
+    fill: #7a4e14;
   }
   /* A cell of the comb: a hexagon with a rim cut into one stretch per rank, its icon in the middle. */
   .cell,
@@ -433,11 +436,25 @@
     transform: scale(1.1);
   }
   /* A cell's rim is the .hex showing round its middle: lit once learned, bright when hovered or ready. */
-  .cell.learned .hex,
+  .cell {
+    --honey: #f6c430;
+    --rim: #8a5a10;
+    --pale: #f2e4bc;
+  }
+  .cell.flowers {
+    --honey: #f7a3ac;
+    --rim: #96324c;
+    --pale: #f5dfd8;
+  }
+  .cell.wild {
+    --honey: #a6d468;
+    --rim: #3f6b22;
+    --pale: #dfeac8;
+  }
   .cell.ready .hex,
   .cell:hover .hex,
   .cell:focus-visible .hex {
-    background: #f6c430;
+    background: #f08a1c;
   }
   .cell.ready .hex::before {
     background: #fff0a0;
@@ -455,7 +472,7 @@
     position: absolute;
     inset: 0;
     clip-path: var(--inner);
-    background: #efe2c4;
+    background: var(--pale);
   }
   .icon {
     position: absolute;
@@ -464,7 +481,7 @@
   }
   /* In reach but not yet paid for: faded, its middle filling with honey as your pollen grows towards its price. */
   .cell.saving .hex::before {
-    background: linear-gradient(to top, #f8e08a var(--saved), #e6d8b8 var(--saved));
+    background: linear-gradient(to top, #fbe48c var(--saved), var(--pale) var(--saved));
   }
   .cell.saving .icon {
     opacity: 0.6;
@@ -473,15 +490,52 @@
     cursor: var(--cursor-point);
   }
   .cell.learned .hex {
-    background: #8a5a10;
-  }
-  /* The Eternal queen, far off: dim till every part of the comb reaches her. */
-  .cell.goal .icon {
-    opacity: 0.45;
+    background: var(--rim);
   }
   /* Learned: the whole cell turns to honey. */
   .cell.learned .hex::before {
-    background: #f6c430;
+    background: var(--honey);
+  }
+  /* A great upgrade: a thick rim of gold. */
+  .cell.great .hex {
+    background: #c07a10;
+  }
+  .cell.great .hex::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    clip-path: var(--deep);
+    background: var(--pale);
+  }
+  .cell.great .hex::before {
+    background: #ffd02a;
+  }
+  .cell.great.saving .hex::after {
+    background: linear-gradient(to top, #fbe48c var(--saved), var(--pale) var(--saved));
+  }
+  .cell.great.ready .hex::after {
+    background: #fff0a0;
+  }
+  .cell.great.learned .hex::after {
+    background: var(--honey);
+  }
+  /* The next great upgrade of a branch, and the queen, still out of reach: dim. */
+  .cell.goal .icon {
+    opacity: 0.4;
+  }
+  .cell.goal.great .hex {
+    background: #b08a4a;
+  }
+  .cell.goal.great .hex::before {
+    background: #e6cf90;
+  }
+  .cell.queen {
+    --honey: #fff6d8;
+    --rim: #d08a10;
+    --pale: #fff6d8;
+  }
+  .cell.queen.goal .icon {
+    opacity: 1;
   }
   .cell:hover .hex,
   .cell:focus-visible .hex {
@@ -513,13 +567,24 @@
   .card .price.short {
     color: var(--muted);
   }
-  /* Already paid: still there to read, but quiet. */
-  .card .price.paid {
-    color: var(--muted);
-    opacity: 0.55;
-    filter: grayscale(1);
-  }
   .card p {
     margin: var(--p) 0 0;
+  }
+  .card .worth {
+    font-weight: bold;
+  }
+  .card .pairs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--p) calc(2 * var(--p));
+    margin-top: calc(2 * var(--p));
+    color: var(--muted);
+  }
+  .card .pairs span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--p);
+    color: var(--text);
   }
 </style>
