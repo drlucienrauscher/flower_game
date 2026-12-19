@@ -1,9 +1,10 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, grow, isOpen, learn, letGo, sow, newGarden, newWeather, plantAgain, pullUp, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { SIDE, beAway, grow, isOpen, learn, newGarden, newWeather, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
 import { ROLES, cellsOf, levelOf, type Role } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
 import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
+import { POLLEN_KINDS, type PollenId } from './pollen'
 import { chime } from './sound.svelte'
 import { showcase } from './showcase'
 
@@ -62,6 +63,7 @@ const GONE: Record<FamilyId, string[]> = {
   rose: ['white-rose', 'tudor-rose'],
   lily: ['easter-lily', 'golden-rayed-lily'],
   bell: ['harebell', 'snakes-head', 'canterbury-bells'],
+  orchid: ['monkey-orchid', 'black-orchid'],
   iris: ['black-iris', 'dutch-iris', 'gladwyn-iris', 'hungarian-iris', 'blue-flag', 'netted-iris', 'bearded-iris', 'copper-iris', 'siberian-iris', 'florentine-iris', 'mourning-iris'],
 }
 /**
@@ -91,13 +93,15 @@ export function load(text: string | null): Garden | null {
   if ((s.version as number) === 4) s.version = 5
   if (s.version !== 5 || s.plots.length !== SIDE * SIDE) throw new Error('not a garden this game knows')
   s.pollinators ??= []
-  s.drifts ??= []
-  s.wishes ??= {}
+  // The garden lays itself out now: no patch is kept for a family, and no seed is carried.
+  for (const gone of ['drifts', 'wishes']) delete (s as unknown as Record<string, unknown>)[gone]
+  // Spring and butterflies on their way are not kept either.
+  ;[s.waves, s.comets, s.clocks] = [[], [], []]
   s.scouts ??= []
   s.powers ??= {}
   s.chimes = []
-  // What was caught before the codex kept pollen: the meadow's, and each family in bloom.
-  s.pollens ??= ['wild', ...new Set(s.plots.flatMap((p) => (p ? [familyOf(p.species)] : [])))]
+  // The codex once kept pollen by the family it came from; now all of that is plain yellow.
+  s.pollens = [...new Set((s.pollens ?? ['wild' as PollenId]).map((id) => (POLLEN_KINDS.some((k) => k.id === id) ? id : 'yellow')))]
   delete (s as { chains?: unknown }).chains
   s.lost ??= 0
   s.weather ??= newWeather()
@@ -121,6 +125,18 @@ export function load(text: string | null): Garden | null {
   if (!s.fixes.includes('forest-soil')) {
     if ((s.ranks.soil ?? 0) >= 3) s.ranks.soil! += 1
     s.fixes.push('forest-soil')
+  }
+  // Lightning once came with the second and third cells of the rain: who had it keeps it. The rainbow is gone.
+  if (!s.fixes.includes('lightning')) {
+    if ((s.ranks.rain ?? 0) >= 2) s.ranks.lightning = s.ranks.rain
+    s.fixes.push('lightning')
+  }
+  if (s.weather) delete (s.weather as unknown as Record<string, unknown>).rainbow
+  // Powers once came round five times as often: their flowers' waits are spread out afresh, or they would all go off
+  // together.
+  if (!s.fixes.includes('calm-powers')) {
+    for (const p of s.plots) delete p?.clock
+    s.fixes.push('calm-powers')
   }
   // From when every kind of a family grew side by side: the family grows the finest kind of it found, everywhere.
   if (!Object.keys(old).some((k) => k.startsWith('kind-'))) {
@@ -181,37 +197,16 @@ function loadOrNew(): Garden {
 export const game: Garden = loadOrNew()
 
 /** What the player points at and has picked, and how often the panels have been refreshed. */
-export const ui = $state({ beat: 0, hover: -1, selected: -1, /** The patch whose flower is in the hand, and the one whose flower is pulled up if asked again. */ moving: -1, pulling: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false, /** The drifting seed in the hand, and the flower it may take the place of. */ carrying: 0, replacing: null as { seed: number; at: number } | null, /** The free patch whose flower is being chosen. */ wishing: -1 })
-
+export const ui = $state({ beat: 0, hover: -1, selected: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false })
 /** Read the garden in a component: runs again at every refresh. */
 export function view<T>(read: (s: Garden) => T): T {
   void ui.beat
   return read(game)
 }
 export const refresh = () => ui.beat++
-/** The seed in the hand goes back to drifting, and plants itself soon. */
-export function releaseSeed() {
-  if (ui.carrying) letGo(game, ui.carrying)
-  ui.carrying = 0
-  ui.replacing = null
-  refresh()
-}
-/** The answer to whether the seed in the hand takes the place of the flower it was dropped on. */
-export function replaceWithSeed(yes: boolean) {
-  const ask = ui.replacing
-  if (!ask) return
-  if (!yes) return releaseSeed()
-  pullUp(game, ask.at)
-  sow(game, ask.seed, ask.at, news)
-  ui.carrying = 0
-  ui.replacing = null
-  chime('plant')
-  refresh()
-}
 /** Stop the garden, or let it run again. */
 export function togglePause() {
   ui.paused = !ui.paused
-  stopPulling()
   chime(ui.paused ? 'pause' : 'play')
   refresh()
 }
@@ -225,51 +220,9 @@ export function learnCell(id: string) {
   refresh()
 }
 
-/** The patch of the flower the keys mean: the one pointed at, or else the one picked. */
-export const meant = () => [ui.moving, ui.hover, ui.selected].find((at) => game.plots[at]) ?? -1
-
-/** Take a flower in the hand, to be put down with the next click; or put it back. */
-export function pickUp(at: number) {
-  stopPulling()
-  ui.moving = ui.moving >= 0 || !game.plots[at] ? -1 : at
-  if (ui.moving >= 0) ui.selected = at
-}
-
-let patience: ReturnType<typeof setTimeout> | undefined
-export function stopPulling() {
-  clearTimeout(patience)
-  ui.pulling = -1
-}
-/** Pull up a flower: the first time only asks, the second time soon after does it. */
-export function pull(at: number) {
-  if (!game.plots[at]) return
-  ui.moving = -1
-  if (ui.pulling !== at) {
-    stopPulling()
-    ui.selected = ui.pulling = at
-    patience = setTimeout(stopPulling, 3000)
-    return
-  }
-  stopPulling()
-  pullUp(game, at)
-  ui.selected = -1
-  chime('pull')
-  refresh()
-}
-
 /** Send the queen on one of her flights. */
 export function flyQueen(kind: 'nuptial' | 'royal') {
   if (sendQueen(game, kind, news)) refresh()
-}
-
-/** Plant a flower again that was pulled up. */
-export function replant(id: SpeciesId): boolean {
-  const at = plantAgain(game, id)
-  if (at < 0) return false
-  ui.selected = at
-  chime('plant')
-  refresh()
-  return true
 }
 
 export function dismissDiscovery() {
@@ -286,12 +239,9 @@ export function resetGame() {
   // Everything of the old garden goes, the queen and other things a new one has none of included.
   for (const key of Object.keys(game)) delete (game as unknown as Record<string, unknown>)[key]
   Object.assign(game, newGarden())
-  ui.selected = ui.moving = ui.wishing = -1
-  ui.carrying = 0
-  ui.replacing = null
+  ui.selected = -1
   ui.leaping = false
   news.length = 0
-  stopPulling()
   ui.away = null
   save()
   refresh()

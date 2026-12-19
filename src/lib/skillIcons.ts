@@ -1,22 +1,38 @@
 // A pixel icon for each cell of the honeycomb, every one its own. New bees shows the bee of its cell, and a family's cells
 // its flowers (see Honeycomb.svelte).
 import { BEE_SPRITES, GATHERER_SPRITES, ICONS, SCOUT_SPRITES } from './icons'
+import { PUFF_HUES } from './paint'
 import { createGrid, sprite, stamp, type PixelGrid } from './pixel'
-import { CELLS, type BeeId, type Cell, type PlainSkillId } from './skills'
+import { RING_OUT, CELLS, type BeeId, type Cell, type PlainSkillId } from './skills'
 
 const INK = '#2b1d14'
 
-/** A honeycomb: the icon of the whole tree. */
+/** A piece of honeycomb, the icon of the whole tree: two cells full of honey, and a pale one still to fill. */
 export const HONEYCOMB: PixelGrid = sprite([
-  '...ooooo...',
-  '..oyyyyyo..',
-  '.oyyoooyyo.',
-  'oyyoYyyoyyo',
-  'oyyoyyyoyso',
-  '.oyyoooyso.',
-  '..oyyyyso..',
-  '...ooooo...',
-], { o: '#8a5a10', y: '#f6c430', Y: '#fff2a0', s: '#d09a20' })
+  '..........o..........',
+  '........ooyoo........',
+  '......ooyyyyyoo......',
+  '.....oyyyYhhyyyo.....',
+  '.....oyyYYhhhyyo.....',
+  '.....oyyhhhhhyyo.....',
+  '.....oyyhhhhhyyo.....',
+  '.....oyyhhhhhyyo.....',
+  '.....oyyydddyyyo.....',
+  '...ooyooyyyyyoopoo...',
+  '.ooyyyyyooyoopppppoo.',
+  'oyyyYhhyyyopppPccpppo',
+  'oyyYYhhhyyoppPPcccppo',
+  'oyyhhhhhyyoppcccccppo',
+  'oyyhhhhhyyoppcccccppo',
+  'oyyhhhhhyyoppcccccppo',
+  'oyyydddyyyopppssspppo',
+  '.ooyyyyyoo.oopppppoo.',
+  '...ooyoo.....oopoo...',
+  '.....o.........o.....',
+], {
+  o: '#8a5a10', y: '#f6c430', Y: '#ffd860', h: '#f0a010', d: '#d08010',
+  p: '#ffe48a', P: '#fff6cc', c: '#fff0b8', s: '#f0d070',
+})
 
 /** A mound of earth with a sprout on it, in the colours of each soil. */
 const soil = (leaf: string, dark: string, light: string) => sprite([
@@ -398,24 +414,6 @@ const OLD = {
     '..pPPpPPp..',
     '...pp.pp...',
   ], { p: '#c83a7a', P: '#ff9ac4', r: '#e8608a', Y: '#ffe070' }),
-  kinds: sprite([
-    '..bb.yy..',
-    '.bbb.yyy.',
-    '.bbbcyyy.',
-    '...ccc...',
-    '.rrrcppp.',
-    '.rrr.ppp.',
-    '..rr.pp..',
-  ], { b: '#3a6ad0', y: '#f0b020', r: '#d8402a', p: '#c060d0', c: '#fff6dc' }),
-  mix: sprite([
-    '....w....',
-    '...www...',
-    '....r....',
-    '.w..r..w.',
-    'www...www',
-    '.b.....y.',
-    '.b.....y.',
-  ], { w: '#f4f0e0', r: '#d8402a', b: '#3a6ad0', y: '#e8a820' }),
 }
 
 // --- One icon for every cell ---
@@ -459,6 +457,119 @@ const BASKET = (palette: Record<string, string>, rows: string[]) => art(rows, { 
 const WAVE = art(['.yy...yy...y', 'y..y.y..y.y.', '....y....y..'], { y: '#f6c430' })
 const STAR = art(['..k..', '.kyk.', 'kyWyk', '.kyk.', '..k..'], { k: '#8a5a10', y: '#f6c430', W: '#ffffff' })
 
+/**
+ * A pulse's spread: its flower in the middle, and the patches its rays reach, brighter near it; at the last
+ * rank the rays run off the icon's edge.
+ */
+function spreadIcon(family: 'tulip' | 'iris', reach: number) {
+  // The further it reaches, the wider the icon: at the last, the pattern runs right to its edges.
+  const mid = reach < 9 ? reach + 1 : 6
+  const size = 2 * mid + 1
+  const colour = { tulip: '#e8506a', iris: '#7a6ae0' }[family]
+  const rows = Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => {
+      const [dy, dx] = [y - mid, x - mid]
+      if (!dx && !dy) return 'W'
+      const k = Math.max(Math.abs(dx), Math.abs(dy))
+      const on = family === 'tulip' ? Math.abs(dx) === Math.abs(dy) : !dx || !dy
+      if (!on) return '.'
+      return k <= 2 ? 'c' : 'd'
+    }).join(''),
+  )
+  return art(rows, { W: '#fff6dc', c: colour, d: `${colour}99` })
+}
+
+/** A daisy's round ring: the daisy in the middle, the light behind the ring, and the ring itself as far out as it goes. */
+function ringIcon(reach: number) {
+  const mid = reach + 1
+  const at = (dx: number, dy: number) => RING_OUT.findIndex((out) => dx * dx + dy * dy <= out) + 1 || 9
+  const rows = Array.from({ length: 2 * mid + 1 }, (_, y) =>
+    Array.from({ length: 2 * mid + 1 }, (_, x) => {
+      const [dx, dy] = [x - mid, y - mid]
+      return !dx && !dy ? 'W' : at(dx, dy) === reach ? 'c' : at(dx, dy) < reach && (x + y) % 2 ? 'd' : '.'
+    }).join(''),
+  )
+  return art(rows, { W: '#a8501c', c: '#fffdf0', d: '#e88a18' })
+}
+/** A rose's petal trail: the rose at the west, petals drifting east and spreading over the rows beside, further each rank. */
+function trailIcon(reach: number) {
+  const long = reach + 1
+  const rows = Array.from({ length: 5 }, (_, y) =>
+    Array.from({ length: long + 1 }, (_, x) => {
+      if (!x) return y === 2 ? 'R' : '.'
+      const wide = x > 1 ? 2 : 0
+      if (Math.abs(y - 2) > wide) return '.'
+      return (x + y) % 2 ? (x < 3 ? 'p' : 'q') : '.'
+    }).join(''),
+  )
+  return art(rows, { R: '#c8203a', p: '#ff8ab0', q: '#ffd0e0' })
+}
+/** A lily's streams: water from the lily in the middle to as many others as it reaches. */
+function streamIcon(many: number) {
+  const ways = ([[4, -3], [-4, 3], [-3, -4], [3, 4]] as const).slice(0, many)
+  const rows = Array.from({ length: 11 }, () => Array(11).fill('.'))
+  for (const [dx, dy] of ways) {
+    // Along, down in the middle, and along again, as water winds.
+    let [x, y] = [0, 0]
+    const steps = Math.abs(dx) + Math.abs(dy)
+    for (let k = 0; k < steps; k++) {
+      if (Math.abs(x) * Math.abs(dy) <= Math.abs(y) * Math.abs(dx) && x !== dx) x += Math.sign(dx)
+      else y += Math.sign(dy)
+      rows[5 + y][5 + x] = k % 2 ? 'c' : 'd'
+    }
+  }
+  for (const [dx, dy] of [[0, 0], ...ways]) {
+    rows[5 + dy][5 + dx] = 'y'
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (rows[5 + dy + b]?.[5 + dx + a]) rows[5 + dy + b][5 + dx + a] = 'W'
+  }
+  return art(rows.map((r) => r.join('')), { W: '#fff6ea', y: '#f0a030', c: '#3a9cc8', d: '#7fd0ee' })
+}
+/** A bell's echo: its column, and a column more on either side each rank, fainter further off. */
+function echoIcon(reach: number) {
+  const rows = Array.from({ length: 7 }, (_, y) =>
+    Array.from({ length: 2 * reach + 1 }, (_, x) => {
+      const d = Math.abs(x - reach)
+      if (d === 0) return y === 3 ? 'W' : 'c'
+      return y % 2 === d % 2 ? (d === 1 ? 'd' : 'e') : '.'
+    }).join(''),
+  )
+  return art(rows, { W: '#fff6dc', c: '#7aa0f0', d: '#7aa0f0bb', e: '#7aa0f066' })
+}
+/** An orchid's walk: a zigzag of pink steps ending in a star, longer each rank. */
+function walkIcon(steps: number) {
+  const pts: [number, number][] = [[0, 0]]
+  for (let k = 1; k <= steps; k++) pts.push(k % 2 ? [pts[k - 1][0] + 1, pts[k - 1][1]] : [pts[k - 1][0], pts[k - 1][1] + 1])
+  const [w, h] = [Math.max(...pts.map((p) => p[0])) + 3, Math.max(...pts.map((p) => p[1])) + 3]
+  const rows = Array.from({ length: h }, () => Array(w).fill('.'))
+  pts.forEach(([x, y], k) => (rows[y + 1][x + 1] = k ? 'p' : 'W'))
+  const [ex, ey] = pts.at(-1)!
+  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) rows[ey + 1 + dy][ex + 1 + dx] = 's'
+  return art(rows.map((r) => r.join('')), { W: '#fff6dc', p: '#ff70c8', s: '#ffe070' })
+}
+/** An orchid's sparks going off at once: two, then four, each a different way. */
+function sparksIcon(many: number) {
+  const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].slice(0, many)
+  const rows = Array.from({ length: 9 }, () => Array(9).fill('.'))
+  rows[4][4] = 'W'
+  for (const [dx, dy] of ways) for (let k = 1; k <= 4; k++) rows[4 + dy * k][4 + dx * k] = k === 4 ? 's' : 'p'
+  return art(rows.map((r) => r.join('')), { W: '#fff6dc', p: '#ff70c8', s: '#ffe070' })
+}
+/** A spark forking: one way in, and more branches each rank. */
+function forkIcon(forks: number) {
+  const rows = Array.from({ length: 9 }, () => Array(10).fill('.'))
+  for (let x = 0; x < 4; x++) rows[4][x] = 'p'
+  rows[4][0] = 'W'
+  const ends: [number, number][] = forks === 1 ? [[-1, 1], [1, 1]] : forks === 2 ? [[-1, 1], [0, 1], [1, 1]] : [[-1, 1], [1, 1], [-1, 0], [1, 0]]
+  ends.forEach(([dy, slant], i) => {
+    for (let k = 1; k <= 4; k++) {
+      const [x, y] = [3 + k * slant, 4 + dy * k]
+      if (y >= 0 && y < 9 && x < 10) rows[y][x] = k === 4 ? 's' : 'p'
+    }
+    if (forks === 3 && i > 1) for (let k = 1; k <= 3; k++) rows[4 + dy * 2 - (dy > 0 ? 0 : 0)][5 + k] = k === 3 ? 's' : 'p'
+  })
+  return art(rows.map((r) => r.join('')), { W: '#fff6dc', p: '#ff70c8', s: '#ffe070' })
+}
+
 /** The cells of the bees that fly, drawn as the kind of bee the hive keeps: alone, then in groups. */
 function beeGroups(kind: BeeId) {
   const c = { ...BEE_COLOURS[kind], w: '#eef8ff' }
@@ -488,9 +599,25 @@ function beeGroups(kind: BeeId) {
 }
 const BEE_GROUPS = new Map<BeeId, ReturnType<typeof beeGroups>>()
 
+const RAYS = { r: '#ff6a7a', o: '#ffa040', y: '#ffe060', g: '#5ad080', b: '#5ab0ff', p: '#b47aff', W: '#ffffff' }
+const PAINTS = { y: '#ffe680', o: '#ff9a3c', r: '#ff6470', v: '#c08cff', b: '#6cc4ff' }
+const SPRING = { p: '#ff6ab0', w: '#ffffff', v: '#9a70f0', y: '#ffd030', o: '#b86a18', g: '#4aa83a', d: '#2a6a2c' }
+const DOWN = { w: '#ffffff', s: '#7a6a3a', b: '#6a3e18', g: '#2f7d32' }
+const WING = { k: '#2a1a20', o: '#ff8a1e', w: '#ffffff', e: '#a86a10', q: '#1a2050', b: '#3a9aff' }
+const ZAP = art(['...c', '..c.', '.ccc', '..c.', '.c..'], { c: '#3aa8ff' })
+
 const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   // Flowers
   pollen: [OLD.pollen],
+  'spread-daisy': [2, 3, 4].map((n) => ringIcon(n)),
+  'spread-tulip': [2, 3, 9].map((n) => spreadIcon('tulip', n)),
+  'spread-iris': [2, 3, 9].map((n) => spreadIcon('iris', n)),
+  'spread-rose': [5, 8, 12].map((n) => trailIcon(Math.min(n, 9))),
+  'spread-lily': [2, 3, 4].map((n) => streamIcon(n)),
+  'spread-bell': [1, 2, 3].map((n) => echoIcon(n)),
+  'spread-orchid': [5, 8, 12].map((n) => walkIcon(n)),
+  'sparks-orchid': [2, 4].map((n) => sparksIcon(n)),
+  'split-orchid': [1, 2, 3].map((n) => forkIcon(n)),
   buds: [OLD.buds],
   'eager-buds': [
     OLD['eager-buds'],
@@ -624,51 +751,6 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '.......vVVvVV',
       '........vv.vv',
     ], { p: '#c83a7a', P: '#ff9ac4', r: '#e8608a', Y: '#ffe070', v: '#7a3ac8', V: '#c8a0ff' }),
-  ],
-  kinds: [
-    OLD.kinds,
-    art([
-      '.bb..yy..rr.',
-      'bbbb.yy.rrrr',
-      '.bb.cccc.rr.',
-      '....cccc....',
-      '.pp.cccc.oo.',
-      'pppp.ww.oooo',
-      '.pp..ww..oo.',
-    ], { b: '#3a6ad0', y: '#f0b020', r: '#d8402a', p: '#c060d0', o: '#f08a20', c: '#fff6dc', w: '#f4f0e0' }),
-    art([
-      '.r...y...b.',
-      'rYr.yWy.bYb',
-      '.r...y...b.',
-      '.p...o...w.',
-      'pYp.oYo.wYw',
-      '.p...o...w.',
-      '.v...g...c.',
-      'vYv.gYg.cYc',
-      '.v...g...c.',
-    ], { r: '#d8402a', y: '#f0b020', b: '#3a6ad0', p: '#e86a98', o: '#f08a20', w: '#f4f0e0', v: '#8a50c0', g: '#4caa3c', c: '#4ac0c8', Y: '#ffe070', W: '#ffffff' }),
-  ],
-  mix: [
-    OLD.mix,
-    art([
-      '..w.......',
-      '.www..r...',
-      '..w..rrr..',
-      '..g...r...',
-      'y.g.b.g...',
-      'yyg.bbg.p.',
-      'y.g.b.g.pp',
-      'gggggggggg',
-    ], { w: '#f4f0e0', r: '#d8402a', b: '#3a6ad0', y: '#e8a820', p: '#c060d0', g: '#4a9a3a' }),
-    art([
-      '.r...y...b.',
-      'rRr.yYy.bBb',
-      '.rg..yg.bg.',
-      '..gg.g.gg..',
-      '.g..ggg..g.',
-      'g..g.g.g..g',
-      '.gg..g..gg.',
-    ], { r: '#d8402a', R: '#ff9a7a', y: '#f0b020', Y: '#fff2a0', b: '#3a6ad0', B: '#a0c0ff', g: '#4a9a3a' }),
   ],
 
   // Bees
@@ -946,28 +1028,44 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       'b..b.b..b.b',
     ], { k: '#6a7a90', c: '#dfe8f0', C: '#ffffff', b: '#5aa0e8', B: '#a8d8ff' }),
   ],
-  // The arc of colour after a shower.
-  rainbow: [
+  // A dark cloud, with one bolt, two and three.
+  lightning: [
     art([
-      '...rrrrr...',
-      '.rroooooor.',
-      'rooyyyyyoor',
-      'roygggggyor',
-      'oyggbbbggyo',
-      'ygbb...bbgy',
-      'gb.......bg',
-      'b.........b',
-    ], { r: '#e8484a', o: '#f39a2c', y: '#ffe040', g: '#5cc85a', b: '#4a90e8' }),
+      '...kkk.....',
+      '..kcCCk.kk.',
+      '.kccCckcck.',
+      'kccccccccck',
+      '.kkkkkkkkk.',
+      '.....YY....',
+      '....Yy.....',
+      '...YYyy....',
+      '.....y.....',
+      '....y......',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0' }),
     art([
-      '..rrrrrrr..',
-      '.rooooooor.',
-      'royyyyyyyor',
-      'oyg.....gyo',
-      'yg..rrr..gy',
-      'g.rrooorr.g',
-      '.royyyyyor.',
-      'roy.....yor',
-    ], { r: '#e8484a', o: '#f39a2c', y: '#ffe040', g: '#5cc85a', b: '#4a90e8' }),
+      '...kkk.....',
+      '..kcCCk.kk.',
+      '.kccCckcck.',
+      'kccccccccck',
+      '.kkkkkkkkk.',
+      '..YY...YY..',
+      '.Yy...Yy...',
+      '.YYyy.YYyy.',
+      '...y....y..',
+      '..y....y...',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0' }),
+    art([
+      '...kkk.....',
+      '..kcCCk.kk.',
+      '.kccCckcck.',
+      'kccccccccck',
+      '.kkkkkkkkk.',
+      '.Y..YY...Y.',
+      'Yy.Yy...Yy.',
+      '.y.YYyy..y.',
+      'y....y..y..',
+      '....y......',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0' }),
   ],
   // The sun, its rays reaching further at each rank.
   sunbeam: [
@@ -1040,8 +1138,193 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
   'burst-scent': [OLD['burst-scent']],
   'big-bursts': [OLD['big-bursts']],
-  shimmer: [OLD.shimmer],
-  'long-shimmer': [OLD['long-shimmer']],
+  shimmer: [OLD.shimmer, group(13, 10, [[OLD.shimmer, 0, 3], [OLD.shimmer, 5, 0]]), group(16, 12, [[OLD.shimmer, 0, 6], [OLD.shimmer, 7, 6], [OLD.shimmer, 3, 0]])],
+  'long-shimmer': [OLD['long-shimmer'], group(15, 7, [[OLD['long-shimmer'], 0, 0], [OLD['long-shimmer'], 8, 0]])],
+  // Rays of every colour, then a blaze of them.
+  'bright-shimmer': [
+    art([
+      '.....r.....',
+      '..p..r..o..',
+      '...p...o...',
+      '....WWW....',
+      'bb.WWWWW.yy',
+      '....WWW....',
+      '...b...g...',
+      '..b..g..g..',
+      '.....g.....',
+    ], RAYS),
+    art([
+      'p....r....o',
+      '.p...r...o.',
+      '..ppprooo..',
+      '..pWWWWWo..',
+      '..bWWWWWy..',
+      'bbbWWWWWyyy',
+      '..bWWWWWy..',
+      '..bWWWWWg..',
+      '..bbbgggg..',
+      '.b...g...g.',
+      'b....g....g',
+    ], RAYS),
+  ],
+  // Pollen in the colour found, with the plain yellow it stands out from.
+  colours: [1, 2, 3, 4].map((hue) => {
+    const [[e, b], [E, B]] = [PUFF_HUES[hue], PUFF_HUES[0]]
+    return art([
+      '...bbb...Y.',
+      '..bWWbb.YYE',
+      '.bWWbbbe.E.',
+      '.bbbbbbe...',
+      '.bbbbbee...',
+      'Y.bbbee....',
+      'YE.eee..Y..',
+      '.E.....YYE.',
+      '........E..',
+    ], { b, e, W: '#fffbe0', Y: B, E })
+  }),
+  painted: [
+    // A brush dipped in every colour; a window of them; and the whole round.
+    art([
+      '........kk.',
+      '.......kwk.',
+      '......kwk..',
+      '.....kwk...',
+      '....ksk....',
+      '...ksk.....',
+      '..kok..v..b',
+      '.kork..vv.b',
+      '.krk.r..v..',
+      'kk..rr.....',
+    ], { ...PAINTS, k: '#5a3a1e', w: '#c08a50', s: '#d8d8e0' }),
+    art([
+      '...kkkkk...',
+      '..kookrrk..',
+      '.kooykrrrk.',
+      'kkkkkykkkkk',
+      'kvvkyyykbbk',
+      'kvvkkykkbbk',
+      'kvvvkkkbbbk',
+      'krrkooovkkk',
+      'krrkoovvvbk',
+      'kkkkkkkkkkk',
+    ], { ...PAINTS, k: '#3a3048' }),
+    art([
+      '...ooor....',
+      '.yooorrrr..',
+      '.yyoorrrrv.',
+      'yyyyWWrrvvv',
+      'yyyWWWWvvvv',
+      '.yyWWWWvvv.',
+      '.yyyWWbbvv.',
+      '..yybbbbb..',
+      '....bbbb...',
+    ], { ...PAINTS, W: '#ffffff' }),
+  ],
+  spark: [
+    ICONS.sparkPuff,
+    group(16, 15, [[ICONS.sparkPuff, 0, 4], [ZAP, 11, 0]]),
+  ],
+  bloom: [ICONS.bloomPuff, group(18, 16, [[ICONS.bloomPuff, 7, 0], [ICONS.bloomPuff, 0, 5]])],
+  // The seeds of a dandelion on the wind, then a whole head of them blown apart.
+  'wide-bloom': [
+    art([
+      '.........w.w.',
+      '..w.w....www.',
+      '..www.....s..',
+      '...s......b..',
+      '...b..w.w....',
+      'w.w...www....',
+      'www....s.....',
+      '.s.....b.....',
+      '.b...........',
+    ], DOWN),
+    art([
+      '..w.w......w.w.',
+      '..www......www.',
+      '.w.s.w......s..',
+      'w.www.w.w.w.b..',
+      '.wwbww..www....',
+      'w.www.w..s..w.w',
+      '.w.g.w...b..www',
+      '...g.........s.',
+      '...g....w.w..b.',
+      '...g....www....',
+      '.g.g.g...s.....',
+      '..ggg....b.....',
+    ], DOWN),
+  ],
+  wave: [ICONS.wavePuff, group(18, 16, [[ICONS.wavePuff, 7, 0], [ICONS.wavePuff, 0, 5]])],
+  // A row of wildflowers, then a hill full of them.
+  'wide-wave': [
+    art([
+      '.p...w...v...y.',
+      'pyp.wyw.vyv.yoy',
+      '.p...w...v...y.',
+      '.g...g...g...g.',
+      'gg..gg..gg..gg.',
+      'ddddddddddddddd',
+    ], SPRING),
+    art([
+      '......w........',
+      '.....wyw..v....',
+      '..p...w..vyv...',
+      '.pyp.ggg..v.y..',
+      '..pggggggggyoy.',
+      '.gggpggggwggyg.',
+      'gggpypggwywgggg',
+      'ggggpggggwggggg',
+      'ddddddddddddddd',
+    ], SPRING),
+  ],
+  comet: [ICONS.cometPuff, group(18, 16, [[ICONS.cometPuff, 7, 0], [ICONS.cometPuff, 0, 5]])],
+  // One butterfly at the end of its looping way, then two.
+  'long-comet': [
+    art([
+      '.........kk.kk.',
+      '........kookook',
+      '...ee...kowkwok',
+      '..e..e...kokok.',
+      '.e....e.kookook',
+      'e.....e..kk.kk.',
+      '.......e.e.....',
+      '........e......',
+    ], WING),
+    art([
+      '.kk.kk.........',
+      'kookook........',
+      'kowkwok........',
+      '.kokok...qq.qq.',
+      'kookook.qbbqbbq',
+      '.kk.kk..qbwqwbq',
+      '..e......qbqbq.',
+      '...e.e..qbbqbbq',
+      '....e.e..qq.qq.',
+    ], WING),
+  ],
+  // Lightning from puff to puff, and on to more of them.
+  'spark-chain': [
+    art([
+      'yy..........',
+      'yyc.........',
+      '...c..yy....',
+      '....ccyy....',
+      '........c...',
+      '.........c..',
+      '..........yy',
+      '..........yy',
+    ], { y: '#ffe680', c: '#3aa8ff' }),
+    art([
+      'yy.......yyy',
+      'yyc....ccyWy',
+      '...c..c..yyy',
+      '....yyc.c...',
+      '....yy..c...',
+      '...c...c....',
+      '..c.yyyc....',
+      'yyccyWy.....',
+      'yy..yyy.....',
+    ], { y: '#ffe680', c: '#3aa8ff', W: '#ffffff' }),
+  ],
 
   // The hand: rings of reach round the cursor, growing wider; then a feather that catches as it passes.
   reach: [1, 2, 3].map((n) => {

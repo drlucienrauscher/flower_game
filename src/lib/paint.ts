@@ -27,7 +27,7 @@ function paint(key: string, draw: () => PixelGrid): HTMLCanvasElement {
 }
 
 /** The order in which a sprite's pixels appear as it fades in: a 4x4 ordered dither. */
-const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+export const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 const FADED = new WeakMap<HTMLCanvasElement, (HTMLCanvasElement | undefined)[]>()
 /** A sprite with only a share (0 to 1) of its pixels: a pixel fade in or out. Null when none are left. */
 export function faded(img: HTMLCanvasElement, share: number): HTMLCanvasElement | null {
@@ -43,6 +43,24 @@ export function faded(img: HTMLCanvasElement, share: number): HTMLCanvasElement 
     for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (DITHER[(y & 3) * 4 + (x & 3)] < n) ctx.drawImage(img, x, y, 1, 1, x, y, 1, 1)
   }
   return all[n]!
+}
+
+const SHAPES = new WeakMap<HTMLCanvasElement, Record<string, HTMLCanvasElement>>()
+/** A picture's shape, all in one colour, white unless another is given. */
+export function whitened(img: HTMLCanvasElement, color = '#f4f8ff'): HTMLCanvasElement {
+  let all = SHAPES.get(img)
+  if (!all) SHAPES.set(img, (all = {}))
+  let c = all[color]
+  if (!c) {
+    c = all[color] = document.createElement('canvas')
+    ;[c.width, c.height] = [img.width, img.height]
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, c.width, c.height)
+  }
+  return c
 }
 
 /**
@@ -76,16 +94,28 @@ export const scoutPaint = (kind: BeeId) => paint(`scout ${kind}`, () => SCOUT_SP
 /** A family's pollen: its edge and its body. */
 export const POLLEN: Record<FamilyId, [string, string]> = {
   daisy: ['#e0a826', '#ffe680'], tulip: ['#c83a3a', '#ff9a8a'], rose: ['#d05a98', '#ffc0e0'], lily: ['#d87820', '#ffc27a'],
-  bell: ['#3a8ad0', '#a8dcff'], iris: ['#8050d0', '#d0b4ff'],
+  bell: ['#3a8ad0', '#a8dcff'], iris: ['#8050d0', '#d0b4ff'], orchid: ['#b03888', '#ffb0e8'],
 }
 
+/** Plain pollen by colour, its edge and its body: yellow, orange, red, violet, blue. */
+export const PUFF_HUES: [string, string][] = [['#e0a826', '#ffe680'], ['#c05a10', '#ff9a3c'], ['#a82238', '#ff6470'], ['#6a34b8', '#c08cff'], ['#1c62b8', '#6cc4ff']]
+/** Small pollen in a colour, as the garden throws it, and the larger wild kind. */
+export const puffGrid = (hue: number) => {
+  const [e, b] = PUFF_HUES[hue]
+  return sprite(['.bb..', 'bWbbe', 'bbbbe', '.eee.'], { b, e, W: '#fffbe0' })
+}
+const wildGrid = (hue: number) => {
+  const [[e0, b0], [e, b]] = [PUFF_HUES[0], PUFF_HUES[hue]]
+  return ICONS.puff.map((row) => row.map((c) => (c === e0 ? e : c === b0 ? b : c)))
+}
 export function puffPaint(p: Puff): HTMLCanvasElement {
   if (p.kind === 'golden') return iconPaint('goldenPuff')
+  if (p.kind === 'silver') return iconPaint('silverPuff')
   if (p.kind === 'swift') return iconPaint('swiftPuff')
   if (p.kind === 'burst') return iconPaint('burstPuff')
   if (p.kind === 'shimmer') return iconPaint('shimmerPuff')
-  if (p.kind === 'wild') return iconPaint('puff')
+  if (p.kind === 'spark' || p.kind === 'bloom' || p.kind === 'wave' || p.kind === 'comet') return iconPaint(`${p.kind}Puff`)
+  if (p.kind === 'wild') return p.hue ? paint(`wild puff ${p.hue}`, () => wildGrid(p.hue!)) : iconPaint('puff')
   // What comes from the garden is smaller than what the meadow sends.
-  const [edge, body] = p.kind === 'flower' && p.from ? POLLEN[p.from] : POLLEN.daisy
-  return paint(`small puff ${edge}`, () => sprite(['.bb..', 'bWbbe', 'bbbbe', '.eee.'], { b: body, e: edge, W: '#fffbe0' }))
+  return paint(`small puff ${p.hue ?? 0}`, () => puffGrid(p.hue ?? 0))
 }

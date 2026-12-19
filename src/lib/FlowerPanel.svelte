@@ -5,16 +5,16 @@
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
   import { NUPTIAL_REST, ROYAL_REST } from './skills'
-  import { HIVE, canFly, nuptialOf, queenOf, recentRates, bonuses, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
-  import { flyQueen, pickUp, pull, ui, view } from './store.svelte'
+  import { HIVE, canFly, nuptialOf, queenOf, recentRates, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
+  import { flyQueen, ui, view } from './store.svelte'
   import { family, familyOf, hasPower, species, type SpeciesId } from './species'
 
-  const at = $derived(ui.moving >= 0 ? ui.moving : ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
+  const at = $derived(ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
   const shown = $derived(
     view((s) => {
       const p = at >= 0 ? s.plots[at] : null
       return p && {
-        ...p, bonuses: [...bonuses(s, at), ...(boostOf(p) > 1 ? [{ why: 'Pollinated', times: boostOf(p) }] : [])], rate: rateOf(s, at) * boostOf(p) * 60, size: rank(s, 'buds') ? budSize(s, p) : 0,
+        ...p, boost: boostOf(p), rate: rateOf(s, at) * boostOf(p) * 60, size: rank(s, 'buds') ? budSize(s, p) : 0,
       }
     }),
   )
@@ -75,17 +75,13 @@
       </div>
     </div>
     <dl>
-      {#each shown.bonuses as b (b.why)}<div><dt>{b.why}</dt><dd>×{formatTimes(b.times)}</dd></div>{/each}
+      {#if shown.boost > 1}<div><dt>Pollinated</dt><dd>×{formatTimes(shown.boost)}</dd></div>{/if}
       {#if shown.size}
         {@const full = shown.bud ? 1 : Math.min(1, shown.fill / shown.size)}
         <div class="bud"><dt>Bud</dt><dd><span class="progress"><span style="width: {full * 100}%"></span></span>{shown.bud ? shown.size : Math.floor(shown.fill)}/{shown.size}</dd></div>
       {/if}
       <div class="sum"><dt>{shown.grown < 1 ? 'Growing' : 'Gives a minute'}</dt><dd>{shown.grown < 1 ? `${Math.floor(shown.grown * 100)}%` : formatNumber(shown.rate)}</dd></div>
     </dl>
-    <div class="do">
-      <button class="small" onclick={() => pickUp(at)}>{ui.moving >= 0 ? 'Put back (M)' : 'Move (M)'}</button>
-      <button class="small" class:sure={ui.pulling === at} onclick={() => pull(at)}>{ui.pulling === at ? 'Sure? (P)' : 'Pull up (P)'}</button>
-    </div>
   {:else if queen}
     <div class="head">
       <div class="face"><PixelSprite grid={ICONS.queen} scale={3} label="The queen" /></div>
@@ -123,20 +119,6 @@
   }
   h3 {
     font-size: 0.85rem;
-  }
-  .do {
-    display: flex;
-    gap: calc(4 * var(--p));
-    margin-top: auto;
-    padding: calc(2 * var(--p)) var(--p) var(--p);
-  }
-  .do button {
-    flex: 1;
-  }
-  .do .sure,
-  .do .sure:hover {
-    color: #fff;
-    background: #c8382e;
   }
   .head {
     display: flex;

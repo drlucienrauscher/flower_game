@@ -6,12 +6,14 @@
   import RarityBadge from './RarityBadge.svelte'
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
-  import { formatDuration, formatTimes } from './format'
-  import { goldTimes, isOpen, isPulled, rank, valueOf } from './garden'
+  import { formatTimes } from './format'
+  import { goldTimes, rank, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
-  import { BURST_BITS, SHIMMER_SECONDS } from './skills'
+  import {
+    BLOOM_FAR, BLOOM_INTO, BURST_BITS, COLOURS, COLOUR_TIMES, COMET_FLIES, COMET_MANY, SHIMMER_SECONDS, SHIMMER_TIMES, SPARK_JUMPS, SILVER_TIMES, WAVE_LIFTS, WAVE_WIDE,
+  } from './skills'
   import { FAMILIES, POWER_KIND, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
-  import { game, replant, view } from './store.svelte'
+  import { game, view } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -21,12 +23,30 @@
   let tab = $state<FamilyId | 'pollen'>(familyOf(latest))
   let picked = $state<SpeciesId>(latest)
   const caught = new Set<string>(game.pollens)
-  let pickedPollen = $state<PollenId>(game.pollens[game.pollens.length - 1] ?? 'wild')
+  let pickedPollen = $state<PollenId>(game.pollens[game.pollens.length - 1] ?? 'yellow')
   const pollenKind = $derived(POLLEN_KINDS.find((k) => k.id === pickedPollen)!)
   /** What a kind of pollen from the meadow is worth or does, as the hive's upgrades stand. */
   const worthOf = (id: PollenId): string | undefined =>
-    id === 'wild' ? '×1' : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}`
-      : id === 'burst' ? `${BURST_BITS[rank(game, 'big-bursts')]} bits` : undefined
+    id === 'yellow' ? '×1'
+      : (COLOURS as readonly string[]).includes(id) ? `×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}`
+      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${SILVER_TIMES}` : undefined
+  /** What becomes of it, in a sentence or two, as the hive's upgrades stand. */
+  const doesOf = (id: PollenId): string => {
+    const [jumps, wide, long] = [SPARK_JUMPS[rank(game, 'spark-chain')], rank(game, 'wide-wave'), rank(game, 'long-comet')]
+    switch (id) {
+      case 'yellow': return 'The pollen every flower gives. All other pollen is measured against it.'
+      case 'spark': return `Caught, lightning leaps from it to up to ${jumps} puffs nearby and brings them all home. The first pays ×2, the next ×3, and so on, up to ×${jumps + 1}.`
+      case 'bloom': return `Caught, a dandelion shoots up and is blown apart, and every puff within ${BLOOM_FAR[rank(game, 'wide-bloom')]} patches splits into ${BLOOM_INTO} of the same kind.`
+      case 'wave': return `Caught, spring spreads from it across the garden in a cone ${WAVE_WIDE[wide]}° wide. All pollen it passes turns ${WAVE_LIFTS[wide] > 1 ? 'two colours on' : 'into the next colour'}, blue into gold.`
+      case 'comet': return `Caught, ${COMET_MANY[long] > 1 ? 'two butterflies flutter' : 'a butterfly flutters'} wildly over the garden for ${COMET_FLIES[long]}s. All pollen passed turns into the next colour, blue into gold.`
+      case 'swift': return 'Blown in from the meadow, it races over the garden three times as fast as other pollen.'
+      case 'burst': return `Blown in from the meadow. Caught, it bursts into ${BURST_BITS[rank(game, 'big-bursts')]} bits, each worth as much as it was.`
+      case 'shimmer': return `Only the hand can catch it. Then the whole garden shimmers for ${SHIMMER_SECONDS[rank(game, 'long-shimmer')]}s: flowers puff twice as fast, and all pollen is worth ×${SHIMMER_TIMES[rank(game, 'bright-shimmer')]}, and up to twice that the more the hand catches.`
+      case 'golden': return 'The richest pollen of all. Flowers give it now and then, and sunbeams, spring and butterflies can turn other pollen into it.'
+      case 'silver': return 'Comes in gusts of wind, or where a silver whirlwind passes. Catch one, and every silver puff comes with it.'
+      default: return `Flowers give it in place of yellow pollen, and each puff pays ×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}.`
+    }
+  }
   const countFor = (f: FamilyId) => speciesIn(f).filter((s) => found.has(s.id)).length
   const fam = $derived(family(tab === 'pollen' ? 'daisy' : tab))
 
@@ -81,12 +101,12 @@
           {#if caught.has(pickedPollen)}
             <strong>{pollenKind.name}</strong>
             {@const worth = worthOf(pickedPollen)}
-            {#if worth || pickedPollen === 'shimmer'}
+            {#if worth}
               <dl class="stats">
-                {#if worth}<div title="What one is worth against wild pollen"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{worth}</dd></div>{/if}
-                {#if pickedPollen === 'shimmer'}<div title="How long the garden shimmers once it is caught"><dt>Shimmer</dt><dd>{formatDuration(SHIMMER_SECONDS[rank(game, 'long-shimmer')])}</dd></div>{/if}
+                <div title="What one is worth against yellow pollen"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />{worth}</dd></div>
               </dl>
             {/if}
+            <p class="does">{doesOf(pickedPollen)}</p>
             <em>{pollenKind.lore}</em>
           {:else}
             <strong>???</strong>
@@ -125,10 +145,6 @@
             <div title="Pollen it gives, against a Common Daisy"><dt>Worth</dt><dd><PixelSprite grid={ICONS.puff} scale={2} />×{formatTimes(valueOf(s.id))}</dd></div>
           </dl>
           <em>{s.lore}</em>
-          {#if view((g) => isPulled(g, s.id))}
-            {@const room = view((g) => g.plots.some((p, at) => !p && isOpen(g, at)))}
-            <button class="small plant" disabled={!room} onclick={() => replant(s.id) && onclose()}>{room ? 'Plant' : 'No free patch'}</button>
-          {/if}
         {:else}
           <strong>??? <RarityBadge rarity={rarityOf(picked)} /></strong>
         {/if}
@@ -248,9 +264,9 @@
     align-items: center;
     gap: calc(2 * var(--p));
   }
-  .plant {
-    align-self: flex-start;
-    margin: calc(2 * var(--p)) var(--p) var(--p);
+  .does {
+    margin: 0;
+    font-size: 0.95rem;
   }
   .info em {
     font-size: 0.85rem;

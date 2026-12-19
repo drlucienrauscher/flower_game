@@ -135,6 +135,22 @@ const SOUNDS = {
   gift: () => run([784, 1046.5, 1318.5, 1568, 2093], 0.05, 0.04, 0.3, 'sine'),
   /** The garden shimmers: a glittering slide up. */
   shimmer: () => run([659.3, 784, 987.8, 1174.7, 1318.5, 1568, 1975.5], 0.04, 0.03, 0.5, 'sine'),
+  /** A blossom opens: a soft bright chord, unfolding. */
+  bloom: () => run([523.3, 659.3, 784, 987.8, 1174.7], 0.035, 0.03, 0.6, 'sine'),
+  /** Spring sweeps over the garden: a warm breath of wind, and little bells climbing up through it. */
+  wave: () => {
+    noise(context!.currentTime, 2, 0.04, 'lowpass', 400, 1600, 0.5)
+    run([392, 493.9, 587.3, 659.3, 784, 987.8, 1174.7, 1318.5, 1568], 0.13, 0.022, 0.7, 'sine')
+  },
+  /** A butterfly flies up: a light, skipping tune, and the flutter of its wings. */
+  comet: () => {
+    run([1046.5, 1318.5, 1174.7, 1568, 1318.5, 1760], 0.085, 0.022, 0.3, 'sine')
+    for (let k = 0; k < 6; k++) noise(context!.currentTime + k * 0.1, 0.06, 0.012, 'bandpass', 1400, 900, 0.02)
+  },
+  /** A shimmering puff drifts in: two high glassy notes. */
+  glimmer: () => run([1975.5, 2637], 0.14, 0.022, 0.7, 'sine'),
+  /** The shimmer ends and its colours run home: the slide, back down. */
+  homeward: () => run([1975.5, 1568, 1318.5, 987.8, 784, 659.3], 0.05, 0.03, 0.5, 'sine'),
   /** The bees bring their baskets home: a soft low hum. */
   home: () => note(196, context!.currentTime, 0.18, 0.012, 'sawtooth', 210),
   /** The queen's flight, and her royal one with a fanfare. */
@@ -148,16 +164,20 @@ const SOUNDS = {
     noise(at, 1.6, 0.18, 'lowpass', 140, 60, 0.1)
     note(48, at, 1.4, 0.12, 'sine', 38)
   },
+  /** Lightning: a sharp crack, and thunder rolling after it. */
+  thunder: () => {
+    const at = context!.currentTime
+    noise(at, 0.25, 0.12, 'highpass', 1800, 600, 0.01)
+    noise(at + 0.08, 2.6, 0.16, 'lowpass', 400, 70, 0.15)
+  },
   /** Rain begins: a soft hiss of drops. */
   rain: () => noise(context!.currentTime, 12, 0.035, 'highpass', 2500, 4000, 0.15),
-  /** A rainbow: one note for each of its colours. */
-  rainbow: () => run([523.3, 587.3, 659.3, 784, 880, 1046.5], 0.13, 0.035, 0.9, 'sine'),
   /** The sunbeam comes: a warm chord swelling. */
   sun: () => {
     const at = context!.currentTime
     for (const pitch of [261.6, 329.6, 392, 523.3]) note(pitch, at, 2.4, 0.018, 'sine')
   },
-  /** The powers: the daisies' ring of sun, light running from tulip to tulip or iris to iris, petals on the wind, a ripple on the water. */
+  /** The powers: the daisies' ring of sun, light running from tulip to tulip or iris to iris, petals on the wind, a stream setting off. */
   daisy: () => run([659.3, 784, 987.8], 0.03, 0.03, 0.6, 'sine'),
   tulip: () => note(1318.5, context!.currentTime, 0.5, 0.025, 'sine', 2637),
   iris: () => note(987.8, context!.currentTime, 0.6, 0.025, 'sine', 1975.5),
@@ -166,6 +186,8 @@ const SOUNDS = {
     note(880, context!.currentTime, 0.3, 0.015, 'sine')
   },
   lily: () => note(1200, context!.currentTime, 0.35, 0.05, 'sine', 500),
+  /** An orchid's spark sets off: a light flutter upwards. */
+  orchid: () => run([1046.5, 1318.5, 1568], 0.05, 0.018, 0.2, 'sine'),
   /** Panels open and close: a soft wooden tap. */
   open: () => note(660, context!.currentTime, 0.08, 0.03, 'square', 520),
   close: () => note(520, context!.currentTime, 0.08, 0.03, 'square', 400),
@@ -188,16 +210,33 @@ export function chime(kind: SoundId) {
 }
 
 /**
- * The bells' notes, row by row from the top: the five-note scale of the music's key (F, G, A, C, D), from C6 down to
- * F4. Any of them sound well together, so a column of bells is always a pleasant chord, and fits the tune.
+ * The chord a column of bells plays, by the row of its lowest bell, as a step of the music's key (F major): F, Dm,
+ * B flat, C, Gm, Am, F, Dm, C. Every chord is of the one key, so any garden of bells plays a song that sounds well.
  */
-export const BELL_NOTES = [1046.5, 880, 784, 698.5, 587.3, 523.3, 440, 392, 349.2]
+export const BELL_CHORDS = [0, 5, 3, 4, 1, 2, 0, 5, 4]
 
-/** A bell rings: its note, with soft overtones in tune with it, dying away slowly. */
-export function ring(row: number) {
+/**
+ * A column of bells rings: one chord, its root low and its notes strummed gently upwards, each with soft overtones
+ * dying away slowly. More bells make it fuller: a seventh with four, a ninth with five.
+ */
+let lastRoot = 0
+export function chord(rows: number[]) {
+  if (quiet() || !rows.length) return
+  const c = audio()
+  const root = BELL_CHORDS[Math.max(...rows)] ?? 0
+  lastRoot = root
+  const steps = [root - 7, ...[0, 2, 4, 6, 8].slice(0, Math.min(5, rows.length + 2)).map((k) => root + k)]
+  steps.forEach((step, k) => {
+    for (const [times, loud] of [[1, 0.028], [2, 0.005], [3, 0.002]]) note(hz(step) * times, c.currentTime + k * 0.035, 1.8 / times, loud, 'sine')
+  })
+}
+
+/** A spark's lightning leaps to its k-th puff: a crackle and a bright note, each a step above the last, up the scale of the bells' last chord. */
+export function leapNote(k: number) {
   if (quiet()) return
   const c = audio()
-  for (const [times, loud] of [[1, 0.035], [2, 0.007], [3, 0.003]]) note(BELL_NOTES[row] * times, c.currentTime, 1.4 / times, loud, 'sine')
+  noise(c.currentTime, 0.05, 0.05, 'highpass', 3000, 6000, 0.005)
+  for (const [times, loud] of [[1, 0.03], [2, 0.008]]) note(hz(lastRoot + 5 + k) * times, c.currentTime, 0.35 / times, loud, 'triangle')
 }
 
 // --- The music ---

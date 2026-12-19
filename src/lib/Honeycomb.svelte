@@ -239,7 +239,7 @@
 <svelte:window onkeydown={onkey} />
 <div class="menu panel" role="dialog" aria-label="The hive's honeycomb" style="--outer: {toClip(OUTER)}; --inner: {toClip(INNER)}">
   <div class="top">
-    <h2><PixelSprite grid={HONEYCOMB} scale={2} />The hive's honeycomb</h2>
+    <h2><PixelSprite grid={HONEYCOMB} scale={1} />The hive's honeycomb</h2>
     <span class="pollen" title="Your pollen"><PixelSprite grid={ICONS.puff} scale={2} /><b>{pollen}</b></span>
     <span class="zoom">
       <button class="small" onclick={() => zoomStep(-1)} aria-label="Zoom out" title="Zoom out">−</button>

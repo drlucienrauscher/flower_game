@@ -2,6 +2,25 @@
 import { BEES, type BeeId } from './skills'
 import { createGrid, sprite, stamp, toDataUri, type PixelGrid } from './pixel'
 
+/** A grain of special pollen: the same round, spiky grain for each, in its own colours, with a sign of what it does in its heart. */
+function grain(colors: { o: string; b: string; B: string; d: string }, sign: string[], inks: Record<string, string>): PixelGrid {
+  const g = sprite([
+    '...o.o.o...',
+    '..obbbbbo..',
+    '.obBBbbbbo.',
+    'obBBbbbbbbo',
+    '.bBbbbbbbb.',
+    'obbbbbbbbdo',
+    '.bbbbbbbdd.',
+    'obbbbbbbddo',
+    '.obbbbdddo.',
+    '..odddddo..',
+    '...o.o.o...',
+  ], colors)
+  stamp(g, sprite(sign, inks), Math.floor((11 - sign[0].length) / 2), Math.floor((11 - sign.length) / 2))
+  return g
+}
+
 export const ICONS: Record<string, PixelGrid> = {
   /** Two bars: pause the garden. */
   pause: sprite(['oooo.oooo', ...Array(6).fill('oyyo.oyyo'), 'oooo.oooo'], { o: '#2b1d14', y: '#f6c430' }),
@@ -52,6 +71,15 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
+  /** A silver puff, from a whirlwind: catch one and every other comes along. */
+  silverPuff: sprite([
+    '..o.o..',
+    '.oyyyo.',
+    'oywyyyo',
+    '.yyyyy.',
+    'oyyyyyo',
+    '.o.o.o.',
+  ], { o: '#5a6a80', y: '#d8e4f0', w: '#ffffff' }),
   /** A burst puff: fat and lumpy, ready to pop. */
   burstPuff: sprite([
     '..o.o.o..',
@@ -71,7 +99,46 @@ export const ICONS: Record<string, PixelGrid> = {
     'ss...ooyyyo',
     '.......oyo.',
   ], { o: '#e0a826', y: '#ffe680', w: '#fffbe0', s: '#fff2b0' }),
-  /** Shimmering pollen: pale, catching every colour (the field animates its hue). */
+  /** Thunder pollen: a bolt in a grain as dark as a storm. */
+  sparkPuff: grain({ o: '#26307a', b: '#4a5cc0', B: '#8fa2f0', d: '#37459c' }, [
+    '...yyy.',
+    '..yyy..',
+    '.yyW...',
+    '.yyyyy.',
+    '...yy..',
+    '..yy...',
+    '..y....',
+  ], { y: '#ffe23a', W: '#ffffff' }),
+  /** Fertile pollen: a dandelion gone to seed, in a grain as green as grass. */
+  bloomPuff: grain({ o: '#2a6a2e', b: '#58b044', B: '#a4e080', d: '#3f8f38' }, [
+    '.w.w.w.',
+    'w.www.w',
+    '.wwbww.',
+    'w.www.w',
+    '.w.s.w.',
+    '...s...',
+    '...s...',
+  ], { w: '#ffffff', b: '#8a5a30', s: '#1f5a28' }),
+  /** Spring pollen: a white blossom in a rosy grain. */
+  wavePuff: grain({ o: '#b83a78', b: '#ff86ba', B: '#ffc4de', d: '#e0609c' }, [
+    '.ww.ww.',
+    'wwwwwww',
+    '.wwyww.',
+    '..yoy..',
+    '.wwyww.',
+    'wwwwwww',
+    '.ww.ww.',
+  ], { w: '#ffffff', y: '#ffd83a', o: '#f09a10' }),
+  /** Butterfly pollen: a small butterfly in a grain as blue as the sky. */
+  cometPuff: grain({ o: '#3a86b8', b: '#9adcf8', B: '#e0f6ff', d: '#6cbce4' }, [
+    'oo...oo',
+    'oyokoyo',
+    'oookooo',
+    '.ookoo.',
+    '.oykyo.',
+    '.oo.oo.',
+  ], { o: '#f06a10', y: '#ffd040', k: '#2a1a20' }),
+  /** Shimmering pollen: pale and rosy (the field gives it its rays and glitter). */
   shimmerPuff: sprite([
     '..o.o..',
     '.oyyyo.',

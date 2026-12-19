@@ -26,6 +26,7 @@ const ORANGE: Ramp = { outline: '#5a2408', shade: '#c85a10', base: '#f08a20', li
 const STAR_PINK: Ramp = { outline: '#5a1030', shade: '#c03a6a', base: '#f06a98', light: '#ffc0d8', accent: '#8a1038' }
 const REGAL: Ramp = { outline: '#4a2a50', shade: '#a880b0', base: '#f6f0f4', light: '#ffffff', accent: '#7a3a80' }
 const LILAC: Ramp = { outline: '#4a2050', shade: '#b07ac0', base: '#e8b8f0', light: '#fff0ff', accent: '#6a2a70' }
+const MOTH: Ramp = { outline: '#5a4a68', shade: '#d4c8dc', base: '#faf6fc', light: '#ffffff', accent: '#a03070' }
 const GHOST: Ramp = { outline: '#6a7a80', shade: '#d8e4e8', base: '#f8fcfc', light: '#ffffff', accent: '#9ab0b8' }
 
 const PAINTED: Ramp = { outline: '#7a1858', shade: '#e858a8', base: '#ff8ac8', light: '#ffe0f0', accent: '#9a1868' }
@@ -39,7 +40,7 @@ const THORN = '#6e2a18'
 /** How a species looks. Daisies are rosettes; the others are drawn by hand (their ramp colours the bud). */
 type Look =
   | { head: 'daisy'; ramp: Ramp; center: Ramp; radius: number; centerR: number; petals: number; double?: boolean }
-  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'bell'; ramp: Ramp }
+  | { head: 'tulip' | 'rose' | 'iris' | 'lily' | 'bell' | 'orchid'; ramp: Ramp }
 
 const LOOKS: Record<SpeciesId, Look> = {
   'common-daisy': { head: 'daisy', ramp: WHITE, center: GOLD_CENTER, radius: 6.6, centerR: 2, petals: 9 },
@@ -66,6 +67,10 @@ const LOOKS: Record<SpeciesId, Look> = {
   'tiger-lily': { head: 'lily', ramp: ORANGE },
   'stargazer-lily': { head: 'lily', ramp: STAR_PINK },
   'regal-lily': { head: 'lily', ramp: REGAL },
+  'moth-orchid': { head: 'orchid', ramp: MOTH },
+  'bee-orchid': { head: 'orchid', ramp: PINK },
+  'flying-duck-orchid': { head: 'orchid', ramp: PAINTED },
+  'ghost-orchid': { head: 'orchid', ramp: GHOST },
 }
 
 /** A lighter version of a ramp, for the inner ring of double blooms. */

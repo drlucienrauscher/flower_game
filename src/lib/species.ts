@@ -1,7 +1,7 @@
-// Every flower in the game: six families of four, each with one simple wish about where it stands (see
+// Every flower in the game: seven families of four, each with one simple wish about where it stands (see
 // `bonuses` in garden.ts). They are found in this order within a family, and each is worth more than the last.
 
-export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'bell' | 'iris'
+export type FamilyId = 'daisy' | 'tulip' | 'rose' | 'lily' | 'bell' | 'iris' | 'orchid'
 export type Tier = 1 | 2 | 3 | 4 | 5
 
 export interface Family {
@@ -13,12 +13,13 @@ export interface Family {
 }
 
 export const FAMILIES: Family[] = [
-  { id: 'daisy', name: 'Daisies', like: 'Sun ring', likes: 'Now and then wakes the 8 flowers around it' },
-  { id: 'tulip', name: 'Tulips', like: 'Slanting light', likes: 'Now and then light slants in from the north-east to a tulip and on to the next, turning at each' },
+  { id: 'daisy', name: 'Daisies', like: 'Sun rings', likes: 'Now and then sends out a ring of sunlight that wakes the 8 flowers round it' },
+  { id: 'tulip', name: 'Tulips', like: 'Slanting light', likes: 'Now and then sends rays of light out along the four diagonals, waking the flowers they cross' },
   { id: 'rose', name: 'Roses', like: 'Petal wind', likes: 'Now and then its petals blow east, waking the 3 flowers they pass' },
-  { id: 'lily', name: 'Lilies', like: 'Ripples', likes: 'Now and then a ripple wakes the flowers two patches away' },
-  { id: 'bell', name: 'Bells', like: 'Chimes', likes: 'A tune plays the columns from east to west; each bell rings the note of its row and wakes its column' },
-  { id: 'iris', name: 'Irises', like: 'Sunbeam', likes: 'Now and then light comes down to an iris and on to the next, turning at each' },
+  { id: 'lily', name: 'Lilies', like: 'Streams', likes: 'Now and then a stream runs to the nearest lily, waking the flowers on its way' },
+  { id: 'bell', name: 'Bells', like: 'Chimes', likes: 'A song plays the columns with bells from east to west: each column rings one chord, set by its lowest bell, and wakes the column' },
+  { id: 'iris', name: 'Irises', like: 'Sunbeams', likes: 'Now and then sends rays of light up, down, left and right, waking the flowers they cross' },
+  { id: 'orchid', name: 'Orchids', like: 'Wandering', likes: 'Now and then a spark wanders off it, a patch at a time, waking the flowers it passes; the flower where it stops uses its power' },
 ]
 
 const LIST = [
@@ -70,6 +71,14 @@ const LIST = [
     lore: 'Every petal carries a peacock\'s eye, a blue that shifts to green as you move. It grows wild only at the very tip of Africa, on the last scraps of flowering veld below the mountains of the Cape.' },
   { id: 'spanish-iris', family: 'iris', name: 'Spanish Iris', tier: 5,
     lore: 'Blue as the strait and gold as the sand, it burns on the sun-scorched hills of Andalusia. Every Dutch iris in the world carries its blood: blooms by the million, born of one wild flower.' },
+  { id: 'moth-orchid', family: 'orchid', name: 'Moth Orchid', tier: 1,
+    lore: 'In 1825 a botanist on an island off Java saw a swarm of white moths resting in the trees, and wondered why they never flew. They were flowers.' },
+  { id: 'bee-orchid', family: 'orchid', name: 'Bee Orchid', tier: 2,
+    lore: 'It wears the velvet, the wings and the very scent of a female bee. Males fall for it so hard that they fly off dusted in its pollen, straight to the next one.' },
+  { id: 'flying-duck-orchid', family: 'orchid', name: 'Flying Duck Orchid', tier: 4,
+    lore: 'A duck in full flight, no longer than a fingertip. When a male sawfly lands on it, the head snaps down and holds him fast, until he wears its pollen.' },
+  { id: 'ghost-orchid', family: 'orchid', name: 'Ghost Orchid', tier: 5,
+    lore: 'No leaves, hardly a stem: only a white shape dancing in the dark of Florida\'s swamps. Men have waded past alligators and stood before judges to hold one.' },
 ] as const satisfies readonly { id: string; family: FamilyId; name: string; tier: Tier; lore: string }[]
 
 export type SpeciesId = (typeof LIST)[number]['id']

@@ -15,7 +15,7 @@
   import { HONEYCOMB } from './lib/skillIcons'
   import { chime, playMusic } from './lib/sound.svelte'
   import { SPECIES } from './lib/species'
-  import { game, meant, pickUp, pull, releaseSeed, startLoop, stopPulling, togglePause, ui, view } from './lib/store.svelte'
+  import { game, startLoop, togglePause, ui, view } from './lib/store.svelte'
 
   onMount(startLoop)
   // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
@@ -46,7 +46,7 @@
 
   /** A click on the grass round the garden, away from every panel, opens the queen's panel. */
   function offMeadow(e: PointerEvent) {
-    if (e.button || codexOpen || combOpen || ui.moving >= 0 || !queenOf(game)) return
+    if (e.button || codexOpen || combOpen || !queenOf(game)) return
     if ((e.target as Element).closest('header, aside, footer, .panel, button, canvas[aria-label="Your garden"], [role="dialog"]')) return
     ui.selected = HIVE
   }
@@ -61,14 +61,8 @@
       }
       return
     }
-    if (e.key === 'Escape' && ui.wishing >= 0) ui.wishing = -1
-    else if (e.key === 'Escape' && ui.carrying) releaseSeed()
-    else if (e.key === 'Escape') {
-      if (ui.moving < 0 && ui.pulling < 0) ui.selected = -1
-      ui.moving = -1
-      stopPulling()
-    } else if (e.key.toLowerCase() === 'm') pickUp(meant())
-    else if (e.key.toLowerCase() === 'p') pull(meant())
+    const key = e.key.toLowerCase()
+    if (key === 'escape') ui.selected = -1
     else if (e.key === ' ') {
       e.preventDefault()
       togglePause()
@@ -98,7 +92,7 @@
       </div>
     </div>
     <button class="stat panel open-button" class:ready={top.ready} title="Open the honeycomb (H)" onclick={() => (combOpen = !combOpen)}>
-      <PixelSprite grid={HONEYCOMB} scale={4} label="Honeycomb" />
+      <PixelSprite grid={HONEYCOMB} scale={2} label="Honeycomb" />
       <div>
         <strong>{top.cells}</strong>
         <span>{top.ready ? `${top.ready} ready` : 'Honeycomb'}</span>

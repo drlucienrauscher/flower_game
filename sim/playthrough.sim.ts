@@ -9,9 +9,9 @@ import type { Cell } from '../src/lib/skills'
 // Price pacing to try, before the game loads: PACE=knee,k
 // Price pacing to try, before the game loads: PACE=file.json holding [[ladder power of ten, paid power of ten], ...].
 if (process.env.PACE) (globalThis as { __PACE?: object }).__PACE = JSON.parse(readFileSync(process.env.PACE, 'utf8'))
-const { canFly, canLearn, gardenRate, pullUp, rateOf, learn, move, newGarden, openBud, openCells, plantFirst, rank, sendQueen, step, swapTimes, sweep, takeGift, isOpen } = await import('../src/lib/garden')
+const { canFly, canLearn, gardenRate, learn, newGarden, openBud, openCells, plantFirst, rank, sendQueen, step, sweep } = await import('../src/lib/garden')
 const { CELLS, skill, ladderPrice } = await import('../src/lib/skills')
-const { SPECIES } = await import('../src/lib/species')
+const { SPECIES, familyOf } = await import('../src/lib/species')
 
 /** How a player plays: how often they click, which upgrades they reach for first, and how carefully they lay the garden out. */
 interface Player {
@@ -19,12 +19,10 @@ interface Player {
   about: string
   /** Seconds between catches by hand (Infinity: never). */
   click: number
-  /** Seconds between looks at the garden: opening buds, planting seeds, taking gifts, sending the queen. */
+  /** Seconds between looks at the garden: opening buds, planting seeds, sending the queen. */
   look: number
   /** Which open cell they want next, from those within reach. */
   pick: (s: Garden, open: Cell[]) => Cell | undefined
-  /** Seconds between tidying the garden (Infinity: never). */
-  tidy: number
 }
 
 const cheapest = (open: Cell[]) => [...open].sort((a, b) => a.price - b.price)[0]
@@ -42,13 +40,13 @@ const saver = (s: Garden, open: Cell[]) => {
 }
 
 const PLAYERS: Player[] = [
-  { name: 'active', about: 'clicks every second, looks every 2s, buys the cheapest', click: 1, look: 2, pick: (_s, o) => cheapest(o), tidy: 60 },
-  { name: 'casual', about: 'clicks every 4s, looks every 8s, buys the cheapest', click: 4, look: 8, pick: (_s, o) => cheapest(o), tidy: 180 },
-  { name: 'idle', about: 'clicks every 20s, looks every 30s, buys the cheapest, never tidies', click: 20, look: 30, pick: (_s, o) => cheapest(o), tidy: Infinity },
-  { name: 'flowers', about: 'casual, but the flowers first', click: 4, look: 8, pick: leaning('flowers'), tidy: 180 },
-  { name: 'bees', about: 'casual, but the bees first', click: 4, look: 8, pick: leaning('bees'), tidy: 180 },
-  { name: 'wild', about: 'casual, but wild pollen first', click: 4, look: 8, pick: leaning('wild'), tidy: 180 },
-  { name: 'saver', about: 'casual, saves for the dearest thing it can buy within 90s', click: 4, look: 8, pick: saver, tidy: 180 },
+  { name: 'active', about: 'clicks every second, looks every 2s, buys the cheapest', click: 1, look: 2, pick: (_s, o) => cheapest(o) },
+  { name: 'casual', about: 'clicks every 4s, looks every 8s, buys the cheapest', click: 4, look: 8, pick: (_s, o) => cheapest(o) },
+  { name: 'idle', about: 'clicks every 20s, looks every 30s, buys the cheapest', click: 20, look: 30, pick: (_s, o) => cheapest(o) },
+  { name: 'flowers', about: 'casual, but the flowers first', click: 4, look: 8, pick: leaning('flowers') },
+  { name: 'bees', about: 'casual, but the bees first', click: 4, look: 8, pick: leaning('bees') },
+  { name: 'wild', about: 'casual, but wild pollen first', click: 4, look: 8, pick: leaning('wild') },
+  { name: 'saver', about: 'casual, saves for the dearest thing it can buy within 90s', click: 4, look: 8, pick: saver },
 ]
 
 const fmt = (t: number) => `${Math.floor(t / 60)}m${String(Math.round(t % 60)).padStart(2, '0')}`
@@ -58,7 +56,7 @@ function play(p: Player, hours = 4) {
   const rng = () => (z = (z * 16807) % 2147483647) / 2147483647
   const s: Garden = newGarden()
   const dt = 0.1
-  let [nextClick, nextLook, nextTidy, lastBuy] = [0, 0, p.tidy, 0]
+  let [nextClick, nextLook, lastBuy] = [0, 0, 0]
   /** Each purchase: when, what, its price, and how long since the one before. */
   const buys: { t: number; id: string; price: number; wait: number }[] = []
   const found: { t: number; id: string }[] = []
@@ -80,24 +78,10 @@ function play(p: Player, hours = 4) {
     }
     if (s.time >= nextLook) {
       nextLook = s.time + p.look
-      if (s.seed && !plantFirst(s, [], rng)) {
-        // No room for the new family: up comes the weakest flower of a kind that grows more than once.
-        const count = (id: string) => s.plots.filter((x) => x?.species === id).length
-        const spare = s.plots.map((x, i) => i).filter((i) => s.plots[i] && count(s.plots[i]!.species) > 1).sort((a, b) => rateOf(s, a) - rateOf(s, b))[0]
-        if (spare !== undefined && pullUp(s, spare)) plantFirst(s, [], rng)
-      }
-      for (const b of s.scouts) if (b.doing === 'circle') takeGift(s, b.x, b.y, rng)
+      if (s.seed) plantFirst(s, [], rng)
       s.plots.forEach((x, i) => x?.bud && openBud(s, i, [], rng))
       if (canFly(s, 'royal')) sendQueen(s, 'royal')
       if (canFly(s, 'nuptial')) sendQueen(s, 'nuptial')
-    }
-    if (s.time >= nextTidy) {
-      nextTidy = s.time + p.tidy
-      const patches = s.plots.map((_, i) => i).filter((i) => isOpen(s, i))
-      for (let k = 0; k < 60; k++) {
-        const [a, b] = [patches[Math.floor(rng() * patches.length)], patches[Math.floor(rng() * patches.length)]]
-        if (s.plots[a] && swapTimes(s, a, b) > 1.005) move(s, a, b)
-      }
     }
     if (s.time >= earned.length * 10) earned.push(s.made)
     if (s.time >= nextSnap) {
