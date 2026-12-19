@@ -7,7 +7,7 @@
     RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, cometBurns, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, ringAt, sweep, brushes, handReach,
   } from './garden'
   import { answer, callerOf, catchNight } from './callers'
-  import { DITHER, PUFF_HUES, beePaint, budPaint, faded, flowerPaint, seasoned, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
+  import { DITHER, PUFF_HUES, beePaint, budPaint, faded, flowerPaint, footOf, grassPaint, hivePaint, seasoned, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
   import { chime, chord, leapNote, nightNote } from './sound.svelte'
   import { familyOf } from './species'
   import type { News, Plant, Weather } from './garden'
@@ -18,6 +18,7 @@
   import { CLOCK_SHOWS, butterfly, clock, glitter, shed, type Scale } from './flutter'
   import { LOOP, SWARM, SWARM_LONG, queenAt } from './skills'
   import { seasonAt, turnSeasons, type Season } from './seasons'
+  import { bladesAt, ease, land, type Blade } from './wake'
   import { crest, meadow, over, passed, type Spring } from './spring'
 
   /** Everything here is measured in units, a hundred to a patch, and drawn on whole art pixels. */
@@ -822,6 +823,27 @@
       return bent
     }
 
+    /** The grass each flower brings along, behind its stem and before it, painted anew when a blade comes or goes. */
+    const tufts = new Map<number, { foot: number; blades: Blade[]; /** A bit for each blade that shows. */ shown: number; back: HTMLCanvasElement; front: HTMLCanvasElement }>()
+    function tuftOf(p: Plant, at: number) {
+      const foot = footOf(flowerPaint(p.species, p.grown))
+      let tuft = tufts.get(at)
+      if (tuft?.foot !== foot) {
+        const [x, y] = [(at % SIDE) - (SIDE - 1) / 2, Math.floor(at / SIDE) - (SIDE - 1) / 2]
+        tuft = { foot, blades: bladesAt(at, x * PATCH_ART, y * PATCH_ART, foot), shown: 0, back: patches, front: patches }
+        tufts.set(at, tuft)
+      }
+      let shown = 0
+      const up = (land.roots[at] ?? 0) * tuft.blades.length
+      tuft.blades.forEach((b, k) => k < up && land.wake < b.until && (shown |= 1 << k))
+      if (!shown) return
+      if (shown !== tuft.shown) {
+        const all = tuft.blades.filter((_, k) => shown & (1 << k))
+        Object.assign(tuft, { shown, back: grassPaint(all.filter((b) => b.y <= foot)), front: grassPaint(all.filter((b) => b.y > foot)) })
+      }
+      return tuft
+    }
+
     /** The season each flower stands in, and when it last turned. */
     const turned = new Map<number, { s: Season; at: number }>()
     function flowers(t: number) {
@@ -829,7 +851,7 @@
       game.plots.forEach((p, at) => {
         if (at === HIVE) {
           const { x, y } = middle(at)
-          stamp(iconPaint('hive'), x, y - ART)
+          stamp(hivePaint(ease(land.wake, 0, 0.75)), x, y - ART)
           if (queenOf(game)) stamp(iconPaint('crown'), x, y - 11 * ART)
         }
         if (!p) return
@@ -861,8 +883,11 @@
         // It hops for joy as spring passes, and as its season turns.
         const hops = !still && (t - turned.get(at)!.at < 0.22 || springs.some((w) => ((since) => since > 0 && since < 0.22)(passed(w, WAVE_SPEED, (at % SIDE) + 0.5, Math.floor(at / SIDE) + 0.5))))
         const bend = bent.get(at) ?? 0
+        const tuft = tuftOf(p, at)
+        if (tuft) stamp(seasoned(tuft.back, season), x, y)
         if (Math.abs(bend) >= 0.5 && shaken >= 0.4 && !hops) stampBent(img, x, y - ART, bend)
         else stamp(img, x + (shaken < 0.4 ? Math.sign(Math.sin(shaken * 50)) * ART : 0), y - (hops ? 3 : 1) * ART)
+        if (tuft) stamp(seasoned(tuft.front, season), x, y)
         // A bell lights up for a moment as it is struck.
         const rung = powers.find((n) => n.family === 'bell' && n.from === at && n.t < 0.16)
         if (rung) {

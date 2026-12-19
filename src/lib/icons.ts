@@ -361,8 +361,15 @@ export const ICONS: Record<string, PixelGrid> = {
 
 /** Grass greens, darkest to lightest. */
 export const GRASS_GREENS = ['#3f7434', '#4a823a', '#548f41', '#62a04b', '#78b45c', '#94c874']
-/** The same greens where the hive warms the ground: fresh and sunny, one for one. */
-export const SUNNY_GREENS = ['#4c8a24', '#68a232', '#80b63e', '#94c648', '#b8da5c', '#dcf088']
+/** The ground as it wakes, each darkest to lightest: dried-out earth, straw, thin grass, and from there to a lush meadow. */
+export const GROUNDS = [
+  ['#694930', '#795539', '#876143', '#946d4c', '#a67e5a', '#bd9871'],
+  ['#69502f', '#7f643c', '#907447', '#9e8351', '#b29863', '#c9b27e'],
+  ['#5a6136', '#6b7140', '#7b814a', '#8a9054', '#a2a868', '#bcc080'],
+  ['#4a6c36', '#567a3e', '#638847', '#719751', '#88ab60', '#a3c078'],
+  GRASS_GREENS,
+  ['#2f7a2c', '#3a8c33', '#45993b', '#55ab46', '#70c45a', '#98dc74'],
+]
 /** The grass the whole garden stands on, page and field alike. */
 export const GRASS_BASE = GRASS_GREENS[2]
 

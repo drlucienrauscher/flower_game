@@ -1,13 +1,15 @@
 <script lang="ts">
-  // The grass the whole garden stands on, generated for the whole page so nothing repeats: smooth
-  // noise in a few greens, dithered like pixel art, with tufts, clover and tiny wild flowers scattered
-  // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier.
+  // The ground the whole garden stands on, generated for the whole page so nothing repeats: smooth noise in a few shades,
+  // dithered like pixel art. It begins as dried-out earth and wakes to a lush meadow (see wake.ts); over it stand dead
+  // stalks and crumbs, then tufts, clover and wild flowers that sway a pixel in passing gusts of wind.
   import { onMount, untrack } from 'svelte'
   import { pixel } from './dot.svelte'
   import { game, ui } from './store.svelte'
   import { BLOCKS, inSeason, seasonMap, seasonsReach, type Season } from './seasons'
-  import { queenOf } from './garden'
-  import { GRASS_GREENS, SUNNY_GREENS } from './icons'
+  import { HIVE, SIDE, queenOf } from './garden'
+  import { GROUNDS } from './icons'
+  import { flowerPaint, footOf } from './paint'
+  import { alive, ease, hash, land, lateAt, noise, tend } from './wake'
 
   /** How many patches wide the garden is, and the field that shows it. */
   let { wide, across }: { wide: number; across: number } = $props()
@@ -18,117 +20,166 @@
   const FPS = 6
   /** And while the queen's seasons spread. */
   const QUEEN_FPS = 12
+  /** Seconds in which the whole page is looked over once for what has woken since, a band of it each frame. */
+  const ROUND = 2
 
   const PATCH_ART = 27
 
-  /** A small thing on the grass: pixels relative to its root, and which of them sway. */
+  /** A small thing on the ground, its colours through the seasons worked out as they are needed. */
   interface Deco {
     x: number
     y: number
-    pixels: [x: number, y: number, color: string, sways: boolean, rgb?: number[]][]
+    /** Where its pixels are on the page, the colour of each, and how many of them, the first ones, stand still. */
+    at: Int32Array
+    colors: number[][]
+    still: number
+    tones: (Uint32Array | undefined)[]
     phase: number
-    /** Its pixels' colours through the seasons. */
-    turned?: number[][][]
   }
 
   let canvas: HTMLCanvasElement
   /** Keeps the meadow within the page while the view moves away from it. */
   let frame: HTMLDivElement
   let rebuild: (() => void) | undefined
-  /** The sunny ground: where, how far and how sunny. */
-  const warm = $derived({ reach: (wide - 1) / 2, sun: 0.75 })
-  const warmKey = $derived(`${warm.reach} ${across} ${P}`)
+  const layout = $derived(`${wide} ${across} ${P}`)
   $effect(() => {
-    void warmKey
+    void layout
     untrack(() => rebuild?.())
   })
 
-  /** A stable pseudo-random number in [0, 1) for a point and a channel: the same meadow every time. */
-  function hash(x: number, y: number, k = 0): number {
-    let h = (x * 374761393 + y * 668265263 + k * 2246822519) | 0
-    h = Math.imul(h ^ (h >>> 13), 1274126177)
-    h ^= h >>> 16
-    return (h >>> 0) / 4294967296
-  }
-
-  /** Smooth value noise: random values on a grid of this size, blended between. */
-  function noise(x: number, y: number, size: number, k: number): number {
-    const [gx, gy] = [Math.floor(x / size), Math.floor(y / size)]
-    const [fx, fy] = [x / size - gx, y / size - gy]
-    const s = (t: number) => t * t * (3 - 2 * t)
-    const [a, b, c, d] = [hash(gx, gy, k), hash(gx + 1, gy, k), hash(gx, gy + 1, k), hash(gx + 1, gy + 1, k)]
-    return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy)
-  }
-
-  const BAYER = [
-    [0, 8, 2, 10],
-    [12, 4, 14, 6],
-    [3, 11, 1, 9],
-    [15, 7, 13, 5],
-  ]
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
   const rgbOf = (c: string) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
-  /** Steps from the meadow's green to the sunniest: dithered between, like the rest of the grass. */
-  const SUNS = 6
-  /** Each green, from as it is (0) to sunniest (SUNS). */
-  const SUNLIT: Record<string, number[][]> = Object.fromEntries(
-    GRASS_GREENS.map((c, k) => {
-      const [a, b] = [rgbOf(c), rgbOf(SUNNY_GREENS[k])]
-      return [c, Array.from({ length: SUNS + 1 }, (_, n) => a.map((v, i) => Math.round(v + ((b[i] - v) * n) / SUNS)))]
-    }),
-  )
+  /** A colour as the canvas keeps it, four bytes in one. */
+  const packed = ([r, g, b]: number[]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+  const RAMPS = GROUNDS.map((ramp) => ramp.map(rgbOf))
+  const SHADES = RAMPS[0].length
+  /** The ground's shades, ground by ground, in each season. */
+  const GROUND_TONES = ([0, 1, 2, 3] as Season[]).map((s) => Uint32Array.from(RAMPS.flat(), (c) => packed(inSeason(c, s))))
 
-  const PETALS = ['#f4f0e0', '#f6d860', '#f2a0c0', '#a8c8f0', '#c8a8f0', '#f4f0e0']
+  /** How far a point is from the seam between two plates of dried mud. */
+  function seam(x: number, y: number, size: number): number {
+    // Bent a little, so no seam is a ruler's line.
+    const [wx, wy] = [x + (noise(x, y, 9, 61) - 0.5) * 7, y + (noise(x, y, 9, 62) - 0.5) * 7]
+    const [gx, gy] = [Math.floor(wx / size), Math.floor(wy / size)]
+    let [near, next] = [Infinity, Infinity]
+    for (let j = gy - 1; j <= gy + 1; j++) for (let i = gx - 1; i <= gx + 1; i++) {
+      const d = Math.hypot((i + 0.15 + 0.7 * hash(i, j, 63)) * size - wx, (j + 0.15 + 0.7 * hash(i, j, 64)) * size - wy)
+      if (d < near) [near, next] = [d, near]
+      else if (d < next) next = d
+    }
+    return next - near
+  }
 
-  /** What may grow at a point (first on the page, then counted from the garden's middle): a tuft of blades, a clover, or a tiny flower (none in the garden's patches). */
-  function decoAt(atX: number, atY: number, x: number, y: number, inField: boolean): Deco | null {
-    const [deep, dark, , mid, light, tip] = GRASS_GREENS
-    const r = hash(x, y, 9)
-    const pixels: Deco['pixels'] = []
-    if (r < 0.62) {
-      // A tuft: two to four blades of different heights, the taller ones bending in the wind.
-      const blades = 2 + Math.floor(hash(x, y, 10) * 3)
-      for (let b = 0; b < blades; b++) {
-        const dx = b * 2 - blades + 1 + (hash(x, y, 20 + b) < 0.3 ? 1 : 0)
-        const h = 2 + Math.floor(hash(x, y, 30 + b) * 3)
-        pixels.push([dx, 0, deep, false])
-        for (let j = 1; j < h; j++) pixels.push([dx, -j, j === h - 1 ? tip : j === 1 ? mid : light, j >= 2])
-      }
-    } else if (r < 0.74) {
+  /** Petals in four tones, lit from the upper left, their shadows leaning cooler or warmer: white, yellow, pink, blue, violet, coral. */
+  const PETALS = [
+    ['#fffdf0', '#f0ead8', '#cdc6cc', '#9a96ac'],
+    ['#fff09a', '#f6d04a', '#dd9a2c', '#a86820'],
+    ['#ffd0dc', '#f29cbc', '#cf6a98', '#96457a'],
+    ['#d4e8fc', '#9cc0ee', '#6c8cd0', '#4a60a0'],
+    ['#e6d4fc', '#c0a0ec', '#9270c8', '#664a98'],
+    ['#ffb898', '#f08464', '#c8564c', '#8e3a42'],
+  ].map((tones) => tones.map(rgbOf))
+  const HEART = ['#ffd84a', '#d08a24'].map(rgbOf)
+  /** A yellow flower's heart is brown. */
+  const DARK_HEART = ['#c87a20', '#8a4c18'].map(rgbOf)
+  /** The wild flowers: L, B, S and D are the petals' tones from light to deep, C and c the heart. */
+  const BUD = ['L', 'S']
+  const SMALL = [['.L.', 'BCS', '.S.'], ['LB.', 'BCS', '.SD'], ['L.B', '.C.', 'B.S']]
+  const LARGE = [
+    ['.LL..', 'LLB.L', '.BCBB', 'LBcSS', 'BS.SD'],
+    ['L.L.B', '.LBB.', 'LBCBS', '.BcS.', 'B.S.D'],
+    ['.L.B.', 'LLBBS', 'LBCBS', 'BBcSD', '.SSD.'],
+  ]
+  const [CRUMB, CRUMB_SIDE, SHADOW, STALK, HEAD] = ['#a67e5a', '#946d4c', '#5f4129', '#b39a68', '#7a5c38'].map(rgbOf)
+
+  /** Puts one pixel of a small thing, counted from its root; the ones that sway come after those that stand still. */
+  type Put = (dx: number, dy: number, color: number[], sways?: boolean) => void
+
+  /** What grows at a spot (a cell of the scatter) that is so alive: nothing, what the drought left, or grass and flowers (neither crumbs nor flowers in the garden's patches). */
+  function growAt(cx: number, cy: number, life: number, inField: boolean, put: Put) {
+    const r = hash(cx, cy, 5)
+    // Crumbs of soil, which the grass grows over, and dead stalks, some still with their dry head.
+    if (!inField && r > 0.82 && r <= 0.86 && life < 0.25 + 0.35 * hash(cx, cy, 35)) {
+      put(0, 0, CRUMB)
+      if (hash(cx, cy, 40) < 0.5) for (const [dx, dy, c] of [[1, 0, CRUMB_SIDE], [0, 1, SHADOW], [1, 1, SHADOW]] as const) put(dx, dy, c)
+      return
+    }
+    if (!inField && r > 0.69 && r <= 0.74 && life < 0.15 + 0.3 * hash(cx, cy, 36)) {
+      const h = 3 + Math.floor(hash(cx, cy, 37) * 3)
+      for (let j = 0; j < h; j++) put(j > h - 3 ? 1 : 0, -j, j ? STALK : SHADOW, j > h - 3)
+      if (hash(cx, cy, 38) < 0.5) for (const [dx, dy] of [[0, 0], [1, 0], [2, 1]]) put(dx, dy - h, HEAD, true)
+      return
+    }
+    // What lives comes one by one, each in its own time.
+    if (hash(cx, cy, 39) > 0.08 + 0.92 * ease(life, 0.1, 1)) return
+    const [deep, dark, , mid, light, tip] = RAMPS[Math.round(life * (RAMPS.length - 1))]
+    const kind = hash(cx, cy, 9)
+    const hue = Math.floor(hash(cx, cy, 11) * PETALS.length)
+    // White and yellow flowers come first, the other colours one after another.
+    const blooms = life > 0.3 && hue <= 1 + 4 * ease(life, 0.35, 0.85) && kind < 0.02 + 0.3 * ease(life, 0.35, 0.8) + 0.16 * ease(life, 0.8, 1)
+    if (blooms && !inField) {
+      const [L, B, S, D] = PETALS[hue]
+      const [C, c] = hue === 1 ? DARK_HEART : HEART
+      const tones: Record<string, number[]> = { L, B, S, D, C, c }
+      const h = 2 + Math.floor(hash(cx, cy, 12) * (life > 0.85 ? 3 : 2))
+      const large = life > 0.88 && hash(cx, cy, 13) < 0.35
+      const art = life < 0.5 ? BUD : (large ? LARGE : SMALL)[Math.floor(hash(cx, cy, 14) * 3)]
+      put(0, 0, deep)
+      if (large) {
+        // A leaf on each side, and its own small shade on the grass.
+        for (const [dx, dy, c] of [[1, 1, deep], [2, 1, deep], [3, 0, deep], [-1, -1, mid], [-2, -2, light], [2, -1, dark]] as const) put(dx, dy, c)
+      } else if (life > 0.7) put(1, -1, light)
+      for (let j = 1; j <= h; j++) put(0, -j, mid, j >= 2)
+      const [left, top] = [-(art[0].length >> 1), -h - 1 - (art.length >> 1)]
+      art.forEach((row, j) => [...row].forEach((t, i) => t !== '.' && put(left + i, top + j, tones[t], true)))
+    } else if (kind > 0.88 && life > 0.5) {
       // A clover: three leaves, flat on the ground.
-      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 0]]) pixels.push([dx, dy, dy === -1 ? light : mid, false])
-      pixels.push([0, 1, dark, false])
-    } else if (!inField) {
-      // A tiny wild flower on a stem: its head sways.
-      const petal = PETALS[Math.floor(hash(x, y, 11) * PETALS.length)]
-      const h = 2 + Math.floor(hash(x, y, 12) * 2)
-      pixels.push([0, 0, deep, false])
-      for (let j = 1; j < h; j++) pixels.push([0, -j, mid, j >= 2])
-      const top = -h - 1
-      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) pixels.push([dx, top + dy, petal, true])
-      pixels.push([0, top, petal === '#f6d860' ? '#c87a20' : '#f6c430', true])
-      if (hash(x, y, 13) < 0.5) pixels.push([1, -1, light, false])
-    } else return null
-    return { x: atX, y: atY, pixels, phase: hash(x, y, 14) * Math.PI * 2 }
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 0]]) put(dx, dy, dy ? light : mid)
+      put(0, 1, dark)
+    } else {
+      // A tuft, more and taller blades the better it lives, the taller ones bending in the wind.
+      const blades = 1 + Math.round(ease(life, 0.1, 0.7) * 2 * hash(cx, cy, 10)) + (life > 0.6 ? 1 : 0)
+      for (let b = 0; b < blades; b++) {
+        const dx = b * 2 - blades + 1 + (hash(cx * 7 + b, cy, 20) < 0.3 ? 1 : 0)
+        const h = 2 + Math.floor(hash(cx * 7 + b, cy, 30) * (1 + life * 2.4))
+        for (let j = 0; j < h; j++) put(dx, -j, !j ? deep : j === h - 1 ? tip : j === 1 ? mid : light, j >= 2)
+      }
+    }
   }
 
   onMount(() => {
     const ctx = canvas.getContext('2d')!
     let W = 0
     let H = 0
-    let ground: ImageData | null = null
-    /** The ground in each season, once there is a queen, and the season each of its blocks shows. */
-    let years: Uint8ClampedArray[] | undefined
+    /** The hive's middle on the page: the meadow is counted from there, so it stays the same one when the view moves further away. */
+    let [ox, oy] = [0, 0]
+    /** What never changes of the land: its shades, how late each spot wakes, and how alive a seam in the dry mud closes it (0 where there is none). */
+    let shade = new Uint8Array(0)
+    let late = new Float32Array(0)
+    let dry = new Float32Array(0)
+    /** Which ground in which shade each spot shows, and the season of each block. */
+    let tone = new Uint8Array(0)
     let shows = new Uint8Array(0)
-    /** The blocks of the map: where the first begins on the page, and how many there are. */
+    /** The blocks of the season map: where the first begins on the page, and how many there are. */
     let grid = { x: 0, y: 0, l: 0, t: 0, w: 0, h: 0 }
-    /** What is drawn: the ground with every small thing on it, made again each frame in the same place. */
+    /** The ground in its colours, and what is drawn: the ground with every small thing on it. */
+    let ground = new Uint32Array(0)
     let picture: ImageData | undefined
+    let pixels = new Uint32Array(0)
+    /** The small things, row by row of the scatter: one try in each cell of so many pixels, jittered within it. */
+    const CELL = 7
+    let firstRow = 0
+    let rows: Deco[][] = []
     let built = ''
-    let decos: Deco[] = []
+    /** The look-over of the page: the next line, and what it started out from. */
+    let line = 0
+    let key = ''
+    let done = ''
+    let before = 0
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    /** Paint the ground and place the small things, for the page as it is laid out now. */
+    /** Lay out the land for the page as it is now. */
     function build() {
       // Sized to the window's width and the game's height, rounded down, so the meadow itself never
       // makes the page bigger (and never grows itself a scrollbar).
@@ -136,9 +187,9 @@
       const bottom = app ? app.offsetTop + app.offsetHeight : 0
       const [w, h] = [Math.floor(document.documentElement.clientWidth / P), Math.floor(Math.max(bottom, innerHeight) / P)]
       const field = document.querySelector('.field')?.getBoundingClientRect()
-      const key = field ? `${warmKey} ${Math.round(field.left + scrollX)} ${Math.round(field.top + scrollY)}` : ''
-      if (w === W && h === H && ground && key === built) return
-      built = key
+      const now = `${w} ${h} ${layout} ${field && `${Math.round(field.left + scrollX)} ${Math.round(field.top + scrollY)}`}`
+      if (now === built || !w || !h) return
+      built = now
       ;[W, H] = [w, h]
       canvas.width = W
       canvas.height = H
@@ -146,126 +197,146 @@
       canvas.style.height = `${H * P}px`
       frame.style.width = canvas.style.width
       frame.style.height = canvas.style.height
-      const [, dark, base, mid, light] = GRASS_GREENS
-      const shades = [dark, base, base, mid]
-      const speck = [light, dark]
-      // How sunny a point is, in steps: full in the middle, fading out softly past the last warm patch.
-      const side = field ? field.width / P : 0
-      const pitch = side / across
-      const middle = (n: number) => pitch * (n + 0.5)
-      const cx = field && warm ? (field.left + scrollX) / P + middle((across - 1) / 2) : 0
-      const cy = field && warm ? (field.top + scrollY) / P + middle((across - 1) / 2) : 0
-      const { reach, sun } = warm ?? {}
-      // The meadow is counted from the garden's middle, so it stays the same one when the view moves further away.
-      const [ox, oy] = [Math.round(cx), Math.round(cy)]
-      const sunAt = (x: number, y: number) => {
-        if (!field || !reach || !sun) return 0
-        const d = ((Math.abs(x - cx) / pitch) ** 4 + (Math.abs(y - cy) / pitch) ** 4) ** 0.25
-        const far = Math.max(0, Math.min(1, (reach + 1 - d) / (reach + 0.4)))
-        const v = sun * far * far * (3 - 2 * far) * SUNS
-        return Math.min(SUNS, Math.floor(v + (BAYER[y & 3][x & 3] + 0.5) / 16))
-      }
-      ground = ctx.createImageData(W, H)
-      const d = ground.data
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          // Broad soft patches, smaller variation on top, dithered into a few greens.
-          const [mx, my] = [x - ox, y - oy]
-          const n = 0.55 * noise(mx, my, 46, 1) + 0.3 * noise(mx, my, 15, 2) + 0.15 * noise(mx, my, 5, 3)
-          const v = n + (BAYER[my & 3][mx & 3] / 16 - 0.5) * 0.18
-          let rgb = shades[Math.max(0, Math.min(3, Math.floor((v - 0.2) * 6.5)))]
-          const s = hash(mx, my, 4)
-          if (s < 0.012) rgb = speck[0]
-          else if (s < 0.03) rgb = speck[1]
-          const lit = SUNLIT[rgb][sunAt(x, y)]
-          const i = (y * W + x) * 4
-          ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [lit[0], lit[1], lit[2], 255]
-        }
+      ;[ox, oy] = field ? [Math.round((field.left + scrollX + field.width / 2) / P), Math.round((field.top + scrollY + field.width / 2) / P)] : [0, 0]
+      const n = W * H
+      ;[shade, late, dry, tone, ground] = [new Uint8Array(n), new Float32Array(n), new Float32Array(n), new Uint8Array(n), new Uint32Array(n)]
+      picture = new ImageData(W, H)
+      pixels = new Uint32Array(picture.data.buffer)
+      // No seam runs under the garden or close by it, however wide it is.
+      const clear = (PATCH_ART * wide) / 2 + 7
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+        // Broad soft patches, smaller variation on top, dithered into a few shades.
+        const [mx, my] = [x - ox, y - oy]
+        const v = 0.55 * noise(mx, my, 46, 1) + 0.3 * noise(mx, my, 15, 2) + 0.15 * noise(mx, my, 5, 3) + (BAYER[(my & 3) * 4 + (mx & 3)] / 16 - 0.5) * 0.18
+        const s = hash(mx, my, 4)
+        shade[i] = s < 0.012 ? 4 : s < 0.03 ? 1 : [1, 2, 2, 3][Math.max(0, Math.min(3, Math.floor((v - 0.2) * 6.5)))]
+        late[i] = lateAt(mx, my)
+        // Here and there the driest mud has broken into plates.
+        if (Math.abs(mx) < clear && Math.abs(my) < clear) continue
+        const parched = noise(mx, my, 52, 65) * 0.75 + noise(mx, my, 13, 66) * 0.25
+        if (parched > 0.69 && seam(mx, my, 17) < 0.8) dry[i] = parched - 0.57
       }
       // The seasons are counted in blocks from the hive, too.
       const size = PATCH_ART / BLOCKS
       const [l, t] = [Math.floor(-ox / size), Math.floor(-oy / size)]
       grid = { x: ox + l * size, y: oy + t * size, l, t, w: Math.ceil((W - ox) / size) - l, h: Math.ceil((H - oy) / size) - t }
       seasonsReach(grid.l, grid.t, grid.w, grid.h)
-      years = undefined
-      // Wild flowers right up to the garden's patches, but none on them, where they'd look like the real thing. They
-      // stand up to 6 pixels tall from their root.
-      const half = (pitch * wide) / 2
-      const box = field && { l: cx - half - 3, r: cx + half + 2, t: cy - half - 1, b: cy + half + 7 }
-      // Scattered, not on a grid: one try per 7x7 cell, jittered within it.
-      decos = []
-      const C = 7
-      for (let cy = Math.floor(-oy / C); cy * C < H + C - oy; cy++) {
-        for (let cx = Math.floor(-ox / C); cx * C < W + C - ox; cx++) {
-          if (hash(cx, cy, 5) > 0.55) continue
-          const x = ox + cx * C + Math.floor(hash(cx, cy, 6) * C)
-          const y = oy + cy * C + Math.floor(hash(cx, cy, 7) * C)
-          const inField = !!box && x > box.l && x < box.r && y > box.t && y < box.b
-          const deco = decoAt(x, y, x - ox, y - oy, inField)
-          if (!deco) continue
-          const sunny = sunAt(x, y)
-          for (const p of deco.pixels) p.push(SUNLIT[p[2]]?.[sunny] ?? rgbOf(p[2]))
-          decos.push(deco)
-        }
-      }
+      shows = new Uint8Array(grid.w * grid.h)
+      firstRow = Math.floor(-oy / CELL)
+      rows = []
+      if (land.wake < 0) tend(game, 0)
+      wakeLines(0, H)
+      edge()
+      ;[line, done] = [0, '']
       draw(performance.now())
     }
+
+    /** The ground in its season's colours, within these bounds. */
+    function colour(x0: number, y0: number, x1: number, y1: number) {
+      const size = PATCH_ART / BLOCKS
+      for (let y = y0; y < y1; y++) {
+        const block = Math.floor((y - grid.y) / size) * grid.w
+        for (let x = x0, i = y * W + x0; x < x1; x++, i++) ground[i] = GROUND_TONES[shows[block + Math.floor((x - grid.x) / size)]][tone[i]]
+      }
+    }
+
+    /** Look over some lines of the page: how alive each spot is now, and what grows there. */
+    function wakeLines(from: number, to: number) {
+      // Every flower of the garden brings a ragged patch of grass along, and it shows where the land is not that far yet. Small
+      // things look at the line of their root, which may lie a little outside.
+      const [top, bottom] = [Math.max(0, from - CELL), Math.min(H, to + CELL)]
+      const own = new Float32Array(W * (bottom - top))
+      game.plots.forEach((p, at) => {
+        const root = land.roots[at]
+        if (!p || !root) return
+        const fx = ox + ((at % SIDE) - (HIVE % SIDE)) * PATCH_ART
+        const fy = oy + (Math.floor(at / SIDE) - Math.floor(HIVE / SIDE)) * PATCH_ART + footOf(flowerPaint(p.species, p.grown)) - 1
+        const far = 17 + 4 * Math.min(1, land.wake * 3)
+        for (let y = Math.max(top, fy - 18); y < Math.min(bottom, fy + 19); y++) for (let x = Math.max(0, fx - 27); x < Math.min(W, fx + 28); x++) {
+          const d = Math.hypot(x - fx, (y - fy) * 1.55) / far + (noise(x - ox, y - oy, 6, 71) - 0.5) * 0.6
+          const i = (y - top) * W + x
+          own[i] = Math.max(own[i], 0.52 * root * (1 - ease(d, 0.1, 1)))
+        }
+      })
+      const lifeAt = (i: number) => Math.max(own[i - top * W], alive(land.wake, late[i]))
+      const last = RAMPS.length - 1
+      for (let y = from, i = from * W; y < to; y++) for (let x = 0; x < W; x++, i++) {
+        const life = lifeAt(i)
+        const k = Math.min(last, Math.floor(life * last + (BAYER[((y - oy) & 3) * 4 + ((x - ox) & 3)] + 0.5) / 16))
+        tone[i] = k * SHADES + (dry[i] > life ? 0 : shade[i])
+      }
+      colour(0, from, W, to)
+
+      // Wild flowers right up to the garden's patches, but none on them, where they'd look like the real thing.
+      const half = (PATCH_ART * wide) / 2
+      for (let cy = Math.max(firstRow, Math.floor((from - oy) / CELL)); cy * CELL < to - oy; cy++) {
+        const row: Deco[] = (rows[cy - firstRow] = [])
+        for (let cx = Math.floor(-ox / CELL); cx * CELL < W - ox; cx++) {
+          const [mx, my] = [cx * CELL + Math.floor(hash(cx, cy, 6) * CELL), cy * CELL + Math.floor(hash(cx, cy, 7) * CELL)]
+          const [x, y] = [ox + mx, oy + my]
+          if (x < 0 || x >= W || y < 0 || y >= H) continue
+          const [stands, sways]: [number, number[]][][] = [[], []]
+          growAt(cx, cy, lifeAt(Math.max(top, Math.min(bottom - 1, y)) * W + x), Math.abs(mx) < half + 3 && my > -half - 1 && my < half + 9, (dx, dy, color, bends) => {
+            const [px, py] = [x + dx, y + dy]
+            // At the page's very edge nothing sways, or it would come out on the other side.
+            if (px >= 0 && py >= 0 && px < W && py < H) (bends && px > 0 && px < W - 1 ? sways : stands).push([py * W + px, color])
+          })
+          const all = [...stands, ...sways]
+          if (all.length) row.push({ x, y, at: Int32Array.from(all, (p) => p[0]), colors: all.map((p) => p[1]), still: stands.length, tones: [], phase: hash(mx, my, 14) * Math.PI * 2 })
+        }
+      }
+    }
+
+    /** Each frame looks over the next band, as long as something has changed since the round before. */
+    function wakeOn(fps: number) {
+      // Another garden altogether, as after a new start: the whole page at once.
+      const other = Math.abs(land.wake - before) > 0.02
+      before = land.wake
+      if (other) line = 0
+      if (!line) {
+        // In steps too small to see.
+        key = `${Math.round(land.wake * 3000)} ${game.plots.map((p, at) => (p && land.wake < 0.7 ? `${footOf(flowerPaint(p.species, p.grown))}:${Math.round(land.roots[at] * 12)}` : ''))}`
+        if (key === done) return
+      }
+      const to = other ? H : Math.min(H, line + Math.ceil(H / (ROUND * fps)))
+      wakeLines(line, to)
+      line = to < H ? to : 0
+      if (line) return
+      done = key
+      edge()
+    }
+
+    /** The sliver of page beyond the last whole art pixel has the colour of the ground beside it. */
+    const edge = () => document.documentElement.style.setProperty('--grass', GROUNDS[Math.round(alive(land.wake, 0.8) * (GROUNDS.length - 1))][2])
 
     /** The ground follows the queen's seasons: every block that has turned since is painted anew. */
     function turn() {
       const map = seasonMap()
-      if (!ground || (!map && !years)) return
-      if (!years) {
-        const spring = ground.data.slice()
-        const known = new Map<number, number[][]>()
-        years = [spring, ...[1, 2, 3].map(() => new Uint8ClampedArray(spring.length).fill(255))]
-        for (let i = 0; i < spring.length; i += 4) {
-          const key = (spring[i] << 16) | (spring[i + 1] << 8) | spring[i + 2]
-          let all = known.get(key)
-          if (!all) known.set(key, (all = ([0, 1, 2, 3] as Season[]).map((s) => inSeason([spring[i], spring[i + 1], spring[i + 2]], s))))
-          for (let s = 1; s < 4; s++) for (let k = 0; k < 3; k++) years[s][i + k] = all[s][k]
-        }
-        shows = new Uint8Array(grid.w * grid.h)
-      }
       const size = PATCH_ART / BLOCKS
       for (let by = 0, n = 0; by < grid.h; by++) for (let bx = 0; bx < grid.w; bx++, n++) {
         const s = map ? map[n] : 0
         if (shows[n] === s) continue
         shows[n] = s
-        const from = years[s]
-        const [x0, x1] = [Math.max(0, grid.x + bx * size), Math.min(W, grid.x + (bx + 1) * size)]
-        for (let y = Math.max(0, grid.y + by * size); y < Math.min(H, grid.y + (by + 1) * size); y++) {
-          const [a, b] = [(y * W + x0) * 4, (y * W + x1) * 4]
-          ground.data.set(from.subarray(a, b), a)
-        }
+        const [x, y] = [grid.x + bx * size, grid.y + by * size]
+        colour(Math.max(0, x), Math.max(0, y), Math.min(W, x + size), Math.min(H, y + size))
       }
     }
 
     /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
     function draw(now: number) {
-      if (!ground) return
+      if (!picture) return
       turn()
-      if (picture?.width !== W || picture.height !== H) picture = new ImageData(W, H)
-      const d = picture.data
-      d.set(ground.data)
+      pixels.set(ground)
       const t = still ? 0 : now / 1000
-      for (const deco of decos) {
+      const size = PATCH_ART / BLOCKS
+      for (const row of rows) for (const deco of row) {
         // Gusts roll across the meadow left to right; between them, now and then a single stir.
-        const gust = Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6
-        const stir = Math.sin(t * 2.3 + deco.phase) > 0.92
-        const lean = still ? 0 : gust ? 1 : stir ? -1 : 0
-        const block = years ? Math.floor((deco.y - grid.y) / (PATCH_ART / BLOCKS)) * grid.w + Math.floor((deco.x - grid.x) / (PATCH_ART / BLOCKS)) : 0
-        const s = (years && shows[block]) || 0
-        if (s) deco.turned ??= ([0, 1, 2, 3] as Season[]).map((x) => deco.pixels.map((p) => inSeason(p[4]!, x)))
-        for (let k = 0; k < deco.pixels.length; k++) {
-          const [dx, dy, , sways, plain] = deco.pixels[k]
-          const rgb = s ? deco.turned![s][k] : plain
-          const x = deco.x + dx + (sways ? lean : 0)
-          const y = deco.y + dy
-          if (x < 0 || y < 0 || x >= W || y >= H) continue
-          const i = (y * W + x) * 4
-          ;[d[i], d[i + 1], d[i + 2]] = rgb!
-        }
+        const lean = still ? 0 : Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6 ? 1 : Math.sin(t * 2.3 + deco.phase) > 0.92 ? -1 : 0
+        const s = shows[Math.floor((deco.y - grid.y) / size) * grid.w + Math.floor((deco.x - grid.x) / size)] as Season
+        const tones = (deco.tones[s] ??= Uint32Array.from(deco.colors, (c) => packed(inSeason(c, s))))
+        const { at, still: stands } = deco
+        for (let k = 0; k < stands; k++) pixels[at[k]] = tones[k]
+        for (let k = stands; k < at.length; k++) pixels[at[k] + lean] = tones[k]
       }
       ctx.putImageData(picture, 0, 0)
     }
@@ -276,14 +347,18 @@
     resize.observe(document.getElementById('app') ?? document.body)
     addEventListener('resize', build)
     let raf = 0
-    let last = 0
+    let last = performance.now()
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      if (now - last < 1000 / (queenOf(game) ? QUEEN_FPS : FPS) || ui.paused) return
+      // Without the wind it still wakes, only in fewer frames.
+      const fps = still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
+      if (now - last < 1000 / fps || ui.paused) return
+      tend(game, Math.min(1, (now - last) / 1000))
       last = now
+      wakeOn(fps)
       draw(now)
     }
-    if (!still) raf = requestAnimationFrame(loop)
+    raf = requestAnimationFrame(loop)
     return () => {
       rebuild = undefined
       cancelAnimationFrame(raf)

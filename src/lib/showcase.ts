@@ -156,8 +156,13 @@ function night(): Garden {
   return s
 }
 
-/** A showcase garden for a family's power, the garden at its end, a garden for the weather, or none. */
+/** A showcase garden for a family's power, the garden at its end, a garden for the weather, or none. Their meadows are awake. */
 export function showcase(name: string): Garden | null {
+  const s = shownAs(name)
+  if (s) s.made = 1e18
+  return s
+}
+function shownAs(name: string): Garden | null {
   if (name === 'endgame') return endgame()
   if (name === 'lightning') return lightning()
   if (name === 'spark') return spark()

@@ -6,6 +6,7 @@ import type { Puff } from './garden'
 import type { FamilyId, SpeciesId } from './species'
 import type { BeeId } from './skills'
 import type { Season } from './seasons'
+import type { Blade } from './wake'
 
 const DONE = new Map<string, HTMLCanvasElement>()
 
@@ -91,6 +92,55 @@ export function seasoned(img: HTMLCanvasElement, s: Season): HTMLCanvasElement {
     ctx.putImageData(data, 0, 0)
   }
   return all[s]
+}
+
+const WORN: HTMLCanvasElement[] = []
+/** The hive, grey-brown and weathered (0) until its gold has come back (1). */
+export function hivePaint(gold: number): HTMLCanvasElement {
+  const n = Math.round(Math.max(0, Math.min(1, gold)) * 32)
+  const img = iconPaint('hive')
+  if (n === 32) return img
+  if (!WORN[n]) {
+    const c = (WORN[n] = document.createElement('canvas'))
+    ;[c.width, c.height] = [img.width, img.height]
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const data = ctx.getImageData(0, 0, c.width, c.height)
+    const d = data.data
+    for (let i = 0; i < d.length; i += 4) {
+      const grey = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) * 0.78
+      ;[1.12, 0.97, 0.74].forEach((v, k) => (d[i + k] += (grey * v - d[i + k]) * (1 - n / 32)))
+    }
+    ctx.putImageData(data, 0, 0)
+  }
+  return WORN[n]
+}
+
+const FEET = new WeakMap<HTMLCanvasElement, number>()
+/** The lowest row of a flower's stem, counted from the middle of its patch. */
+export function footOf(img: HTMLCanvasElement): number {
+  let foot = FEET.get(img)
+  if (foot === undefined) {
+    const d = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data
+    let i = d.length - 1
+    while (i > 0 && !d[i]) i -= 4
+    FEET.set(img, (foot = Math.round(-1 - img.height / 2) + Math.floor(i / 4 / img.width)))
+  }
+  return foot
+}
+
+/** Blades of grass from foot to tip: fresh, thin and dry. */
+const BLADES = [['#356b2e', '#4f8f3c', '#86bf5c'], ['#4c6a34', '#6c8a44', '#a0b463'], ['#6b6238', '#8d8049', '#b8a468']]
+/** Grass round a patch's middle, which is the picture's. */
+export function grassPaint(blades: Blade[]): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = c.height = 40
+  const ctx = c.getContext('2d')!
+  for (const { x, y, h, fresh } of [...blades].sort((a, b) => a.y - b.y)) for (let j = 0; j < h; j++) {
+    ctx.fillStyle = BLADES[fresh][j === h - 1 ? 2 : j ? 1 : 0]
+    ctx.fillRect(20 + x, 20 + y - j, 1, 1)
+  }
+  return c
 }
 
 /**

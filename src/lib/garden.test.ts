@@ -10,6 +10,7 @@ import { COLOUR_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JU
 import { CELL_ICONS } from './skillIcons'
 import { suits } from './layout'
 import { rarityOf } from './rarity'
+import { alive, bladesAt, land, lateAt, tend, wakeFor, wakeOf } from './wake'
 import { answer, callerOf, catchNight, nightShows, type CallerKind } from './callers'
 
 /** The same chances every time. */
@@ -1380,5 +1381,52 @@ describe('the cells', () => {
       const before = cell(c.from)
       if (before) expect(skill(before.skill).section, c.id).toBe(skill(c.skill).section)
     }
+  })
+})
+
+describe('the land wakes', () => {
+  const made = (n: number, ranks = {}) => Object.assign(newGarden(), { made: n, ranks })
+  test('from dry earth, a little with every bit of pollen, and never all at once', () => {
+    expect(wakeOf(made(0))).toBe(0)
+    let last = 0
+    for (let zeros = 0; zeros <= 19; zeros += 0.02) {
+      const now = wakeOf(made(10 ** zeros))
+      expect(now).toBeGreaterThanOrEqual(last)
+      expect(now - last, `10^${zeros}`).toBeLessThan(0.012)
+      last = now
+    }
+  })
+  test('the second flower changes nothing yet', () => expect(alive(wakeOf(made(25)), lateAt(0, 0))).toBeLessThan(0.05))
+  test('it follows the pollen alone: neither flowers nor a wider garden change it', () => {
+    const few = made(1e6)
+    const full = made(1e6, { land: 3 })
+    full.plots = full.plots.map((_, at) => (at === HIVE ? null : sprout('common-daisy', 1)))
+    expect(wakeOf(full)).toBe(wakeOf(few))
+  })
+  test('it is in full bloom only once the queen is home, and opens slowly then', () => {
+    const before = wakeOf(made(1e30))
+    const s = made(1e19, { queen: 1 })
+    expect(before).toBeLessThan(1)
+    expect(wakeOf(s)).toBe(before)
+    s.queen = { flight: { t: 60, x: 0, y: 0, left: false, over: -1 } }
+    expect(wakeOf(s)).toBe(1)
+  })
+  test('what shows catches up slowly, and a garden just opened shows as it is', () => {
+    const s = made(1e3)
+    land.wake = -1
+    tend(s, 0.1)
+    expect(land.wake).toBe(wakeOf(s))
+    s.made = 1e15
+    tend(s, 1)
+    expect(land.wake).toBeLessThan(wakeOf(made(1e3)) + 0.02)
+    s.made = 0
+    tend(s, 1)
+    expect(land.wake).toBe(0)
+  })
+  test("a flower's blades give way to the meadow's own grass", () => {
+    expect(alive(wakeFor(0.5, 0.3), 0.3)).toBeCloseTo(0.5)
+    const blades = bladesAt(HIVE - 1, -27, 0, 11)
+    expect(blades).toHaveLength(30)
+    for (const b of blades) expect(b.until).toBeLessThan(0.94)
   })
 })
