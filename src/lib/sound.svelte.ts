@@ -162,9 +162,6 @@ const SOUNDS = {
   homeward: () => run([1975.5, 1568, 1318.5, 987.8, 784, 659.3], 0.05, 0.03, 0.5, 'sine'),
   /** The bees bring their baskets home: a soft low hum. */
   home: () => note(196, context!.currentTime, 0.18, 0.012, 'sawtooth', 210),
-  /** The queen's flight, and her royal one with a fanfare. */
-  flight: () => run([392, 523.3, 659.3, 784], 0.12, 0.05, 0.5),
-  royal: () => run([523.3, 659.3, 784, 1046.5, 784, 1046.5], 0.11, 0.055, 0.5),
   /** A gust of wind sweeps across. */
   gust: () => noise(context!.currentTime, 2.2, 0.05, 'bandpass', 300, 1400, 0.4),
   /** The earth shakes: a deep rumble, and the ground's low note. */

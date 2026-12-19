@@ -8,7 +8,7 @@ if (env.PRICES && existsSync(env.PRICES)) (globalThis as any).__PRICES = JSON.pa
 const G = (await import('../src/lib/garden')) as any
 const C = (await import('../src/lib/callers')) as any
 const S = (await import('../src/lib/skills')) as any
-const { canFly, learn, newGarden, openBud, openCells, plantFirst, sendQueen, step, sweep, canLearn } = G
+const { learn, newGarden, openBud, openCells, plantFirst, step, sweep, canLearn } = G
 const { CELLS, skill, GREATS, priceOf, placeOf } = S
 const { FIRST, GREATS_AT } = (await import('../src/lib/prices')) as any
 const dice = (seed: number) => { let z = (seed * 7919 + 12345) % 2147483647; return () => (z = (z * 16807) % 2147483647) / 2147483647 }
@@ -45,7 +45,6 @@ function live(s: any, rng: any, seconds: number, c: any) {
       c.look = s.time + LOOK
       if (s.seed) plantFirst(s, [], rng)
       s.plots.forEach((x: any, i: number) => x?.bud && openBud(s, i, [], rng))
-      if (canFly(s)) sendQueen(s)
     }
   }
 }

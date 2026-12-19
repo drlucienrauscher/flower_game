@@ -1,9 +1,9 @@
 // The running garden: loads it, steps it every frame and saves it. With hundreds of puffs moving, the garden
 // itself is a plain object the field draws from; panels read it through `view`, refreshed a few times a second.
-import { SIDE, beAway, isOpen, learn, newGarden, newWeather, sendQueen, sprout, step, type Garden, type News, type Plant } from './garden'
+import { SIDE, beAway, isOpen, learn, newGarden, newWeather, sprout, step, type Garden, type News, type Plant } from './garden'
 import { ALL_GREATS, cellsOf, levelOf } from './skills'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { SKILLS, ranksFromShop, withRoots, type Ranks } from './skills'
+import { familiesInOrder, keptRanks, ranksFromShop, withRoots, type Ranks } from './skills'
 import { POLLEN_KINDS, type PollenId } from './pollen'
 import { chime } from './sound.svelte'
 import { showcase } from './showcase'
@@ -159,7 +159,12 @@ export function load(text: string | null): Garden | null {
     } else for (const id of [...ALL_GREATS, 'queen' as const]) old[id] ||= 1
     s.fixes.push('bee-tree')
   }
-  s.ranks = withRoots(Object.fromEntries(SKILLS.flatMap((x) => (s.ranks[x.id] ? [[x.id, Math.min(s.ranks[x.id]!, x.names.length)]] : []))))
+  s.ranks = withRoots(keptRanks(s.ranks))
+  // Opening a garden once forgot the order its great upgrades were bought in, and with it their small cells' prices.
+  if (!s.fixes.includes('bought-order')) {
+    s.ranks = familiesInOrder(s.ranks, [...new Set(s.codex.map(familyOf))])
+    s.fixes.push('bought-order')
+  }
   // Flowers once released pollen and had buds with nothing learned.
   if (before) Object.assign(s.ranks, { pollen: 1, buds: 1 })
   // The garden was once larger: what stood further out moves in.
@@ -178,7 +183,7 @@ export function load(text: string | null): Garden | null {
  */
 function withoutCells(s: Garden) {
   const ranks = s.ranks as Record<string, number>
-  const old = s.queen as unknown as { cells?: (string | null)[]; royalRest?: number } | undefined
+  const old = s.queen as unknown as { cells?: (string | null)[]; flight?: { over?: number } } | undefined
   if (old?.cells) {
     for (const role of ['gatherers', 'pollinators', 'scouts'] as const) {
       const want = old.cells.filter((r) => r === role).length
@@ -190,7 +195,7 @@ function withoutCells(s: Garden) {
     }
     for (const gone of ['queen', 'comb', 'long-life', 'busy-queen', 'nuptial', 'royal-flight']) delete ranks[gone]
     delete s.queen
-  } else if (s.queen) s.queen = { royalRest: old?.royalRest ?? 0 }
+  } else if (s.queen && old?.flight?.over === undefined) s.queen = {}
   for (const bees of [s.bees, s.pollinators, s.scouts] as object[][]) for (const b of bees) {
     delete (b as { life?: number }).life
     delete (b as { cell?: number }).cell
@@ -234,11 +239,6 @@ export const news: News[] = []
 export function learnCell(id: string) {
   if (learn(game, id)) chime('buy')
   refresh()
-}
-
-/** Send the queen over the whole meadow. */
-export function flyQueen() {
-  if (sendQueen(game, news)) refresh()
 }
 
 export function dismissDiscovery() {

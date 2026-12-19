@@ -17,8 +17,8 @@
   import { ICONS } from './icons'
   import { CELL_ICONS, HONEYCOMB } from './skillIcons'
   import { formatNumber } from './format'
-  import { canLearn, missingFor } from './garden'
-  import { CELLS, PAIRS, cell, cellEffect, cellFlower, cellWorth, inSight, isLearned, priceOf, skill, type Cell } from './skills'
+  import { canLearn, missingFor, paidFor } from './garden'
+  import { CELLS, cell, cellEffect, cellFlower, cellWorth, greatClimb, inSight, isLearned, priceOf, skill, type Cell } from './skills'
   import { learnCell, view as look } from './store.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
@@ -34,7 +34,10 @@
     ),
   )
   const pollen = $derived(look((s) => formatNumber(s.pollen)))
-  const price = (c: Cell) => look((s) => priceOf(s.ranks, c))
+  const price = (c: Cell) => look((s) => (isLearned(s.ranks, c) ? paidFor(s, c) : priceOf(s.ranks, c)))
+  /** What buying a great upgrade does to the price of the others. */
+  const climb = $derived(look((s) => greatClimb(s.ranks)))
+  const effectOf = (c: Cell, how: string) => (c.skill === 'queen' && how === 'learned' ? 'The queen is home' : cellEffect(c))
   const iconOf = (c: Cell) => {
     const flower = cellFlower(c)
     return flower ? drawFlower(flower, growthStage(1)) : CELL_ICONS[c.id]
@@ -275,7 +278,7 @@
         class="cell {how} {c.skill === 'queen' ? 'queen' : skill(c.skill).section}"
         class:great={c.great}
         style="left: {x - CELL_W / 2}px; top: {y - CELL_H / 2}px; width: {CELL_W}px; height: {CELL_H}px; --saved: {saved ?? 0}%"
-        aria-label="{c.name}. {cellEffect(c)}. {how === 'learned' ? 'Learned' : `${formatNumber(price(c))} pollen`}"
+        aria-label="{c.name}. {effectOf(c, how)}. {how === 'learned' ? 'Learned for ' : ''}{formatNumber(price(c))} pollen"
         aria-disabled={how !== 'ready'}
         onmouseenter={() => (hovered = c.id)}
         onmouseleave={() => hovered === c.id && (hovered = null)}
@@ -305,13 +308,11 @@
       >
         <div class="head">
           <b>{c.name}</b>
-          {#if how !== 'learned'}<span class="price" class:short={how !== 'ready'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(price(c))}</span>{/if}
+          <span class="price" class:short={how !== 'ready' && how !== 'learned'} class:paid={how === 'learned'}><PixelSprite grid={ICONS.puff} scale={2} />{formatNumber(price(c))}</span>
         </div>
-        <p>{cellEffect(c)}</p>
+        <p>{effectOf(c, how)}</p>
         {#if c.great && cellWorth(c)}<p class="worth">{cellWorth(c)}</p>{/if}
-        {#if c.great && PAIRS[c.skill]}
-          <div class="pairs">Better with {#each PAIRS[c.skill]! as id (id)}<span title={skill(id).names[0]}><PixelSprite grid={iconOf(cell(`${id}-1`)!)} scale={1} />{skill(id).names[0]}</span>{/each}</div>
-        {/if}
+        {#if c.great && how !== 'learned' && climb}<p class="climb"><span>Other golden tiles</span><b>{formatNumber(climb[0])} → {formatNumber(climb[1])}</b></p>{/if}
       </div>
     {/if}
    </div>
@@ -567,24 +568,27 @@
   .card .price.short {
     color: var(--muted);
   }
+  /* Already paid: still there to read, but quiet. */
+  .card .price.paid {
+    color: var(--muted);
+    opacity: 0.55;
+    filter: grayscale(1);
+  }
   .card p {
     margin: var(--p) 0 0;
   }
   .card .worth {
     font-weight: bold;
   }
-  .card .pairs {
+  .card .climb {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--p) calc(2 * var(--p));
+    justify-content: space-between;
+    gap: calc(2 * var(--p));
     margin-top: calc(2 * var(--p));
-    color: var(--muted);
+    padding-top: calc(2 * var(--p));
+    border-top: var(--p) solid var(--paper-shade);
   }
-  .card .pairs span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--p);
-    color: var(--text);
+  .card .climb b {
+    white-space: nowrap;
   }
 </style>

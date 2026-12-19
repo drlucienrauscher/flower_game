@@ -5,6 +5,7 @@ import { sprite, type PixelGrid } from './pixel'
 import type { Puff } from './garden'
 import type { FamilyId, SpeciesId } from './species'
 import type { BeeId } from './skills'
+import type { Season } from './seasons'
 
 const DONE = new Map<string, HTMLCanvasElement>()
 
@@ -61,6 +62,35 @@ export function whitened(img: HTMLCanvasElement, color = '#f4f8ff'): HTMLCanvasE
     ctx.fillRect(0, 0, c.width, c.height)
   }
   return c
+}
+
+const SEASONS = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>()
+/** A flower as it looks in a season: its green turns with it, its petals keep their colours, and in winter snow lies on top. */
+export function seasoned(img: HTMLCanvasElement, s: Season): HTMLCanvasElement {
+  if (!s) return img
+  let all = SEASONS.get(img)
+  if (!all) SEASONS.set(img, (all = []))
+  if (!all[s]) {
+    const c = (all[s] = document.createElement('canvas'))
+    ;[c.width, c.height] = [img.width, img.height]
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const data = ctx.getImageData(0, 0, c.width, c.height)
+    const d = data.data
+    const row = c.width * 4
+    const bare = (i: number) => i < 0 || !d[i + 3]
+    for (let i = d.length - 4; i >= 0; i -= 4) {
+      if (!d[i + 3]) continue
+      const [r, g, b] = [d[i], d[i + 1], d[i + 2]]
+      if (s === 3 && bare(i - row)) [d[i], d[i + 1], d[i + 2]] = [244, 250, 255]
+      else if (g > r * 1.15 && g > b * 1.15) {
+        const light = 0.45 + ((r + g + b) / 765) * 1.5
+        ;[190, 200, 70, 214, 120, 40, 140, 172, 178].slice((s - 1) * 3, s * 3).forEach((v, k) => (d[i + k] = Math.min(255, v * light)))
+      }
+    }
+    ctx.putImageData(data, 0, 0)
+  }
+  return all[s]
 }
 
 /**

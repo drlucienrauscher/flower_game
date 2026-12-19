@@ -4,9 +4,8 @@
   import { formatNumber, formatTimes } from './format'
   import PixelSprite from './PixelSprite.svelte'
   import { ICONS } from './icons'
-  import { ROYAL_REST } from './skills'
-  import { HIVE, canFly, queenOf, recentRates, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
-  import { flyQueen, ui, view } from './store.svelte'
+  import { HIVE, queenOf, recentRates, boostOf, budSize, familiesIn, rank, rateOf } from './garden'
+  import { ui, view } from './store.svelte'
   import { family, familyOf, hasPower, species, type SpeciesId } from './species'
 
   const at = $derived(ui.hover >= 0 && view((s) => !!s.plots[ui.hover]) ? ui.hover : ui.selected)
@@ -19,15 +18,7 @@
     }),
   )
   /** The queen, once the hive is picked. */
-  const queen = $derived(
-    ui.selected === HIVE
-      ? view((s) => {
-          const q = queenOf(s)
-          if (!q) return undefined
-          return { rest: q.royalRest, ready: canFly(s) }
-        })
-      : undefined,
-  )
+  const queen = $derived(ui.selected === HIVE && view((s) => !!queenOf(s)))
   const garden = $derived(
     view((s) => {
       const r = recentRates(s)
@@ -84,12 +75,6 @@
     <!-- The queen lives in the hive, where the garden's totals show too. -->
     <h3>Your garden</h3>
     {@render totals()}
-    <div class="flights">
-      <button class="small" disabled={!queen.ready} onclick={flyQueen}>
-        <span class="rest" style="width: {(queen.rest / ROYAL_REST) * 100}%"></span>
-        <span>Royal flight</span>{#if queen.rest > 0}<b>{Math.ceil(queen.rest)}s</b>{/if}
-      </button>
-    </div>
   {:else}
     <h2>Your garden</h2>
     {@render totals()}
@@ -120,23 +105,6 @@
     padding: var(--p) var(--p) 0;
     background: #a8dcf0;
     box-shadow: 0 0 0 var(--p) var(--ink);
-  }
-  .flights {
-    display: flex;
-    flex-direction: column;
-    gap: calc(2 * var(--p));
-    margin-top: auto;
-  }
-  .flights button {
-    position: relative;
-    display: flex;
-    justify-content: space-between;
-    overflow: hidden;
-  }
-  .flights .rest {
-    position: absolute;
-    inset: 0 auto 0 0;
-    background: rgb(0 0 0 / 0.12);
   }
   .bud dd {
     display: flex;

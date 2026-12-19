@@ -78,9 +78,18 @@ export const SHARED = [0, 0.5, 0.5, 0.75, 1]
 /** The queen, who never lands: how much more the flowers she passes over give, and for how many seconds. */
 export const NUPTIAL_LIFT = 2
 export const NUPTIAL_LASTS = 30
-/** Her royal flight over the whole meadow: seconds she rests between two, and how many seconds of the flowers' pollen the wave she brings back holds. */
-export const ROYAL_REST = 180
-export const WAVE = 150
+/** Seconds she takes to fly one infinity. Each starts and ends at the hive, one lying, the next standing, and brings the next season. */
+export const LOOP = 10
+/** The bees that stream after her: how many, and how many seconds of her flight the swarm is long. */
+export const SWARM = 60
+export const SWARM_LONG = 3.2
+/** Where she is after so many seconds, in patches from the hive, in a garden so many patches wide. Twice as long as wide, both figures cross the hive at the same slant, so one flows into the next. */
+export function queenAt(t: number, wide: number) {
+  const w = ((t % LOOP) / LOOP) * 2 * Math.PI
+  const long = (wide / 2 - 0.95) * Math.sin(w)
+  const across = ((wide / 2 - 0.95) / 2) * Math.sin(2 * w)
+  return Math.floor(t / LOOP) % 2 ? { x: across, y: long } : { x: long, y: across }
+}
 
 /**
  * A bee that calls glows, and waits for a click: never two at once. Seconds it waits; seconds it waits once it can do
@@ -461,7 +470,8 @@ export const SKILLS: Skill[] = [
   // --- The last cell, in the middle of the comb ---
   {
     id: 'queen', section: 'bees', names: ['The queen'],
-    effect: () => `The queen comes home, and never lands: every flower she passes gives ×${1 + NUPTIAL_LIFT} for ${NUPTIAL_LASTS}s. Every ${ROYAL_REST}s you can send her over the whole meadow for a wave of pollen`,
+    // What she does is for the player to see: the line only promises her.
+    effect: () => 'When the whole meadow is in bloom, the queen comes home',
   },
 ]
 
@@ -487,6 +497,11 @@ export const ALL_GREATS = Object.values(GREATS).flat(2)
 export const greatsOf = (ranks: Ranks, path: Section) => GREATS[path].flat().filter((id) => ranks[id]).length
 /** What the next great upgrade costs, on any path: it climbs with each one bought. */
 export const greatPrice = (ranks: Ranks) => GREAT_PRICES[Math.min(GREAT_PRICES.length - 1, ALL_GREATS.filter((id) => ranks[id]).length)]
+/** What the other great upgrades cost now, and once one more is bought; null when none would be left. */
+export function greatClimb(ranks: Ranks): [number, number] | null {
+  const n = ALL_GREATS.filter((id) => ranks[id]).length
+  return n < ALL_GREATS.length - 1 ? [GREAT_PRICES[n], GREAT_PRICES[n + 1]] : null
+}
 /** How far through the game (0 to 1) the great upgrade a cell belongs to was bought: the ranks keep the order they were begun in. */
 const greatAt = (ranks: Ranks, id: SkillId) => GREATS_AT[Math.max(0, (Object.keys(ranks) as SkillId[]).filter((x) => ALL_GREATS.includes(x) && ranks[x]).indexOf(id))]
 /**
@@ -499,15 +514,7 @@ export function placeOf(ranks: Ranks, c: Cell): number {
 }
 /** What a great upgrade brings besides itself. */
 const GREAT_WORTH: Record<Section, string> = {
-  flowers: '', wild: `Coloured, wild and special pollen ${big(NATURE_TIMES)}`, bees: `All pollen bees bring home ${big(BEE_TIMES)}`,
-}
-/** The great upgrades on the other paths that one plays together with. */
-export const PAIRS: Partial<Record<SkillId, SkillId[]>> = {
-  'orchid-bees': ['cross-tulip', 'cross-rose'], 'emerald-bees': ['spark', 'wave'], 'mason-bees': ['spark', 'bloom'], 'night-bees': ['shimmer'],
-  pollinators: ['sunbeam'], scouts: ['bloom'],
-  gusts: ['emerald-bees'], rain: ['cross-iris', 'orchid-bees'], sunbeam: ['pollinators'], shimmer: ['night-bees'],
-  spark: ['mason-bees'], bloom: ['mason-bees', 'scouts'], wave: ['emerald-bees'], comet: ['emerald-bees'],
-  'cross-tulip': ['orchid-bees'], 'cross-rose': ['orchid-bees'], 'cross-lily': ['orchid-bees', 'rain'], 'cross-bell': ['orchid-bees', 'rain'], 'cross-iris': ['orchid-bees', 'rain'], 'cross-orchid': ['orchid-bees', 'rain'],
+  flowers: '', wild: `Coloured, wild and special pollen is worth ${big(NATURE_TIMES)} from now on`, bees: `All pollen is worth ${big(BEE_TIMES)} from now on`,
 }
 
 /** The flower on a skill's cells: a family's own skills show their first flowers. */
@@ -564,6 +571,13 @@ export function priceOf(ranks: Ranks, c: Cell): number {
   return round2(10 ** (CURVE[k] + (CURVE[k + 1] - CURVE[k]) * (at - k)))
 }
 
+/** What a bought cell cost: a great one by how many came before it. */
+export function pricePaid(ranks: Ranks, c: Cell): number {
+  if (!c.great || c.skill === 'queen') return priceOf(ranks, c)
+  const before = (Object.keys(ranks) as SkillId[]).filter((id) => ALL_GREATS.includes(id) && ranks[id]).indexOf(c.skill)
+  return GREAT_PRICES[Math.max(0, before)]
+}
+
 /** The comb tells the game one idea at a time: each path shows once this skill is begun. */
 const AFTER: Partial<Record<SkillId, SkillId>> = { gatherers: 'buds', 'sweet-scent': 'gatherers' }
 /** The cell that has to be learned before this one shows. */
@@ -614,6 +628,22 @@ export function ranksFromShop(old: Record<string, number>): Ranks {
 }
 
 /** The same ranks, each cell with every cell that comes before it. */
+/**
+ * The ranks of a saved garden, without what the comb no longer has, in the order they were begun in: the prices of the small
+ * cells hang on it (see `greatAt`).
+ */
+export const keptRanks = (ranks: Ranks): Ranks =>
+  Object.fromEntries((Object.keys(ranks) as SkillId[]).flatMap((id) => {
+    const x = BY_ID.get(id)
+    return x && ranks[id] ? [[id, Math.min(ranks[id]!, x.names.length)]] : []
+  }))
+/** Puts the families bought back in the order they were found in, each in the place of another. */
+export function familiesInOrder(ranks: Ranks, found: FamilyId[]): Ranks {
+  const bought = (Object.keys(ranks) as SkillId[]).filter((id) => id.startsWith('cross-'))
+  const at = (id: SkillId) => (found.indexOf(id.slice(6) as FamilyId) + 99) % 99
+  const order = [...bought].sort((a, b) => at(a) - at(b))
+  return Object.fromEntries((Object.keys(ranks) as SkillId[]).map((id) => (bought.includes(id) ? order[bought.indexOf(id)] : id)).map((id) => [id, ranks[id]]))
+}
 export function withRoots(ranks: Ranks): Ranks {
   const out = { ...ranks }
   for (const c of CELLS) {

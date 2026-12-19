@@ -4,7 +4,9 @@
   // over it that sway a pixel in passing gusts of wind. Over the garden the grass is sunnier.
   import { onMount, untrack } from 'svelte'
   import { pixel } from './dot.svelte'
-  import { ui } from './store.svelte'
+  import { game, ui } from './store.svelte'
+  import { BLOCKS, inSeason, seasonMap, seasonsReach, type Season } from './seasons'
+  import { queenOf } from './garden'
   import { GRASS_GREENS, SUNNY_GREENS } from './icons'
 
   /** How many patches wide the garden is, and the field that shows it. */
@@ -14,6 +16,10 @@
   const P = $derived(pixel.dot)
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
   const FPS = 6
+  /** And while the queen's seasons spread. */
+  const QUEEN_FPS = 12
+
+  const PATCH_ART = 27
 
   /** A small thing on the grass: pixels relative to its root, and which of them sway. */
   interface Deco {
@@ -21,6 +27,8 @@
     y: number
     pixels: [x: number, y: number, color: string, sways: boolean, rgb?: number[]][]
     phase: number
+    /** Its pixels' colours through the seasons. */
+    turned?: number[][][]
   }
 
   let canvas: HTMLCanvasElement
@@ -109,6 +117,11 @@
     let W = 0
     let H = 0
     let ground: ImageData | null = null
+    /** The ground in each season, once there is a queen, and the season each of its blocks shows. */
+    let years: Uint8ClampedArray[] | undefined
+    let shows = new Uint8Array(0)
+    /** The blocks of the map: where the first begins on the page, and how many there are. */
+    let grid = { x: 0, y: 0, l: 0, t: 0, w: 0, h: 0 }
     /** What is drawn: the ground with every small thing on it, made again each frame in the same place. */
     let picture: ImageData | undefined
     let built = ''
@@ -169,6 +182,12 @@
           ;[d[i], d[i + 1], d[i + 2], d[i + 3]] = [lit[0], lit[1], lit[2], 255]
         }
       }
+      // The seasons are counted in blocks from the hive, too.
+      const size = PATCH_ART / BLOCKS
+      const [l, t] = [Math.floor(-ox / size), Math.floor(-oy / size)]
+      grid = { x: ox + l * size, y: oy + t * size, l, t, w: Math.ceil((W - ox) / size) - l, h: Math.ceil((H - oy) / size) - t }
+      seasonsReach(grid.l, grid.t, grid.w, grid.h)
+      years = undefined
       // Wild flowers right up to the garden's patches, but none on them, where they'd look like the real thing. They
       // stand up to 6 pixels tall from their root.
       const half = (pitch * wide) / 2
@@ -192,9 +211,40 @@
       draw(performance.now())
     }
 
+    /** The ground follows the queen's seasons: every block that has turned since is painted anew. */
+    function turn() {
+      const map = seasonMap()
+      if (!ground || (!map && !years)) return
+      if (!years) {
+        const spring = ground.data.slice()
+        const known = new Map<number, number[][]>()
+        years = [spring, ...[1, 2, 3].map(() => new Uint8ClampedArray(spring.length).fill(255))]
+        for (let i = 0; i < spring.length; i += 4) {
+          const key = (spring[i] << 16) | (spring[i + 1] << 8) | spring[i + 2]
+          let all = known.get(key)
+          if (!all) known.set(key, (all = ([0, 1, 2, 3] as Season[]).map((s) => inSeason([spring[i], spring[i + 1], spring[i + 2]], s))))
+          for (let s = 1; s < 4; s++) for (let k = 0; k < 3; k++) years[s][i + k] = all[s][k]
+        }
+        shows = new Uint8Array(grid.w * grid.h)
+      }
+      const size = PATCH_ART / BLOCKS
+      for (let by = 0, n = 0; by < grid.h; by++) for (let bx = 0; bx < grid.w; bx++, n++) {
+        const s = map ? map[n] : 0
+        if (shows[n] === s) continue
+        shows[n] = s
+        const from = years[s]
+        const [x0, x1] = [Math.max(0, grid.x + bx * size), Math.min(W, grid.x + (bx + 1) * size)]
+        for (let y = Math.max(0, grid.y + by * size); y < Math.min(H, grid.y + (by + 1) * size); y++) {
+          const [a, b] = [(y * W + x0) * 4, (y * W + x1) * 4]
+          ground.data.set(from.subarray(a, b), a)
+        }
+      }
+    }
+
     /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
     function draw(now: number) {
       if (!ground) return
+      turn()
       if (picture?.width !== W || picture.height !== H) picture = new ImageData(W, H)
       const d = picture.data
       d.set(ground.data)
@@ -204,7 +254,12 @@
         const gust = Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6
         const stir = Math.sin(t * 2.3 + deco.phase) > 0.92
         const lean = still ? 0 : gust ? 1 : stir ? -1 : 0
-        for (const [dx, dy, , sways, rgb] of deco.pixels) {
+        const block = years ? Math.floor((deco.y - grid.y) / (PATCH_ART / BLOCKS)) * grid.w + Math.floor((deco.x - grid.x) / (PATCH_ART / BLOCKS)) : 0
+        const s = (years && shows[block]) || 0
+        if (s) deco.turned ??= ([0, 1, 2, 3] as Season[]).map((x) => deco.pixels.map((p) => inSeason(p[4]!, x)))
+        for (let k = 0; k < deco.pixels.length; k++) {
+          const [dx, dy, , sways, plain] = deco.pixels[k]
+          const rgb = s ? deco.turned![s][k] : plain
           const x = deco.x + dx + (sways ? lean : 0)
           const y = deco.y + dy
           if (x < 0 || y < 0 || x >= W || y >= H) continue
@@ -224,7 +279,7 @@
     let last = 0
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
-      if (now - last < 1000 / FPS || ui.paused) return
+      if (now - last < 1000 / (queenOf(game) ? QUEEN_FPS : FPS) || ui.paused) return
       last = now
       draw(now)
     }
