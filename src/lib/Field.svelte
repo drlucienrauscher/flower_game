@@ -4,16 +4,16 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, cometBurns, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, ringAt, sweep, brushes, handReach,
+    RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, cometBurns, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, HUM_SECONDS, HUM_SPEED, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, sweep, brushes, handReach,
   } from './garden'
   import { answer, callerOf, catchNight } from './callers'
-  import { DITHER, PUFF_HUES, beePaint, budPaint, faded, flowerPaint, footOf, grassPaint, hivePaint, seasoned, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
+  import { DITHER, PUFF_HUES, beePaint, budPaint, driftPaint, faded, flowerPaint, footOf, grassPaint, hivePaint, seasoned, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
   import { chime, chord, leapNote, nightNote } from './sound.svelte'
   import { familyOf } from './species'
   import type { News, Plant, Weather } from './garden'
   import type { FamilyId, SpeciesId } from './species'
   import { game, news, refresh, ui, view } from './store.svelte'
-  import { RING_OUT, LINGER, RAIN_SECONDS, SHIMMER_TIMES, SUN_WIDE, falloff, type BeeId } from './skills'
+  import { CHASE_FULL, KIN_HUSH, RING_OUT, LINGER, RAIN_SECONDS, SHIMMER_TIMES, SUN_WIDE, falloff, type BeeId } from './skills'
   import { dotFor, pixel } from './dot.svelte'
   import { CLOCK_SHOWS, butterfly, clock, glitter, shed, type Scale } from './flutter'
   import { LOOP, SWARM, SWARM_LONG, queenAt } from './skills'
@@ -70,9 +70,8 @@
   /** How long each power shows, in seconds. */
   /** The colour of each bell's notes, and a colour made lighter by a share. */
   const BELL_NOTES: Partial<Record<SpeciesId, string>> = { snowdrop: '#d0e6ff', bluebell: '#8ab8ff', foxglove: '#ff8ad4', 'crown-imperial': '#ffb03a' }
-  /** What flies off a flower as its season turns, and what drifts in the air of each. */
+  /** What flies off a flower as its season turns. */
   const TURNS = [['#ff9ac8', '#ffe0ec'], ['#ffe680', '#fff4b0'], ['#e8882c', '#c8402a'], ['#ffffff', '#c8e4f8']]
-  const DRIFTS = [['#ffb0d0', '#ffe4ee'], ['#fff0a0'], ['#e88a2c', '#c8402a', '#f0c040'], ['#ffffff']]
   const mixed = (hex: string, share: number) =>
     `rgb(${[1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) * (1 - share) + 255 * share)).join(',')})`
   const POWER_SHOWS: Record<FamilyId, number> = { daisy: 0.9, tulip: 1.2, rose: 1.3, lily: 1.1, bell: 1.7, iris: 1.4, orchid: 1.2 }
@@ -100,6 +99,14 @@
   const HUES = ['#7affb8', '#5af0e0', '#5ac0ff', '#9a90ff', '#d88aff', '#ff9ad0']
   /** Sparks going off: the puffs each leaps along, the seconds since, and what it caught. */
   let sparks: { path: { x: number; y: number }[]; t: number; pollen: number; seed: number; word?: (typeof words)[number] }[] = []
+  /** The light on the bee that calls: how far it has come up, how dark it is round it, and where and whose it was last. */
+  const lamp = { on: 0, dark: 0, x: 0, y: 0, orchid: false }
+  /** A carpenter bee's hum running out: a small ring for a click, and the great one over the whole garden at the end. */
+  let hums: { x: number; y: number; t: number; great: boolean }[] = []
+  /** The flowers an orchid bee has set off, and the seconds since. */
+  let family: { kin: number[]; t: number } | null = null
+  const GOLD = { light: '#ffd84a', pale: '#fffbe0' }
+  const VIOLET = { light: '#e88af4', pale: '#ffe8ff' }
   /** Seconds lightning takes from one puff to the next. */
   const LEAP = 0.07
   /** Dandelion clocks blown apart, each with the seconds since. */
@@ -149,9 +156,10 @@
   }
   /** Catch all pollen within reach of the cursor, at a click or as it passes by itself: what was caught. */
   function catchAt(x: number, y: number, byItself = false) {
-    const { pollen, caught } = sweep(game, x, y, Math.random, news)
-    if (caught.length) {
-      const gold = caught.some((p) => p.kind === 'golden')
+    const { pollen, caught, dropped } = sweep(game, x, y, Math.random, news)
+    if (caught.length || dropped.length) {
+      const gold = dropped.length > 0 || caught.some((p) => p.kind === 'golden')
+      for (const d of dropped) scatter(px(d.x), px(d.y), GOLD.light, 12)
       for (const p of caught) scatter(px(p.x), px(p.y), p.shines ? HUES[p.id % HUES.length] : p.kind === 'golden' ? '#ffc21a' : p.kind === 'silver' ? '#e8f0ff' : PUFF_HUES[p.hue ?? 0][1], p.kind === 'golden' || p.kind === 'silver' ? 14 : 5)
       // A hand that catches by itself never stops: one number for all of it, now and then.
       if (byItself) swept = { pollen: swept.pollen + pollen, gold: swept.gold || gold }
@@ -372,9 +380,159 @@
       }
       sparks = sparks.filter((l) => l.t < l.path.length * LEAP + 0.6)
     }
-    /** The dark a shimmer brings, before it is laid over all the rest. */
+    /** The dark a shimmer or a bee's call brings, before it is laid over all the rest. */
     const dark = document.createElement('canvas')
     const darkPen = dark.getContext('2d')!
+    /** The dark is made on a sheet of its own, so the holes of light in it, which are cut next, take nothing away from what it covers. */
+    function fallDark(alpha: number, wide: number, high: number) {
+      if (dark.width !== wide || dark.height !== high) [dark.width, dark.height] = [wide, high]
+      darkPen.globalCompositeOperation = 'copy'
+      darkPen.globalAlpha = alpha
+      darkPen.fillStyle = '#120c34'
+      darkPen.fillRect(0, 0, wide, high)
+      darkPen.globalCompositeOperation = 'destination-out'
+    }
+    /** A round of light, or a flat one, in whole pixels. */
+    function disc(to: CanvasRenderingContext2D, x: number, y: number, r: number, flat = 1) {
+      for (let dy = -Math.floor(r * flat); dy <= r * flat; dy++) {
+        const half = Math.round(Math.sqrt(Math.max(0, r * r - (dy / flat) ** 2)))
+        to.fillRect(Math.round(x) - half, Math.round(y) + dy, 2 * half + 1, 1)
+      }
+    }
+    /** Dark over all but some pools of light. */
+    function darken(alpha: number, pools: { x: number; y: number; r: number }[], wide: number, high: number) {
+      if (alpha < 0.01) return
+      fallDark(alpha, wide, high)
+      darkPen.globalAlpha = 0.36
+      for (const p of pools) for (const k of [1.15, 1, 0.85, 0.7, 0.55]) disc(darkPen, p.x, p.y, p.r * k)
+      weatherPen.globalAlpha = 1
+      weatherPen.drawImage(dark, 0, 0)
+    }
+    /** A ring of pixels, with gaps. */
+    function circle(put: (x: number, y: number, w: number, h: number) => void, x: number, y: number, r: number, w: number) {
+      const n = Math.max(12, Math.round(r * 6.3))
+      for (let k = 0; k < n; k++) if ((k * 7919) % 10) put(x + Math.cos((k / n) * 2 * Math.PI) * r, y + Math.sin((k / n) * 2 * Math.PI) * r, w, w)
+    }
+    const diceOf = (k: number, n: number) => (((Math.sin(k * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1
+    /**
+     * The light that shows the bee to click. Round a carpenter bee dusk falls, and only she has light; unheard, it lifts
+     * again, and from the first click on it stays. On an orchid bee a shaft of light falls. Once clicked, her hum runs
+     * out over the garden, or the orchid bee's flowers light up one by one in the dark and go off all at once.
+     */
+    function spotlight(t: number, dt: number, put: (x: number, y: number, w: number, h: number) => void, sx: (u: number) => number, sy: (u: number) => number, wide: number, high: number) {
+      const c = game.call
+      const b = game.shimmer > 0 || c?.kind === 'mason' ? undefined : callerOf(game)
+      if (c && b) Object.assign(lamp, { x: b.x, y: b.y, orchid: c.kind === 'orchid' })
+      const wants = !c || !b ? 0 : c.kind === 'orchid' ? 0.22 : c.hits || c.of - c.t < 3 ? 0.6 : 0.2
+      const toward = (v: number, to: number) => v + (to - v) * Math.min(1, dt * 4)
+      ;[lamp.on, lamp.dark] = [toward(lamp.on, c && b ? 1 : 0), toward(lamp.dark, wants)]
+      const [x, y] = [sx(px(lamp.x)), sy(px(lamp.y))]
+      if (lamp.on > 0.02) {
+        darken(lamp.dark, [{ x, y, r: 34 + (still ? 0 : Math.sin(t * 2)) }], wide, high)
+        const L = lamp.orchid ? VIOLET : GOLD
+        if (lamp.orchid) {
+          // It leans in from the upper left, dust dancing in it, and lands in a pool.
+          const foot = y + 14
+          for (let v = 0; v < foot; v++) {
+            const mid = x - (foot - v) * 0.42
+            for (const [w, a] of [[28, 0.22], [19, 0.28], [10, 0.34]]) {
+              weatherPen.globalAlpha = lamp.on * a * (0.55 + (0.45 * v) / foot)
+              weatherPen.fillStyle = w > 10 ? L.light : L.pale
+              put(mid - w, v, 2 * w, 1)
+            }
+          }
+          weatherPen.fillStyle = L.pale
+          for (const [r, a] of [[34, 0.3], [25, 0.36], [16, 0.4]]) {
+            weatherPen.globalAlpha = lamp.on * a
+            disc(weatherPen, x, y + 12, r, 0.4)
+          }
+          for (let k = 0; k < 26; k++) {
+            const v = ((diceOf(k, 1) + (still ? 0 : t) * (0.03 + 0.05 * diceOf(k, 2))) % 1) * foot
+            weatherPen.globalAlpha = lamp.on * (0.5 + 0.5 * Math.sin(t * 3 + k))
+            put(x - (foot - v) * 0.42 + (diceOf(k, 3) - 0.5) * 40, v, k % 4 ? 1 : 2, k % 4 ? 1 : 2)
+          }
+        } else for (let k = 0; k < 14; k++) {
+          // Sparks drift off her into the dark.
+          const u = still ? 0.4 : (t * 0.35 + k / 14) % 1
+          weatherPen.globalAlpha = lamp.on * (1 - u)
+          weatherPen.fillStyle = k % 3 ? L.light : L.pale
+          const a = k * 2.4 + t * 0.5
+          const [qx, qy] = [x + Math.cos(a) * (13 + u * 20), y + Math.sin(a) * (11 + u * 16)]
+          put(qx, qy, 1, 1)
+          if (u < 0.5 && k % 2) {
+            put(qx - 1, qy, 3, 1)
+            put(qx, qy - 1, 1, 3)
+          }
+        }
+      }
+      // What a carpenter bee has dropped lies over the dark and over all the rest: it hops as it lands, glints, and trails light on its way home.
+      const clump = iconPaint('dropPuff')
+      for (const d of game.drops ?? []) {
+        const away = d.age - d.lies
+        const hop = still || d.age > 0.9 ? 0 : Math.abs(Math.sin((d.age / 0.45) * Math.PI)) * (d.age < 0.45 ? 14 : 5)
+        const [qx, qy] = [Math.round(sx(px(d.x))), Math.round(sy(px(d.y)) - hop)]
+        weatherPen.fillStyle = GOLD.light
+        weatherPen.globalAlpha = 0.3
+        disc(weatherPen, qx, qy, 7)
+        if (away > 0) {
+          const [hx, hy] = [sx(px(DOOR.x)) - qx, sy(px(DOOR.y)) - qy]
+          const far = Math.hypot(hx, hy) || 1
+          for (let k = 1; k < 8; k++) {
+            weatherPen.globalAlpha = (1 - k / 8) * Math.min(1, away * 2)
+            put(qx - (hx / far) * (3 + k * 3), qy - (hy / far) * (3 + k * 3), k < 4 ? 2 : 1, k < 4 ? 2 : 1)
+          }
+        }
+        weatherPen.globalAlpha = 1
+        weatherPen.drawImage(clump, qx - (clump.width >> 1), qy - (clump.height >> 1))
+        if (Math.sin(t * 5 + d.lies * 40) > 0.8) {
+          weatherPen.fillStyle = '#ffffff'
+          put(qx + 1, qy - 4, 5, 1)
+          put(qx + 3, qy - 6, 1, 5)
+        }
+      }
+      for (const h of hums) {
+        h.t += dt
+        const [hx, hy] = [sx(px(h.x)), sy(px(h.y))]
+        const far = h.great ? 270 : 42
+        for (let k = 0; k < (h.great ? 4 : 1); k++) {
+          const r = h.great ? (h.t - k * 0.14) * HUM_SPEED * PATCH_ART : 14 + h.t * 70
+          if (r < 0 || r > far) continue
+          weatherPen.globalAlpha = (1 - r / far) * (1 - k * 0.18)
+          weatherPen.fillStyle = k ? GOLD.light : GOLD.pale
+          circle(put, hx, hy, r, h.great ? (k < 2 ? 3 : 2) : 1)
+        }
+      }
+      hums = hums.filter((h) => h.t < (h.great ? 3.4 : 0.5))
+      if (family) {
+        const since = (family.t += dt)
+        const on = Math.min(1, since / 0.3) * Math.max(0, Math.min(1, (KIN_HUSH + 1.5 - since) / 0.7))
+        // The last of them is lit well before they go off, however many they are.
+        const each = Math.min(0.15, (KIN_HUSH - 0.4) / family.kin.length)
+        const heads = family.kin.map((at) => ({ x: sx(middle(at).x), y: sy(middle(at).y) - 3 }))
+        darken(0.6 * on, heads.flatMap((p, k) => (since > k * each ? [{ ...p, r: Math.min(20, (since - k * each) * 90) }] : [])), wide, high)
+        const gone = since - KIN_HUSH
+        heads.forEach((p, k) => {
+          if (gone < 0) {
+            if (since < k * each) return
+            weatherPen.globalAlpha = on
+            weatherPen.fillStyle = VIOLET.pale
+            return circle(put, p.x, p.y, 15 + (still ? 0 : Math.sin(t * 10 + k)), 1)
+          }
+          // A ring bursts from it, and petals spring off to all sides.
+          weatherPen.globalAlpha = Math.max(0, 1 - gone / 0.5)
+          weatherPen.fillStyle = '#ffffff'
+          circle(put, p.x, p.y, 4 + gone * 50, 2)
+          for (let n = 0; n < 28; n++) {
+            const [a, v] = [diceOf(k * 31 + n, 1) * 2 * Math.PI, 30 + 45 * diceOf(k * 31 + n, 2)]
+            weatherPen.globalAlpha = Math.max(0, 1 - gone / 1.5)
+            weatherPen.fillStyle = [VIOLET.light, VIOLET.pale, GOLD.light][n % 3]
+            put(p.x + Math.cos(a) * v * gone, p.y + Math.sin(a) * v * gone + 45 * gone * gone, 2, n % 2 ? 2 : 1)
+          }
+        })
+        if (gone > 1.5) family = null
+      }
+      weatherPen.globalAlpha = 1
+    }
     /**
      * The shimmer, last of all on the weather's layer: its dark falls over everything, and only its own light glows through the night it brings. A shimmering puff waiting to be
      * caught darkens all but the light round itself, and sheds glitter on its way. Caught, it flings a thread of light
@@ -386,14 +544,8 @@
       const lone = game.puffs.filter((p) => p.kind === 'shimmer')
       const night = Math.max(0.5 * dusk, 0.68 * gloom)
       if (night) {
-        // The dark is made on a sheet of its own, so the hole of light in it takes nothing away from what it covers.
-        if (dark.width !== wide || dark.height !== high) [dark.width, dark.height] = [wide, high]
-        darkPen.globalCompositeOperation = 'copy'
-        darkPen.globalAlpha = night
-        darkPen.fillStyle = '#120c34'
-        darkPen.fillRect(0, 0, wide, high)
+        fallDark(night, wide, high)
         // The light round the puff, in steps out into the dark.
-        darkPen.globalCompositeOperation = 'destination-out'
         for (const p of lone) {
           const [x, y] = [Math.round(sx(px(p.x))), Math.round(sy(px(p.y)))]
           for (const far of [30, 24, 18, 12]) {
@@ -553,7 +705,7 @@
         sky.style.width = `${wide * dot}px`
         sky.style.height = `${high * dot}px`
       }
-      const clear = !queenOf(game) && !dusk && !gloom && !homing.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.comets?.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length))
+      const clear = !queenOf(game) && !dusk && !gloom && !game.call && !game.drops?.length && lamp.on < 0.02 && !hums.length && !family && !homing.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.comets?.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length))
       // A clear sky is left alone: wiping an empty layer the size of the screen would still repaint it.
       if (clear && skyClear) return
       weatherPen.clearRect(0, 0, wide, high)
@@ -569,6 +721,7 @@
       setLoose(t, dt, put, sx, sy)
       if (queenOf(game) && !still) drifting(t, put, wide, high, (x, y) => seasonOn((x - gx) / ratio, (y - gy) / ratio))
       if (w) weather(w, t, put, sx, sy, wide, high)
+      spotlight(t, dt, put, sx, sy, wide, high)
       glimmers(t, dt, put, sx, sy, wide, high)
       nightBee(t, sx, sy)
       weatherPen.globalAlpha = 1
@@ -586,11 +739,10 @@
         // Summer has fewer, and they rise and blink.
         if (s === 1 && (k % 2 || Math.sin(t * 2 + k) < 0.2)) continue
         weatherPen.globalAlpha = 0.9
-        weatherPen.fillStyle = DRIFTS[s][k % DRIFTS[s].length]
+        weatherPen.fillStyle = s === 1 ? '#fff0a0' : '#ffffff'
         if (s === 1) put(x, high - fall, 1, 1)
         else if (s === 3) put(x, fall, k % 4 ? 1 : 2, k % 4 ? 1 : 2)
-        else if (Math.sin(t * 3 + k) > 0) put(x, fall, 2, 1)
-        else put(x, fall, 1, s === 2 ? 2 : 1)
+        else weatherPen.drawImage(driftPaint(s, k), Math.round(x), Math.round(fall))
       }
       weatherPen.globalAlpha = 1
     }
@@ -1059,17 +1211,21 @@
       const b = callerOf(game)
       if (!c || !b || game.shimmer > 0) return
       const img = beePaint(c.kind === 'carpenter' ? 'carpenter-bee' : c.kind === 'orchid' ? 'orchid-bee' : 'mason-bee')
-      const hop = still ? 0 : Math.max(0, Math.sin(t * 7)) * 6
-      const [x, y] = [px(b.x), px(b.y) - hop]
-      const color = c.kind === 'carpenter' ? '#ffb0d4' : c.kind === 'orchid' ? '#f0a0ff' : '#9ad0ff'
+      const buzzes = c.kind === 'carpenter'
+      const hop = still || buzzes ? 0 : Math.max(0, Math.sin(t * 7)) * 6
+      // A carpenter bee's hum shakes her, the faster the more she has been clicked.
+      const [x, y] = [px(b.x) + (buzzes && !still && Math.sin(t * (30 + (c.hits ?? 0) * 2)) > 0 ? ART : 0), px(b.y) - hop]
+      const color = buzzes ? GOLD.light : c.kind === 'orchid' ? '#f0a0ff' : '#9ad0ff'
       // What it has brought hangs below it.
-      const has = 'holds' in b && b.holds ? iconPaint(`${b.holds}Puff`) : c.kind === 'carpenter' ? iconPaint('present') : null
+      const has = 'holds' in b && b.holds ? iconPaint(`${b.holds}Puff`) : null
+      if (buzzes) glow(x, y, 48 + (c.hits ?? 0) * 1.4, GOLD.light, 0.4)
       const edge = whitened(img, Math.sin(t * 6) > 0 ? '#fffbe0' : color)
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) stamp(edge, x + dx * ART, y + dy * ART, b.left)
       stamp(img, x, y, b.left)
       if (has) stamp(has, x, y + (img.height / 2 + has.height / 2 - 2) * ART)
       clockRing(ctx, Math.round(px(b.x) * ratio), Math.round((px(b.y) + (has ? 4 * ART : 0)) * ratio), has ? 17 : 14, c.t / c.of, color)
       for (let k = 0; k < 4; k++) if ((k + Math.floor(t * 5)) % 3) twinkle(px(b.x) + 78 * Math.cos(t * 1.6 + k * 1.57), px(b.y) + 78 * Math.sin(t * 1.6 + k * 1.57), 4, k % 2 ? color : '#fffbe0')
+      if (c.hits) write(`${c.hits}`, px(b.x), px(b.y) - 66, 30 + Math.min(CHASE_FULL, c.hits) * 0.5, '#ffe680')
     }
     /** Orchid and mason bees about their work, and emerald bees, a trail of green glints behind them. */
     function wanderers(t: number) {
@@ -1127,27 +1283,18 @@
       }
     }
 
-    /** The carpenter bees: in the air on their way, and home, circling the hive in a glow with a trail of sparks as they shower pollen. */
+    /** The carpenter bees: in the air on their way, and trembling in a glow as one lets go of her great hum. */
     function scouts(t: number) {
       game.scouts.forEach((b, k) => {
         if (b.doing === 'home' || b.doing === 'away' || b.doing === 'call') return
         const [x, y] = [px(b.x), px(b.y)]
-        const gift = b.doing === 'circle'
-        const share = gift ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
+        const great = b.doing === 'buzz'
+        const share = great ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
         const img = faded(beePaint('carpenter-bee'), share)
         if (!img) return
-        if (gift) {
-          const beat = !still && Math.sin(t * 5 + k) > 0
-          glow(x, y, beat ? 52 : 46, '#ffd02a', 0.32)
-          for (let n = 1; n < 5; n++) {
-            const trail = ringAt(b.t - n * 0.22)
-            if ((n + Math.floor(t * 8)) % 2) twinkle(px(trail.x), px(trail.y), n < 3 ? 4 : 3, '#ffe680')
-          }
-        }
+        if (great) glow(x, y, 90 * Math.max(0, 1 - (b.circled ?? 0) / HUM_SECONDS), GOLD.light, 0.4)
         const sway = still ? 0 : Math.sin(t * 11 + k * 3) * 3
-        stamp(img, x, y + sway, b.left)
-        // On its way back, its present under it.
-        if (b.doing === 'back' || b.doing === 'wait') stamp(iconPaint('present'), x, y + sway + 8 * ART)
+        stamp(img, x + (great && !still && Math.sin(t * 80) > 0 ? ART : 0), y + sway, b.left)
       })
     }
 
@@ -1567,7 +1714,15 @@
         else if (n.kind === 'call') chime('call')
         else if (n.kind === 'answered') {
           chime('gift')
-          for (const c of ['#fffbe0', n.by === 'carpenter' ? '#ff9ac8' : n.by === 'orchid' ? '#e88af4' : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
+          if (n.kin?.length) family = { kin: n.kin, t: 0 }
+          for (const c of ['#fffbe0', n.by === 'orchid' ? '#e88af4' : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
+        } else if (n.kind === 'chased') {
+          nightNote(n.hits - 1)
+          hums.push({ x: n.x, y: n.y, t: 0, great: false })
+          scatter(px(n.x), px(n.y), n.hits % 2 ? GOLD.light : GOLD.pale, 5)
+        } else if (n.kind === 'buzz') {
+          if (n.hits) chime('gift')
+          hums.push({ x: n.x, y: n.y, t: 0, great: true })
         } else if (n.kind === 'unheard') scatter(px(n.x), px(n.y), '#c8b8a0', 4)
         else if (n.kind === 'gem') {
           chime('pop')

@@ -140,7 +140,7 @@ const SOUNDS = {
   },
   /** A night bee gets away: a small sigh. */
   dawn: () => run([784, 587.3, 440], 0.12, 0.03, 0.5, 'sine'),
-  /** A bee's present is taken: a sparkling run. */
+  /** A calling bee is clicked: a sparkling run. */
   gift: () => run([784, 1046.5, 1318.5, 1568, 2093], 0.05, 0.04, 0.3, 'sine'),
   /** The garden shimmers: a glittering slide up. */
   shimmer: () => run([659.3, 784, 987.8, 1174.7, 1318.5, 1568, 1975.5], 0.04, 0.03, 0.5, 'sine'),

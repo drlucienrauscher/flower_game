@@ -1,11 +1,11 @@
-// The bees there is something to do with. Carpenter, orchid and mason bees glow now and then and wait for a click, one at a
-// time, so there is never a search; night bees show in a shimmer, one after another, and have to be caught before they
+// The bees there is something to do with. Orchid and mason bees glow now and then and wait for a click, and a carpenter bee hums
+// about the garden to be followed and clicked over and over; one at a time, so there is never a search; night bees show in a shimmer, one after another, and have to be caught before they
 // fade. And the emerald bees, who glide over the garden and turn the pollen under them.
 import {
-  DOOR, fromLeft, SIDE, airEdges, around, famAt, flyTo, gardenRate, goOff, hiveTimes, kinOf, lift, natureTimes, pay, rank, ringAt, rowCol, scatterBits, type Garden, type News, type Puff, type Rng, type Scout,
+  DOOR, fromLeft, SIDE, airEdges, around, famAt, flyTo, gardenRate, giftOf, drop, goOff, hiveTimes, kinOf, lift, natureTimes, pay, rank, ringAt, rowCol, scatterBits, shakeGold, widthOf, type Garden, type News, type Puff, type Rng, type Scout,
 } from './garden'
 import {
-  CALL_GAP, CALL_REACH, CALL_SECONDS, COLOURS, EMERALD_LIFTS, EMERALD_WIDE, GEM_GAP, GEM_SHARE, MASON_LOAD, MASON_REST, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_KIN, ORCHID_REST, SELF_SECONDS, SELF_SHARE, SPECIALS,
+  CALL_GAP, CALL_REACH, CALL_SECONDS, CHASE_CLICK, CHASE_FULL, CHASE_NEAR, CHASE_REACH, CHASE_REST, CHASE_SECONDS, COLOURS, EMERALD_LIFTS, EMERALD_WIDE, GEM_GAP, GEM_SHARE, FINDS, KIN_HUSH, MASON_LOAD, MASON_REST, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_KIN, ORCHID_REST, SELF_SECONDS, SELF_SHARE, SPECIALS,
   type Special,
 } from './skills'
 import { hasPower } from './species'
@@ -34,6 +34,10 @@ export interface Call {
   k: number
   t: number
   of: number
+  /** A carpenter bee's: how often she has been clicked, the pollen that gave, and the seconds until a click counts again. */
+  hits?: number
+  given?: number
+  rest?: number
 }
 /** An emerald bee: where it is and which way it glides, and the puffs it has turned. */
 export interface Emerald {
@@ -69,7 +73,8 @@ export function ask(s: Garden, kind: CallerKind, k: number, rng: Rng, news: News
     if (self && s.call) act(s, kind, k, false, rng, news)
     return
   }
-  const t = self ? SELF_SECONDS : CALL_SECONDS
+  // A carpenter bee is there to be followed, so she always takes her time.
+  const t = self && kind !== 'carpenter' ? SELF_SECONDS : CALL_SECONDS
   s.call = { kind, k, t, of: t }
   callerOf(s)!.doing = 'call'
   news.push({ kind: 'call', by: kind })
@@ -82,7 +87,9 @@ export function calls(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!c) return
   const b = callerOf(s, c)
   if (!b || b.doing !== 'call') return over(s)
+  c.rest = Math.max(0, (c.rest ?? 0) - dt)
   if ((c.t -= dt) > 0) return
+  if (c.hits) return hum(s, rng, news)
   over(s)
   if (rank(s, SELF[c.kind])) return act(s, c.kind, c.k, false, rng, news)
   news.push({ kind: 'unheard', x: b.x, y: b.y })
@@ -104,8 +111,13 @@ function again(s: Garden, kind: CallerKind, b: Caller) {
 /** A click: whether it was on the bee that calls, which then does what it came for, better than by itself. */
 export function answer(s: Garden, x: number, y: number, rng: Rng = Math.random, news: News[] = []): boolean {
   const b = callerOf(s)
-  if (!s.call || !b || s.shimmer > 0 || Math.hypot(b.x - x, b.y - y) > CALL_REACH) return false
+  // What is clicked just after her great hum was still meant for her.
+  if (s.scouts.some((o) => o.doing === 'buzz' && (o.circled ?? 0) < 0.6 && Math.hypot(o.x - x, o.y - y) < CHASE_NEAR)) return true
+  if (!s.call || !b || s.shimmer > 0) return false
   const { kind, k } = s.call
+  const far = Math.hypot(b.x - x, b.y - y)
+  if (kind === 'carpenter') return far < CHASE_REACH ? chased(s, rng, news) : !!s.call.hits && far < CHASE_NEAR
+  if (far > CALL_REACH) return false
   over(s)
   act(s, kind, k, true, rng, news)
   return true
@@ -114,26 +126,76 @@ export function answer(s: Garden, x: number, y: number, rng: Rng = Math.random, 
 function act(s: Garden, kind: CallerKind, k: number, clicked: boolean, rng: Rng, news: News[]) {
   if (kind === 'carpenter') {
     const b = s.scouts[k]
-    Object.assign(b, { doing: 'circle', circled: 0, share: clicked ? 1 : SELF_SHARE })
-    if (clicked) news.push({ kind: 'answered', by: kind, x: b.x, y: b.y })
+    const pollen = giftOf(s) * SELF_SHARE
+    Object.assign(b, { doing: 'buzz', circled: 0, share: SELF_SHARE, gives: pollen })
+    news.push({ kind: 'buzz', x: b.x, y: b.y, hits: 0, pollen })
     return
   }
   const b = (kind === 'orchid' ? s.orchids : s.masons)[k]
-  if (clicked) news.push({ kind: 'answered', by: kind, x: b.x, y: b.y })
-  if (kind === 'orchid') setOffKin(s, b.at, clicked ? ORCHID_KIN[rank(s, 'orchid-scent')] : 1)
-  else burstOpen(s, b, clicked ? MASON_LOAD[rank(s, 'mason-load')] : 1, rng, news)
+  const kin = kind === 'orchid' ? setOffKin(s, b.at, clicked ? ORCHID_KIN[rank(s, 'orchid-scent')] : 1, clicked) : undefined
+  if (clicked) news.push({ kind: 'answered', by: kind, x: b.x, y: b.y, kin })
+  if (kind === 'mason') burstOpen(s, b, clicked ? MASON_LOAD[rank(s, 'mason-load')] : 1, rng, news)
   again(s, kind, b)
 }
-/** A flower and its nearest kin use their power, one after another; with no power yet, it and those round it give a burst of pollen. */
-function setOffKin(s: Garden, at: number, many: number) {
+/** A click on the carpenter bee: she hums harder each time, and shakes more pollen loose. */
+function chased(s: Garden, rng: Rng, news: News[]) {
+  const c = s.call!
+  const b = callerOf(s, c) as Scout
+  if ((c.rest ?? 0) > 0) return true
+  // The first click starts the chase.
+  if (!c.hits) c.t = c.of = CHASE_SECONDS
+  c.hits = (c.hits ?? 0) + 1
+  c.rest = CHASE_REST
+  const pollen = giftOf(s) * CHASE_CLICK * (1 + c.hits / 10)
+  c.given = (c.given ?? 0) + pollen
+  const finds = FINDS[rank(s, 'scout-gold')]
+  const gold = Math.floor((c.hits * finds) / CHASE_FULL) - Math.floor(((c.hits - 1) * finds) / CHASE_FULL)
+  drop(s, b.x, b.y, pollen, 2 + Math.floor(c.hits / 10), rng)
+  shakeGold(s, b.x, b.y, gold, rng)
+  news.push({ kind: 'chased', x: b.x, y: b.y, hits: c.hits })
+  if (c.hits >= CHASE_FULL) hum(s, rng, news)
+  return true
+}
+/** The end of the chase: one great hum runs out over the garden, the stronger the more she was clicked. */
+function hum(s: Garden, rng: Rng, news: News[]) {
+  const c = s.call!
+  const b = callerOf(s, c) as Scout
+  over(s)
+  const share = Math.max(c.hits! / CHASE_FULL, rank(s, 'scout-self') ? SELF_SHARE : 0)
+  const pollen = giftOf(s) * share
+  Object.assign(b, { doing: 'buzz', circled: 0, share, gives: pollen })
+  news.push({ kind: 'buzz', x: b.x, y: b.y, hits: c.hits!, pollen: (c.given ?? 0) + pollen })
+}
+/** A calling carpenter bee weaves about the garden, the quicker the more she has been clicked. */
+export function weave(s: Garden, b: Scout, dt: number, rng: Rng) {
+  if (s.shimmer > 0) return
+  const [lo, hi] = airEdges(s)
+  const quick = (0.5 + 0.13 * widthOf(s)) * (1 + (0.6 * (s.call?.hits ?? 0)) / CHASE_FULL)
+  b.way ??= rng() * Math.PI * 2
+  b.bend = Math.max(-1.8, Math.min(1.8, (b.bend ?? 0) + (rng() - 0.5) * 12 * dt))
+  const edge = Math.min(b.x - lo, hi - b.x, b.y - lo, hi - b.y)
+  const home = Math.atan2(SIDE / 2 - b.y, SIDE / 2 - b.x) - b.way
+  b.way += (edge < 0.9 ? Math.max(-3, Math.min(3, Math.atan2(Math.sin(home), Math.cos(home)) * 3)) : b.bend) * dt
+  b.x += Math.cos(b.way) * quick * dt
+  b.y += Math.sin(b.way) * quick * dt
+  b.left = Math.cos(b.way) < 0
+}
+/**
+ * A flower and its nearest kin use their power: for a click all at once, after a breath held while they light up; by
+ * itself right away. With no power yet, it and those round it give a burst of pollen. Returns the ones that shine.
+ */
+function setOffKin(s: Garden, at: number, many: number, clicked: boolean): number[] {
   const f = famAt(s, at)
-  if (!f) return
+  if (!f) return []
+  const wait = clicked ? KIN_HUSH : 0.05
   s.glints ??= []
   if (!hasPower(s.plots[at]!.species)) {
-    s.glints.push({ at, t: 0.05, times: 2 * many }, ...around(at).filter((i) => s.plots[i]).map((i) => ({ at: i, t: 0.25, times: many / 2 })))
-    return
+    s.glints.push({ at, t: wait, times: 2 * many }, ...around(at).filter((i) => s.plots[i]).map((i) => ({ at: i, t: wait + 0.2, times: many / 2 })))
+    return [at]
   }
-  kinOf(s, at, many).forEach((to, k) => s.glints!.push({ at: to, t: 0.05 + k * 0.22, power: true, chained: k > 0 }))
+  const kin = kinOf(s, at, many)
+  kin.forEach((to, k) => s.glints!.push({ at: to, t: wait, power: true, chained: k > 0 }))
+  return kin
 }
 /** What a mason bee carries goes off, so many times over, round where it is. */
 function burstOpen(s: Garden, b: Caller, many: number, rng: Rng, news: News[]) {
@@ -285,7 +347,7 @@ export function catchNight(s: Garden, x: number, y: number, news: News[] = []): 
   delete n.bee
   return true
 }
-/** Where a carpenter bee waits with its present: round the hive, where there is room to see it. */
+/** Where a carpenter bee comes back to, until she may call: by the hive, where there is room to see it. */
 export const callPlace = (t: number) => {
   const at = ringAt(t)
   return { x: DOOR.x + (at.x - DOOR.x) * 1.15, y: at.y - 0.15 }

@@ -15,7 +15,9 @@ const dice = (seed: number) => { let z = (seed * 7919 + 12345) % 2147483647; ret
 /** Seconds between clicks, seconds between looks round, the share of calling bees clicked, how soon, and how quick the eye is at night. */
 const HANDS: any = { active: [1, 2, 0.97, 1.2, 0.72], casual: [4, 8, 0.75, 2.6, 0.95], idle: [20, 30, 0.1, 5, 9] }
 const [CLICK, LOOK, HEARS, SOON, EYE] = HANDS[env.HAND ?? 'casual']
-const seen = { calls: 0, answered: 0, nights: [] as number[], shimmer: 0 }
+/** Seconds between two clicks on the carpenter bee it follows, misses counted in. */
+const FOLLOW = ({ active: 0.3, casual: 0.6, idle: 1.5 } as any)[env.HAND ?? 'casual']
+const seen = { calls: 0, answered: 0, nights: [] as number[], shimmer: 0, /** Each great hum: the clicks it had, and how many seconds of all that came in lately it was worth. */ hums: [] as number[][] }
 function live(s: any, rng: any, seconds: number, c: any) {
   const end = s.time + seconds
   while (s.time < end - 1e-6) {
@@ -28,12 +30,15 @@ function live(s: any, rng: any, seconds: number, c: any) {
     }
     if (s.call && s.time >= c.answer) {
       const b = C.callerOf(s)
-      if (C.answer(s, b.x, b.y, rng, news)) seen.answered++
+      const [chase, first] = [s.call.kind === 'carpenter', !s.call.hits]
+      if (C.answer(s, b.x, b.y, rng, news) && first) seen.answered++
+      if (chase) c.answer = s.time + FOLLOW
     }
     const bee = s.night?.bee
     if (bee !== c.bee) { c.bee = bee; c.quick = EYE * (0.75 + rng() * 0.5) }
     if (bee && bee.age >= c.quick) C.catchNight(s, bee.x, bee.y, news)
     for (const n of news) if (n.kind === 'dawn') seen.nights.push(n.count)
+      else if (n.kind === 'buzz') seen.hums.push([s.time, n.hits, n.pollen / pace(s)])
     // Once the night's game is on, a click beside the bee would end it.
     if (s.time >= c.click && !(s.night && EYE < 5)) {
       c.click = s.time + CLICK

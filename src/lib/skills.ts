@@ -107,11 +107,26 @@ export const SELF_SECONDS = 3
 export const CALL_GAP = 5
 /** How near to it a click has to be, in patches. */
 export const CALL_REACH = 0.6
-/** Seconds a carpenter bee is away; how many seconds of the flowers' pollen its present holds when it is clicked, and the share of that when it unpacks it by itself; and the golden puffs in it. */
+/** Seconds a carpenter bee is away; how many seconds of what the bees bring home her full hum gives at the end, and the share of it without a click; and the golden puffs a full chase brings. */
 export const TRIP = [50, 35, 22]
-export const GIFT = [30, 50, 80]
-export const SELF_SHARE = 0.5
+export const GIFT = [7, 10, 15]
+export const SELF_SHARE = 0.2
 export const FINDS = [0, 12]
+/**
+ * Following a carpenter bee: seconds from the first click on, the clicks that fill her hum, and the seconds between two that count;
+ * the share of her hum the first click gives, and each after it a tenth of that more; how near a click has to be, and how near
+ * one was still meant for her, in patches. A full chase brings two and a half times the hum alone.
+ */
+export const CHASE_SECONDS = 8
+export const CHASE_FULL = 30
+export const CHASE_REST = 0.1
+export const CHASE_CLICK = 0.02
+export const CHASE_REACH = 0.75
+export const CHASE_NEAR = 1.5
+const CHASE_ALL = 1 + CHASE_CLICK * (CHASE_FULL + (CHASE_FULL * (CHASE_FULL + 1)) / 20)
+const chaseGives = (n: number) => Math.round(GIFT[n] * CHASE_ALL)
+/** Seconds between a click on an orchid bee and the moment all the flowers it lit up go off. */
+export const KIN_HUSH = 1.4
 /** Orchid bees: seconds one flies between two flowers it likes, and how many flowers use their power when it is clicked, the one it sits on and its nearest kin. */
 export const ORCHID_REST = [22, 16, 11]
 export const ORCHID_KIN = [2, 3, 5, 8]
@@ -439,12 +454,12 @@ export const SKILLS: Skill[] = [
   { id: 'shared-bloom', section: 'bees', names: ['Shared bloom', 'Shared garden'], levels: [1, 4], effect: (n) => `The ${n === 1 ? '4 flowers beside' : '8 flowers round'} a bumblebee's get ${percent(SHARED[n])} of its boost` },
   {
     id: 'scouts', section: 'bees', names: ['Carpenter bees', 'Carpenter pair', 'Carpenter troop'],
-    effect: (n) => `${bees(n, 'carpenter')} ${n === 1 ? 'flies' : 'fly'} far over the meadow. Back with a present, ${each(n)} glows: click it, and it showers the garden with ${GIFT[0]}s of your flowers' pollen`,
+    effect: (n) => `${bees(n, 'carpenter')} ${n === 1 ? 'comes' : 'come'} to hum about the garden. Follow ${each(n)} and keep clicking: every click shakes more pollen loose, up to ${chaseGives(0)}s of what your bees bring home`,
   },
   { id: 'scout-trips', section: 'bees', names: ['Quick trips', 'Swift trips'], effect: (n) => `Carpenter bees come back after ${TRIP[n]}s` },
-  { id: 'scout-dance', section: 'bees', names: ['Sweet finds', 'Rich finds'], effect: (n) => `A carpenter bee's present holds ${GIFT[n]}s of your flowers' pollen` },
-  { id: 'scout-gold', section: 'bees', names: ['Golden finds'], effect: (n) => `A carpenter bee's present holds ${FINDS[n]} puffs of golden pollen too` },
-  { id: 'scout-self', section: 'bees', names: ['Open presents'], effect: () => `A carpenter bee you don't click unpacks ${percent(SELF_SHARE)} of its present by itself` },
+  { id: 'scout-dance', section: 'bees', names: ['Deep hum', 'Thundering hum'], effect: (n) => `Clicking a carpenter bee gives up to ${chaseGives(n)}s of what your bees bring home` },
+  { id: 'scout-gold', section: 'bees', names: ['Golden finds'], effect: (n) => `Clicking a carpenter bee shakes loose up to ${FINDS[n]} puffs of golden pollen too` },
+  { id: 'scout-self', section: 'bees', names: ['Restless wings'], effect: () => `A carpenter bee you don't click hums by itself, for ${percent(SELF_SHARE / CHASE_ALL)} of the pollen` },
   {
     id: 'orchid-bees', section: 'bees', names: ['Orchid bees', 'Orchid bee pair', 'Orchid bee trio'],
     effect: (n) => `${bees(n, 'orchid')} ${n === 1 ? 'flies' : 'fly'} from flower to flower, and ${each(n)} glows on the flower it likes: click it, and that flower and its nearest kin use their power`,

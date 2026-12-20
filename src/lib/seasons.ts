@@ -3,7 +3,7 @@
 // ground and the garden's flowers; it is worked out from how long she has flown, so nothing of it is saved.
 import { LOOP, queenAt } from './skills'
 
-/** 0 spring, the garden as it always was, 1 summer, 2 autumn, 3 winter. */
+/** 0 spring, 1 summer, 2 autumn, 3 winter. */
 export type Season = 0 | 1 | 2 | 3
 /** The map's blocks are three art pixels wide: so many to a patch. */
 export const BLOCKS = 9
@@ -79,21 +79,4 @@ export function turnSeasons(t: number | undefined, size: number) {
   }
   draw(t, size)
   ;[shown, spread] = [t, size]
-}
-
-/** A colour of the ground in a season: greens by how light they are, a wild flower's petals faded by the cold. */
-const RAMPS: Record<1 | 2 | 3, [number, number, number][]> = {
-  1: [[96, 118, 38], [126, 146, 46], [150, 168, 54], [172, 186, 66], [204, 210, 92], [236, 232, 136]],
-  2: [[118, 74, 32], [152, 100, 40], [178, 124, 48], [196, 142, 58], [220, 168, 72], [240, 196, 100]],
-  3: [[150, 174, 196], [182, 204, 220], [206, 222, 234], [220, 233, 242], [238, 246, 250], [255, 255, 255]],
-}
-export function inSeason([r, g, b]: number[], s: Season): number[] {
-  if (!s) return [r, g, b]
-  if (g >= r && g > b * 1.15) {
-    const at = Math.max(0, Math.min(4.999, ((r + g + b) / 3 - 72) / 22))
-    const [k, f] = [Math.floor(at), at - Math.floor(at)]
-    return [0, 1, 2].map((i) => Math.round(RAMPS[s][k][i] * (1 - f) + RAMPS[s][k + 1][i] * f))
-  }
-  if (s === 1) return [r, g, b]
-  return s === 2 ? [Math.min(255, r + 10), Math.round(g * 0.86), Math.round(b * 0.66)] : [r, g, b].map((v) => Math.round(v * 0.45 + 240 * 0.55))
 }

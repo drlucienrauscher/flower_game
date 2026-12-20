@@ -1,12 +1,12 @@
 import { BUD_WAIT, RAIN_SECONDS, SUN_SHINE, TWISTER_SECONDS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
-  HIVE, DOOR, gate, MOST_PUFFS, CHIME_GAP, SHOWER_SECONDS, airEdges, recentRates, kindOf, pulse, wander, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, boostOf, budSize, queenOf, gardenRate, isOpen, learn,
+  HIVE, DOOR, gate, MOST_PUFFS, CHIME_GAP, HUM_SECONDS, hiveTimes, airEdges, recentRates, kindOf, pulse, wander, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, boostOf, budSize, queenOf, gardenRate, isOpen, learn,
   rowCol, newGarden, nextKind, openBud, openCells, paidFor, plantFirst, rateOf, sprout, step, shimmerHand, sweep, valueOf, cometBurns, CLOCK_GROWS, shimmerShows, type Garden, type News, type Puff, powerAt, streamWay, SEED_FAR,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { COLOUR_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, FINDS, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, COMES, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, type SkillId } from './skills'
+import { COLOUR_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, CHASE_FULL, FINDS, KIN_HUSH, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, COMES, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, type SkillId } from './skills'
 import { CELL_ICONS } from './skillIcons'
 import { suits } from './layout'
 import { rarityOf } from './rarity'
@@ -681,7 +681,7 @@ describe('pollen', () => {
     expect(s.call?.kind).toBe(kind)
     return callerOf(s)!
   }
-  test('carpenter bees fly off to the left, come home with a present and call; clicked, they shower the garden with it', () => {
+  test('carpenter bees fly off to the left, come home and hum about the garden; the more one is clicked, the more it gives', () => {
     const s = withBees(planted({ 23: 'common-daisy', 25: 'red-tulip' }), { scouts: 1 })
     s.nextWild = 1e9
     s.ranks['scout-gold'] = 1
@@ -689,29 +689,63 @@ describe('pollen', () => {
     for (let n = 0; n < 200 && b.doing !== 'out'; n++) step(s, 0.1, dice(n + 1))
     expect(b.tx).toBeLessThan(airEdges(s)[0])
     untilCall(s, 'carpenter')
+    const from = { x: b.x, y: b.y }
+    run(s, 1)
+    expect(Math.hypot(b.x - from.x, b.y - from.y)).toBeGreaterThan(0.3)
+    expect(giftOf(s)).toBeCloseTo(Math.max(s.income, gardenRate(s) * hiveTimes(s)) * GIFT[0])
     expect(answer(s, b.x + 2, b.y)).toBe(false)
-    expect(answer(s, b.x, b.y)).toBe(true)
-    expect(b.doing).toBe('circle')
+    const news: News[] = []
     s.puffs = []
-    expect(giftOf(s)).toBeCloseTo(gardenRate(s) * GIFT[0])
-    for (let n = 0; n < (SHOWER_SECONDS + 0.5) * 10; n++) step(s, 0.1, dice(n + 1))
-    expect(b.doing).toBe('home')
-    const shower = s.puffs.filter((p) => p.kind === 'bit' || p.kind === 'golden')
-    expect(shower.filter((p) => p.kind === 'golden')).toHaveLength(FINDS[1])
-    expect(shower.length).toBeGreaterThan(20)
+    for (let k = 1; k <= CHASE_FULL; k++) {
+      expect(answer(s, b.x, b.y, dice(k), news)).toBe(true)
+      // Too fast a click does not count, and one just beside her is still hers.
+      if (k === 1) {
+        answer(s, b.x, b.y, dice(k), news)
+        expect(answer(s, b.x + 1, b.y, dice(k), news)).toBe(true)
+        expect(s.call!.hits).toBe(1)
+      }
+      step(s, 0.2, dice(k), news)
+    }
+    expect(news.filter((n) => n.kind === 'chased')).toHaveLength(CHASE_FULL)
+    expect(b.doing).toBe('buzz')
+    expect(b.share).toBe(1)
+    const all = news.find((n) => n.kind === 'buzz')!.pollen
+    expect(all).toBeGreaterThan(2 * giftOf(s))
+    expect(s.puffs.filter((p) => p.kind === 'golden')).toHaveLength(FINDS[1])
+    run(s, HUM_SECONDS + 0.2)
+    expect(['in', 'home']).toContain(b.doing)
+    // She has dropped it all over the garden: the hand catches some, and what is left goes home by itself.
+    const one = s.drops![0]
+    const had = s.pollen
+    expect(sweep(s, one.x, one.y).dropped).toContain(one)
+    expect(s.pollen).toBeGreaterThanOrEqual(had + one.worth)
+    for (let n = 0; n < 120 && s.drops!.length; n++) step(s, 0.1, dice(n + 1), news)
+    expect(s.drops).toHaveLength(0)
     expect(recentRates(s).scouts).toBeGreaterThan(0)
   })
-  test('unclicked, a carpenter bee goes off with its present, until it can unpack some of it by itself', () => {
+  test('a short chase ends when its time is up, with a hum as great as the clicks it had', () => {
+    const s = withBees(planted({ 23: 'common-daisy' }), { scouts: 1 })
+    const b = untilCall(s, 'carpenter') as Garden['scouts'][number]
+    const news: News[] = []
+    for (let k = 0; k < 6; k++) {
+      answer(s, b.x, b.y, dice(k + 1), news)
+      step(s, 0.2, dice(k + 1), news)
+    }
+    for (let n = 0; n < 120 && b.doing === 'call'; n++) step(s, 0.1, dice(n + 1), news)
+    expect(b.doing).toBe('buzz')
+    expect(b.share).toBeCloseTo(6 / CHASE_FULL)
+  })
+  test('unclicked, a carpenter bee goes home, until it can hum by itself', () => {
     const s = withBees(planted({ 23: 'common-daisy' }), { scouts: 1 })
     const b = untilCall(s, 'carpenter')
     const news: News[] = []
     run(s, 11, dice(), news)
     expect(news.some((n) => n.kind === 'unheard')).toBe(true)
-    expect(b.doing).not.toBe('circle')
+    expect(b.doing).not.toBe('buzz')
     s.ranks['scout-self'] = 1
     const again = untilCall(s, 'carpenter') as Garden['scouts'][number]
-    run(s, 3.2)
-    expect(again.doing).toBe('circle')
+    for (let n = 0; n < 110 && again.doing === 'call'; n++) step(s, 0.1, dice(n + 1))
+    expect(again.doing).toBe('buzz')
     expect(again.share).toBe(SELF_SHARE)
   })
   test('an orchid bee calls on a flower with a power; clicked, that flower and its nearest kin use it', () => {
@@ -723,7 +757,9 @@ describe('pollen', () => {
     expect(familyOf(s.plots[s.orchids[0].at]!.species)).toBe('tulip')
     expect(answer(s, b.x, b.y)).toBe(true)
     const news: News[] = []
-    run(s, 1, dice(), news)
+    run(s, KIN_HUSH - 0.2, dice(), news)
+    expect(news.filter((n) => n.kind === 'power')).toHaveLength(0)
+    run(s, 0.4, dice(), news)
     expect(news.filter((n) => n.kind === 'power')).toHaveLength(ORCHID_KIN[0])
   })
   test('a mason bee brings special pollen the garden knows, and clicked sets off more than one', () => {

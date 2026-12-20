@@ -71,6 +71,17 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
+  /** What a carpenter bee drops: a big clump of amber pollen. */
+  dropPuff: sprite([
+    '..ooooo..',
+    '.oYyYyYo.',
+    'oYwWyyYyo',
+    'oyWyyYyao',
+    'oYyyYyyao',
+    'oyyYyyaao',
+    '.oyaaaao.',
+    '..ooooo..',
+  ], { o: '#7a3a00', y: '#ffb01a', Y: '#ffd95a', w: '#ffffff', W: '#fff2b0', a: '#e87a10' }),
   /** A silver puff, from a whirlwind: catch one and every other comes along. */
   silverPuff: sprite([
     '..o.o..',
@@ -325,18 +336,6 @@ export const ICONS: Record<string, PixelGrid> = {
     '..kkkkkkkkk....',
     '...k..k..k.....',
   ], { k: '#1a1238', p: '#7a5cf0', P: '#b8a0ff', d: '#4a34b0', l: '#c8b8ff', w: '#a898f0', W: '#f4f0ff', y: '#ffe680', Y: '#ffffff' }),
-  /** What a carpenter bee brings home: petals tied up with a blade of grass. */
-  present: sprite([
-    '..gg.gg..',
-    '...ggg...',
-    '.kkkgkkk.',
-    'kPPpgpPPk',
-    'kPppgpppk',
-    'kgggGgggk',
-    'kPppgpppk',
-    'kpppgpprk',
-    '.kkkkkkk.',
-  ], { k: '#5a1a3a', P: '#ffc0dc', p: '#f07aae', r: '#c84a80', g: '#5ac040', G: '#b8f080' }),
   // A straw skep on a wooden stand, 20x17: drawn at the same pixel size as bees and flowers.
   hive: sprite([
     '........oooo........',

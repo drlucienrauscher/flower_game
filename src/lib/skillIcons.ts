@@ -798,16 +798,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     group(13, 11, [[BLOSSOM, 4, 3], ...at(tiny('bumblebee'), [[1, 0], [5, 0], [9, 0], [0, 4], [10, 4], [1, 8], [5, 9], [9, 8]])]),
   ],
   scouts: [BEE_SPRITES['carpenter-bee'], flock('carpenter-bee', 2), flock('carpenter-bee', 3)],
-  'scout-self': [group(19, 18, [[art([
-    'g.......g',
-    '.gg...gg.',
-    '...g.g...',
-    'kPPk.kPPk',
-    'kPppkpppk',
-    'kPpp.pppk',
-    'kpppppprk',
-    '.kkkkkkk.',
-  ], { k: '#5a1a3a', P: '#ffc0dc', p: '#f07aae', r: '#c84a80', g: '#5ac040' }), 5, 10], ...at(PUFF(0), [[7, 5], [1, 2], [13, 2], [7, 0]])])],
+  'scout-self': [group(20, 17, [...at(PUFF(0), [[0, 0], [14, 0], [0, 11], [14, 11]]), [BEE_SPRITES['carpenter-bee'], 3, 3]])],
   'orchid-bees': [BEE_SPRITES['orchid-bee'], flock('orchid-bee', 2), flock('orchid-bee', 3)],
   'orchid-scent': [
     inHalo(DROP, 15, [7], '#e88adc'),
