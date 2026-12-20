@@ -41,7 +41,7 @@ const QUEEN_OPENS = 30
 
 /** How awake a garden's land is, 0 dried out to 1 in full bloom. */
 export function wakeOf(s: Garden): number {
-  if (queenOf(s)) return BEFORE_QUEEN + (1 - BEFORE_QUEEN) * Math.min(1, (s.queen?.flight?.t ?? 0) / QUEEN_OPENS)
+  if (queenOf(s)) return BEFORE_QUEEN + (1 - BEFORE_QUEEN) * Math.min(1, Math.max(0, s.queen?.flight?.t ?? 0) / QUEEN_OPENS)
   const way = along(JOURNEY, Math.min(19, Math.log10(Math.max(1, s.made))))
   return Math.min(BEFORE_QUEEN, 2.2 * way, along(PACE, way ** 1.25))
 }
@@ -58,16 +58,18 @@ export const wakeFor = (life: number, late: number) => (life ** (1 / 0.85) + 0.7
 
 /** What shows just now: how far the land is awake, and how far each flower's own grass has come up round its foot. */
 export const land = { wake: -1, roots: new Float32Array(0) }
-/** A whole waking takes at least this many seconds, however fast the pollen comes (after time away, say); a flower's grass takes these. */
+/** A whole waking takes at least this many seconds, however fast the pollen comes (after time away, say); a flower's grass takes these, coming and
+ * going. Started over, the land dries out again in so many. */
 const WAKES = 90
+const DRIES = 40
 const ROOTS = 25
 
 /** Brings what shows closer to what is, by so many seconds. A garden just opened shows as it is. */
 export function tend(s: Garden, dt: number) {
   const want = wakeOf(s)
-  const fresh = land.wake < 0 || want < land.wake
+  const fresh = land.wake < 0
   if (fresh) land.roots = Float32Array.from(s.plots, (p) => (p ? 1 : 0))
-  land.wake = fresh ? want : Math.min(want, land.wake + dt / WAKES)
+  land.wake = fresh ? want : want > land.wake ? Math.min(want, land.wake + dt / WAKES) : Math.max(want, land.wake - dt / DRIES)
   s.plots.forEach((p, at) => (land.roots[at] = Math.max(0, Math.min(1, land.roots[at] + (p ? dt : -dt) / ROOTS))))
 }
 

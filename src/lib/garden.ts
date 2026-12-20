@@ -3,7 +3,7 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, hasPower, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, FINDS, NUPTIAL_LASTS, NUPTIAL_LIFT, SWARM_LONG, pricePaid, queenAt, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS,
+  BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, FINDS, NUPTIAL_LASTS, NUPTIAL_LIFT, SWARM_LONG, COMES, pricePaid, queenAt, DRINK, DUST, FIRST_WILD, GOLD_TIMES, GUSTS,
   QUAKE_EVERY, RAIN_EVERY, RAIN_HASTE, RAIN_SECONDS, SUN_SHINE, SUN_EVERY, SUN_WIDE, TWISTER_EVERY, twistersAt, TWISTER_SECONDS, TWISTER_WIDE, LANDS,
   LINGER, PUFF_EVERY, REST, BUD_WAIT, SUN_BUDS, HAND_REACH, REACH, RING_OUT, SPARKS, SPLIT, MOST_SPARKS, falloff, COLOURS, COLOUR_TIMES, colourShares,
   type Special, SPECIALS, SPECIAL_SHARE, SPECIAL_GAP, BLOOM_FAR, BLOOM_INTO, WAVE_LIFTS, WAVE_WIDE, COMET_FLIES, COMET_FADES, COMET_WIDE, COMET_MANY,
@@ -122,8 +122,8 @@ export interface Pollinator {
 export interface Scout {
   x: number
   y: number
-  /** In the hive, on its way out, away beyond the meadow, on its way back, waiting until it may call, calling with its present, or circling the hive in a shower of pollen. */
-  doing: 'home' | 'out' | 'away' | 'back' | 'wait' | 'call' | 'circle'
+  /** New and on its way in, in the hive, on its way out, away beyond the meadow, on its way back, waiting until it may call, calling with its present, or circling the hive in a shower of pollen. */
+  doing: 'in' | 'home' | 'out' | 'away' | 'back' | 'wait' | 'call' | 'circle'
   /** Seconds left of what it is doing; while circling, how far round it is. */
   t: number
   /** Where it leaves the garden. */
@@ -139,8 +139,10 @@ export interface Scout {
 
 /** The queen, once she has come: always out among the flowers. */
 export interface Queen {
-  /** How many seconds she has flown, where she is, and the patch she set off last. */
-  flight?: { t: number; x: number; y: number; left: boolean; over: number }
+  /** How many seconds she has flown, where she is, the patch she set off last, and the seconds before the start she came in from. */
+  flight?: { t: number; x: number; y: number; left: boolean; over: number; from?: number }
+  /** Just called home: she has still to come in. */
+  comes?: boolean
 }
 
 export interface Garden {
@@ -413,6 +415,7 @@ export function learn(s: Garden, id: string, news: News[] = []): boolean {
   // The queen comes home: the whole garden shimmers for her, and every flower uses its power.
   if (c.skill === 'queen') {
     news.push({ kind: 'crowned' })
+    s.queen = { comes: true }
     beginShimmer(s, DOOR.x, DOOR.y, news)
     for (const f of FAMILIES) if (powerEvery(s, f.id)) usePower(s, f.id, Math.random, news)
   }
@@ -1508,21 +1511,32 @@ const otherBees = (s: Garden) => Object.values(BEE_SKILL).filter((id) => id !== 
 export const flySpeed = (s: Garden) => wingSpeed(rank(s, 'wings')) * (1 + WAGGLE * rank(s, 'waggle') * otherBees(s))
 export const queenOf = (s: Garden): Queen | undefined => (rank(s, 'queen') ? (s.queen ??= {}) : undefined)
 
+/** Where a new bee comes from: out of the meadow on the left. */
+export const fromLeft = (s: Garden, rng: Rng) => ({ x: airEdges(s)[0] - 0.7, y: DOOR.y + (rng() - 0.5) * 2 })
+/** While the honeycomb covers the garden, new bees wait so that they are seen coming, though not for ever. */
+export const gate = { shut: false, waited: 0 }
+const GATE_WAITS = 30
 /** A list of bees grows, or shrinks, to as many as there should be. */
 function fit<T>(bees: T[], many: number, make: () => T) {
-  while (bees.length < many) bees.push(make())
+  if (!gate.shut || gate.waited > GATE_WAITS) while (bees.length < many) bees.push(make())
   bees.splice(many)
 }
-/** The hive: every bee bought flies out of the door, and the queen, once she is home, flies on and on. */
+/** The hive: every bee bought flies in from the left, and the queen, once she is home, flies on and on. */
 function keepHive(s: Garden, dt: number, rng: Rng, news: News[]) {
-  fit(s.bees, beesOf(s, 'gatherers') + nightHands(s), () => ({ ...DOOR, full: 0, load: 0, to: 0, rest: rng() * 1.5, left: false }))
-  fit(s.pollinators, beesOf(s, 'pollinators'), () => ({ ...DOOR, at: -1, last: -1, sits: 0, rest: rng() * 1.5, left: false }))
-  fit(s.scouts, beesOf(s, 'scouts'), (): Scout => ({ ...DOOR, doing: 'home', t: 1 + rng() * 4, tx: 0, ty: 0, left: false, gold: 0 }))
-  fit(s.orchids, beesOf(s, 'orchid-bees'), () => newCaller(rng))
-  fit(s.masons, beesOf(s, 'mason-bees'), () => newCaller(rng))
-  fit(s.emeralds, beesOf(s, 'emerald-bees'), () => newEmerald(rng))
+  gate.waited = gate.shut ? gate.waited + dt : 0
+  fit(s.bees, beesOf(s, 'gatherers') + nightHands(s), () => ({ ...fromLeft(s, rng), full: 0, load: 0, to: 0, rest: rng() * 1.5, left: false }))
+  fit(s.pollinators, beesOf(s, 'pollinators'), () => ({ ...fromLeft(s, rng), at: -1, last: -1, sits: 0, rest: rng() * 1.5, left: false }))
+  fit(s.scouts, beesOf(s, 'scouts'), (): Scout => ({ ...fromLeft(s, rng), doing: 'in', t: 0, tx: 0, ty: 0, left: false, gold: 0 }))
+  fit(s.orchids, beesOf(s, 'orchid-bees'), () => newCaller(s, rng))
+  fit(s.masons, beesOf(s, 'mason-bees'), () => newCaller(s, rng))
+  fit(s.emeralds, beesOf(s, 'emerald-bees'), () => newEmerald(s, rng))
   const q = queenOf(s)
   if (!q) return
+  if (q.comes) {
+    if (gate.shut && gate.waited <= GATE_WAITS) return
+    delete q.comes
+    q.flight = { t: -COMES, from: -COMES, x: -1, y: SIDE / 2, left: false, over: -1 }
+  }
   q.flight ??= { t: 0, x: SIDE / 2, y: SIDE / 2, left: false, over: -1 }
   fly(s, q, dt, rng, news)
 }
@@ -1539,7 +1553,7 @@ function fly(s: Garden, q: Queen, dt: number, rng: Rng, news: News[]) {
   const [x, y] = [SIDE / 2 + at.x, SIDE / 2 + at.y]
   if (Math.abs(x - f.x) > 0.001) f.left = x < f.x
   ;[f.x, f.y] = [x, y]
-  const over = Math.floor(y) * SIDE + Math.floor(x)
+  const over = x < 0 ? -1 : Math.floor(y) * SIDE + Math.floor(x)
   if (over !== f.over) {
     f.over = over
     const p = s.plots[over]
@@ -1651,6 +1665,10 @@ function flyScouts(s: Garden, dt: number, rng: Rng, news: News[]) {
       const at = ringAt(b.t)
       b.left = Math.sin(b.t) > 0
       ;[b.x, b.y] = [at.x, at.y]
+      continue
+    }
+    if (b.doing === 'in') {
+      if (flyTo(b, DOOR.x, DOOR.y, go)) [b.doing, b.t] = ['home', 1 + rng() * 4]
       continue
     }
     b.t -= dt

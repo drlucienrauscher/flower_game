@@ -3,6 +3,7 @@
   import CodexMenu from './lib/CodexMenu.svelte'
   import DiscoveryPopup from './lib/DiscoveryPopup.svelte'
   import Field from './lib/Field.svelte'
+  import Intro from './lib/Intro.svelte'
   import FlowerPanel from './lib/FlowerPanel.svelte'
   import Honeycomb from './lib/Honeycomb.svelte'
   import Meadow from './lib/Meadow.svelte'
@@ -10,14 +11,17 @@
   import PixelSprite from './lib/PixelSprite.svelte'
   import { installCursors } from './lib/cursors'
   import { formatDuration, formatNumber } from './lib/format'
-  import { HIVE, airWidth, canLearn, openCells, queenOf, widthOf } from './lib/garden'
+  import { HIVE, airWidth, canLearn, gate, openCells, queenOf, widthOf } from './lib/garden'
   import { ICONS } from './lib/icons'
+  import { intro } from './lib/film.svelte'
+  import { logo } from './lib/logo'
   import { HONEYCOMB } from './lib/skillIcons'
   import { chime, playMusic } from './lib/sound.svelte'
   import { SPECIES } from './lib/species'
   import { game, startLoop, togglePause, ui, view } from './lib/store.svelte'
 
   onMount(startLoop)
+  const name = logo()
   // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
   installCursors(document.documentElement, 3)
 
@@ -35,6 +39,7 @@
     if (!combOpen && size.wide !== top.wide) size = { wide: top.wide, across: top.across }
   })
   // Panels open and close with a tap.
+  $effect(() => void (gate.shut = combOpen))
   let shown = { codexOpen: false, combOpen: false }
   $effect(() => {
     const now = { codexOpen, combOpen }
@@ -46,13 +51,13 @@
 
   /** A click on the grass round the garden, away from every panel, opens the queen's panel. */
   function offMeadow(e: PointerEvent) {
-    if (e.button || codexOpen || combOpen || !queenOf(game)) return
+    if (intro.scene || e.button || codexOpen || combOpen || !queenOf(game)) return
     if ((e.target as Element).closest('header, aside, footer, .panel, button, canvas[aria-label="Your garden"], [role="dialog"]')) return
     ui.selected = HIVE
   }
 
   function onkey(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || codexOpen || combOpen) return
+    if (intro.scene || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || codexOpen || combOpen) return
     if (ui.paused) {
       // The pause menu: Space or Escape plays on; nothing else reaches the garden.
       if (e.key === ' ' || e.key === 'Escape') {
@@ -73,15 +78,14 @@
 
 <svelte:window onkeydown={(e) => (wake(), onkey(e))} onpointerdown={(e) => (wake(), offMeadow(e))} />
 <svelte:document onvisibilitychange={wake} />
-<DiscoveryPopup />
+{#if !intro.scene}<DiscoveryPopup />{/if}
 {#if ui.paused}<PauseMenu />{/if}
 {#if codexOpen}<CodexMenu onclose={() => (codexOpen = false)} />{/if}
 <Meadow {...size} />
 
-<header>
+<header class:offstage={intro.scene} inert={!!intro.scene}>
   <div class="title panel">
-    <div class="logo"><PixelSprite grid={ICONS.bee} scale={4} /></div>
-    <h1>Humblebee</h1>
+    <h1><img src={name.uri} alt="Long Live the Meadow" width={name.w * 2} height={name.h * 2} /></h1>
   </div>
   <div class="stats">
     <div class="stat panel">
@@ -108,9 +112,9 @@
   </div>
 </header>
 
-<main>
-  <section class="garden">
-    {#if ui.away}
+<main inert={!!intro.scene}>
+  <section class="garden" class:bare={intro.bare}>
+    {#if ui.away && !intro.scene}
       <div class="bar panel">
         <PixelSprite grid={ICONS.puff} scale={2} /> <span>+{formatNumber(ui.away.pollen)} while you were away for {formatDuration(ui.away.seconds)}</span>
         <button class="small" onclick={() => (ui.away = null)}>Nice</button>
@@ -118,17 +122,34 @@
     {/if}
     <Field {...size} />
   </section>
-  <aside>
+  <aside class:offstage={intro.scene}>
     <FlowerPanel />
   </aside>
   {#if combOpen}<Honeycomb onclose={() => (combOpen = false)} />{/if}
 </main>
 
-<footer>
+<footer class:offstage={intro.scene} inert={!!intro.scene}>
   <button class="small pause" title="Pause (Space)" onclick={togglePause}><PixelSprite grid={ICONS.pause} scale={2} />Pause</button>
 </footer>
+<Intro />
 
 <style>
+  /* While the film or the starting screen shows, only the garden is seen, and in the film not even that. */
+  header,
+  aside,
+  footer {
+    transition: opacity 0.8s 0.7s;
+  }
+  .garden {
+    transition: opacity 0.5s;
+  }
+  header.offstage,
+  aside.offstage,
+  footer.offstage,
+  .garden.bare {
+    opacity: 0;
+    transition: none;
+  }
   .pause {
     display: inline-flex;
     align-items: center;
@@ -153,13 +174,11 @@
     gap: calc(3 * var(--p));
     padding: calc(2 * var(--p)) calc(5 * var(--p)) calc(2 * var(--p)) calc(3 * var(--p));
   }
-  .logo {
+  h1 {
     line-height: 0;
   }
-  h1 {
-    font-size: 2rem;
-    color: var(--accent-shade);
-    text-shadow: 3px 3px 0 var(--paper-shade);
+  h1 img {
+    image-rendering: pixelated;
   }
   .stats {
     display: flex;

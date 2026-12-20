@@ -94,6 +94,80 @@ export function seasoned(img: HTMLCanvasElement, s: Season): HTMLCanvasElement {
   return all[s]
 }
 
+/** In how many steps a flower wilts. */
+export const WILTS = 20
+const WILTED = new Map<string, HTMLCanvasElement>()
+/** A flower so many steps into wilting: it dries to straw and brown, and its stem bends over until the head hangs. The middle of the picture is the flower's own. */
+export function wiltPaint(id: SpeciesId, step: number): HTMLCanvasElement {
+  const key = `${id} ${step}`
+  let c = WILTED.get(key)
+  if (c) return c
+  const img = flowerPaint(id, 1)
+  const [w, h] = [img.width, img.height]
+  const from = img.getContext('2d')!.getImageData(0, 0, w, h).data
+  const solid = (x: number, y: number) => from[(y * w + x) * 4 + 3] > 0
+  const PAD = 16
+  c = document.createElement('canvas')
+  ;[c.width, c.height] = [w + 2 * PAD, h + 2 * PAD]
+  const ctx = c.getContext('2d')!
+  const to = ctx.createImageData(c.width, c.height)
+  const gone = step / WILTS
+  const across = Array.from({ length: w }, (_, x) => x)
+  let [top, foot] = [0, h - 1]
+  while (top < foot && !across.some((x) => solid(x, top))) top++
+  while (foot > top && !across.some((x) => solid(x, foot))) foot--
+  const stem = across.filter((x) => solid(x, foot))
+  const cx = stem.reduce((a, b) => a + b, 0) / stem.length
+  const tall = Math.max(1, foot - top)
+  // The stem bends just under the head, which hangs from it in one piece.
+  const bare = neckOf(drawFlower(id, growthStage(1)))
+  const neck = Math.max(5, bare < 0 ? tall * 0.45 : foot - bare + 1)
+  const dry = 0.94 * Math.min(1, gone * 1.25)
+  // Row by row up the bending stem, each in thirds, so that no gap opens on the outer side of the bend.
+  let [sx, sy] = [cx, foot]
+  for (let k = 0; k <= tall * 3 + 1; k++) {
+    const up = k / 3
+    const angle = 1.3 * gone ** 1.2 * Math.min(1, Math.max(0, up - neck * 0.35) / (neck * 0.65)) ** 1.5
+    const y = Math.max(top, Math.round(foot - up))
+    for (let i = 0; i < w * 3; i++) {
+      const x = Math.floor(i / 3)
+      if (!solid(x, y)) continue
+      const p = (y * w + x) * 4
+      const off = ((i - 1) / 3 - cx) * (1 - 0.22 * gone)
+      const [tx, ty] = [Math.round(sx + off * Math.cos(angle)) + PAD, Math.round(sy + off * Math.sin(angle)) + PAD]
+      if (tx < 0 || ty < 0 || tx >= c.width || ty > foot + PAD) continue
+      const q = (ty * c.width + tx) * 4
+      const light = from[p] * 0.3 + from[p + 1] * 0.59 + from[p + 2] * 0.11
+      ;[light * 0.76 + 28, light * 0.62 + 20, light * 0.42 + 12].forEach((v, n) => (to.data[q + n] = from[p + n] + (v - from[p + n]) * dry))
+      to.data[q + 3] = 255
+    }
+    const long = (1 - 0.2 * gone) / 3
+    sx += Math.sin(angle) * long
+    sy -= Math.cos(angle) * long
+  }
+  ctx.putImageData(to, 0, 0)
+  WILTED.set(key, c)
+  return c
+}
+const PETALS = new Map<SpeciesId, string[]>()
+/** The colours of a flower's head, for the petals it drops. */
+export function petalsOf(id: SpeciesId): string[] {
+  let all = PETALS.get(id)
+  if (!all) {
+    const count = new Map<string, number>()
+    const grid = drawFlower(id, growthStage(1))
+    const first = grid.findIndex((row) => row.some(Boolean))
+    for (const c of grid.slice(first, first + 12).flat()) {
+      if (!c) continue
+      const [r, g, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16))
+      if (r + g + b > 260 && !(g > r && g > b)) count.set(c, (count.get(c) ?? 0) + 1)
+    }
+    PETALS.set(id, (all = [...count].sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0])))
+    if (!all.length) all.push('#fff6dc')
+  }
+  return all
+}
+
 const WORN: HTMLCanvasElement[] = []
 /** The hive, grey-brown and weathered (0) until its gold has come back (1). */
 export function hivePaint(gold: number): HTMLCanvasElement {
@@ -151,11 +225,16 @@ export const flowerPaint = (id: SpeciesId, grown: number, lean = 0) => {
   const stage = growthStage(grown)
   return paint(`${id} ${stage} ${lean}`, () => (lean ? leaning(drawFlower(id, stage)) : drawFlower(id, stage)))
 }
-export function leaning(grid: PixelGrid): PixelGrid {
+/** The barest row of a flower's stem under its head; -1 when it has no bare stem. */
+function neckOf(grid: PixelGrid): number {
   const width = (y: number) => grid[y].filter(Boolean).length
   let part = -1
   // From the ground up, past the leaves: the first bare stretch of stem.
   for (let y = grid.length - 3; y > grid.length / 3 && part < 0; y--) if (width(y) && width(y) <= 3 && width(y - 1) >= width(y)) part = y
+  return part
+}
+export function leaning(grid: PixelGrid): PixelGrid {
+  const part = neckOf(grid)
   return part < 0 ? grid : grid.map((row, y) => (y < part ? [null, ...row.slice(0, -1)] : row))
 }
 export const iconPaint = (name: string) => paint(`icon ${name}`, () => ICONS[name])

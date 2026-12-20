@@ -5,6 +5,7 @@
   import { onMount, untrack } from 'svelte'
   import { pixel } from './dot.svelte'
   import { game, ui } from './store.svelte'
+  import { HIVE_DOWN, intro, stage } from './film.svelte'
   import { BLOCKS, inSeason, seasonMap, seasonsReach, type Season } from './seasons'
   import { HIVE, SIDE, queenOf } from './garden'
   import { GROUNDS } from './icons'
@@ -21,7 +22,7 @@
   /** And while the queen's seasons spread. */
   const QUEEN_FPS = 12
   /** Seconds in which the whole page is looked over once for what has woken since, a band of it each frame. */
-  const ROUND = 2
+  const ROUND = 1
 
   const PATCH_ART = 27
 
@@ -41,7 +42,7 @@
   /** Keeps the meadow within the page while the view moves away from it. */
   let frame: HTMLDivElement
   let rebuild: (() => void) | undefined
-  const layout = $derived(`${wide} ${across} ${P}`)
+  const layout = $derived(`${wide} ${across} ${P} ${intro.room}`)
   $effect(() => {
     void layout
     untrack(() => rebuild?.())
@@ -96,8 +97,8 @@
   /** Puts one pixel of a small thing, counted from its root; the ones that sway come after those that stand still. */
   type Put = (dx: number, dy: number, color: number[], sways?: boolean) => void
 
-  /** What grows at a spot (a cell of the scatter) that is so alive: nothing, what the drought left, or grass and flowers (neither crumbs nor flowers in the garden's patches). */
-  function growAt(cx: number, cy: number, life: number, inField: boolean, put: Put) {
+  /** What grows at a spot (a cell of the scatter) that is so alive: nothing, what the drought left, or grass and flowers (neither crumbs nor flowers in the garden's patches, nor flowers where the film's garden stands). */
+  function growAt(cx: number, cy: number, life: number, inField: boolean, inFilm: boolean, put: Put) {
     const r = hash(cx, cy, 5)
     // Crumbs of soil, which the grass grows over, and dead stalks, some still with their dry head.
     if (!inField && r > 0.82 && r <= 0.86 && life < 0.25 + 0.35 * hash(cx, cy, 35)) {
@@ -118,7 +119,7 @@
     const hue = Math.floor(hash(cx, cy, 11) * PETALS.length)
     // White and yellow flowers come first, the other colours one after another.
     const blooms = life > 0.3 && hue <= 1 + 4 * ease(life, 0.35, 0.85) && kind < 0.02 + 0.3 * ease(life, 0.35, 0.8) + 0.16 * ease(life, 0.8, 1)
-    if (blooms && !inField) {
+    if (blooms && !inField && !inFilm) {
       const [L, B, S, D] = PETALS[hue]
       const [C, c] = hue === 1 ? DARK_HEART : HEART
       const tones: Record<string, number[]> = { L, B, S, D, C, c }
@@ -177,7 +178,16 @@
     let key = ''
     let done = ''
     let before = 0
+    /** The lowest row of the flower on each patch, kept while its grass withers after it is gone. */
+    const feet = new Int8Array(SIDE * SIDE)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    /** So many seconds pass for the land: as the film tells it, or as the garden does. */
+    function live(dt: number) {
+      if (!intro.scene) return tend(game, dt)
+      land.wake = stage.wake
+      land.roots = new Float32Array(SIDE * SIDE)
+    }
 
     /** Lay out the land for the page as it is now. */
     function build() {
@@ -185,19 +195,26 @@
       // makes the page bigger (and never grows itself a scrollbar).
       const app = document.getElementById('app')
       const bottom = app ? app.offsetTop + app.offsetHeight : 0
-      const [w, h] = [Math.floor(document.documentElement.clientWidth / P), Math.floor(Math.max(bottom, innerHeight) / P)]
+      const more = intro.room ? 1 : 0
+      const [w, h] = [Math.floor(document.documentElement.clientWidth / P) + more, Math.floor(Math.max(bottom, innerHeight) / P) + more]
       const field = document.querySelector('.field')?.getBoundingClientRect()
       const now = `${w} ${h} ${layout} ${field && `${Math.round(field.left + scrollX)} ${Math.round(field.top + scrollY)}`}`
       if (now === built || !w || !h) return
       built = now
-      ;[W, H] = [w, h]
+      // For the film and the starting screen there is more of it to the left and above, which the view can move over.
+      const [hx, hy] = field ? [field.left + scrollX + field.width / 2, field.top + scrollY + field.width / 2] : [0, 0]
+      const [left, top] = intro.room ? [Math.ceil(Math.max(0, document.documentElement.clientWidth / 2 - hx) / P) + 1, Math.ceil(Math.max(0, innerHeight * HIVE_DOWN - hy) / P) + 1] : [0, 0]
+      ;[W, H] = [w + left, h + top]
       canvas.width = W
       canvas.height = H
       canvas.style.width = `${W * P}px`
       canvas.style.height = `${H * P}px`
-      frame.style.width = canvas.style.width
-      frame.style.height = canvas.style.height
-      ;[ox, oy] = field ? [Math.round((field.left + scrollX + field.width / 2) / P), Math.round((field.top + scrollY + field.width / 2) / P)] : [0, 0]
+      canvas.style.marginLeft = `${-left * P}px`
+      canvas.style.marginTop = `${-top * P}px`
+      frame.style.width = `${w * P}px`
+      frame.style.height = `${h * P}px`
+      ;[ox, oy] = [left + Math.round(hx / P), top + Math.round(hy / P)]
+      Object.assign(stage, { w: W, h: H, ox, oy, left, top, dot: P })
       const n = W * H
       ;[shade, late, dry, tone, ground] = [new Uint8Array(n), new Float32Array(n), new Float32Array(n), new Uint8Array(n), new Uint32Array(n)]
       picture = new ImageData(W, H)
@@ -219,12 +236,18 @@
       // The seasons are counted in blocks from the hive, too.
       const size = PATCH_ART / BLOCKS
       const [l, t] = [Math.floor(-ox / size), Math.floor(-oy / size)]
+      const was = { ...grid, shows }
       grid = { x: ox + l * size, y: oy + t * size, l, t, w: Math.ceil((W - ox) / size) - l, h: Math.ceil((H - oy) / size) - t }
       seasonsReach(grid.l, grid.t, grid.w, grid.h)
+      // Seen from closer by or further away, every block keeps the season it showed, and those new to the page that of the nearest.
       shows = new Uint8Array(grid.w * grid.h)
+      if (was.shows.length) for (let by = 0, n = 0; by < grid.h; by++) for (let bx = 0; bx < grid.w; bx++, n++) {
+        const [wx, wy] = [Math.max(0, Math.min(was.w - 1, bx + l - was.l)), Math.max(0, Math.min(was.h - 1, by + t - was.t))]
+        shows[n] = was.shows[wy * was.w + wx]
+      }
       firstRow = Math.floor(-oy / CELL)
       rows = []
-      if (land.wake < 0) tend(game, 0)
+      if (land.wake < 0) live(0)
       wakeLines(0, H)
       edge()
       ;[line, done] = [0, '']
@@ -248,9 +271,10 @@
       const own = new Float32Array(W * (bottom - top))
       game.plots.forEach((p, at) => {
         const root = land.roots[at]
-        if (!p || !root) return
+        if (p) feet[at] = footOf(flowerPaint(p.species, p.grown))
+        if (!root) return
         const fx = ox + ((at % SIDE) - (HIVE % SIDE)) * PATCH_ART
-        const fy = oy + (Math.floor(at / SIDE) - Math.floor(HIVE / SIDE)) * PATCH_ART + footOf(flowerPaint(p.species, p.grown)) - 1
+        const fy = oy + (Math.floor(at / SIDE) - Math.floor(HIVE / SIDE)) * PATCH_ART + feet[at] - 1
         const far = 17 + 4 * Math.min(1, land.wake * 3)
         for (let y = Math.max(top, fy - 18); y < Math.min(bottom, fy + 19); y++) for (let x = Math.max(0, fx - 27); x < Math.min(W, fx + 28); x++) {
           const d = Math.hypot(x - fx, (y - fy) * 1.55) / far + (noise(x - ox, y - oy, 6, 71) - 0.5) * 0.6
@@ -268,7 +292,7 @@
       colour(0, from, W, to)
 
       // Wild flowers right up to the garden's patches, but none on them, where they'd look like the real thing.
-      const half = (PATCH_ART * wide) / 2
+      const [half, film] = [(PATCH_ART * wide) / 2, (PATCH_ART * SIDE) / 2]
       for (let cy = Math.max(firstRow, Math.floor((from - oy) / CELL)); cy * CELL < to - oy; cy++) {
         const row: Deco[] = (rows[cy - firstRow] = [])
         for (let cx = Math.floor(-ox / CELL); cx * CELL < W - ox; cx++) {
@@ -276,7 +300,7 @@
           const [x, y] = [ox + mx, oy + my]
           if (x < 0 || x >= W || y < 0 || y >= H) continue
           const [stands, sways]: [number, number[]][][] = [[], []]
-          growAt(cx, cy, lifeAt(Math.max(top, Math.min(bottom - 1, y)) * W + x), Math.abs(mx) < half + 3 && my > -half - 1 && my < half + 9, (dx, dy, color, bends) => {
+          growAt(cx, cy, lifeAt(Math.max(top, Math.min(bottom - 1, y)) * W + x), Math.abs(mx) < half + 3 && my > -half - 1 && my < half + 9, !!intro.scene && Math.abs(mx) < film + 3 && my > -film - 1 && my < film + 9, (dx, dy, color, bends) => {
             const [px, py] = [x + dx, y + dy]
             // At the page's very edge nothing sways, or it would come out on the other side.
             if (px >= 0 && py >= 0 && px < W && py < H) (bends && px > 0 && px < W - 1 ? sways : stands).push([py * W + px, color])
@@ -289,13 +313,13 @@
 
     /** Each frame looks over the next band, as long as something has changed since the round before. */
     function wakeOn(fps: number) {
-      // Another garden altogether, as after a new start: the whole page at once.
-      const other = Math.abs(land.wake - before) > 0.02
+      // Far from what it showed a frame ago, or in the film: the whole page at once.
+      const other = Math.abs(land.wake - before) > (intro.scene ? 0 : 0.02)
       before = land.wake
       if (other) line = 0
       if (!line) {
         // In steps too small to see.
-        key = `${Math.round(land.wake * 3000)} ${game.plots.map((p, at) => (p && land.wake < 0.7 ? `${footOf(flowerPaint(p.species, p.grown))}:${Math.round(land.roots[at] * 12)}` : ''))}`
+        key = `${!!intro.scene} ${Math.round(land.wake * 3000)} ${game.plots.map((p, at) => (land.roots[at] && land.wake < 0.7 ? `${p ? footOf(flowerPaint(p.species, p.grown)) : ''}:${Math.round(land.roots[at] * 50)}` : ''))}`
         if (key === done) return
       }
       const to = other ? H : Math.min(H, line + Math.ceil(H / (ROUND * fps)))
@@ -315,7 +339,8 @@
       const size = PATCH_ART / BLOCKS
       for (let by = 0, n = 0; by < grid.h; by++) for (let bx = 0; bx < grid.w; bx++, n++) {
         const s = map ? map[n] : 0
-        if (shows[n] === s) continue
+        // With the queen gone, as after starting over, her seasons melt away block by block; after the starting screen they come back so.
+        if (shows[n] === s || (!map && !intro.scene && Math.random() > 0.05) || (map && intro.room && Math.random() > 0.15)) continue
         shows[n] = s
         const [x, y] = [grid.x + bx * size, grid.y + by * size]
         colour(Math.max(0, x), Math.max(0, y), Math.min(W, x + size), Math.min(H, y + size))
@@ -351,9 +376,9 @@
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
       // Without the wind it still wakes, only in fewer frames.
-      const fps = still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
+      const fps = intro.scene ? (W * H > 150000 ? FPS : QUEEN_FPS) : still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
       if (now - last < 1000 / fps || ui.paused) return
-      tend(game, Math.min(1, (now - last) / 1000))
+      live(Math.min(1, (now - last) / 1000))
       last = now
       wakeOn(fps)
       draw(now)

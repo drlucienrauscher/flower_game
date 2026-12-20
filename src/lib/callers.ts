@@ -2,7 +2,7 @@
 // time, so there is never a search; night bees show in a shimmer, one after another, and have to be caught before they
 // fade. And the emerald bees, who glide over the garden and turn the pollen under them.
 import {
-  DOOR, SIDE, airEdges, around, famAt, flyTo, gardenRate, goOff, hiveTimes, kinOf, lift, natureTimes, pay, rank, ringAt, rowCol, scatterBits, type Garden, type News, type Puff, type Rng, type Scout,
+  DOOR, fromLeft, SIDE, airEdges, around, famAt, flyTo, gardenRate, goOff, hiveTimes, kinOf, lift, natureTimes, pay, rank, ringAt, rowCol, scatterBits, type Garden, type News, type Puff, type Rng, type Scout,
 } from './garden'
 import {
   CALL_GAP, CALL_REACH, CALL_SECONDS, COLOURS, EMERALD_LIFTS, EMERALD_WIDE, GEM_GAP, GEM_SHARE, MASON_LOAD, MASON_REST, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_KIN, ORCHID_REST, SELF_SECONDS, SELF_SHARE, SPECIALS,
@@ -54,8 +54,8 @@ export interface Night {
   y?: number
 }
 
-export const newCaller = (rng: Rng): Caller => ({ ...DOOR, left: false, doing: 'seek', t: 2 + rng() * 6, sits: 0, tx: DOOR.x, ty: DOOR.y, at: -1 })
-export const newEmerald = (rng: Rng): Emerald => ({ ...DOOR, way: rng() * Math.PI * 2, bend: 0, hit: [] })
+export const newCaller = (s: Garden, rng: Rng): Caller => ({ ...fromLeft(s, rng), left: false, doing: 'seek', t: 2 + rng() * 6, sits: 0, tx: DOOR.x, ty: DOOR.y, at: -1 })
+export const newEmerald = (s: Garden, rng: Rng): Emerald => ({ ...fromLeft(s, rng), way: 0, bend: 0, hit: [] })
 
 const SELF = { carpenter: 'scout-self', orchid: 'orchid-self', mason: 'mason-self' } as const
 /** The bee that calls. */

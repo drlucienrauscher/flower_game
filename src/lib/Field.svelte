@@ -18,6 +18,7 @@
   import { CLOCK_SHOWS, butterfly, clock, glitter, shed, type Scale } from './flutter'
   import { LOOP, SWARM, SWARM_LONG, queenAt } from './skills'
   import { seasonAt, turnSeasons, type Season } from './seasons'
+  import { intro } from './film.svelte'
   import { bladesAt, ease, land, type Blade } from './wake'
   import { crest, meadow, over, passed, type Spring } from './spring'
 
@@ -132,11 +133,11 @@
     const box = canvas.getBoundingClientRect()
     mouse = { x: ((e.clientX - box.left) * SIZE) / box.width, y: ((e.clientY - box.top) * SIZE) / box.height }
     onField = e.target === canvas
-    near = onField || mouse.x < 0 || mouse.y < 0 || mouse.x > SIZE || mouse.y > SIZE
+    near = !intro.scene && (onField || mouse.x < 0 || mouse.y < 0 || mouse.x > SIZE || mouse.y > SIZE)
     const [c, r] = [Math.floor(spot().x), Math.floor(spot().y)]
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
     const over = isOpen(game, at) ? at : -1
-    if (ui.hover !== over) ui.hover = over
+    if (ui.hover !== over && !intro.scene) ui.hover = over
   }
   const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
@@ -825,9 +826,10 @@
 
     /** The grass each flower brings along, behind its stem and before it, painted anew when a blade comes or goes. */
     const tufts = new Map<number, { foot: number; blades: Blade[]; /** A bit for each blade that shows. */ shown: number; back: HTMLCanvasElement; front: HTMLCanvasElement }>()
-    function tuftOf(p: Plant, at: number) {
-      const foot = footOf(flowerPaint(p.species, p.grown))
+    function tuftOf(p: Plant | null, at: number) {
       let tuft = tufts.get(at)
+      if (!p && !tuft) return
+      const foot = p ? footOf(flowerPaint(p.species, p.grown)) : tuft!.foot
       if (tuft?.foot !== foot) {
         const [x, y] = [(at % SIDE) - (SIDE - 1) / 2, Math.floor(at / SIDE) - (SIDE - 1) / 2]
         tuft = { foot, blades: bladesAt(at, x * PATCH_ART, y * PATCH_ART, foot), shown: 0, back: patches, front: patches }
@@ -836,7 +838,12 @@
       let shown = 0
       const up = (land.roots[at] ?? 0) * tuft.blades.length
       tuft.blades.forEach((b, k) => k < up && land.wake < b.until && (shown |= 1 << k))
-      if (!shown) return
+      // Where its flower is gone, the grass only withers: no new blade comes up.
+      if (!p) shown &= tuft.shown
+      if (!shown) {
+        tuft.shown = 0
+        return
+      }
       if (shown !== tuft.shown) {
         const all = tuft.blades.filter((_, k) => shown & (1 << k))
         Object.assign(tuft, { shown, back: grassPaint(all.filter((b) => b.y <= foot)), front: grassPaint(all.filter((b) => b.y > foot)) })
@@ -854,14 +861,18 @@
           stamp(hivePaint(ease(land.wake, 0, 0.75)), x, y - ART)
           if (queenOf(game)) stamp(iconPaint('crown'), x, y - 11 * ART)
         }
-        if (!p) return
+        const { x, y } = middle(at)
+        const season = seasonAt((at % SIDE) + 0.5 - SIDE / 2, Math.floor(at / SIDE) + 0.75 - SIDE / 2)
+        const tuft = at === HIVE ? undefined : tuftOf(p, at)
+        if (tuft) stamp(seasoned(tuft.back, season), x, y)
+        const before = () => tuft && stamp(seasoned(tuft.front, season), x, y)
+        if (!p) return before()
         // A seed on its way here: the flower it takes the place of stands until it lands.
         const coming = flights.find((f) => f.at === at && !f.held)
         if (coming) {
-          if (coming.over) stamp(flowerPaint(coming.over, 1), middle(at).x, middle(at).y - ART)
-          return
+          if (coming.over) stamp(flowerPaint(coming.over, 1), x, y - ART)
+          return before()
         }
-        const { x, y } = middle(at)
         // A breath of wind crosses the garden now and then: each head nods one pixel over as it passes, and back.
         const passing = (t * 2 - (at % SIDE) - 0.35 * Math.floor(at / SIDE)) % 16
         const lean = !still && ((passing > 0 && passing < 1.6) || (passing > 2.6 && passing < 3.6)) ? 1 : 0
@@ -873,21 +884,20 @@
           glow(x, y - 8, 84, '#fff2b0', 0.32 * flash * (1 - p.woke / shines))
         // It shakes as it throws off another's seed.
         const shaken = t - (shakes.get(at) ?? -9)
-        const season = seasonAt((at % SIDE) + 0.5 - SIDE / 2, Math.floor(at / SIDE) + 0.75 - SIDE / 2)
         const was = turned.get(at)
         if (was?.s !== season) {
-          turned.set(at, { s: season, at: was ? t : -9 })
-          if (was) for (const c of TURNS[season]) scatter(x, y, c, 4)
+          // Coming from the starting screen, all turn back at once, without a stir.
+          const stirs = was && !intro.room
+          turned.set(at, { s: season, at: stirs ? t : -9 })
+          if (stirs) for (const c of TURNS[season]) scatter(x, y, c, 4)
         }
         const img = seasoned(flowerPaint(p.species, p.grown, lean), season)
         // It hops for joy as spring passes, and as its season turns.
         const hops = !still && (t - turned.get(at)!.at < 0.22 || springs.some((w) => ((since) => since > 0 && since < 0.22)(passed(w, WAVE_SPEED, (at % SIDE) + 0.5, Math.floor(at / SIDE) + 0.5))))
         const bend = bent.get(at) ?? 0
-        const tuft = tuftOf(p, at)
-        if (tuft) stamp(seasoned(tuft.back, season), x, y)
         if (Math.abs(bend) >= 0.5 && shaken >= 0.4 && !hops) stampBent(img, x, y - ART, bend)
         else stamp(img, x + (shaken < 0.4 ? Math.sign(Math.sin(shaken * 50)) * ART : 0), y - (hops ? 3 : 1) * ART)
-        if (tuft) stamp(seasoned(tuft.front, season), x, y)
+        before()
         // A bell lights up for a moment as it is struck.
         const rung = powers.find((n) => n.family === 'bell' && n.from === at && n.t < 0.16)
         if (rung) {
@@ -964,6 +974,9 @@
       return Math.max(0, Math.min(1, (Math.min(l, r) - 0.06 - own) / 0.45, (p.y - lo + 0.33) / 0.25, (d - 0.06) / 0.3))
     }
 
+    /** A bee coming in from the left, out of nothing. */
+    const enters = (img: HTMLCanvasElement, x: number) => faded(img, Math.max(0, Math.min(1, (x - lo + 0.5) / 0.4)))
+
     function air(t: number) {
       const life = LINGER[rank(game, 'linger')]
       for (const p of game.puffs) {
@@ -990,15 +1003,16 @@
       for (const [k, b] of game.bees.entries()) {
         if (b.rest > 0) continue
         const bob = still ? 0 : Math.sin(t * 9 + b.x) * 3
-        stamp(gathererPaint(k < nights ? 'honeybee' : 'night-bee', b.full > 0), px(b.x), px(b.y) + bob, b.left)
+        const img = enters(gathererPaint(k < nights ? 'honeybee' : 'night-bee', b.full > 0), b.x)
+        if (img) stamp(img, px(b.x), px(b.y) + bob, b.left)
       }
     }
 
     /** The bumblebees: up in the air, or sitting on a flower and rocking a pixel now and then as they drink. */
     function pollinators(t: number) {
-      const img = beePaint('bumblebee')
       game.pollinators.forEach((b, k) => {
-        if (b.rest > 0) return
+        const img = enters(beePaint('bumblebee'), b.x)
+        if (b.rest > 0 || !img) return
         const sway = still ? 0 : b.sits > 0 ? (Math.sin(t * 5 + k * 2) > 0.6 ? ART : 0) : Math.sin(t * 7 + k * 2) * 4
         stamp(img, px(b.x), px(b.y) + sway, b.left)
       })
@@ -1014,12 +1028,13 @@
       const beat = Math.floor(t * 9)
       const scattered = (k: number, n: number) => (Math.sin(beat * 12.9898 + k * 78.233 + n * 37.719) * 43758.5453) % 1
       for (let k = 0; k < 9; k++) {
-        const at = queenAt(Math.max(0, f.t - 0.08 - k * 0.06), wide)
+        const at = queenAt(Math.max(f.from ?? 0, f.t - 0.08 - k * 0.06), wide)
         if ((k + beat) % 2) twinkle(px(SIDE / 2 + at.x) + scattered(k, 0) * 26, px(SIDE / 2 + at.y) + scattered(k, 1) * 30, 4, k % 3 ? '#ffe680' : '#ffffff')
       }
       // A golden edge all round her, so she stands out from her swarm.
-      const img = iconPaint('queen')
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) stamp(whitened(img, '#ffd84a'), x + dx * ART, y + dy * ART, f.left)
+      const [img, edge] = [enters(iconPaint('queen'), f.x), enters(whitened(iconPaint('queen'), '#ffd84a'), f.x)]
+      if (!img || !edge) return
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) stamp(edge, x + dx * ART, y + dy * ART, f.left)
       stamp(img, x, y, f.left)
     }
 
@@ -1060,7 +1075,8 @@
     function wanderers(t: number) {
       const called = game.call ? callerOf(game) : undefined
       const go = (kind: BeeId, b: { x: number; y: number; left: boolean }, k: number, sits = false) => {
-        if (b !== called) stamp(beePaint(kind), px(b.x), px(b.y) + (still ? 0 : sits ? (Math.sin(t * 4 + k) > 0.6 ? ART : 0) : Math.sin(t * 8 + k * 2) * 4), b.left)
+        const img = enters(beePaint(kind), b.x)
+        if (b !== called && img) stamp(img, px(b.x), px(b.y) + (still ? 0 : sits ? (Math.sin(t * 4 + k) > 0.6 ? ART : 0) : Math.sin(t * 8 + k * 2) * 4), b.left)
       }
       game.orchids.forEach((b, k) => go('orchid-bee', b, k, b.at >= 0 && b.sits < 1.2))
       game.masons.forEach((b, k) => go('mason-bee', b, k + 5))
@@ -1101,12 +1117,13 @@
       const img = gathererPaint('honeybee', true)
       for (let k = SWARM; k > 0; k--) {
         const late = 0.5 + (k / SWARM) * SWARM_LONG
-        if (late > f.t) continue
+        if (late > f.t - (f.from ?? 0)) continue
         const [at, before] = [queenAt(f.t - late, wide), queenAt(f.t - late - 0.05, wide)]
         const loose = still ? 0 : 0.12 + Math.min(0.26, k * 0.012)
         const x = SIDE / 2 + at.x + Math.sin(t * (2 + own(k, 1) * 3) + k) * loose
         const y = SIDE / 2 + at.y + Math.cos(t * (2 + own(k, 2) * 3) + k * 2) * loose * 0.7
-        stamp(img, px(x), px(y), at.x < before.x)
+        const bee = enters(img, x)
+        if (bee) stamp(bee, px(x), px(y), at.x < before.x)
       }
     }
 
@@ -1605,7 +1622,7 @@
       t += dt
       fit()
       happenings(dt)
-      turnSeasons(queenOf(game)?.flight?.t, wide)
+      turnSeasons(intro.scene || (queenOf(game)?.flight?.t ?? 0) < 0 ? undefined : queenOf(game)?.flight?.t, wide)
       // With a feather's touch, pollen is caught wherever the cursor rests or passes.
       if (dt && near && brushes(game)) catchAt(spot().x, spot().y, true)
       ctx.clearRect(0, 0, canvas.width, canvas.height)

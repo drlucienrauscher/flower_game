@@ -1,12 +1,12 @@
 import { BUD_WAIT, RAIN_SECONDS, SUN_SHINE, TWISTER_SECONDS } from './skills'
 import { describe, expect, test } from 'vitest'
 import {
-  HIVE, MOST_PUFFS, CHIME_GAP, SHOWER_SECONDS, airEdges, recentRates, kindOf, pulse, wander, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, boostOf, budSize, queenOf, gardenRate, isOpen, learn,
+  HIVE, DOOR, gate, MOST_PUFFS, CHIME_GAP, SHOWER_SECONDS, airEdges, recentRates, kindOf, pulse, wander, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, boostOf, budSize, queenOf, gardenRate, isOpen, learn,
   rowCol, newGarden, nextKind, openBud, openCells, paidFor, plantFirst, rateOf, sprout, step, shimmerHand, sweep, valueOf, cometBurns, CLOCK_GROWS, shimmerShows, type Garden, type News, type Puff, powerAt, streamWay, SEED_FAR,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { COLOUR_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, FINDS, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, type SkillId } from './skills'
+import { COLOUR_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, FINDS, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, COMES, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, type SkillId } from './skills'
 import { CELL_ICONS } from './skillIcons'
 import { suits } from './layout'
 import { rarityOf } from './rarity'
@@ -32,6 +32,9 @@ function withBees(s: Garden, wants: Partial<Record<(typeof ROLES)[number], numbe
     if (n) s.ranks[r] = n
   }
   step(s, 0.01, dice())
+  // They have flown in already.
+  for (const b of [...s.bees, ...s.pollinators, ...s.scouts]) Object.assign(b, DOOR)
+  for (const b of s.scouts) Object.assign(b, { doing: 'home', t: 1 })
   return s
 }
 function begun(): Garden {
@@ -859,7 +862,29 @@ describe('pollen', () => {
     run(s, 6)
     expect(recentRates(s).pollinators).toBeGreaterThan(0)
   })
-  test('every bee bought flies out of the hive', () => {
+  test('new bees and the queen come in from the left, and wait while the honeycomb covers the garden', () => {
+    const s = planted({ 23: 'common-daisy' })
+    s.nextWild = 1e9
+    Object.assign(s.ranks, { gatherers: 1, pollinators: 1, scouts: 1, 'orchid-bees': 1, 'mason-bees': 1, 'emerald-bees': 1 })
+    const all = () => [...s.bees, ...s.pollinators, ...s.scouts, ...s.orchids, ...s.masons, ...s.emeralds]
+    gate.shut = true
+    run(s, 2)
+    expect(all()).toHaveLength(0)
+    gate.shut = false
+    step(s, 0.01, dice())
+    expect(all()).toHaveLength(6)
+    for (const b of all()) expect(b.x).toBeLessThan(airEdges(s)[0])
+    run(s, 8)
+    for (const b of all()) expect(b.x).toBeGreaterThan(airEdges(s)[0])
+    s.ranks.land = 3
+    s.ranks.queen = 1
+    s.queen = { comes: true }
+    step(s, 0.01, dice())
+    expect(s.queen.flight!.x).toBeLessThan(0)
+    run(s, COMES)
+    expect(Math.hypot(s.queen.flight!.x - SIDE / 2, s.queen.flight!.y - SIDE / 2)).toBeLessThan(0.3)
+  })
+  test('every bee bought comes to the garden', () => {
     const s = planted({ 23: 'common-daisy' })
     s.nextWild = 1e9
     s.pollen = 1e9
@@ -1419,9 +1444,18 @@ describe('the land wakes', () => {
     s.made = 1e15
     tend(s, 1)
     expect(land.wake).toBeLessThan(wakeOf(made(1e3)) + 0.02)
-    s.made = 0
+    // Started over, it dries out as slowly, and a flower's grass withers as it came.
+    s.plots[HIVE - 1] = sprout('common-daisy', 1)
+    for (let k = 0; k < 600; k++) tend(s, 0.1)
+    expect(land.roots[HIVE - 1]).toBe(1)
+    const awake = land.wake
+    Object.assign(s, newGarden())
     tend(s, 1)
-    expect(land.wake).toBe(0)
+    expect(land.wake).toBeGreaterThan(awake - 0.05)
+    expect(land.wake).toBeLessThan(awake)
+    expect(land.roots[HIVE - 1]).toBeCloseTo(0.96)
+    for (let k = 0; k < 500; k++) tend(s, 0.1)
+    expect([land.wake, land.roots[HIVE - 1]]).toEqual([0, 0])
   })
   test("a flower's blades give way to the meadow's own grass", () => {
     expect(alive(wakeFor(0.5, 0.3), 0.3)).toBeCloseTo(0.5)

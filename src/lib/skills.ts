@@ -83,8 +83,15 @@ export const LOOP = 10
 /** The bees that stream after her: how many, and how many seconds of her flight the swarm is long. */
 export const SWARM = 60
 export const SWARM_LONG = 3.2
+/** Seconds she takes to come home, once, in from the left; her flight counts up to its start meanwhile. */
+export const COMES = 3
 /** Where she is after so many seconds, in patches from the hive, in a garden so many patches wide. Twice as long as wide, both figures cross the hive at the same slant, so one flows into the next. */
 export function queenAt(t: number, wide: number) {
+  if (t < 0) {
+    // In a bow that flows into the first figure.
+    const x = (wide / 2 - 0.95) * ((2 * Math.PI) / LOOP) * t
+    return { x, y: x * (1 + t / COMES) }
+  }
   const w = ((t % LOOP) / LOOP) * 2 * Math.PI
   const long = (wide / 2 - 0.95) * Math.sin(w)
   const across = ((wide / 2 - 0.95) / 2) * Math.sin(2 * w)

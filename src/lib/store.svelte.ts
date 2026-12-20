@@ -7,9 +7,11 @@ import { familiesInOrder, keptRanks, ranksFromShop, withRoots, type Ranks } from
 import { POLLEN_KINDS, type PollenId } from './pollen'
 import { chime } from './sound.svelte'
 import { showcase } from './showcase'
+import { intro } from './film.svelte'
 
 /** The garden has a save of its own: gardens from before it stay untouched under their old key. ?garden=<name> in the address plays another garden, with a save of its own; a family's name starts its showcase. */
-const NAMED = new URLSearchParams(location.search).get('garden')
+const ADDRESS = new URLSearchParams(location.search)
+const NAMED = ADDRESS.get('garden')
 const SAVE_KEY = NAMED ? `humblebee-garden-v1-${NAMED}` : 'humblebee-garden-v1'
 const BROKEN_KEY = `${SAVE_KEY}-unread`
 const SAVE_EVERY = 10
@@ -217,6 +219,10 @@ function loadOrNew(): Garden {
 
 export const game: Garden = loadOrNew()
 
+// The page opens with the starting screen. A garden named in the address is for trying things out and goes straight in, unless
+// the address says &start.
+if (!NAMED || ADDRESS.has('start')) Object.assign(intro, { scene: 'title', still: true, bare: true, room: true })
+
 /** What the player points at and has picked, and how often the panels have been refreshed. */
 export const ui = $state({ beat: 0, hover: -1, selected: -1, /** A new flower is still on its way to its patch: its card waits. */ leaping: false, away: null as { pollen: number; seconds: number } | null, /** Everything stands still: no time passes in the garden. */ paused: false })
 /** Read the garden in a component: runs again at every refresh. */
@@ -247,6 +253,8 @@ export function dismissDiscovery() {
 }
 
 export function save() {
+  // Nothing happens in the garden before the player starts it: its save stays as it was.
+  if (intro.still) return
   game.savedAt = Date.now()
   localStorage.setItem(SAVE_KEY, JSON.stringify(game))
 }
@@ -265,7 +273,7 @@ export function resetGame() {
 
 function comeBack(seconds: number) {
   const pollen = beAway(game, seconds)
-  if (pollen >= 1) ui.away = { pollen, seconds }
+  if (pollen >= 1) ui.away = { pollen: pollen + (ui.away?.pollen ?? 0), seconds: seconds + (ui.away?.seconds ?? 0) }
 }
 
 /** Start the garden; returns how to stop it. */
@@ -275,12 +283,18 @@ export function startLoop(): () => void {
     if (seconds > AWAY_AFTER) comeBack(seconds)
   }
   let last = performance.now()
-  let [sinceBeat, sinceSave] = [0, 0]
+  let [sinceBeat, sinceSave, waiting] = [0, 0, 0]
   let frame = requestAnimationFrame(function loop(now) {
     frame = requestAnimationFrame(loop)
     const dt = Math.max(0, (now - last) / 1000)
     last = now
-    if (ui.paused) {
+    if (intro.still) waiting += dt
+    else if (waiting) {
+      // Long on the starting screen is time away.
+      if (waiting > AWAY_AFTER) comeBack(waiting)
+      waiting = 0
+    }
+    if (ui.paused || intro.still) {
       // Time stood still: a pause is never time away.
     } else if (dt > AWAY_AFTER) comeBack(dt)
     else for (let left = dt; left > 0; left -= 0.1) step(game, Math.min(0.1, left), Math.random, news)
