@@ -161,6 +161,32 @@ export function load(text: string | null): Garden | null {
     } else for (const id of [...ALL_GREATS, 'queen' as const]) old[id] ||= 1
     s.fixes.push('bee-tree')
   }
+  // Pollen dust and shared bloom made way for the bumblebee's buzz, in the same cells.
+  if (!s.fixes.includes('buzz')) {
+    const was: Record<string, string> = { 'dust-1': 'buzz-1', 'shared-bloom-1': 'deep-buzz-1', 'shared-bloom-2': 'deep-buzz-2' }
+    if (old.dust) old.buzz = old.dust
+    if (old['shared-bloom']) old['deep-buzz'] = old['shared-bloom']
+    delete old.dust
+    delete old['shared-bloom']
+    for (const [from, to] of Object.entries(was)) if (s.paid?.[from] !== undefined) [s.paid[to], s.paid[from]] = [s.paid[from], undefined as unknown as number]
+    if (s.paid) for (const id of Object.keys(was)) delete s.paid[id]
+    for (const p of s.plots) delete p?.clock
+    s.fixes.push('buzz')
+  }
+  // Flower pollen no longer turns golden: golden pollen and the sun on buds are gone, and pure gold grows from the sunbeam.
+  // What was paid for them comes back.
+  if (!s.fixes.includes('colour-ladder')) {
+    const gone = ['golden-scent-1', 'golden-scent-2', 'self-open-1', 'self-open-2', 'self-open-3']
+    if ((old.sunbeam ?? 0) < 2) gone.push('pure-gold-1', 'pure-gold-2')
+    for (const id of gone) {
+      s.pollen += s.paid?.[id] ?? 0
+      delete s.paid?.[id]
+    }
+    delete old['golden-scent']
+    delete old['self-open']
+    if ((old.sunbeam ?? 0) < 2) delete old['pure-gold']
+    s.fixes.push('colour-ladder')
+  }
   s.ranks = withRoots(keptRanks(s.ranks))
   // Opening a garden once forgot the order its great upgrades were bought in, and with it their small cells' prices.
   if (!s.fixes.includes('bought-order')) {

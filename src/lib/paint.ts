@@ -253,8 +253,8 @@ export const POLLEN: Record<FamilyId, [string, string]> = {
   bell: ['#3a8ad0', '#a8dcff'], iris: ['#8050d0', '#d0b4ff'], orchid: ['#b03888', '#ffb0e8'],
 }
 
-/** Plain pollen by colour, its edge and its body: yellow, orange, red, violet, blue. */
-export const PUFF_HUES: [string, string][] = [['#e0a826', '#ffe680'], ['#c05a10', '#ff9a3c'], ['#a82238', '#ff6470'], ['#6a34b8', '#c08cff'], ['#1c62b8', '#6cc4ff']]
+/** Plain pollen by colour, its edge and its body: yellow, orange, red, violet, blue, and green, a mint gem with a dark rim so it stands out on the grass. */
+export const PUFF_HUES: [string, string][] = [['#e0a826', '#ffe680'], ['#c05a10', '#ff9a3c'], ['#a82238', '#ff6470'], ['#6a34b8', '#c08cff'], ['#1c62b8', '#6cc4ff'], ['#0b4f44', '#7dffc0']]
 /** Small pollen in a colour, as the garden throws it, and the larger wild kind. */
 export const puffGrid = (hue: number) => {
   const [e, b] = PUFF_HUES[hue]

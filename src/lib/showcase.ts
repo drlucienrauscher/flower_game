@@ -62,7 +62,7 @@ const WEATHER: Record<string, Ranks> = {
   rain: { rain: 3, lightning: 3 },
   shimmer: { shimmer: 1 },
   // Not weather, but for the eye as well: pollen in every colour, sparks, seeds, spring and butterflies, with bees to set them off.
-  pollen: { colours: 4, painted: 1, spark: 2, 'spark-chain': 1, bloom: 2, 'wide-bloom': 1, wave: 2, 'wide-wave': 2, comet: 2, 'long-comet': 2, 'golden-scent': 1, gatherers: 4, wings: 2 },
+  pollen: { colours: 4, painted: 1, spark: 2, 'spark-chain': 1, bloom: 2, 'wide-bloom': 1, wave: 2, 'wide-wave': 2, comet: 2, 'long-comet': 2, gatherers: 4, wings: 2 },
 }
 function weather(name: string): Garden {
   const s = woven({ pollen: 1, buds: 1, land: 3, ...WEATHER[name] })
@@ -120,7 +120,7 @@ function bells(): Garden {
  */
 const SHOWS = { spring: 'wave', butterfly: 'comet', seeds: 'bloom' } as const
 function pollen(kind: 'bloom' | 'wave' | 'comet'): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, [kind]: 1, [`wide-${kind}`]: 1, ...(kind === 'comet' ? { 'long-comet': 2 } : {}), 'golden-scent': 1 } as Ranks)
+  const s = woven({ pollen: 1, land: 2, colours: 4, [kind]: 1, [`wide-${kind}`]: 1, ...(kind === 'comet' ? { 'long-comet': 2 } : {}) } as Ranks)
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   for (const f of FAMILIES) s.powers[f.id] = -1e12
   // No pollen carries it by itself: only the showcase sends it.
@@ -132,7 +132,7 @@ function pollen(kind: 'bloom' | 'wave' | 'comet'): Garden {
 
 /** A shimmer without end, opened with ?garden=dark, with all else that can happen over the garden going on under its dark. */
 function dark(): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, bloom: 1, 'wide-bloom': 1, wave: 1, 'wide-wave': 1, comet: 1, 'long-comet': 2, spark: 2, 'spark-chain': 1, 'golden-scent': 1, rain: 3, lightning: 3, sunbeam: 3, gusts: 3, gatherers: 4, wings: 2 })
+  const s = woven({ pollen: 1, land: 2, colours: 4, bloom: 1, 'wide-bloom': 1, wave: 1, 'wide-wave': 1, comet: 1, 'long-comet': 2, spark: 2, 'spark-chain': 1, rain: 3, lightning: 3, sunbeam: 3, gusts: 3, gatherers: 4, wings: 2 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   s.shimmer = 1e9
   Object.assign(s.weather!, { soon: true, nextRain: 2, nextSun: 1, nextTwister: 3, shows: { kind: 'bloom', next: 2, turns: true } })

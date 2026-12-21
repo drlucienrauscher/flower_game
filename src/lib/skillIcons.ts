@@ -8,6 +8,8 @@ import { RING_OUT, CELLS, type BeeId, type PlainSkillId } from './skills'
 const INK = '#2b1d14'
 
 /** A piece of honeycomb, the icon of the whole tree: two cells full of honey, and a pale one still to fill. */
+const BUZZ_INKS = { k: INK, y: '#f6c430', Y: '#ffe070', w: '#eef8ff', l: '#8fb8cc', z: '#fff2b0', p: '#e86a98', P: '#ffc0e0', g: '#4a9a3a', L: '#ffe040' }
+
 export const HONEYCOMB: PixelGrid = sprite([
   '..........o..........',
   '........ooyoo........',
@@ -628,7 +630,7 @@ const SILVER = (moon: boolean) => moon
   : group(17, 15, [[ICONS.silverPuff, 0, 0], [art(['.kk.', 'kWsk', 'kssk', '.kk.'], { k: '#4a5a78', W: '#ffffff', s: '#b8c8e8' }), 12, 5], [art(['.kk.', 'kWsk', '.kk.'], { k: '#4a5a78', W: '#ffffff', s: '#b8c8e8' }), 9, 11]])
 
 const RAYS = { r: '#ff6a7a', o: '#ffa040', y: '#ffe060', g: '#5ad080', b: '#5ab0ff', p: '#b47aff', W: '#ffffff' }
-const PAINTS = { y: '#ffe680', o: '#ff9a3c', r: '#ff6470', v: '#c08cff', b: '#6cc4ff' }
+const PAINTS = { y: '#ffe680', o: '#ff9a3c', r: '#ff6470', v: '#c08cff', b: '#6cc4ff', e: '#7dffc0' }
 const SPRING = { p: '#ff6ab0', w: '#ffffff', v: '#9a70f0', y: '#ffd030', o: '#b86a18', g: '#4aa83a', d: '#2a6a2c' }
 const DOWN = { w: '#ffffff', s: '#7a6a3a', b: '#6a3e18', g: '#2f7d32' }
 const WING = { k: '#2a1a20', o: '#ff8a1e', w: '#ffffff', e: '#a86a10', q: '#1a2050', b: '#3a9aff' }
@@ -703,35 +705,41 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '.....g.....',
     ], { k: '#6a2a40', p: '#f8a0c0', P: '#e05a8a', Y: '#ffe070', y: '#ffd860', g: '#4a9a3a', G: '#7cc455' }),
   ],
-  'self-open': [
-    OLD['self-open'],
+  // A bud bursting into pollen: a colour up, three, and every colour with a gem of green.
+  'painted-buds': [
     art([
-      '...y.o.y...',
-      '..y.ooo.y..',
-      '...oOOOo...',
-      'y.oOOWOOo.y',
-      '...oOOOo...',
-      '..y.ooo.y..',
-      '...y.o.y...',
-      '.pp.....pp.',
-      'pPPp.p.pPPp',
-      '.pp.pPp.pp.',
+      '..o.....o..',
+      '....o.o....',
+      '.o..pPp..o.',
+      '...pPPPp...',
+      'o..pPPPp..o',
+      '....pPp....',
+      '.o..ggg..o.',
+      '.....g.....',
       '...ggggg...',
-    ], { o: '#f0a020', O: '#ffe070', W: '#ffffff', y: '#ffd860', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
-    // The longest day: a blazing sun, and every bud under it wide open.
+    ], { o: '#ff9a3c', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
     art([
-      'y...y.y...y',
-      '.y.ooooo.y.',
-      '..oOOOOOo..',
-      'yyoOOWWOoyy',
-      '..oOOOOOo..',
-      '.y.ooooo.y.',
-      'y...y.y...y',
-      'pPp.pPp.pPp',
-      'PYP.PYP.PYP',
-      'pPp.pPp.pPp',
-      '.g...g...g.',
-    ], { o: '#f07a10', O: '#ffd040', W: '#ffffff', y: '#ffe070', p: '#e05a8a', P: '#f8a0c0', Y: '#ffe070', g: '#4a9a3a' }),
+      '..r.....v..',
+      '....o.o....',
+      '.v..pPp..r.',
+      '...pPPPp...',
+      'o..pPPPp..o',
+      '....pPp....',
+      '.r..ggg..v.',
+      '.....g.....',
+      '...ggggg...',
+    ], { o: '#ff9a3c', r: '#ff6470', v: '#c08cff', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
+    art([
+      '.b..eWe..o.',
+      '....kek....',
+      '.v..pPp..r.',
+      '...pPPPp...',
+      'y..pPPPp..b',
+      '....pPp....',
+      '.r..ggg..v.',
+      '.....g.....',
+      '...ggggg...',
+    ], { ...PAINTS, W: '#ffffff', k: '#0e6e58', p: '#e05a8a', P: '#f8a0c0', g: '#4a9a3a' }),
   ],
   soil: [OLD.soil, OLD['dark-soil'], OLD['forest-soil'], OLD['deep-soil'], OLD['fire-soil'], OLD['old-soil']],
   land: [
@@ -817,7 +825,8 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     '.kkkkk..',
   ], { k: '#5a1a5a', g: '#f0b828', P: '#ffd0f8', W: '#ffffff', w: '#f8e0ff', p: '#d860c8', d: '#a03a98' }), 0, 9], [BLOSSOM, 13, 0], ...at(art(['d'], { d: '#e88adc' }), [[8, 8], [10, 6], [12, 7], [7, 5], [10, 9]]), [mini('orchid-bee'), 2, 2]])],
   'emerald-bees': [BEE_SPRITES['emerald-bee'], flock('emerald-bee', 2), flock('emerald-bee', 3)],
-  'emerald-lift': [group(17, 10, [[PUFF(1), 0, 3], [ARROW, 6, 2], [PUFF(3), 12, 3]]), group(17, 16, [[PUFF(0), 0, 11], [ARROW, 6, 5], [PUFF(4), 12, 0], [STARLET, 13, 6]])],
+  // A colour up, polished: a glint on the lifted puff, then the green gem gleaming.
+  'emerald-lift': [group(17, 10, [[PUFF(4), 0, 4], [ARROW, 6, 2], [PUFF(5), 12, 4], [STARLET, 14, 0]]), group(15, 12, [[STARLET, 0, 0], [PUFF(5), 5, 4], [STARLET, 11, 2], [STARLET, 3, 9]])],
   'emerald-gems': [inHalo(GREEN_GEM, 13, [6], '#5cf0a0'), group(17, 15, [[GREEN_GEM, 0, 0], [PUFF(2), 11, 1], [PUFF(4), 1, 9], [RED_GEM, 9, 8]]), group(21, 17, [[ICONS.crown, 7, 0], [RED_GEM, 0, 6], [GREEN_GEM, 7, 10], [BLUE_GEM, 14, 6]])],
   'emerald-wide': [inHalo(mini('emerald-bee'), 15, [7], '#2ad07a'), inHalo(BEE_SPRITES['emerald-bee'], 23, [8, 11], '#2ad07a')],
   'mason-bees': [BEE_SPRITES['mason-bee'], flock('mason-bee', 2)],
@@ -909,7 +918,17 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
   rest: [OLD.rest],
   'wide-sweep': [OLD['wide-sweep']],
-  dust: [OLD.dust],
+  buzz: [
+    art([
+      'z..ww..ww..z',
+      '.z.lwl.lwl.z',
+      '..kkkkkkkk..',
+      'zkyYkyYkyYkz',
+      '.kYykYykYyk.',
+      'z.kkkkkkkk.z',
+      '.z.k..k.k.z.',
+    ], BUZZ_INKS),
+  ],
   // A bee resting on a flower while the hours pass: a small hourglass, then the low afternoon sun.
   'long-visit': [
     art([
@@ -949,21 +968,32 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '..yYy.yYy..',
     ], { k: '#5a2048', P: '#ffc0e0', p: '#e070a8', Y: '#fff2a0', y: '#f0b020' }),
   ],
-  'shared-bloom': [
-    OLD['shared-bloom'],
+  // A bumblebee trembling on her flower till the pollen shakes out; then the flower goes off under her, and at last at every buzz.
+  'deep-buzz': [
     art([
-      'ppp.ppp.ppp',
-      'pYp.pYp.pYp',
-      'ppp.ppp.ppp',
-      '.y...y...y.',
-      'ppp.yyy.ppp',
-      'pYpyyWyypYp',
-      'ppp.yyy.ppp',
-      '.y...y...y.',
-      'ppp.ppp.ppp',
-      'pYp.pYp.pYp',
-      'ppp.ppp.ppp',
-    ], { p: '#e86a98', Y: '#ffe070', y: '#f0b020', W: '#fff2a0' }),
+      'z..ww..ww..z',
+      '.z.lwl.lwl.z',
+      '..kkkkkkkk..',
+      'zkyYkyYkyYk.',
+      '.kYykYykYykz',
+      'z.kkkkkkkk..',
+      '..pPp..pPp..',
+      '.pPyPp.pPpp.',
+      '..pPp...g...',
+      '....g...g...',
+    ], BUZZ_INKS),
+    art([
+      'z..ww..ww..L',
+      '.z.lwl.lwlLL',
+      '..kkkkkkkkL.',
+      'zkyYkyYkyYk.',
+      '.kYykYykYykz',
+      'z.kkkkkkkk..',
+      '..pPp..pPp..',
+      '.pPyPp.pPpp.',
+      '..pPp...g...',
+      '....g...g...',
+    ], BUZZ_INKS),
   ],
   'scout-trips': [
     OLD['scout-trips'],
@@ -1028,7 +1058,6 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '.kkkkkkkkk.',
     ], { a: '#b89a40', A: '#e8d080', Y: '#fff2a0', y: '#f6c430', k: '#4a3a1e' }),
   ],
-  'golden-scent': [OLD['golden-scent'], group(13, 10, [[OLD['golden-scent'], 0, 3], [STAR, 8, 0]])],
   'pure-gold': [
     OLD['pure-gold'],
     art([
@@ -1272,7 +1301,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     ], RAYS),
   ],
   // Pollen in the colour found, with the plain yellow it stands out from.
-  colours: [1, 2, 3, 4].map((hue) => {
+  colours: [1, 2, 3, 4, 5].map((hue) => {
     const [[e, b], [E, B]] = [PUFF_HUES[hue], PUFF_HUES[0]]
     return art([
       '...bbb...Y.',
@@ -1323,6 +1352,17 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '..yybbbbb..',
       '....bbbb...',
     ], { ...PAINTS, W: '#ffffff' }),
+    // A rainbow over the meadow, green the last of its bands.
+    art([
+      '...rrrrr...',
+      '..roooooor.',
+      '.roovvvvoor',
+      'rovvbbbbvvo',
+      'rvbbeeeebbv',
+      'vbee...eebb',
+      'be.......eb',
+      'GgGgGgGgGgG',
+    ], { ...PAINTS, g: '#4a9a3a', G: '#7cc455' }),
   ],
   spark: [
     ICONS.sparkPuff,

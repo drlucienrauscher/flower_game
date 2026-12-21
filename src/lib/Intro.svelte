@@ -419,9 +419,17 @@
     align-items: center;
     gap: 18px;
   }
+  /* Honey gold, like the pollen and the name above it. */
   .play {
+    --accent: #f6c430;
+    --accent-light: #ffe680;
+    --accent-shade: #d9932a;
+    color: var(--ink);
     font-size: 2rem;
     padding: 15px 54px;
+  }
+  .play:hover:not(:disabled) {
+    background: #ffd84a;
   }
   .dark {
     position: absolute;

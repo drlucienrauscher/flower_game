@@ -17,26 +17,61 @@ const HANDS: any = { active: [1, 2, 0.97, 1.2, 0.72], casual: [4, 8, 0.75, 2.6, 
 const [CLICK, LOOK, HEARS, SOON, EYE] = HANDS[env.HAND ?? 'casual']
 /** Seconds between two clicks on the carpenter bee it follows, misses counted in. */
 const FOLLOW = ({ active: 0.3, casual: 0.6, idle: 1.5 } as any)[env.HAND ?? 'casual']
-const seen = { calls: 0, answered: 0, nights: [] as number[], shimmer: 0, /** Each great hum: the clicks it had, and how many seconds of all that came in lately it was worth. */ hums: [] as number[][] }
+/** How sure its click on her is, and how much less sure for every click before, as she speeds up. */
+const [SURE, LESS] = ({ active: [1, 0.012], casual: [0.95, 0.025], idle: [0.8, 0.05] } as any)[env.HAND ?? 'casual']
+/** Seconds to find the next flower of an orchid bee's bouquet, and the chance of the wrong one. */
+const [PICK, WRONG] = ({ active: [0.6, 0.05], casual: [1, 0.12], idle: [2, 0.3] } as any)[env.HAND ?? 'casual']
+/** Buds it opens at each look round. */
+const BUDS = ({ active: 4, casual: 5, idle: 3 } as any)[env.HAND ?? 'casual']
+/** Seconds between two clicks on a buzzing bumblebee, as fast as the hand goes; an idle hand never starts one. */
+const BUZZING = ({ active: 0.12, casual: 0.2, idle: 0 } as any)[env.HAND ?? 'casual']
+const seen = { calls: 0, answered: 0, nights: [] as number[], shimmer: 0, /** Each great hum: the clicks it had, and how many seconds of all that came in lately it was worth. */ hums: [] as number[][],
+  /** The diary, kept in the game itself and not in trials: what there was to do, [time, what, 1 if the player did it], and by the minute what the hand caught, what carpenter bees gave and what came in, in all. */
+  diary: [] as any[], minutes: [] as any[] }
 function live(s: any, rng: any, seconds: number, c: any) {
+  const log = (what: string, did = 1) => { if (c.keeps) seen.diary.push([Math.round(s.time * 10) / 10, what, did]) }
+  const minute = () => { const m = Math.floor(s.time / 60); while (seen.minutes.length <= m) seen.minutes.push({ hand: 0, scouts: 0, from: s.made, shimmer: 0 }); return seen.minutes[m] }
   const end = s.time + seconds
   while (s.time < end - 1e-6) {
     const news: any[] = []
+    if (c.keeps) minute()
+    const buds = c.keeps ? s.plots.map((p: any) => !!p?.bud) : []
+    const lay = (s.drops ?? []).reduce((n: number, d: any) => n + d.worth, 0)
     step(s, 0.1, rng, news)
+    if (c.keeps) {
+      s.plots.forEach((p: any, i: number) => { if (p?.bud && !buds[i]) log('bud', 0) })
+      if (s.shimmer > 0) minute().shimmer += 0.1
+      minute().lost = (minute().lost ?? 0) + (s.lost ?? 0) * 0.1
+      minute().powers = (minute().powers ?? 0) + news.filter((n: any) => n.kind === 'power').length
+      minute().bees = s.bees.length
+      minute().air = Math.max(minute().air ?? 0, s.puffs.length)
+      if (env.SNAP && !c.snapped && s.time >= +env.SNAP * 60) { c.snapped = 1; writeFileSync(`sim/out/snap-${env.SNAP}.json`, JSON.stringify(s)) }
+      minute().scouts += Math.max(0, lay - (s.drops ?? []).reduce((n: number, d: any) => n + d.worth, 0))
+    }
     if (s.shimmer > 0) seen.shimmer += 0.1
     if (s.call !== c.call) {
       c.call = s.call
-      if (s.call) { seen.calls++; c.answer = rng() < HEARS ? s.time + SOON * (0.6 + rng() * 0.8) : Infinity }
+      if (s.call) { log(s.call.kind, 0); seen.calls++; c.answer = rng() < HEARS ? s.time + SOON * (0.6 + rng() * 0.8) : Infinity }
     }
     if (s.call && s.time >= c.answer) {
       const b = C.callerOf(s)
-      const [chase, first] = [s.call.kind === 'carpenter', !s.call.hits]
-      if (C.answer(s, b.x, b.y, rng, news) && first) seen.answered++
+      const [chase, first, kind] = [s.call.kind === 'carpenter', !s.call.hits, s.call.kind]
+      const miss = chase && rng() > SURE - LESS * (s.call.hits ?? 0)
+      if (C.answer(s, b.x + (miss ? 1 : 0), b.y, rng, news)) { if (first) seen.answered++; log(chase ? 'chase click' : `${kind} click`) }
       if (chase) c.answer = s.time + FOLLOW
+    }
+    const bq = s.bouquet
+    if (bq !== c.bq) { c.bq = bq; c.pick = s.time + PICK }
+    if (bq && s.time >= c.pick) {
+      const k = rng() < WRONG ? Math.floor(rng() * bq.kin.length) : bq.next
+      const right = k === bq.next
+      C.answer(s, (bq.kin[k] % 9) + 0.5, Math.floor(bq.kin[k] / 9) + 0.4, rng, news)
+      log(right ? 'bouquet click' : 'bouquet miss')
+      c.pick = s.time + PICK
     }
     const bee = s.night?.bee
     if (bee !== c.bee) { c.bee = bee; c.quick = EYE * (0.75 + rng() * 0.5) }
-    if (bee && bee.age >= c.quick) C.catchNight(s, bee.x, bee.y, news)
+    if (bee && bee.age >= c.quick) { C.catchNight(s, bee.x, bee.y, news); log('night click') }
     for (const n of news) if (n.kind === 'dawn') seen.nights.push(n.count)
       else if (n.kind === 'buzz') seen.hums.push([s.time, n.hits, n.pollen / pace(s)])
     // Once the night's game is on, a click beside the bee would end it.
@@ -44,18 +79,29 @@ function live(s: any, rng: any, seconds: number, c: any) {
       c.click = s.time + CLICK
       let best = s.puffs[0]
       for (const p of s.puffs) if (p.kind === 'shimmer' || (best.kind !== 'shimmer' && p.worth > best.worth)) best = p
-      if (best) sweep(s, best.x, best.y, rng)
+      // A bumblebee sitting on a flower: a buzz once begun is clicked as fast as the hand goes, until it ends; a new one is
+      // begun when its clicks give more than catching the best puffs meanwhile.
+      const sits = s.pollinators.filter((o: any) => o.at >= 0 && o.sits > 0 && o.rest <= 0 && s.plots[o.at]?.grown >= 1)
+      const bb = sits.find((o: any) => o.buzzing > 0) ?? sits[0]
+      const buzzWorth = bb ? (G.rateOf(s, bb.at) * S.BUZZ_SECONDS * G.boostOf(s.plots[bb.at]) * G.hiveTimes(s) * CLICK) / BUZZING : 0
+      if (bb && BUZZING && (bb.buzzing > 0 || buzzWorth > (best && best.kind !== 'shimmer' ? best.worth : best ? Infinity : 0))) {
+        const was = s.pollen
+        if (G.buzz(s, bb.x, bb.y, rng, news)) { log('buzz'); c.click = s.time + BUZZING; if (c.keeps) minute().hand += s.pollen - was }
+      } else if (best) { const got = sweep(s, best.x, best.y, rng); log(best.kind === 'shimmer' ? 'shimmer click' : 'catch'); if (c.keeps) minute().hand += got.pollen }
     }
     if (s.time >= c.look) {
       c.look = s.time + LOOK
       if (s.seed) plantFirst(s, [], rng)
-      s.plots.forEach((x: any, i: number) => x?.bud && openBud(s, i, [], rng))
+      // No hand opens more than a few in one look.
+      let opens = BUDS
+      const full = s.plots.flatMap((x: any, i: number) => (x?.bud ? [[rng(), i]] : [])).sort((a: any, b: any) => a[0] - b[0])
+      for (const [, i] of full) if (opens-- > 0 && s.plots[i]?.bud) { openBud(s, i, [], rng); log('bud click') }
     }
   }
 }
 const clock = () => ({ click: 0, look: 0, answer: Infinity, quick: 0 })
 const great = (c: any) => c.great
-const PATHS = ['flowers', 'wild', 'bees']
+const ALL = Object.values(GREATS).flat(2) as string[]
 type Roll = () => number
 const inReach = (open: any[], path?: string) => open.filter((c) => c.great && (!path || skill(c.skill).section === path))
 const few = (s: any, open: any[]) => [...inReach(open)].sort((a, b) => S.greatsOf(s.ranks, skill(a.skill).section) / GREATS[skill(a.skill).section].flat().length - S.greatsOf(s.ranks, skill(b.skill).section) / GREATS[skill(b.skill).section].flat().length)[0]
@@ -120,22 +166,29 @@ function tryGreats(s: any, way: string) {
   const plain = run()
   return inReach(openCells(s)).map((c) => [c.skill, run(c.skill) / plain])
 }
+/** At one moment (AT, in minutes) of a game: what every cell in reach adds to what comes in, the garden lived on with it and without. */
 function worth(seed: number) {
   const s = newGarden(), rng = dice(seed), clocks = clock(), out: any[] = []
-  let next = 200 + 60 * (seed % 8)
-  while (s.time < 4 * 3600 && !s.ranks.queen) {
+  const long = +(env.LONG ?? 240), times = +(env.TIMES ?? 4)
+  while (s.time < +(env.AT ?? 20) * 60 && !s.ranks.queen) {
     live(s, rng, 0.5, clocks)
     for (let n = 0; n < 5; n++) { const w = WAYS.mixed(s, openCells(s), rng); if (!w || !canLearn(s, w)) break; learn(s, w.id) }
-    if (s.time < next) continue
-    next += 480
-    const run = (c?: any) => { let sum = 0; for (let k = 0; k < 4; k++) { const q = structuredClone(s); if (c) q.ranks[c.skill] = c.n; const m = q.made; live(q, dice(k + 70), 150, clock()); sum += q.made - m } return sum }
-    const plain = run()
-    for (const x of byPrice(s, openCells(s).filter((x: any) => !x.great)).slice(0, 7)) out.push([s.time, x.id, skill(x.skill).section, priceOf(s.ranks, x), run(x) / plain])
+  }
+  if (s.ranks.queen) return out
+  const run = (set: any = {}) => { let sum = 0; for (let k = 0; k < times; k++) { const q = structuredClone(s); Object.assign(q.ranks, set); const m = q.made; live(q, dice(k + 70), long, clock()); sum += q.made - m } return sum / times / long }
+  const plain = run()
+  for (const x of byPrice(s, openCells(s))) out.push([s.time, x.id, skill(x.skill).section, priceOf(s.ranks, x), run({ [x.skill]: x.n }) / plain - 1, plain])
+  // And all a garden has of a kind of bee or an effect, against having none of its small cells.
+  for (const own of ['scout', 'orchid-', 'mason', 'night', 'emerald']) {
+    const has = Object.keys(s.ranks).filter((id) => id.startsWith(own) && s.ranks[id])
+    const set: any = {}
+    for (const id of has) set[id] = ALL.includes(id) ? Math.min(1, s.ranks[id]) : 0
+    if (has.length > 1) out.push([s.time, `-${own}`, 'line', has.reduce((n, id) => n + CELLS.filter((c: any) => c.skill === id && c.n <= s.ranks[id] && !c.great).reduce((m: number, c: any) => m + priceOf(s.ranks, c), 0), 0), 1 - run(set) / plain, plain])
   }
   return out
 }
 function play(way: string, seed: number) {
-  const s = newGarden(), rng = dice(seed), clocks = clock(), roll = dice(seed + 999)
+  const s = newGarden(), rng = dice(seed), clocks = { ...clock(), keeps: true }, roll = dice(seed + 999)
   const buys: any[] = [], tried: any[] = []
   let last = 0, nextTry = 400, want: any
   while (s.time < 4 * 3600 && !s.ranks.queen) {
@@ -145,6 +198,12 @@ function play(way: string, seed: number) {
       if (!want || way !== 'random') want = WAYS[way](s, open, roll)
       if (!want || !canLearn(s, want)) break
       buys.push([s.time, want.id, priceOf(s.ranks, want), s.time - last, skill(want.skill).section])
+      // What it adds from here on, and what comes in without it.
+      if (env.GAIN) {
+        const run = (n: number) => { let sum = 0; for (let k = 0; k < 2; k++) { const q = structuredClone(s); if (n) q.ranks[want.skill] = n; const m = q.made; live(q, dice(k + 70 + seed * 10), 200, clock()); sum += q.made - m } return sum / 400 }
+        const plain = run(0)
+        buys.at(-1).push(run(want.n) / plain - 1, plain)
+      }
       last = s.time
       learn(s, want.id); want = undefined
     }
@@ -156,5 +215,5 @@ mkdirSync('sim/out', { recursive: true })
 for (const seed of (env.SEED ?? '1').split(',').map(Number)) for (const way of (env.WAY ?? 'calibrate').split(','))
   test(`${way} ${seed}`, () => {
     const r = way === 'calibrate' ? calibrate(seed) : way === 'worth' ? worth(seed) : play(way, seed)
-    writeFileSync(`sim/out/${env.TAG ?? ''}${way}-${seed}.json`, JSON.stringify(r))
+    writeFileSync(`sim/out/${env.TAG ?? ''}${way}-${seed}${way === 'worth' ? `-${env.AT}` : ''}.json`, JSON.stringify(r))
   }, 3e6)

@@ -24,6 +24,8 @@ export const POLLEN_KINDS: PollenKind[] = [
     lore: 'A field of phacelia turns the bees themselves purple, dusted from head to tail.' },
   { id: 'blue', name: 'Blue pollen', picture: () => puffGrid(4),
     lore: 'The Siberian squill pushes through melting snow, and its pollen is as blue as its petals: for a few days in spring, the bees carry the sky.' },
+  { id: 'green', name: 'Green pollen', picture: () => puffGrid(5),
+    lore: 'In high summer a flowering lime tree hums so loud with bees that you hear it before you see it, and they fly home dusted the pale green of its blossom.' },
   { id: 'spark', name: 'Thunder pollen', picture: () => ICONS.sparkPuff,
     lore: 'In fair weather the air itself is charged, a hundred volts for every metre up. Flowers stand in it like tiny lightning rods, a faint glow of charge at the tips of their petals.' },
   { id: 'bloom', name: 'Fertile pollen', picture: () => ICONS.bloomPuff,

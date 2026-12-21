@@ -29,9 +29,14 @@
     view((s) => ({
       pollen: s.pollen, income: s.income * 60, bees: s.bees.length > 0, found: s.codex.length, wide: widthOf(s), across: airWidth(s),
       cells: Object.values(s.ranks).reduce((a, b) => a + b, 0), ready: openCells(s).filter((c) => canLearn(s, c)).length,
+      // The first flower's page is waiting in the codex, once its pop-up is gone.
+      book: s.codex.length === 1 && !s.unseen.length && !s.read,
     })),
   )
   let codexOpen = $state(false)
+  $effect(() => {
+    if (codexOpen && !game.read) game.read = true
+  })
   let combOpen = $state(false)
   /** The garden's size as it is shown: behind the open honeycomb it waits, so the player sees it grow. */
   let size = $state({ wide: widthOf(game), across: airWidth(game) })
@@ -95,14 +100,14 @@
         {#if top.bees}<span title="What your bees bring home a minute">Bees: {formatNumber(top.income)} a minute</span>{:else}<span>Pollen</span>{/if}
       </div>
     </div>
-    <button class="stat panel open-button" class:ready={top.ready} title="Open the honeycomb (H)" onclick={() => (combOpen = !combOpen)}>
+    <button class="stat panel open-button" class:ready={top.ready} class:nudge={top.ready && !top.cells} title="Open the honeycomb (H)" onclick={() => (combOpen = !combOpen)}>
       <PixelSprite grid={HONEYCOMB} scale={2} label="Honeycomb" />
       <div>
         <strong>{top.cells}</strong>
         <span>{top.ready ? `${top.ready} ready` : 'Honeycomb'}</span>
       </div>
     </button>
-    <button class="stat panel open-button" title="Open the codex (C)" onclick={() => (codexOpen = true)}>
+    <button class="stat panel open-button" class:nudge={top.book && !ui.leaping} title="Open the codex (C)" onclick={() => (codexOpen = true)}>
       <PixelSprite grid={ICONS.book} scale={4} label="Codex" />
       <div>
         <strong>{top.found}/{SPECIES.length}</strong>
@@ -213,6 +218,21 @@
   }
   .open-button.ready {
     background: #ffe89a;
+  }
+  /* Only the first time: the first flower's page, the first cell to buy. */
+  .open-button.nudge {
+    animation: nudge 1.1s ease-in-out infinite;
+  }
+  @keyframes nudge {
+    0%,
+    100% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+    50% {
+      transform: scale(1.07);
+      filter: brightness(1.12);
+    }
   }
   main {
     position: relative;

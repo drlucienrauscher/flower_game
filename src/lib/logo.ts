@@ -1,4 +1,4 @@
-// The game's name in pixel letters: cream and gold, grass growing up their feet, a daisy in the O and a bee above the W.
+// The game's name in pixel letters: cream and gold, grass growing up their feet, and a honeybee of the garden above the W.
 import { ICONS } from './icons'
 import type { PixelGrid } from './pixel'
 
@@ -22,7 +22,6 @@ const SMALL: Record<string, string[]> = {
   T: ['######', ...times(6, '..##..')],
   H: ['##.##', '##.##', '##.##', '#####', '##.##', '##.##', '##.##'],
 }
-const DAISY = ['.www.', 'wwYww', 'wYyYw', 'wwYww', '.www.']
 const [INK, FOOT] = ['#2b1d14', '#1a120c']
 
 function draw(): PixelGrid {
@@ -54,11 +53,7 @@ function draw(): PixelGrid {
   for (const [x, y] of letters) set(x, y + 2, FOOT)
   for (const [x, y] of letters) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) set(x + i, y + j, INK)
   for (const [x, y, c] of letters) set(x, y, c)
-  // The daisy fills the O.
-  const o = 2 + 13 + 9 + 11 + 11 + 4 * 2 + 3
-  for (let y = TOP + 11; y < TOP + 18; y++) for (let x = o; x < o + 5; x++) if (!grid[y][x]) grid[y][x] = INK
-  DAISY.forEach((row, j) => [...row].forEach((c, i) => c !== '.' && set(o + i, TOP + 12 + j, c === 'w' ? (j > 2 ? '#dcd8e4' : '#ffffff') : c === 'Y' ? '#ffd02a' : '#e08a1c')))
-  ICONS.honeybee.forEach((row, j) => row.forEach((c, i) => c && set(W - 15 + i, j, c)))
+  ICONS.gatherer.forEach((row, j) => row.forEach((c, i) => c && set(W - 14 + i, j, c)))
   return grid
 }
 
