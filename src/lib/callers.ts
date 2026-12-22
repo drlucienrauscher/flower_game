@@ -4,7 +4,7 @@
 // brings the night, in which night bees show one after another, each to be caught as a ring closes on her. They call one at a
 // time, on one common clock: the rarer the bee, the seldomer it is her turn, and the more her game gives.
 import {
-  DOOR, fromLeft, handReach, SIDE, airEdges, beginShimmer, beside, buzz, shake, flyTo, gardenRate, giftOf, drop, hiveTimes, isOpen, lift, natureTimes, pay, rank, rowCol, shakeGold, snowedIn, widthOf, type Garden, type News, type Pollinator, type Rng, type Scout,
+  DOOR, fromLeft, handReach, SIDE, airEdges, beginShimmer, beside, buzz, shake, flyTo, gardenRate, giftOf, drop, hiveTimes, isOpen, lift, natureTimes, pay, rank, rowCol, shakeGold, winters, widthOf, type Garden, type News, type Pollinator, type Rng, type Scout,
 } from './garden'
 import {
   BEE_CLOCK, BEE_TURNS, SWIPE_NEAR, SWIPE_OUT, CALL_REACH, CALL_SECONDS, GAME_ENDS, NIGHT_EARLY, NIGHT_LATE, NIGHT_PERFECT, SONG_ENCORE, SONG_ENDS, SONG_FIRST, SONG_FLOWERS, SONG_LEAST, SONG_REACH, SONG_LASTS, SONG_LEAST_STEP, SONG_STARTS, SONG_WAITS, CHAIN, CHARGE_BURST, CHARGE_LIFTS, CHARGE_SECONDS, CHASE_CLICK, CHASE_FASTER, CHASE_STARTS, CHASE_TIGHTER, CHASE_LEAST, CHASE_FULL, CHASE_LOSES, CHASE_NEAR, CHASE_REACH, CHASE_REST, CHASE_SILVER, COLOURS, DRAG_REACH, DRAG_SECONDS, EMERALD_POLISH, GEM_SHARE, FINDS, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_BURSTS, SPECIALS, CIRCLE_BURSTS, CIRCLE_MORE, CIRCLE_NEAR, CIRCLE_REACH, CIRCLE_SECONDS,
@@ -15,6 +15,8 @@ export type CallerKind = 'bumblebee' | 'carpenter' | 'orchid' | 'mason' | 'emera
 
 /** What a bee that flies about the garden keeps in mind: which way it goes and how that bends, the flower it makes for, the seconds it still sits on one, and those until it looks for the next. */
 export interface Roamer {
+  /** In the hive for the snow: seconds until she comes out once it melts. */
+  home?: number
   x: number
   y: number
   left?: boolean
@@ -26,6 +28,8 @@ export interface Roamer {
 }
 /** An orchid bee, a mason bee or the night bee: about its work, waiting until it may call, or calling. */
 export interface Caller {
+  /** In the hive for the snow: seconds until she comes out once it melts. */
+  home?: number
   x: number
   y: number
   left: boolean
@@ -64,6 +68,8 @@ export interface Swipe {
 }
 /** An emerald bee: where it is and which way it glides; and the flowers she lights up with. */
 export interface Emerald {
+  /** In the hive for the snow: seconds until she comes out once it melts. */
+  home?: number
   x: number
   y: number
   way: number
@@ -116,8 +122,8 @@ const callersOf = (s: Garden, kind: CallerKind): { doing?: string; x: number; y:
 /** The bee that calls. */
 export const callerOf = (s: Garden, c = s.call): (Pollinator | Scout | Caller | Emerald) | undefined => c && (callersOf(s, c.kind)[c.k] as Pollinator | Scout | Caller | Emerald | undefined)
 
-/** A game is being played: no bee calls meanwhile. */
-const playing = (s: Garden) => s.shimmer > 0 || !!s.song || !!s.circles || !!s.drag || snowedIn(s)
+/** A game is being played, or snow lies: no bee calls meanwhile. */
+export const playing = (s: Garden) => s.shimmer > 0 || !!s.song || !!s.circles || !!s.drag || !!s.weather?.snow
 
 /** Whose turn is next: each kind comes round as often as its share of the turns, spread evenly; one just bought calls right away. */
 function nextTurn(s: Garden): CallerKind | undefined {
@@ -141,6 +147,8 @@ function rest(s: Garden) {
 const ending = (s: Garden) => (s.ending ?? 0) > 0 || s.scouts.some((b) => b.doing === 'buzz')
 /** The common clock: it stands still while a game is played and until it has died away, and when it has run down the next bee is on her way. */
 function clock(s: Garden, dt: number) {
+  // A garden there to show the snow has no games in it.
+  if (s.weather?.only === 'snow') return
   if (ending(s)) {
     s.quiet = clockOf(s)
     if (!s.scouts.some((b) => b.doing === 'buzz')) s.ending = Math.max(0, (s.ending ?? 0) - dt)
@@ -540,6 +548,7 @@ function flyCallers(s: Garden, kind: 'orchid' | 'mason', bees: Caller[], stay: n
       again(b)
     }
     if (b.doing === 'call') return
+    if (winters(s, b, dt, rng)) return void (b.at = -1)
     const due = s.due === kind
     if (b.at < 0) {
       const far = (at: number) => Math.hypot(headOf(at).x - b.x, headOf(at).y - b.y)
@@ -564,7 +573,7 @@ export const flyMasons = (s: Garden, dt: number, rng: Rng, news: News[]) => flyC
 export function flyNight(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!rank(s, 'night-bees')) return void delete s.nightBee
   const b = (s.nightBee ??= { ...fromLeft(s, rng), left: false, doing: 'seek', sits: 0, tx: 0, ty: 0, at: -1 })
-  if (b.doing === 'call') return
+  if (b.doing === 'call' || winters(s, b, dt, rng)) return
   if (s.due === 'night' && isIn(s, b)) ask(s, 'night', 0, news)
   else roam(s, b, dt, rng)
 }
@@ -581,7 +590,9 @@ function farFlower(s: Garden, x: number, y: number, rng: Rng): number[] {
 /** Emerald bees fly about the garden until it is their turn. */
 export function flyEmeralds(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!s.emeralds.length) return
+  const away = new Set(s.emeralds.filter((b, k) => b.doing !== 'call' && s.drag?.k !== k && winters(s, b, dt, rng)))
   s.emeralds.forEach((b, k) => {
+    if (away.has(b)) return
     if (b.doing === 'call' || s.drag?.k === k || s.due !== 'emerald') return
     const many = CHAIN[rank(s, 'emerald-chain')]
     // One lies near by; several lie all over the meadow, but none right under her.
@@ -589,7 +600,7 @@ export function flyEmeralds(s: Garden, dt: number, rng: Rng, news: News[]) {
     if (b.goals.length) ask(s, 'emerald', k, news)
   })
   // Calling, or held, she glides no more.
-  for (const [k, b] of s.emeralds.entries()) if (b.doing !== 'call' && s.drag?.k !== k) roam(s, b, dt, rng)
+  for (const [k, b] of s.emeralds.entries()) if (!away.has(b) && b.doing !== 'call' && s.drag?.k !== k) roam(s, b, dt, rng)
 }
 
 // --- The night bees ---

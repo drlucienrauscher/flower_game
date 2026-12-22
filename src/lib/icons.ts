@@ -113,6 +113,15 @@ export const ICONS: Record<string, PixelGrid> = {
     'osddDDo',
     '.o.o.o.',
   ], { o: '#3e4c66', W: '#ffffff', w: '#e6edf6', s: '#b6c2d4', d: '#8b99b2', D: '#66748f' }),
+  /** A scarlet puff, shaken loose by silken poppies: deep red, with the white glint of silk. */
+  scarletPuff: sprite([
+    '..o.o..',
+    '.oWWro.',
+    'oWWrrro',
+    '.rrrrd.',
+    'orrrddo',
+    '.o.o.o.',
+  ], { o: '#5c0018', W: '#ffffff', r: '#ff1f2e', d: '#b80424' }),
   /** A dark puff, given only at night: black violet, with moonlight along its rim. */
   darkPuff: sprite([
     '..v.v..',

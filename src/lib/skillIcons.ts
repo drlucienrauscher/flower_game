@@ -1368,6 +1368,8 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     group(24, 21, [[rays(24, 21, 9, 3, [[7, 20], [15, 20], [22, 17]], 2), 0, 0], [SMALL_SUN, 6, 0], [SMALL_CLOUD, 0, 3], [SMALL_CLOUD, 12, 2]]),
     CHURCH_WINDOW,
   ],
+  // One flower after another shines: one of three, then two on, then all the way round.
+  lively: [1, 2, 3].map((n) => group(23, 22, [[LIT_DAISY, 0, 12], [LIT_DAISY, 9, 6], [LIT_DAISY, 18, 12], ...at(STARLET, [[1, 7], [10, 1], [19, 7]].slice(0, n)), ...at(STARLET, n > 2 ? [[5, 2], [15, 2]] : [])])),
   skies: [1, 2, 3].map((n) => art([
     '.y.Y.......',
     '..YYY......',
@@ -1502,10 +1504,10 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     group(18, 17, [[art(['..o..', '.oyo.', 'oyWyo', '.oyo.', '..o..'], { o: '#f0901a', y: '#ffd040', W: '#fffbe0' }), 13, 0], [STANDING, 0, 3]]),
     group(23, 17, [[STANDING, 8, 0], [art(['g', 'g'], { g: '#2f7a30' }), 11, 14], [STANDING, 0, 2], [STANDING, 16, 2]]),
   ],
-  // Petals of a poppy leaping to a puff, and in a storm to more of them.
+  // Petals of a poppy leaping to a scarlet puff, and then scarlet all round it.
   'spark-chain': [
-    group(19, 15, [[POPPY_HEAD, 0, 0], [PETAL, 8, 1], [PETAL, 11, 4], [PETAL, 13, 7], [PUFF(0), 12, 9]]),
-    group(23, 20, [[POPPY_HEAD, 8, 6], [PETAL, 6, 5], [PETAL, 16, 5], [PETAL, 6, 12], [PETAL, 15, 13], [PUFF(0), 0, 0], [PUFF(0), 16, 0], [PUFF(0), 0, 14], [PUFF(0), 16, 14]]),
+    group(19, 15, [[POPPY_HEAD, 0, 0], [PETAL, 8, 1], [PETAL, 11, 4], [PETAL, 13, 7], [ICONS.scarletPuff, 12, 9]]),
+    group(23, 20, [[POPPY_HEAD, 8, 6], [PETAL, 6, 5], [PETAL, 16, 5], [PETAL, 6, 12], [PETAL, 15, 13], [ICONS.scarletPuff, 0, 0], [ICONS.scarletPuff, 16, 0], [ICONS.scarletPuff, 0, 14], [ICONS.scarletPuff, 16, 14]]),
   ],
 
   // The hand: rings of reach round the cursor, growing wider; then a feather that catches as it passes.

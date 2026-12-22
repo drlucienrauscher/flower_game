@@ -20,6 +20,7 @@ export type SpreadId = `spread-${FamilyId}` | 'sparks-orchid' | 'split-orchid'
 export type SkillId =
   | 'pollen' | 'buds' | 'eager-buds' | 'bud-burst' | 'ripe-buds' | 'soil' | 'land' | 'busy' | 'full-bloom' | KindId | CrossId | SpreadId
   | 'gatherers' | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'waggle'
+  | 'lively'
   | 'pollinators' | 'buzz' | 'deep-buzz' | 'deep-drink' | 'long-visit' | 'long-buzz' | 'buzz-wake'
   | 'bee-clock' | 'scouts' | 'scout-dance' | 'scout-gold' | 'long-chase' | 'chase-silver'
   | 'orchid-bees' | 'orchid-scent' | 'orchid-power' | 'rich-bouquet'
@@ -248,8 +249,10 @@ export const WAVE_PUFFS = [1, 1, 2]
 /** Sunflower pollen: how far round it flowers give golden pollen, in patches, and how many puffs each gives at once, by rank of the turning heads. */
 export const GILD_FAR = [1.3, 1.9, 2.6]
 export const GILD_PUFFS = [2, 2, 3]
-/** Poppy pollen: how many flowers its petals leap to, and how far a leap, in patches. The red pollen of each is worth once more than the last. */
-export const SPARK_JUMPS = [6, 14, 28]
+/** Poppy pollen: how many flowers its petals leap to, and how far a leap, in patches. The pollen of each is worth once more than the last. */
+export const SPARK_JUMPS = 6
+/** Scarlet pollen, which poppies give in place of red once their petals are silken, is worth this much more. */
+export const SCARLET_TIMES = [0, 20, 60]
 export const SPARK_FAR = 2.5
 export const SWIFT = [0, 0.07, 0.11, 0.15]
 export const BURST = [0, 0.05, 0.08, 0.12]
@@ -260,7 +263,7 @@ export const GUST_PUFFS = [0, 18, 26, 36]
 export const EDDIES = [0, 3, 5, 8]
 export const EDDY_REACH = 0.6
 /** Upgrades still being tried, whose cells may stand off the edge of the comb until they find a place on it. */
-export const TRYING: string[] = ['skies', 'beams']
+export const TRYING: string[] = ['skies', 'beams', 'lively']
 /** Seconds between two turns of the sky, to sun, rain or snow, by rank of the changing skies; and before its first. */
 export const SKY_EVERY = [60, 45, 34, 25]
 export const FIRST_SKY = 20
@@ -297,12 +300,17 @@ export const SHIMMER_CROSSES = 10
 export const SHIMMER_FADES = 3
 /** How many puffs a bud takes, against none learned. */
 export const budTimes = (n: number) => 0.9 ** n
+/** The garden's beat: every so many seconds one flower uses its power, another each time, by rank of the lively garden. */
+export const BEATS = [6, 4.5, 3, 2]
+/** Seconds a flower rests at least between two times, however few with a power there are. */
+export const RESTS = 15
 /**
- * The garden's beat: the seconds between two moments in which one family's flowers all use their power together. The
- * families take turns, so each comes round once in as many beats as there are families with powers in bloom.
+ * What a flower's moment is worth: as much as if every flower with a power came round at this pace, but at least the rest. The
+ * faster the beat, the more the powers give in all.
  */
-export const BEAT = 7
-/** But a family comes round no more often than this, in seconds, however few families there are. */
+export const BEAT_WORTH = 3.5
+/** And of a power a bee, lightning or a spark sets off: the seconds a family's turn stands for, and the least. */
+export const TURN = 7
 export const ROUND = 21
 /** Powers set off by an orchid's sparks in one beat at most; past that a spark only makes its flower shine. */
 export const KNOCKS = 3
@@ -315,8 +323,7 @@ export const capped = (every: number, least: number): [number, number] => (every
 export const CROWD = 24
 /**
  * How strong each family's power is by the kind of it the garden grows (its first, then each upgrade), told as the
- * seconds it once took to come round: a shorter one is that much stronger on the beat. by the kind of it the garden grows (its first, then
- * each upgrade). The first two kinds have none: a family's power comes with its third. They are long, so a full garden
+ * seconds it once took to come round: a shorter one is that much stronger on the beat. The first two kinds have none: a family's power comes with its third. They are long, so a full garden
  * stays calm and each power can be seen; a wake is worth as much more (BURST_SECONDS).
  */
 export const POWER_EVERY: Record<FamilyId, number[]> = {
@@ -427,10 +434,11 @@ export const SKILLS: Skill[] = [
       id: `kind-${f.id}`, section: 'flowers', names: kinds.slice(1).map((x) => x.name), family: f.id,
       effect: (n) =>
         !POWER_EVERY[f.id][n] ? `A ${f.id} becomes a ${kinds[n].name} when its bud opens, giving ${big(KIND_TIMES[n])} pollen`
-        : !POWER_EVERY[f.id][n - 1] ? `A ${f.id} becomes a ${kinds[n].name} when its bud opens, and gains its power, ${f.like}: ${f.likes.replace(/^Now and then (\w)/, (_, c: string) => c.toUpperCase())}. It goes off on the garden's beat`
+        : !POWER_EVERY[f.id][n - 1] ? `A ${f.id} becomes a ${kinds[n].name} when its bud opens, and gains its power, ${f.like}: ${f.likes.replace(/^Now and then (\w)/, (_, c: string) => c.toUpperCase())}. One flower after another uses its power`
         : `A ${f.id} becomes a ${kinds[n].name} when its bud opens, giving as much as your strongest flowers, its power ${big(POWER_EVERY[f.id][n - 1] / POWER_EVERY[f.id][n])} as strong`,
     }
   }),
+  { id: 'lively', section: 'flowers', names: ['Waking garden', 'Lively garden', 'Dancing garden'], effect: (n) => `Every ${BEATS[n]}s another flower uses its power; each rests at least ${RESTS}s` },
   ...SPREADS.map(({ family, names, effect }): Skill => ({ id: `spread-${family}`, section: 'flowers', names, family, effect })),
   {
     id: 'sparks-orchid', section: 'flowers', names: ['Twin sparks', 'Four sparks'], family: 'orchid',
@@ -492,9 +500,9 @@ export const SKILLS: Skill[] = [
   { id: 'meltwater', section: 'wild', names: ['Long winter', 'Deep winter'], effect: (n) => `The snow lies ${SNOW_LONGER[n]}s longer` },
   {
     id: 'spark', section: 'wild', names: ['Poppy pollen', 'Poppy fields'],
-    effect: (n) => `${special('spark', n)} is poppy pollen. Caught, a poppy shoots up and its petals leap to ${SPARK_JUMPS[0]} flowers, shaking red pollen out of each: the first pays ×2, the next ×3, and so on`,
+    effect: (n) => `${special('spark', n)} is poppy pollen. Caught, a poppy shoots up and its petals leap to ${SPARK_JUMPS} flowers, shaking red pollen out of each: the first pays ×2, the next ×3, and so on`,
   },
-  { id: 'spark-chain', section: 'wild', names: ['Thunderflowers', 'Scarlet storm'], effect: (n) => `Poppy petals leap to ${SPARK_JUMPS[n]} flowers, the last paying ×${SPARK_JUMPS[n] + 1}` },
+  { id: 'spark-chain', section: 'wild', names: ['Silken petals', 'Scarlet blaze'], effect: (n) => n > 1 ? `Scarlet pollen is worth ×${SCARLET_TIMES[n]}` : `Poppies shake scarlet pollen out of the flowers in place of red, worth ×${SCARLET_TIMES[n]}` },
   {
     id: 'bloom', section: 'wild', names: ['Dandelion pollen', 'Dandelion meadow'],
     effect: (n) => `${special('bloom', n)} is dandelion pollen. Caught, a dandelion shoots up and bursts, and its ${BLOOM_SEEDS[0]} seeds turn into silver pollen where they land`,

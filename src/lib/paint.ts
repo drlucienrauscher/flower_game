@@ -64,14 +64,15 @@ export function whitened(img: HTMLCanvasElement, color = '#f4f8ff'): HTMLCanvasE
   return c
 }
 
-/** From dark to light: the gold, red and violet a flower flashes in as special pollen shakes that colour out of it. */
+/** From dark to light: the gold, red, scarlet and violet a flower flashes in as special pollen shakes that colour out of it. */
 const DYES = {
   golden: [[74, 40, 8], [176, 104, 12], [236, 160, 20], [255, 206, 48], [255, 236, 130], [255, 251, 224]],
   red: [[74, 8, 16], [142, 20, 26], [200, 34, 30], [240, 68, 44], [255, 138, 106], [255, 222, 206]],
+  scarlet: [[58, 0, 18], [128, 0, 28], [196, 6, 36], [255, 31, 46], [255, 128, 136], [255, 255, 255]],
   violet: [[48, 16, 82], [98, 44, 152], [146, 76, 206], [184, 118, 240], [216, 168, 255], [246, 232, 255]],
 }
 export type Dye = keyof typeof DYES
-const DYED = { golden: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), red: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), violet: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>() }
+const DYED = { golden: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), red: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), scarlet: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), violet: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>() }
 /** A flower dyed all over but for its green, from dark to light as it was. */
 export function dyedPaint(img: HTMLCanvasElement, dye: Dye): HTMLCanvasElement {
   let c = DYED[dye].get(img)
@@ -318,6 +319,7 @@ export function auraPaint(far: number): HTMLCanvasElement {
 export function puffPaint(p: Puff): HTMLCanvasElement {
   if (p.kind === 'golden') return iconPaint('goldenPuff')
   if (p.kind === 'silver') return iconPaint('silverPuff')
+  if (p.kind === 'scarlet') return iconPaint('scarletPuff')
   if (p.kind === 'dark') return iconPaint('darkPuff')
   if (p.kind === 'flake') return iconPaint('flakePuff')
   if (p.kind === 'swift') return iconPaint('swiftPuff')

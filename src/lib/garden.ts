@@ -3,18 +3,18 @@
 // is passed in as `rng`. Places are in patches: the garden is SIDE wide, (0, 0) its top left corner.
 import { FAMILIES, SPECIES, familyOf, hasPower, species, speciesIn, type FamilyId, type SpeciesId } from './species'
 import {
-  BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, FINDS, COMES, pricePaid, queenAt, DRINK, FIRST_WILD, GOLD_TIMES, BUD_HUES, GUST_PUFFS,
+  BUD_POP, BURST, BURST_BITS, CELLS, DOUBLES, GIFT, FINDS, COMES, LOOP, SWARM_LONG, pricePaid, queenAt, DRINK, FIRST_WILD, GOLD_TIMES, BUD_HUES, GUST_PUFFS,
   RAIN_TIMES, RAIN_SECONDS, SUN_SHINE, SUN_WIDE, BEAMS, BEAM_AFTER, LANDS,
   LINGER, PUFF_EVERY, REST, BUD_WAIT, HAND_REACH, REACH, RING_OUT, SPARKS, SPLIT, MOST_SPARKS, falloff, COLOURS, COLOUR_TIMES, colourShares,
   type Special, SPECIALS, SPECIAL_SHARE, SPECIAL_GAP, BLOOM_FAR, BLOOM_SEEDS, WAVE_PUFFS, WAVE_WIDE, GILD_FAR, GILD_PUFFS, SKY_EVERY, FIRST_SKY, SNOW_STILL, MELT_WAKE, SNOWFLAKES, SNOW_LONGER, SNOW_COVERS, MELT_SECONDS,
   BUZZ_WINDOWS, BUZZ_WAKE,
-  SPARK_FAR, SPARK_JUMPS, SILVER_TIMES, EDDIES, EDDY_REACH, LIGHTNING, DARK_TIMES, SHIMMER_STEP, SHIMMER_HAND, SHIMMER_WAKE, SHIMMER_SECONDS, BEAT, ROUND, KNOCKS, capped, GUST_LEAST, WILD_LEAST, CROWD, HONEY_SPEED, beeReach, SWEEP_REACH,
+  SPARK_FAR, SPARK_JUMPS, SCARLET_TIMES, SILVER_TIMES, EDDIES, EDDY_REACH, LIGHTNING, DARK_TIMES, SHIMMER_STEP, SHIMMER_HAND, SHIMMER_WAKE, SHIMMER_SECONDS, BEATS, BEAT_WORTH, RESTS, TURN, ROUND, KNOCKS, capped, GUST_LEAST, WILD_LEAST, CROWD, HONEY_SPEED, beeReach, SWEEP_REACH,
   EMERALD_POLISH, GEM_SHARE, SHIMMER_CROSSES, SHIMMER_FADES, SOIL_TIMES, VISIT, BURST_SECONDS, POWER_EVERY, SWIFT, WILD_EVERY, BUZZ_SECONDS, BUZZ_REST, BUZZ_REACH, BUZZ_POWER, basketOf, budTimes, cell,
   isLearned, levelOf, waitsFor, wildTimes, type Cell, type Ranks, type SkillId, ALL_GREATS, BEE_TIMES, BEE_SKILL,
   FAMILY_STEP, KIND_TIMES, NATURE_TIMES, NIGHT_GLOW, PETRICHOR, WAGGLE, WILD_GARDEN, greatsOf, priceOf,
 } from './skills'
 import { suits, type Families } from './layout'
-import { ask, calls, over, weave, roam, isIn, flyEmeralds, flyMasons, flyNight, flyOrchids, newCaller, newEmerald, nightBees, nightFalls, type Call, type Caller, type CallerKind, type Drag, type Emerald, type Night, type Circles } from './callers'
+import { ask, calls, over, playing, weave, roam, isIn, flyEmeralds, flyMasons, flyNight, flyOrchids, newCaller, newEmerald, nightBees, nightFalls, type Call, type Caller, type CallerKind, type Roamer, type Drag, type Emerald, type Night, type Circles } from './callers'
 
 import type { PollenId } from './pollen'
 
@@ -65,8 +65,8 @@ export interface Plant {
   woke?: number
   /** How bright it lit up then: a far, faint wake barely shows; above 1, lightning or an orchid's spark set off its power. */
   flash?: number
-  /** Seconds until it next uses its power, if it has one: each flower keeps its own time. */
-  clock?: number
+  /** When it last used its power on the garden's beat, by the garden's time. */
+  went?: number
   /** Pollen woken in it since its last puff, which goes into the next, and how many plain puffs that stands for. */
   store?: number
   stored?: number
@@ -88,7 +88,7 @@ export interface Drop {
 
 export interface Puff {
   id: number
-  kind: 'flower' | 'wild' | 'golden' | 'silver' | 'dark' | 'swift' | 'burst' | 'shimmer' | Special | 'bit' | 'flake'
+  kind: 'flower' | 'wild' | 'golden' | 'silver' | 'dark' | 'scarlet' | 'swift' | 'burst' | 'shimmer' | Special | 'bit' | 'flake'
   x: number
   y: number
   vx: number
@@ -135,6 +135,8 @@ export interface Bee {
 
 /** A bee that sits on flowers so they give more. */
 export interface Pollinator {
+  /** In the hive for the snow: seconds until she comes out once it melts. */
+  home?: number
   x: number
   y: number
   /** The patch it flies to or sits on, or -1 on its way home; and the one it sat on last. */
@@ -152,6 +154,8 @@ export interface Pollinator {
 
 /** A carpenter bee: it flies about the garden, and on its turn hums ahead of the cursor, where every click on it shakes pollen loose. */
 export interface Scout {
+  /** In the hive for the snow: seconds until she comes out once it melts. */
+  home?: number
   x: number
   y: number
   /** About the garden, humming ahead of the cursor to be clicked, or letting go of its great hum. */
@@ -172,8 +176,8 @@ export interface Scout {
 
 /** The queen, once she has come: always out among the flowers. */
 export interface Queen {
-  /** How many seconds she has flown, where she is, the patch she set off last, the seconds before the start she came in from, and the seconds till she may set off another flower's power. */
-  flight?: { t: number; x: number; y: number; left: boolean; over: number; from?: number; lit?: number }
+  /** How many seconds she has flown, where she is, the patch she set off last, the seconds before the start she came in from, and the seconds till she may set off another flower's power; in the snow, when on her way she is home, and how much she hurries. */
+  flight?: { t: number; x: number; y: number; left: boolean; over: number; from?: number; lit?: number; home?: number; haste?: number }
   /** Just called home: she has still to come in. */
   comes?: boolean
 }
@@ -197,10 +201,12 @@ export interface Garden {
   /** Seconds since each family last used its power; and the columns the bells' tune has still to play, in order. */
   powers: Partial<Record<FamilyId, number>>
   chimes: number[]
+  /** How much louder than by themselves the bells of a column ring when it is the turn of one of them. */
+  loud?: Record<number, number>
   chimeIn?: number
   /** Flowers light is on its way to: each wakes when its seconds run out. */
   glints?: { at: number; t: number; times?: number; bright?: number; power?: boolean; chained?: boolean; knock?: boolean }[]
-  /** The garden's beat: seconds to the next, the family whose turn was last, and the powers its sparks have set off since. */
+  /** The garden's beat: seconds to the next, the family of the flower whose turn was last, and the powers its sparks have set off since. */
   beat?: number
   beatOf?: FamilyId
   knocks?: number
@@ -295,7 +301,7 @@ export type News =
   /** Lightning strikes a flower. */
   | { kind: 'bolt'; at: number }
   | { kind: 'shimmer' }
-  /** Petals leap off a poppy from flower to flower, each giving red pollen worth once more than the last. */
+  /** Petals leap off a poppy from flower to flower, each giving red or scarlet pollen worth once more than the last. */
   | { kind: 'spark'; path: { x: number; y: number }[] }
   /** A dandelion shoots up, to burst into seeds; spring sets out over the garden; a butterfly sets off. */
   | { kind: 'bloom'; x: number; y: number; seeds: Seed[] }
@@ -873,18 +879,19 @@ function goesOff(s: Garden, dt: number, rng: Rng, news: News[]) {
     else leap(s, puff, news)
   }
 }
-/** What special pollen shakes out of the flowers: red by a poppy, violet by heather, gold by a sunflower. */
-export type Shed = 'red' | 'violet' | 'golden'
+/** What special pollen shakes out of the flowers: red by a poppy, and scarlet by a silken one, violet by heather, gold by a sunflower. */
+export type Shed = 'red' | 'scarlet' | 'violet' | 'golden'
 /** A flower in bloom gives so many puffs of a colour at once, on top of its own pollen, each worth as much as one of its puffs of that colour, so many times over. */
 function shed(s: Garden, at: number, what: Shed, many: number, times: number, rng: Rng, news: News[]) {
   const p = s.plots[at]
   if (!p || p.grown < 1 || !rank(s, 'pollen')) return
   const [r, c] = rowCol(at)
-  const hue = what === 'golden' ? undefined : 1 + COLOURS.indexOf(what)
-  const worth = rateOf(s, at) * puffEvery(s) * times * (hue ? COLOUR_TIMES[hue] : goldTimes(s))
+  const kind = what === 'golden' || what === 'scarlet' ? what : 'flower'
+  const hue = what === 'golden' || what === 'scarlet' ? undefined : 1 + COLOURS.indexOf(what)
+  const worth = rateOf(s, at) * puffEvery(s) * times * (hue ? COLOUR_TIMES[hue] : what === 'scarlet' ? scarletTimes(s) : goldTimes(s))
   for (let k = 0; k < many; k++) {
     const aside = many > 1 ? (k / (many - 1) - 0.5) * 0.5 : (rng() - 0.5) * 0.3
-    release(s, { kind: hue ? 'flower' : 'golden', hue, x: c + 0.5 + aside, y: r + 0.25 + rng() * 0.15, vx: 0.06 + aside * 0.4 + rng() * 0.1, vy: -0.12 + rng() * 0.16, worth, by: p.id, n: puffEvery(s) / PUFF_EVERY[rank(s, 'busy')] }, rng)
+    release(s, { kind, hue, x: c + 0.5 + aside, y: r + 0.25 + rng() * 0.15, vx: 0.06 + aside * 0.4 + rng() * 0.1, vy: -0.12 + rng() * 0.16, worth, by: p.id, n: puffEvery(s) / PUFF_EVERY[rank(s, 'busy')] }, rng)
   }
   news.push({ kind: 'shed', at, what })
 }
@@ -979,7 +986,7 @@ function rollOn(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (s.waves?.length) s.waves = s.waves.filter((w) => w.left > 0)
   for (const l of s.leaps ?? []) {
     l.t += dt
-    for (; l.k < l.path.length && l.t >= (l.k + 1) * LEAP; l.k++) shed(s, l.path[l.k], 'red', 1, l.k + 2, rng, news)
+    for (; l.k < l.path.length && l.t >= (l.k + 1) * LEAP; l.k++) shed(s, l.path[l.k], rank(s, 'spark-chain') ? 'scarlet' : 'red', 1, l.k + 2, rng, news)
   }
   if (s.leaps?.length) s.leaps = s.leaps.filter((l) => l.k < l.path.length)
   // The gold runs out from a sunflower, and each flower it passes gives golden pollen.
@@ -997,12 +1004,12 @@ function rollOn(s: Garden, dt: number, rng: Rng, news: News[]) {
 }
 /** Seconds poppy petals take from one flower to the next. */
 export const LEAP = 0.09
-/** A poppy's petals leap from flower to flower, the nearest they have been to least often, and shake red pollen out of each. */
+/** A poppy's petals leap from flower to flower, the nearest they have been to least often, and shake red pollen out of each, or scarlet. */
 function leap(s: Garden, poppy: Puff, news: News[]) {
   const path: number[] = []
   const been = new Map<number, number>()
   let [x, y] = [poppy.x, poppy.y]
-  while (path.length < SPARK_JUMPS[rank(s, 'spark-chain')]) {
+  while (path.length < SPARK_JUMPS) {
     let [next, least] = [-1, Infinity]
     s.plots.forEach((p, at) => {
       if (!p || p.grown < 1 || at === path[path.length - 1]) return
@@ -1064,6 +1071,7 @@ function blowIn(s: Garden, rng: Rng, worth: number, gust: boolean, sure?: Puff['
   }, rng)
 }
 export const goldTimes = (s: Garden) => GOLD_TIMES[rank(s, 'pure-gold')]
+export const scarletTimes = (s: Garden) => SCARLET_TIMES[rank(s, 'spark-chain')]
 export const silverTimes = (s: Garden) => SILVER_TIMES[rank(s, 'quicksilver')]
 
 const INCOME_OVER = 45
@@ -1099,7 +1107,7 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
   if (!snowy) usePowers(s, dt, rng, news)
   flyPollinators(s, dt, rng, news)
   flyScouts(s, dt, rng, news)
-  rollDrops(s, dt)
+  if (!snowy) rollDrops(s, dt)
   flyOrchids(s, dt, rng, news)
   flyMasons(s, dt, rng, news)
   flyEmeralds(s, dt, rng, news)
@@ -1226,6 +1234,7 @@ export function step(s: Garden, dt: number, rng: Rng = Math.random, news: News[]
   let home = flyBees(s, dt, rng, news)
   goesOff(s, dt, rng, news)
   goOff(s, news)
+  if (snowedIn(s)) freeze(s)
   s.income += (home / dt - s.income) * Math.min(1, dt / INCOME_OVER)
   note(s, 'lost', lost)
 }
@@ -1277,14 +1286,30 @@ export function powerEvery(s: Garden, f: FamilyId): number {
   const times = bloomsOf(s, f).map((at) => POWER_EVERY[f][speciesIn(f).findIndex((x) => x.id === s.plots[at]!.species)]).filter(Boolean)
   return times.length ? Math.min(...times) : 0
 }
-/** The families whose powers take turns on the garden's beat. */
+/** The families whose powers are about on the garden's beat. */
 export const turnsOf = (s: Garden) => FAMILIES.filter((f) => powerEvery(s, f.id) && !held(s, f.id)).map((f) => f.id)
-/** Seconds between two beats: a family comes round once in a turn of them, and never sooner than ROUND. */
-export const beatGap = (s: Garden) => Math.max(BEAT, ROUND / Math.max(1, turnsOf(s).length))
-/** How hard a family's power wakes the flowers: it comes round once a turn of the beat, and a finer kind is that much stronger. */
+/** The flowers that take turns on the beat. */
+const takeTurns = (s: Garden) => turnsOf(s).flatMap((f) => poweredOf(s, f))
+/** Seconds between two beats, each one flower's: quicker with the lively garden, but no flower goes again before it has rested. */
+export const beatGap = (s: Garden, many = takeTurns(s).length) => Math.max(BEATS[rank(s, 'lively')], RESTS / Math.max(1, many))
+/** How hard a family's power wakes the flowers when something sets it off; a finer kind is that much stronger. */
 export function strengthOf(s: Garden, f: FamilyId): number {
   const every = powerEvery(s, f)
-  return every ? (beatGap(s) * Math.max(1, turnsOf(s).length)) / every : 1
+  return every ? Math.max(TURN * turnsOf(s).length, ROUND) / every : 1
+}
+/** How many times harder on the beat: the more flowers take turns, the longer each has waited for its own. */
+export const beatTimes = (s: Garden, many = takeTurns(s).length) => Math.max(BEAT_WORTH * many, RESTS) / Math.max(TURN * turnsOf(s).length, ROUND)
+/** Whose turn it is: a flower of another family than the last, one that has waited long. */
+function nextFlower(s: Garden, all: number[], rng: Rng): number {
+  const others = all.filter((at) => famAt(s, at) !== s.beatOf)
+  const most = 2 * all.length * beatGap(s, all.length)
+  const waited = (at: number) => Math.min(most, s.time - (s.plots[at]!.went ?? -Infinity)) * (0.6 + 0.8 * rng())
+  let [best, long] = [all[0], -1]
+  for (const at of others.length ? others : all) {
+    const w = waited(at)
+    if (w > long) [best, long] = [at, w]
+  }
+  return best
 }
 export const famAt = (s: Garden, at: number) => {
   const id = bloom(s, at)
@@ -1315,12 +1340,12 @@ function light(p: Plant, bright: number) {
   if (p.woke !== undefined && (p.flash ?? 1) * (1 - p.woke) > bright) return
   ;[p.woke, p.flash] = [0, bright]
 }
-/** Lightning or an orchid's spark sets off a flower's power: it lights up brightest of all. */
-function setOff(s: Garden, at: number, rng: Rng, news: News[], chained = false) {
+/** The beat, lightning or an orchid's spark sets off a flower's power: it lights up brightest of all. */
+function setOff(s: Garden, at: number, rng: Rng, news: News[], chained = false, times = 1) {
   const p = s.plots[at]
   if (!p) return
   light(p, 2)
-  powerAt(s, at, rng, news, chained)
+  powerAt(s, at, rng, news, chained, times)
 }
 
 // --- The weather ---
@@ -1395,8 +1420,8 @@ export function beamsOf(s: Garden): (Beam & { on: number })[] {
   const shine = SUN_SHINE[rank(s, 'sunbeam')]
   return sun ? [sun, ...(sun.more ?? [])].filter((b) => b.t > 0 && b.t <= shine).map((b) => ({ ...b, on: Math.min(1, b.t / 0.8, (shine - b.t) / 0.5) })) : []
 }
-/** Sunlight turns a puff golden, and a swirl of the wind silver, whatever its colour was; one already golden or silver, special or shimmering stays as it is. */
-const turns = (p: Puff) => !(p.kind === 'golden' || p.kind === 'silver' || p.kind === 'dark' || p.kind === 'shimmer' || p.kind === 'flake' || (SPECIALS as readonly string[]).includes(p.kind))
+/** Sunlight turns a puff golden, and a swirl of the wind silver, whatever its colour was; one already golden, silver or scarlet, special or shimmering stays as it is. */
+const turns = (p: Puff) => !(p.kind === 'golden' || p.kind === 'scarlet' || p.kind === 'silver' || p.kind === 'dark' || p.kind === 'shimmer' || p.kind === 'flake' || (SPECIALS as readonly string[]).includes(p.kind))
 function turn(s: Garden, p: Puff, to: 'golden' | 'silver') {
   if (!turns(p)) return
   p.worth /= COLOUR_TIMES[p.hue ?? 0]
@@ -1413,8 +1438,9 @@ const SKIES = ['gusts', 'sunbeam', 'rain', 'snow'] as const
 function blowGust(s: Garden, rng: Rng, news: News[]) {
   const worth = wildWorth(s)
   for (let k = 0; k < GUST_PUFFS[rank(s, 'gusts')]; k++) blowIn(s, rng, worth, true)
-  // With the eddies, swirls curl through the garden one after another as it blows.
-  for (let k = 0; k < EDDIES[rank(s, 'eddies')]; k++) (s.weather!.eddies ??= []).push(newEddy(rng, -0.6 - k * 0.45 - rng() * 0.3))
+  // With the eddies, swirls curl through the garden one after another, all of them while it blows, however many.
+  const many = EDDIES[rank(s, 'eddies')]
+  for (let k = 0; k < many; k++) (s.weather!.eddies ??= []).push(newEddy(rng, -0.7 - ((k + rng() * 0.6) / many) * 1.6))
   news.push({ kind: 'gust' })
 }
 /** A loop of a swirl: half its width and height, how far its top leans over, how far on it comes out, and which way it curls (1 up, -1 down). */
@@ -1428,15 +1454,15 @@ function newEddy(rng: Rng, t: number): Eddy {
     const flat = between(0.62, 1.6)
     return { wide: size * Math.sqrt(flat), tall: size / Math.sqrt(flat), lean: between(-0.7, 0.7), on: size * between(0, 1.1), up: rng() < 0.5 ? 1 : -1 }
   }
-  const curls = [curl(between(0.27, 0.5))]
-  if (rng() < 0.3) curls.push(curl(between(0.17, 0.27)))
+  const curls = [curl(between(0.42, 0.68))]
+  if (rng() < 0.3) curls.push(curl(between(0.27, 0.4)))
   const runs = [between(0.7, 2.1), ...curls.map((_, k) => (k < curls.length - 1 ? between(0.25, 0.7) : between(0.7, 2.1)))]
   return { x: 0, y: 0, t, curls, runs, bows: [between(-0.13, 0.13), between(-0.13, 0.13)], tilt: between(-0.26, 0.26), speed: between(3.3, 4.8) }
 }
 /** How long a swirl's way is, in patches. */
 export const eddyWay = (e: Eddy) => e.runs.reduce((n, r) => n + r, 0) + e.curls.reduce((n, c) => n + curlLong(c), 0)
 /** How long its trail is, in patches: long enough that the whole loop shows. */
-export const EDDY_TRAIL = 3.8
+export const EDDY_TRAIL = 5
 export const eddyGone = (e: Eddy) => e.t * e.speed
 /** Where a swirl is after so many patches of its way. */
 export function eddyAt(e: Eddy, gone: number): [number, number] {
@@ -1462,10 +1488,28 @@ export function eddyAt(e: Eddy, gone: number): [number, number] {
   const [cos, sin] = [Math.cos(e.tilt), Math.sin(e.tilt)]
   return [e.x + x * cos - y * sin, e.y + x * sin + y * cos]
 }
+/** How far within the garden's edge a swirl stays, in patches. */
+const EDDY_RIM = 0.2
+/** Moves a swirl so that all its way lies over the garden's patches; one too large for them is made smaller. */
+function keepIn(s: Garden, e: Eddy) {
+  const [lo, hi] = [(SIDE - widthOf(s)) / 2 + EDDY_RIM, (SIDE + widthOf(s)) / 2 - EDDY_RIM]
+  for (let tries = 0; tries < 30; tries++) {
+    const way = eddyWay(e)
+    const spots = Array.from({ length: 81 }, (_, k) => eddyAt(e, (way * k) / 80))
+    const [xs, ys] = [spots.map((p) => p[0]), spots.map((p) => p[1])]
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    if (right - left <= hi - lo && bottom - top <= hi - lo) {
+      e.x += Math.max(0, lo - left) - Math.max(0, right - hi)
+      e.y += Math.max(0, lo - top) - Math.max(0, bottom - hi)
+      return
+    }
+    e.runs = e.runs.map((r) => r * 0.85)
+    for (const c of e.curls) [c.wide, c.tall, c.on] = [c.wide * 0.95, c.tall * 0.95, c.on * 0.95]
+  }
+}
 /** The swirls run their way, turning the pollen near them silver. Each sets out for where there is pollen to turn, clear of the others. */
 function curl(s: Garden, w: Weather, dt: number, rng: Rng, news: News[]) {
   const [lo, hi] = airEdges(s)
-  const inside = (v: number) => Math.max(lo + 0.7, Math.min(hi - 0.7, v))
   for (const e of w.eddies!) {
     const waits = e.t < 0
     if ((e.t += dt) < 0) continue
@@ -1475,7 +1519,8 @@ function curl(s: Garden, w: Weather, dt: number, rng: Rng, news: News[]) {
       const clear = loose.filter((p) => others.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 1.4))
       const from = clear.length ? clear : loose
       const p = from.length ? from[Math.floor(rng() * from.length)] : { x: lo + rng() * (hi - lo), y: lo + rng() * (hi - lo) }
-      ;[e.x, e.y] = [inside(p.x), inside(p.y)]
+      ;[e.x, e.y] = [p.x, p.y]
+      keepIn(s, e)
     }
     if (eddyGone(e) > eddyWay(e)) continue
     const [x, y] = eddyAt(e, eddyGone(e))
@@ -1487,6 +1532,12 @@ function curl(s: Garden, w: Weather, dt: number, rng: Rng, news: News[]) {
   w.eddies = w.eddies!.filter((e) => eddyGone(e) < eddyWay(e) + EDDY_TRAIL)
   if (!w.eddies.length) delete w.eddies
 }
+/** The next weather learned from where the sky was, round the ring. */
+function nextSkyOf(w: Weather, known: readonly (typeof SKIES)[number][]): number {
+  let k = ((w.sky ?? -1) + 1) % SKIES.length
+  while (!known.includes(SKIES[k])) k = (k + 1) % SKIES.length
+  return k
+}
 /**
  * Every so often the sky turns, to the next of its weathers learned, one after another; never while one is still on.
  * How often is the sky's own: learning a weather makes it no more frequent, only stronger.
@@ -1495,13 +1546,12 @@ function turnSky(s: Garden, w: Weather, dt: number, rng: Rng, news: News[]) {
   const known = SKIES.filter((id) => rank(s, id) && (!w.only || w.only === id))
   if (!known.length || w.rain > 0 || w.sun || w.snow) return
   if ((w.nextSky = (w.nextSky ?? FIRST_SKY) - dt) > 0) return
-  w.nextSky = w.soon ? (w.only === 'gusts' ? 12 : 5) : SKY_EVERY[rank(s, 'skies')]
-  const next = SKIES[((w.sky ?? -1) + 1) % SKIES.length]
-  // The next learned one from where it was, round the ring.
-  let k = SKIES.indexOf(next)
-  while (!known.includes(SKIES[k])) k = (k + 1) % SKIES.length
-  w.sky = k
-  const id = SKIES[k]
+  // The snow waits for a bee's game to end, so she can fly home with all the others.
+  const next = nextSkyOf(w, known)
+  if (next === SKIES.indexOf('snow') && (s.call || playing(s) || s.scouts.some((b) => b.doing === 'buzz'))) return void (w.nextSky = 0)
+  w.nextSky = w.soon ? (w.only === 'gusts' ? 12 : w.only === 'snow' ? 8 : 5) : SKY_EVERY[rank(s, 'skies')]
+  w.sky = next
+  const id = SKIES[next]
   if (id === 'gusts') blowGust(s, rng, news)
   else if (id === 'rain') {
     w.rain = RAIN_SECONDS
@@ -1536,10 +1586,24 @@ const CRYSTALS_APART = 1.1
 function letSnow(s: Garden, w: Weather, news: News[]) {
   w.snow = {
     since: 0, t: w.snowLies ?? SNOW_COVERS * CRYSTALS_COME + SNOW_STILL + SNOW_LONGER[rank(s, 'meltwater')],
-    under: s.puffs.filter((p) => p.kind !== 'flake'), flakes: SNOWFLAKES[rank(s, 'snowflakes')], nextFlake: SNOW_COVERS * CRYSTALS_COME,
+    under: [], flakes: SNOWFLAKES[rank(s, 'snowflakes')], nextFlake: SNOW_COVERS * CRYSTALS_COME,
   }
-  s.puffs = []
+  freeze(s)
   news.push({ kind: 'snow' })
+}
+/** How far from the middle of the hive pollen would still lie over it, in patches. */
+const OVER_HIVE = 0.8
+const overHive = (p: { x: number; y: number }) => Math.abs(p.x - SIDE / 2) < OVER_HIVE && Math.abs(p.y - SIDE / 2) < OVER_HIVE
+/**
+ * Pollen freezes where it is, and so does what is still set free while the snow lies: it stays under the snow until the melt.
+ * No snow lies on the hive, so what is over it is gone. Only the crystals and the silver out of them are above the snow.
+ */
+function freeze(s: Garden) {
+  const sn = s.weather!.snow!
+  const above = (p: Puff) => p.kind === 'flake' || !!p.thrown
+  sn.under = [...sn.under, ...s.puffs.filter((p) => !above(p))].filter((p) => !overHive(p))
+  s.puffs = s.puffs.filter(above)
+  s.drops = s.drops?.filter((d) => !overHive(d))
 }
 /** How far the snow has settled, as a share, when the crystals come down onto it. */
 const CRYSTALS_COME = 0.7
@@ -1604,14 +1668,14 @@ export const spreadOf = (s: Garden, f: FamilyId) => REACH[f][rank(s, `spread-${f
 export const PETAL_SPEED = 2.6
 export const STREAM_SPEED = 4
 /** Wake the flowers a power gets to, each when it gets there and as hard as how far off it is allows. */
-function reaching(s: Garden, hits: { at: number; k: number; t: number }[], f: FamilyId) {
+function reaching(s: Garden, hits: { at: number; k: number; t: number }[], f: FamilyId, harder = 1) {
   s.glints ??= []
   // An orchid's spark shows its own way: the flowers it passes only shimmer, and the one it sets off shines.
   // When each is reached is told in beats, a pulse's patch at a time, and how hard as the times its burst is.
   const woke: number[] = []
   const delays: number[] = []
   const times: number[] = []
-  const strength = strengthOf(s, f)
+  const strength = strengthOf(s, f) * harder
   for (const h of hits) {
     if (!s.plots[h.at] || woke.includes(h.at)) continue
     woke.push(h.at)
@@ -1625,7 +1689,7 @@ function reaching(s: Garden, hits: { at: number; k: number; t: number }[], f: Fa
  * A pulse goes out from a flower: a daisy's as a round ring, slowly, a tulip's and an iris's as rays, one patch further
  * each beat, up to its reach. Every flower it gets to wakes then, the nearest hardest.
  */
-export function pulse(s: Garden, f: FamilyId, from: number, news: News[] = []) {
+export function pulse(s: Garden, f: FamilyId, from: number, news: News[] = [], times = 1) {
   const reach = spreadOf(s, f)
   const [r0, c0] = rowCol(from)
   const hits: { at: number; k: number; t: number }[] = []
@@ -1641,16 +1705,16 @@ export function pulse(s: Garden, f: FamilyId, from: number, news: News[] = []) {
     }
   // The nearest first.
   hits.sort((a, b) => a.t - b.t)
-  news.push({ kind: 'power', family: f, from, reach, ...reaching(s, hits, f) })
+  news.push({ kind: 'power', family: f, from, reach, ...reaching(s, hits, f, times) })
 }
 /** A rose's petals blow east along its row, and from the second patch on spread to the rows either side. */
-function petals(s: Garden, from: number, news: News[]) {
+function petals(s: Garden, from: number, news: News[], times = 1) {
   const reach = spreadOf(s, 'rose')
   const [r0, c0] = rowCol(from)
   const hits: { at: number; k: number; t: number }[] = []
   for (let k = 1; k <= reach; k++)
     for (const dr of k > 1 ? [0, -1, 1] : [0]) if (inside(r0 + dr, c0 + k)) hits.push({ at: (r0 + dr) * SIDE + c0 + k, k, t: k / PETAL_SPEED })
-  news.push({ kind: 'power', family: 'rose', from, reach, ...reaching(s, hits, 'rose') })
+  news.push({ kind: 'power', family: 'rose', from, reach, ...reaching(s, hits, 'rose', times) })
 }
 /** The way water runs from one patch to another, a patch at a time, as straight as it can; the same way there as back. */
 export function streamWay(from: number, to: number): number[] {
@@ -1677,17 +1741,17 @@ export function streamsTo(s: Garden, from: number): number[] {
   return bloomsOf(s, 'lily').filter((at) => at !== from).sort((a, b) => far(a) - far(b) || a - b).slice(0, spreadOf(s, 'lily'))
 }
 /** A lily's streams: water runs to the nearest lilies, waking every flower on its way; the lilies it runs to only light up. */
-function streams(s: Garden, from: number, news: News[]) {
+function streams(s: Garden, from: number, news: News[], times = 1) {
   const ends = streamsTo(s, from)
   if (!ends.length) return
   const waters = ends.map((to) => streamWay(from, to))
   const hits = waters.flatMap((way) => way.flatMap((at, k) => (k && !ends.includes(at) ? [{ at, k: 1, t: k / STREAM_SPEED }] : []))).sort((a, b) => a.t - b.t)
-  const reached = reaching(s, hits, 'lily')
+  const reached = reaching(s, hits, 'lily', times)
   for (const way of waters) s.glints!.push({ at: way.at(-1)!, t: (way.length - 1) / STREAM_SPEED, times: 0 })
   news.push({ kind: 'power', family: 'lily', from, waters, ...reached })
 }
 
-/** A family uses its power, once. Returns the pollen it set free. */
+/** All flowers of a family use their power at once, as the queen comes home. Returns the pollen it set free. */
 export function usePower(s: Garden, f: FamilyId, rng: Rng, news: News[]): number {
   if (f === 'bell') {
     // The bells' song rings one column of bells at a time, from east to west, one more each time it comes round. The
@@ -1708,14 +1772,18 @@ export function usePower(s: Garden, f: FamilyId, rng: Rng, news: News[]): number
  * One flower uses its family's power: a pulse, petals, streams, an orchid's sparks; a bell rings its column's chord.
  * An orchid's spark set off by another orchid's (`chained`) only wanders, and sets off no other orchid.
  */
-export function powerAt(s: Garden, at: number, rng: Rng, news: News[], chained = false): number {
+export function powerAt(s: Garden, at: number, rng: Rng, news: News[], chained = false, times = 1): number {
   const f = famAt(s, at)
   if (!f) return 0
-  if (f === 'daisy' || f === 'tulip' || f === 'iris') pulse(s, f, at, news)
-  else if (f === 'orchid') wander(s, at, rng, news, chained)
-  else if (f === 'rose') petals(s, at, news)
-  else if (f === 'lily') streams(s, at, news)
-  else if (!s.chimes.includes(at % SIDE)) s.chimes.push(at % SIDE)
+  if (f === 'daisy' || f === 'tulip' || f === 'iris') pulse(s, f, at, news, times)
+  else if (f === 'orchid') wander(s, at, rng, news, chained, times)
+  else if (f === 'rose') petals(s, at, news, times)
+  else if (f === 'lily') streams(s, at, news, times)
+  else {
+    if (!s.chimes.includes(at % SIDE)) s.chimes.push(at % SIDE)
+    // Each bell of the column has a turn of its own to ring them all.
+    if (times !== 1) (s.loud ??= {})[at % SIDE] = times / bloomsOf(s, 'bell').filter((o) => o % SIDE === at % SIDE).length
+  }
   return 0
 }
 
@@ -1728,7 +1796,7 @@ export const splitOf = (s: Garden) => SPLIT[rank(s, 'split-orchid')]
  * (never straight back), waking every flower they pass. Now and then one splits in two. A spark that would step off
  * the garden stops at its edge; where each it sent off stops, the flower there uses its own power.
  */
-export function wander(s: Garden, from: number, rng: Rng, news: News[] = [], chained = false) {
+export function wander(s: Garden, from: number, rng: Rng, news: News[] = [], chained = false, times = 1) {
   const [lo, hi] = span(s)
   const WAYS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
   const firsts = [...WAYS].sort(() => rng() - 0.5).slice(0, sparksOf(s))
@@ -1754,11 +1822,11 @@ export function wander(s: Garden, from: number, rng: Rng, news: News[] = [], cha
     done.push(sp)
   }
   const hits = done.flatMap((sp) => sp.path.slice(1).map((at, k) => ({ at, k: 1, t: (sp.t0 + k + 1) / BEAM_SPEED })))
-  const { woke, delays } = reaching(s, hits, 'orchid')
+  const { woke, delays } = reaching(s, hits, 'orchid', times)
   news.push({ kind: 'power', family: 'orchid', from, woke, delays, paths: done.map((sp) => ({ path: sp.path, t0: sp.t0 })) })
 }
 
-/** Each family's power comes round in its time; the bells of a round ring one by one. */
+/** The flowers use their powers one at a time, on the garden's beat. */
 function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
   const w = s.weather
   if (!rank(s, 'pollen') && !w?.walk && w?.song === undefined) return
@@ -1767,15 +1835,20 @@ function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
     usePower(s, 'bell', rng, news)
   }
   for (const f of FAMILIES) if (!powerEvery(s, f.id)) s.powers[f.id] = 0
-  // The garden's beat: now and then one family's flowers all use their power together, the families in turn, and in
-  // between the garden is calm. Finer kinds make a family's moment stronger, never more often.
-  const turns = turnsOf(s)
-  if (!turns.length) s.beat = beatGap(s)
-  else if ((s.beat = (s.beat ?? beatGap(s)) - dt) <= 0) {
-    s.beat += beatGap(s)
-    s.beatOf = turns[(turns.indexOf(s.beatOf as FamilyId) + 1) % turns.length]
-    s.knocks = 0
-    usePower(s, s.beatOf, rng, news)
+  // Every few seconds one flower uses its power, and then one of another family, so each can be seen by itself. The more
+  // flowers there are, the harder each moment, never more often; only the lively garden quickens the beat.
+  s.beat = (s.beat ?? BEATS[0]) - dt
+  if (s.beat <= 0) {
+    const all = takeTurns(s)
+    const gap = beatGap(s, all.length)
+    s.beat = Math.max(0, s.beat + gap)
+    if (all.length) {
+      const at = nextFlower(s, all, rng)
+      s.plots[at]!.went = s.time
+      s.beatOf = famAt(s, at)
+      s.knocks = 0
+      setOff(s, at, rng, news, false, beatTimes(s, all.length))
+    } else s.beat = gap
   }
   if (s.glints?.length) {
     for (const g of s.glints) g.t -= dt
@@ -1799,6 +1872,8 @@ function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
     const woke: number[] = []
     const delays: number[] = []
     const echo = spreadOf(s, 'bell')
+    const loud = s.loud?.[c] ?? 1
+    delete s.loud?.[c]
     if (bells.length)
       for (let d = -echo; d <= echo; d++)
         for (let r = 0; r < SIDE; r++) {
@@ -1808,7 +1883,7 @@ function usePowers(s: Garden, dt: number, rng: Rng, news: News[]) {
           const t = far * SOUND_STEP + Math.abs(d) * SOUND_OUT
           woke.push(at)
           delays.push(t)
-          ;(s.glints ??= []).push({ at, t, times: bells.length * soft * strengthOf(s, 'bell'), bright: (soft / falloff('bell', 1)) ** 2 })
+          ;(s.glints ??= []).push({ at, t, times: bells.length * soft * loud * strengthOf(s, 'bell'), bright: (soft / falloff('bell', 1)) ** 2 })
         }
     bells.forEach((at, k) => news.push({ kind: 'power', family: 'bell', from: at, woke: k ? [] : woke, ...(k ? {} : { delays, chord: bells.map((b) => Math.floor(b / SIDE)) }) }))
   }
@@ -1867,10 +1942,47 @@ function keepHive(s: Garden, dt: number, rng: Rng, news: News[]) {
   fly(s, q, dt)
 }
 
+/** How far behind the queen the last of her swarm flies, in seconds; and how long she and they may take to be home from the snow. */
+const SWARM_TAIL = 0.5 + SWARM_LONG
+const ALL_HOME = 2.6
+/** Patches a second bees fly home from the snow; and the most seconds between the first and the last coming out at the melt. */
+const HOMEWARD = 3
+const COME_OUT = 1.6
+/** The snow sends every bee home into the hive, and at the melt they come out again, one after another. True while that is what she does. */
+export function winters(s: Garden, b: Roamer, dt: number, rng: Rng): boolean {
+  if (snowedIn(s)) {
+    if (b.home !== undefined) return true
+    const [dx, dy] = [DOOR.x - b.x, DOOR.y - b.y]
+    const far = Math.hypot(dx, dy)
+    const part = Math.min(1, (HOMEWARD * dt) / (far || 1e-6))
+    ;[b.x, b.y] = [b.x + dx * part, b.y + dy * part]
+    if (far > 0.02) b.way = Math.atan2(dy, dx)
+    if ('left' in b && Math.abs(dx) > 0.02) b.left = dx < 0
+    if (part === 1) b.home = 0.1 + rng() * COME_OUT
+    return true
+  }
+  if (b.home === undefined) return false
+  if ((b.home -= dt) > 0) return true
+  // Out she flies, whichever way she likes.
+  delete b.home
+  b.way = rng() * 2 * Math.PI
+  return false
+}
 /** A moment of the queen's flight: on round her infinity, and nothing more. */
 function fly(s: Garden, q: Queen, dt: number) {
   const f = q.flight!
-  f.t += dt
+  if (snowedIn(s)) {
+    // Her way leads through the hive twice each time round: there she goes in, and her swarm after her.
+    f.home ??= Math.max(0, (Math.floor(f.t / (LOOP / 2)) + 1) * (LOOP / 2))
+    f.haste ??= Math.max(1, (f.home - f.t + SWARM_TAIL) / ALL_HOME)
+    f.t = Math.min(f.home + SWARM_TAIL, f.t + dt * f.haste)
+  } else {
+    // At the melt she comes out again, and her swarm streams out of the hive behind her.
+    if (f.home !== undefined && f.t >= f.home) f.t = f.from = f.home
+    delete f.home
+    delete f.haste
+    f.t += dt
+  }
   const at = queenAt(f.t, widthOf(s))
   const [x, y] = [SIDE / 2 + at.x, SIDE / 2 + at.y]
   if (Math.abs(x - f.x) > 0.001) f.left = x < f.x
@@ -1897,6 +2009,7 @@ function flyPollinators(s: Garden, dt: number, rng: Rng, news: News[]) {
   const go = 0.8 * dt
   const inBloom = (at: number) => (s.plots[at]?.grown ?? 0) >= 1
   s.pollinators.forEach((b, k) => {
+    if (b.doing !== 'call' && winters(s, b, dt, rng)) return void ([b.at, b.sits] = [-1, 0])
     if (b.after) b.after = Math.max(0, b.after - dt)
     if (b.rest > 0) {
       b.rest -= dt
@@ -1984,6 +2097,7 @@ function flyScouts(s: Garden, dt: number, rng: Rng, news: News[]) {
       if (b.circled >= HUM_SECONDS) [b.doing, b.circled] = ['fly', 0]
       continue
     }
+    if (winters(s, b, dt, rng)) continue
     if (s.due === 'carpenter' && isIn(s, b)) ask(s, 'carpenter', k, news)
     else roam(s, b, dt, rng)
   }
@@ -2059,7 +2173,6 @@ const forBees = (p: Puff) => p.age >= 0.6 && p.kind !== 'shimmer' && p.kind !== 
 export const LIES = 3
 /** The gatherers: out to the nearest puff nobody else is after, the best kinds first, and home when the basket is full. */
 function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
-  const speed = HONEY_SPEED
   const basket = basketOf(rank(s, 'baskets'))
   const reach = honeyReach(s)
   const [lo, hi] = airEdges(s)
@@ -2074,6 +2187,7 @@ function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
   const fly = (b: Bee, x: number, y: number) => flyTo(b, x, y, speed * dt)
   // In the cold of the snow they fly home and stay in.
   const cold = snowedIn(s)
+  const speed = cold ? HOMEWARD : HONEY_SPEED
   for (const b of s.bees) {
     if (b.rest > 0) {
       // A bee in the hive in the snow stays in until it melts, never peeping out at the door.
@@ -2150,7 +2264,7 @@ function flyBees(s: Garden, dt: number, rng: Rng, news: News[]): number {
       }
       b.full = 0
       b.load = 0
-      b.rest = cold ? 0.3 : REST[rank(s, 'rest')]
+      b.rest = cold ? 0.1 + rng() * COME_OUT : REST[rank(s, 'rest')]
     }
   }
   if (gone.size) {

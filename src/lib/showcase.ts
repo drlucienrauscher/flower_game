@@ -66,9 +66,12 @@ function woven(ranks: Ranks): Garden {
  */
 const WEATHER: Record<string, Ranks> = {
   wind: { gusts: 1, eddies: 3 },
+  gale: { gusts: 1, eddies: 3 },
   sun: { sunbeam: 3, beams: 3 },
   rain: { rain: 3, lightning: 3 },
   snow: { snow: 3, snowflakes: 2, meltwater: 2 },
+  // Winter with everybody at home: every kind of bee, flying in as the snow comes and out as it melts.
+  winter: { colours: 4, snow: 3, snowflakes: 2, gatherers: 6, wings: 1, pollinators: 1, scouts: 1, 'orchid-bees': 1, 'mason-bees': 1, 'emerald-bees': 1, 'night-bees': 1, queen: 1 },
   // Not weather, but for the eye as well: pollen in every colour, poppies, dandelions, heather and sunflowers, with bees to set them off.
   pollen: { colours: 4, painted: 1, spark: 2, 'spark-chain': 1, bloom: 2, 'wide-bloom': 1, wave: 2, 'wide-wave': 2, comet: 2, 'long-comet': 2, gatherers: 4, wings: 2 },
 }
@@ -80,9 +83,9 @@ function weather(name: string): Garden {
   s.weather!.soon = true
   s.weather!.nextSky = 1
   // Snow and nothing else, coming and going, so it can be watched settling and melting.
-  if (name === 'snow') Object.assign(s.weather!, { only: 'snow' })
+  if (name === 'snow' || name === 'winter') Object.assign(s.weather!, { only: 'snow' })
   // Time between two winds for yellow pollen to gather, so the swirls have some to turn.
-  if (name === 'wind') {
+  if (name === 'wind' || name === 'gale') {
     Object.assign(s.weather!, { only: 'gusts', nextSky: 6 })
     for (const p of s.plots) if (p) p.since = Math.random() * PUFF_EVERY[0] * 3.3
   }

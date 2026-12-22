@@ -4,6 +4,7 @@
   // stalks and crumbs, then tufts, clover and wild flowers that sway a pixel in passing gusts of wind.
   import { onMount, untrack } from 'svelte'
   import { pixel } from './dot.svelte'
+  import { blows, leanAt } from './gale'
   import { game, ui } from './store.svelte'
   import { HIVE_DOWN, intro, stage } from './film.svelte'
   import { HIVE, SIDE, queenOf } from './garden'
@@ -20,6 +21,8 @@
   const FPS = 6
   /** And while the queen flies, and in the film. */
   const QUEEN_FPS = 12
+  /** And while a gust blows. */
+  const GUST_FPS = 24
   /** Seconds in which the whole page is looked over once for what has woken since, a band of it each frame. */
   const ROUND = 1
 
@@ -311,12 +314,20 @@
       if (!picture) return
       pixels.set(ground)
       const t = still ? 0 : breeze
+      const blown = blows()
       for (const row of rows) for (const deco of row) {
         // Gusts roll across the meadow left to right; between them, now and then a single stir.
         const lean = still ? 0 : Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6 ? 1 : Math.sin(t * 2.3 + deco.phase) > 0.92 ? -1 : 0
         const { at, tones, still: stands } = deco
         for (let k = 0; k < stands; k++) pixels[at[k]] = tones[k]
-        for (let k = stands; k < at.length; k++) pixels[at[k] + lean] = tones[k]
+        // A gust bends it over, its top the furthest.
+        const gust = blown ? leanAt(deco.x - ox, deco.y - oy) : 0
+        if (gust) {
+          for (let k = stands; k < at.length; k++) {
+            const [px, py] = [at[k] % W, Math.floor(at[k] / W)]
+            pixels[py * W + Math.max(0, Math.min(W - 1, px + Math.round(gust * Math.min(1, (deco.y - py) / 6))))] = tones[k]
+          }
+        } else for (let k = stands; k < at.length; k++) pixels[at[k] + lean] = tones[k]
       }
       ctx.putImageData(picture, 0, 0)
     }
@@ -331,7 +342,7 @@
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
       // Without the wind it still wakes, only in fewer frames.
-      const fps = intro.scene ? (W * H > 150000 ? FPS : QUEEN_FPS) : still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
+      const fps = blows() ? GUST_FPS : intro.scene ? (W * H > 150000 ? FPS : QUEEN_FPS) : still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
       if (now - last < 1000 / fps || ui.paused) return
       live(Math.min(1, (now - last) / 1000))
       if (!game.weather?.snow) breeze += Math.min(1, (now - last) / 1000)

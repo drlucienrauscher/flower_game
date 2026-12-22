@@ -10,7 +10,7 @@
   import { darkTimes, goldTimes, rank, silverTimes, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import {
-    BLOOM_SEEDS, BURST_BITS, COLOURS, COLOUR_TIMES, SPARK_JUMPS, GILD_FAR, GILD_PUFFS, WAVE_PUFFS, WAVE_WIDE,
+    BLOOM_SEEDS, BURST_BITS, COLOURS, COLOUR_TIMES, SCARLET_TIMES, SPARK_JUMPS, GILD_FAR, GILD_PUFFS, WAVE_PUFFS, WAVE_WIDE,
   } from './skills'
   import { FAMILIES, POWER_KIND, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { game, view } from './store.svelte'
@@ -29,16 +29,18 @@
   const worthOf = (id: PollenId): string | undefined =>
     id === 'yellow' ? '×1'
       : (COLOURS as readonly string[]).includes(id) ? `×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}`
-      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${silverTimes(game)}` : id === 'dark' ? `×${formatTimes(darkTimes(game))}` : undefined
+      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${silverTimes(game)}` : id === 'dark' ? `×${formatTimes(darkTimes(game))}`
+      : id === 'scarlet' ? `×${SCARLET_TIMES[Math.max(1, rank(game, 'spark-chain'))]}` : undefined
   /** What becomes of it, in a sentence or two, as the hive's upgrades stand. */
   const doesOf = (id: PollenId): string => {
-    const [jumps, wide, long] = [SPARK_JUMPS[rank(game, 'spark-chain')], rank(game, 'wide-wave'), rank(game, 'long-comet')]
+    const [wide, long] = [rank(game, 'wide-wave'), rank(game, 'long-comet')]
     switch (id) {
       case 'yellow': return 'The pollen every flower gives. All other pollen is measured against it.'
-      case 'spark': return `Caught, a poppy shoots up, and its petals leap to ${jumps} flowers, one after the other, shaking red pollen out of each. The first pays ×2, the next ×3, and so on, up to ×${jumps + 1}.`
+      case 'spark': return `Caught, a poppy shoots up, and its petals leap to ${SPARK_JUMPS} flowers, one after the other, shaking ${rank(game, 'spark-chain') ? 'scarlet' : 'red'} pollen out of each. The first pays ×2, the next ×3, and so on, up to ×${SPARK_JUMPS + 1}.`
       case 'bloom': return `Caught, a dandelion shoots up and bursts, and its ${BLOOM_SEEDS[rank(game, 'wide-bloom')]} seeds turn into silver pollen where they land.`
       case 'wave': return `Caught, a heather grows there and spreads across the garden in a cone ${WAVE_WIDE[wide]}° wide. Every flower it passes gives ${WAVE_PUFFS[wide] > 1 ? `${WAVE_PUFFS[wide]} puffs of ` : ''}violet pollen at once.`
       case 'comet': return `Caught, a sunflower opens, and every flower within ${GILD_FAR[long]} patches gives ${GILD_PUFFS[long]} puffs of golden pollen at once.`
+      case 'scarlet': return 'Only poppies bring it out: their petals shake it from the flowers they leap to, each puff worth once more than the last.'
       case 'swift': return 'Blown in from the meadow, it races over the garden three times as fast as other pollen.'
       case 'burst': return `Blown in from the meadow. Caught, it bursts into ${BURST_BITS[rank(game, 'big-bursts')]} bits, each worth as much as it was.`
       case 'golden': return 'The richest pollen of the day. Sunbeams turn other pollen into it, the carpenter bee shakes it loose, and sunflowers shake it out of the flowers round them.'

@@ -17,7 +17,7 @@ export const FAMILIES: Family[] = [
   { id: 'tulip', name: 'Tulips', like: 'Slanting light', likes: 'Now and then sends rays of light out along the four diagonals, waking the flowers they cross' },
   { id: 'rose', name: 'Roses', like: 'Petal wind', likes: 'Now and then its petals blow east, waking the 3 flowers they pass' },
   { id: 'lily', name: 'Lilies', like: 'Streams', likes: 'Now and then a stream runs to the nearest lily, waking the flowers on its way' },
-  { id: 'bell', name: 'Bells', like: 'Chimes', likes: 'A song rings one column of bells, the next one west each time: it plays one chord, set by its lowest bell, and wakes the column' },
+  { id: 'bell', name: 'Bells', like: 'Chimes', likes: 'Now and then it rings, and the bells of its column with it: one chord, set by the lowest, that wakes the flowers of the column' },
   { id: 'iris', name: 'Irises', like: 'Sunbeams', likes: 'Now and then sends rays of light up, down, left and right, waking the flowers they cross' },
   { id: 'orchid', name: 'Orchids', like: 'Wandering', likes: 'Now and then a spark wanders off it, a patch at a time, any way it likes, waking the flowers it passes' },
 ]

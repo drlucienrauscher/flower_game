@@ -4,7 +4,7 @@ import { puffGrid } from './paint'
 import type { PixelGrid } from './pixel'
 import type { Colour, Special } from './skills'
 
-export type PollenId = 'yellow' | Colour | Special | 'swift' | 'burst' | 'golden' | 'silver' | 'dark'
+export type PollenId = 'yellow' | Colour | Special | 'swift' | 'burst' | 'golden' | 'silver' | 'dark' | 'scarlet'
 
 export interface PollenKind {
   id: PollenId
@@ -28,6 +28,8 @@ export const POLLEN_KINDS: PollenKind[] = [
     lore: 'In high summer a flowering lime tree hums so loud with bees that you hear it before you see it, and they fly home dusted the pale green of its blossom.' },
   { id: 'spark', name: 'Poppy pollen', picture: () => ICONS.sparkPuff,
     lore: 'In old England the red poppy was the thunderflower: children were told that picking one would call down a storm.' },
+  { id: 'scarlet', name: 'Scarlet pollen', picture: () => ICONS.scarletPuff,
+    lore: 'Poppy seeds sleep in the dark earth for eighty years and more. Break the ground open, and they wake all at once and set whole fields ablaze.' },
   { id: 'bloom', name: 'Dandelion pollen', picture: () => ICONS.bloomPuff,
     lore: 'A dandelion seed hangs beneath a ring of whirling air, a way to fly no one had ever seen in nature before. On a warm wind it can sail for miles.' },
   { id: 'wave', name: 'Heather pollen', picture: () => ICONS.wavePuff,

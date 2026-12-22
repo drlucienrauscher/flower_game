@@ -153,12 +153,6 @@ export function load(text: string | null): Garden | null {
     s.fixes.push('lightning')
   }
   if (s.weather) delete (s.weather as unknown as Record<string, unknown>).rainbow
-  // Powers once came round five times as often: their flowers' waits are spread out afresh, or they would all go off
-  // together.
-  if (!s.fixes.includes('calm-powers')) {
-    for (const p of s.plots) delete p?.clock
-    s.fixes.push('calm-powers')
-  }
   // From when every kind of a family grew side by side: the family grows the finest kind of it found, everywhere.
   if (!Object.keys(old).some((k) => k.startsWith('kind-'))) {
     for (const f of FAMILIES) {
@@ -183,7 +177,6 @@ export function load(text: string | null): Garden | null {
     delete old['shared-bloom']
     for (const [from, to] of Object.entries(was)) if (s.paid?.[from] !== undefined) [s.paid[to], s.paid[from]] = [s.paid[from], undefined as unknown as number]
     if (s.paid) for (const id of Object.keys(was)) delete s.paid[id]
-    for (const p of s.plots) delete p?.clock
     s.fixes.push('buzz')
   }
   // Flower pollen no longer turns golden: golden pollen and the sun on buds are gone, and pure gold grows from the sunbeam.

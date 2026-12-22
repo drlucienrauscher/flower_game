@@ -9,6 +9,7 @@
   import Meadow from './lib/Meadow.svelte'
   import PauseMenu from './lib/PauseMenu.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
+  import WindButtons from './lib/WindButtons.svelte'
   import SpecialButtons from './lib/SpecialButtons.svelte'
   import GameButtons from './lib/GameButtons.svelte'
   import { installCursors } from './lib/cursors'
@@ -29,6 +30,8 @@
   const SPECIALS_SHOWN = /^specials\d?$/.test(SHOWN)
   /** And in the one that shows the bees' games. */
   const GAMES_SHOWN = /^games\d?$/.test(SHOWN)
+  /** And in the one that shows the wind. */
+  const WIND_SHOWN = /^gale\d?$/.test(SHOWN)
   // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
   installCursors(document.documentElement, 3)
 
@@ -136,6 +139,7 @@
   </section>
   <aside class:offstage={intro.scene}>
     {#if SPECIALS_SHOWN}<SpecialButtons />{/if}
+    {#if WIND_SHOWN}<WindButtons />{/if}
     {#if GAMES_SHOWN}<GameButtons />{/if}
     <FlowerPanel />
   </aside>
