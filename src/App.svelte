@@ -9,6 +9,7 @@
   import Meadow from './lib/Meadow.svelte'
   import PauseMenu from './lib/PauseMenu.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
+  import SpecialButtons from './lib/SpecialButtons.svelte'
   import { installCursors } from './lib/cursors'
   import { formatDuration, formatNumber } from './lib/format'
   import { HIVE, airWidth, canLearn, gate, openCells, queenOf, widthOf } from './lib/garden'
@@ -22,6 +23,8 @@
 
   onMount(startLoop)
   const name = logo()
+  /** Only in the garden that shows the special pollen: a button for each. */
+  const SPECIALS_SHOWN = /^specials\d?$/.test(new URLSearchParams(location.search).get('garden') ?? '')
   // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
   installCursors(document.documentElement, 3)
 
@@ -128,6 +131,7 @@
     <Field {...size} />
   </section>
   <aside class:offstage={intro.scene}>
+    {#if SPECIALS_SHOWN}<SpecialButtons />{/if}
     <FlowerPanel />
   </aside>
   {#if combOpen}<Honeycomb onclose={() => (combOpen = false)} />{/if}

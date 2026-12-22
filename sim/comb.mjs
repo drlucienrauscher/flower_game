@@ -11,28 +11,32 @@ const T = {
  wild: [['sweet-scent',3,['hive']],['reach',3,['hive','sweet-scent-1']],['brush',1,['reach-2']],['rich-meadow',4,['sweet-scent-1']],['linger',1,['rich-meadow-1']],
   ['burst-scent',1,['sweet-scent-1','linger-1','sweet-scent-2','rich-meadow-1']],['big-bursts',1,['burst-scent-1','swift-scent-1']],['swift-scent',1,['burst-scent-1','sweet-scent-2','linger-1']],['pure-gold',2,['sunbeam-1','sunbeam-2']],
   ['colours',5,['sweet-scent-1','reach-1','reach-2']],['painted',4,['colours-2','colours-1']],['painted-buds',3,['painted-1','colours-2']],
-  ['gusts',3,['sweet-scent-1','sweet-scent-2']],['quicksilver',2,['gusts-1']],['rain',3,['gusts-1']],['petrichor',1,['rain-1','rain-2']],['lightning',3,['rain-1','rain-2','petrichor-1']],['quake',3,['lightning-1','rain-3','lightning-2']],
-  ['sunbeam',3,['rain-1','rain-2']],['shimmer',3,['sunbeam-1']],['long-shimmer',2,['shimmer-1','shimmer-2']],['bright-shimmer',2,['shimmer-1','long-shimmer-1']],
+  ['gusts',3,['sweet-scent-1','sweet-scent-2']],['quicksilver',2,['gusts-1']],['rain',3,['gusts-1']],['petrichor',1,['rain-1','rain-2','lightning-2']],['lightning',3,['rain-1','rain-2','petrichor-1']],['eddies',3,['gusts-1','gusts-2']],
+  ['sunbeam',3,['rain-1','rain-2']],['snow',3,['sunbeam-1']],['snowflakes',2,['snow-1','snow-2']],['meltwater',2,['snow-1','snowflakes-1']],
   ['spark',2,['colours-1']],['spark-chain',2,['spark-1','spark-2']],['bloom',2,['spark-1']],['wide-bloom',2,['bloom-1','bloom-2']],['wild-garden',2,['bloom-1','spark-1','wide-bloom-1','bloom-2']],
   ['wave',2,['bloom-1']],['wide-wave',2,['wave-1']],['comet',2,['wave-1']],['long-comet',2,['comet-1','comet-2']]],
  bees: [['gatherers',6,['hive']],['baskets',5,['gatherers-1']],['wings',4,['baskets-1','gatherers-2','gatherers-3']],['rest',1,['wings-1']],['wide-sweep',1,['rest-1','wings-2']],['waggle',1,['gatherers-3','wings-1','gatherers-4']],
-  ['pollinators',4,['gatherers-1','gatherers-2','gatherers-3']],['long-visit',2,['pollinators-1','deep-drink-1','buzz-1']],['deep-drink',2,['pollinators-1','pollinators-2']],['buzz',1,['deep-drink-1','pollinators-1','pollinators-2']],['deep-buzz',2,['deep-drink-1','buzz-1','pollinators-2']],
-  ['scouts',3,['baskets-1','gatherers-1','baskets-2','wings-1']],['scout-trips',2,['scouts-1','scouts-2']],['scout-dance',2,['scouts-1','scout-trips-1']],['scout-gold',1,['scout-dance-1','scout-trips-1']],['scout-self',1,['scouts-1','scout-trips-1','scout-dance-1','scouts-2']],
-  ['orchid-bees',3,['pollinators-1']],['orchid-scent',3,['orchid-bees-1','orchid-bees-2']],['orchid-quick',2,['orchid-bees-1','orchid-scent-1','orchid-bees-2']],['orchid-self',1,['orchid-scent-1','orchid-quick-1','orchid-bees-2']],
-  ['emerald-bees',3,['scouts-1']],['emerald-lift',2,['emerald-bees-1','emerald-bees-2']],['emerald-gems',3,['emerald-bees-1','emerald-lift-1','emerald-bees-2']],['emerald-wide',2,['emerald-lift-1','emerald-gems-1','emerald-bees-2','emerald-gems-2']],
-  ['mason-bees',2,['emerald-bees-1']],['mason-load',2,['mason-bees-1','mason-bees-2']],['mason-quick',2,['mason-bees-1','mason-load-1']],['mason-self',1,['mason-load-1','mason-quick-1','mason-bees-2']],
-  ['night-bees',1,['orchid-bees-1']],['night-glow',3,['night-bees-1']],['night-honey',2,['night-bees-1','night-glow-1']],['night-calm',2,['night-bees-1','night-glow-1','night-honey-1']]],
+  ['pollinators',1,['gatherers-1','gatherers-2','gatherers-3']],['long-buzz',2,['pollinators-1']],['buzz-wake',1,['long-buzz-1','pollinators-1','buzz-1']],['long-visit',2,['pollinators-1','deep-drink-1','buzz-1']],['deep-drink',2,['pollinators-1','long-buzz-1']],['buzz',1,['deep-drink-1','pollinators-1','long-buzz-1']],['deep-buzz',2,['deep-drink-1','buzz-1','long-buzz-1']],
+  ['scouts',1,['baskets-1','gatherers-1','baskets-2','wings-1']],['long-chase',1,['scouts-1']],['chase-silver',1,['scouts-1','long-chase-1','scout-trips-1']],['scout-trips',2,['scouts-1','long-chase-1']],['scout-dance',2,['scouts-1','scout-trips-1']],['scout-gold',1,['scout-dance-1','scout-trips-1']],['scout-self',1,['scouts-1','scout-trips-1','scout-dance-1','long-chase-1']],
+  ['orchid-bees',1,['pollinators-1']],['rich-bouquet',2,['orchid-bees-1']],['orchid-scent',3,['orchid-bees-1','rich-bouquet-1']],['orchid-quick',2,['orchid-bees-1','orchid-scent-1','rich-bouquet-1']],['orchid-self',1,['orchid-scent-1','orchid-quick-1','rich-bouquet-1']],
+  ['emerald-bees',1,['scouts-1']],['emerald-target',1,['emerald-bees-1']],['emerald-charge',1,['emerald-bees-1','emerald-target-1']],['emerald-lift',2,['emerald-bees-1','emerald-target-1']],['emerald-gems',3,['emerald-bees-1','emerald-lift-1','emerald-target-1']],['emerald-wide',2,['emerald-lift-1','emerald-gems-1','emerald-target-1','emerald-gems-2']],
+  ['mason-bees',1,['orchid-bees-1']],['mason-sight',1,['mason-bees-1']],['mason-load',2,['mason-bees-1','mason-sight-1']],['mason-quick',2,['mason-bees-1','mason-load-1']],['mason-self',1,['mason-load-1','mason-quick-1','mason-sight-1']],
+  ['night-bees',1,['emerald-bees-1']],['night-glow',3,['night-bees-1']],['night-honey',2,['night-bees-1','night-glow-1']],['night-calm',2,['night-bees-1','night-glow-1','night-honey-1']]],
 }
 const R = 8
 // The way out of each path: flowers to the upper right, nature straight down, bees to the upper left (u, and v 120 degrees on).
 const D = [[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]
 const START = { flowers: 4, bees: 2, wild: 0 }
 const dist = (a,b) => Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]),Math.abs(a[0]+a[1]-b[0]-b[1]))
-const GREAT = { flowers: ['cross-tulip-1','cross-lily-1','cross-iris-1','cross-rose-1','cross-bell-1','cross-orchid-1'], wild: ['gusts-1','rain-1','sunbeam-1','shimmer-1','spark-1','bloom-1','wave-1','comet-1'], bees: ['pollinators-1','orchid-bees-1','night-bees-1','scouts-1','emerald-bees-1','mason-bees-1'] }
+const GREAT = { flowers: ['cross-tulip-1','cross-lily-1','cross-iris-1','cross-rose-1','cross-bell-1','cross-orchid-1'], wild: ['gusts-1','rain-1','sunbeam-1','snow-1','spark-1','bloom-1','wave-1','comet-1'], bees: ['pollinators-1','orchid-bees-1','night-bees-1','scouts-1','emerald-bees-1','mason-bees-1'] }
 function solve(name, seed) {
   let z = seed*7919+13; const rnd = () => (z = (z*16807)%2147483647)/2147483647
   const u = D[START[name]], v = D[(START[name]+2)%6]
-  const spots=[]; for (let i=1;i<=R;i++) for (let j=0;j<=R;j++) spots.push([i*u[0]+j*v[0], i*u[1]+j*v[1]])
+  const spots=[], IJ=[]; for (let i=1;i<=R;i++) for (let j=0;j<=R;j++) { spots.push([i*u[0]+j*v[0], i*u[1]+j*v[1]]); IJ.push([i,j]) }
+  // No golden cell on the outer edge, nor against another path; in the bees' path, flower bees lean to the flowers and pollen bees to the meadow.
+  const FLOWER_BEES=new Set(['pollinators-1','orchid-bees-1','mason-bees-1'])
+  const placed=(i)=>{ if(!great.has(i)) return 0; const [a,b]=IJ[pos[i]]; let p=(b===0||a===1||Math.max(a,b)===R)?6:0
+    if(name==='bees') p+=.6*Math.max(0,FLOWER_BEES.has(cells[i].id)?a-b:b-a); return p }
   const cells=[], at=new Map()
   for (const [id,n,from] of T[name]) for (let k=1;k<=n;k++){ at.set(`${id}-${k}`,cells.length); cells.push({id:`${id}-${k}`,skill:id,k,from:k>1?[`${id}-${k-1}`]:from}) }
   if (cells.length!==72) throw new Error(name+' '+cells.length)
@@ -44,7 +48,7 @@ function solve(name, seed) {
   const pos=cells.map((_,i)=>i); for(let i=N-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[pos[i],pos[j]]=[pos[j],pos[i]]}
   const DD=spots.map(a=>spots.map(b=>dist(a,b))), H=spots.map(a=>dist(a,[0,0]))
   const one=i=>{ let best=99; for(const p of par[i]) best=Math.min(best,p<0?H[pos[i]]:DD[pos[i]][pos[p]])
-    return (best-1)*(best-1)*.4+(best-1)*3.5 + .03*Math.max(0, depth[i]*.8-H[pos[i]]) + (great.has(i)? .05*Math.abs(H[pos[i]]-(depth[i]*1.1)):0) }
+    return (best-1)*(best-1)*.4+(best-1)*3.5 + .03*Math.max(0, depth[i]*.8-H[pos[i]]) + (great.has(i)? .05*Math.abs(H[pos[i]]-(depth[i]*1.1)):0) + placed(i) }
   const inv=Array(N); pos.forEach((p,i)=>inv[p]=i)
   const around=(i,j)=>{const s=new Set([i,j]);for(const k of kids[i])s.add(k);for(const k of kids[j])s.add(k);let t=0;for(const k of s)t+=one(k);return t}
   let t=4; const steps=+process.env.STEPS||6e6

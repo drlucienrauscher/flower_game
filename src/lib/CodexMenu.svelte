@@ -10,7 +10,7 @@
   import { goldTimes, rank, silverTimes, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import {
-    BLOOM_FAR, BLOOM_INTO, BURST_BITS, COLOURS, COLOUR_TIMES, COMET_FLIES, COMET_MANY, SHIMMER_SECONDS, SHIMMER_TIMES, SPARK_JUMPS, WAVE_LIFTS, WAVE_WIDE,
+    BLOOM_SEEDS, BURST_BITS, COLOURS, COLOUR_TIMES, SPARK_JUMPS, GILD_FAR, GILD_PUFFS, WAVE_PUFFS, WAVE_WIDE,
   } from './skills'
   import { FAMILIES, POWER_KIND, SPECIES, family, familyOf, species, speciesIn, type FamilyId, type SpeciesId } from './species'
   import { game, view } from './store.svelte'
@@ -35,15 +35,14 @@
     const [jumps, wide, long] = [SPARK_JUMPS[rank(game, 'spark-chain')], rank(game, 'wide-wave'), rank(game, 'long-comet')]
     switch (id) {
       case 'yellow': return 'The pollen every flower gives. All other pollen is measured against it.'
-      case 'spark': return `Caught, lightning leaps from it to up to ${jumps} puffs nearby and brings them all home. The first pays ×2, the next ×3, and so on, up to ×${jumps + 1}.`
-      case 'bloom': return `Caught, a dandelion shoots up and is blown apart, and every puff within ${BLOOM_FAR[rank(game, 'wide-bloom')]} patches splits into ${BLOOM_INTO} of the same kind.`
-      case 'wave': return `Caught, spring spreads from it across the garden in a cone ${WAVE_WIDE[wide]}° wide. All pollen it passes turns ${WAVE_LIFTS[wide] > 1 ? 'two colours on' : 'into the next colour'}, blue into gold.`
-      case 'comet': return `Caught, ${COMET_MANY[long] > 1 ? 'two butterflies flutter' : 'a butterfly flutters'} wildly over the garden for ${COMET_FLIES[long]}s. All pollen passed turns into the next colour, blue into gold.`
+      case 'spark': return `Caught, a poppy shoots up, and its petals leap to ${jumps} flowers, one after the other, shaking red pollen out of each. The first pays ×2, the next ×3, and so on, up to ×${jumps + 1}.`
+      case 'bloom': return `Caught, a dandelion shoots up and bursts, and its ${BLOOM_SEEDS[rank(game, 'wide-bloom')]} seeds turn into silver pollen where they land.`
+      case 'wave': return `Caught, a heather grows there and spreads across the garden in a cone ${WAVE_WIDE[wide]}° wide. Every flower it passes gives ${WAVE_PUFFS[wide] > 1 ? `${WAVE_PUFFS[wide]} puffs of ` : ''}violet pollen at once.`
+      case 'comet': return `Caught, a sunflower opens, and every flower within ${GILD_FAR[long]} patches gives ${GILD_PUFFS[long]} puffs of golden pollen at once.`
       case 'swift': return 'Blown in from the meadow, it races over the garden three times as fast as other pollen.'
       case 'burst': return `Blown in from the meadow. Caught, it bursts into ${BURST_BITS[rank(game, 'big-bursts')]} bits, each worth as much as it was.`
-      case 'shimmer': return `Only the hand can catch it. Then the whole garden shimmers for ${SHIMMER_SECONDS[rank(game, 'long-shimmer')]}s: flowers puff twice as fast, and all pollen is worth ×${SHIMMER_TIMES[rank(game, 'bright-shimmer')]}, and up to twice that the more the hand catches.`
-      case 'golden': return 'The richest pollen of all. Flowers give it now and then, and sunbeams, spring and butterflies can turn other pollen into it.'
-      case 'silver': return 'Comes in gusts of wind, or where a silver whirlwind passes. Catch one, and every silver puff comes with it.'
+      case 'golden': return 'The richest pollen of all. Sunbeams turn other pollen into it, the carpenter bee shakes it loose, and sunflowers shake it out of the flowers round them.'
+      case 'silver': return 'Comes in on the wind, whose swirls turn other pollen silver, bursts from the snow crystals in the stillness of the snow, and grows where the seeds of a dandelion land.'
       default: return `Flowers give it in place of yellow pollen, and each puff pays ×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}.`
     }
   }

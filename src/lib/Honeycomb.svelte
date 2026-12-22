@@ -1,9 +1,15 @@
 <script lang="ts" module>
+  /** The upgrades can be looked at in two ways: as the honeycomb, or as a tree that grows down from the hive. */
+  type Shape = 'comb' | 'tree'
+  const SHAPE_KEY = 'humblebee-upgrade-view'
+  const kept = () => {
+    try { return localStorage.getItem(SHAPE_KEY) === 'tree' ? 'tree' : 'comb' } catch { return 'comb' }
+  }
   /**
-   * Where the comb is looked at: the comb point in the middle of the view (null = the hive) and the
+   * Where each is looked at: the point in the middle of the view (null = at the hive) and the
    * zoom. Kept while the menu is closed, so it opens where you left it.
    */
-  const view = $state<{ at: [number, number] | null; zoom: number }>({ at: null, zoom: 1 })
+  const views = $state<{ shape: Shape } & Record<Shape, { at: [number, number] | null; zoom: number }>>({ shape: kept(), comb: { at: null, zoom: 1 }, tree: { at: null, zoom: 0.5 } })
 </script>
 
 <script lang="ts">
@@ -11,6 +17,7 @@
   // nature and bees. A cell is one rank of a skill, bought once with pollen, and can be bought once the cell it grows from is:
   // a bridge of wax joins them. The cells learned and those within reach show, and, dim, the next great upgrade of every
   // branch; the rest is blank wax, still a surprise. Pointing at a cell shows what it does.
+  // The tree shows the same cells spread out by branch and tier (tree.ts), all of them, those out of reach dim.
   import PixelSprite from './PixelSprite.svelte'
   import { drawFlower, growthStage } from './flowerSprite'
   import type { PixelGrid } from './pixel'
@@ -20,8 +27,17 @@
   import { canLearn, missingFor, paidFor } from './garden'
   import { CELLS, cell, cellEffect, cellFlower, cellWorth, greatClimb, inSight, isLearned, priceOf, skill, type Cell } from './skills'
   import { learnCell, view as look } from './store.svelte'
+  import { TIERS, layTree, tierRow } from './tree'
 
   let { onclose }: { onclose: () => void } = $props()
+
+  const tree = $derived(views.shape === 'tree')
+  const view = $derived(views[views.shape])
+  function show(shape: Shape) {
+    views.shape = shape
+    hovered = null
+    try { localStorage.setItem(SHAPE_KEY, shape) } catch { /* It is only forgotten. */ }
+  }
 
   /** How each cell stands: learned, ready to buy, saving for it, or hidden; and how far the pollen has got. */
   const states = $derived(
@@ -66,10 +82,34 @@
   const maxX = Math.max(...spots.map((p) => p[0])) + MARGIN
   const minY = Math.min(...spots.map((p) => p[1])) - MARGIN
   const maxY = Math.max(...spots.map((p) => p[1])) + MARGIN
-  const naturalW = Math.round(maxX - minX)
-  const naturalH = Math.round(maxY - minY)
+  const combW = Math.round(maxX - minX)
+  const combH = Math.round(maxY - minY)
   const place = ([x, y]: [number, number]): [number, number] => [x - minX, y - minY]
-  const spot = (c: Cell) => place(hexAt(...c.at))
+  const combSpot = (c: Cell) => place(hexAt(...c.at))
+
+  // The tree: columns and rows, with room between them for the ways from cell to cell.
+  const COLUMN = 72
+  const LEVEL = 92
+  const EDGE = 72
+  const TREE = layTree()
+  const treeAt = (column: number, row: number): [number, number] => [EDGE + 4 * Math.round((column * COLUMN) / 4), EDGE + row * LEVEL]
+  const treeSpot = (c: Cell) => treeAt(...TREE.places.get(c.id)!)
+  const [treeW, treeH] = treeAt(TREE.columns, TREE.rows).map((x) => x + EDGE)
+  const treeHive = treeAt(TREE.hive, 0)
+  /** The way to each cell: down from the one it grows from, across between the two rows, and down to it. */
+  const WAYS = CELLS.flatMap((c, k) => {
+    if (c.skill === 'queen') return []
+    const [[x, y], [fx, fy]] = [treeSpot(c), c.from === 'hive' ? treeHive : treeSpot(cell(c.from)!)]
+    const turn = fy + LEVEL / 2
+    const parts: [number, number, number, number][] = x === fx ? [[x, fy, 0, y - fy]] : [[fx, fy, 0, turn - fy], [Math.min(x, fx), turn, Math.abs(x - fx), 0], [x, turn, 0, y - turn]]
+    return [{ to: k, section: skill(c.skill).section, parts }]
+  })
+  /** The ways bought are drawn last, over the rest. */
+  const wayOrder = $derived([...WAYS].sort((a, b) => +(states[a.to] === 'learned') - +(states[b.to] === 'learned')))
+
+  const spot = $derived(tree ? treeSpot : combSpot)
+  const naturalW = $derived(tree ? treeW : combW)
+  const naturalH = $derived(tree ? treeH : combH)
 
   /**
    * A pointy-topped pixel hexagon w across and h tall: its outline stepped row by row (each row PX
@@ -89,14 +129,14 @@
   const toPoints = (pts: [number, number][], dx = 0, dy = 0) => pts.map(([x, y]) => `${x + dx},${y + dy}`).join(' ')
   const toClip = (pts: [number, number][]) => `polygon(${pts.map(([x, y]) => `${x}px ${y}px`).join(', ')})`
   const hexPoints = ([cx, cy]: [number, number]) => toPoints(pixelHex(CELL_W, CELL_H), cx - CELL_W / 2, cy - CELL_H / 2)
-  const origin = place([0, 0])
+  const combHive = place([0, 0])
   /** Where an icon sits in its cell: in the middle, on the same grid of art pixels as the cell's rim. */
   const iconSpot = (g: PixelGrid) => `left: ${PX * Math.floor((CELL_W / PX - g[0].length) / 2)}px; top: ${PX * Math.floor((CELL_H / PX - g.length) / 2)}px`
   /** The bridge from each cell to the one it grows from, across the wall between them: to, from, its middle, and which way it runs. */
   const INDEX = new Map(CELLS.map((c, k) => [c.id, k]))
   const LINKS = CELLS.flatMap((c, k) => {
     if (c.skill === 'queen') return []
-    const [a, b] = [spot(c), c.from === 'hive' ? origin : spot(cell(c.from)!)]
+    const [a, b] = [combSpot(c), c.from === 'hive' ? combHive : combSpot(cell(c.from)!)]
     return [{ to: k, from: c.from, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], way: a[1] === b[1] ? 'flat' : (a[0] - b[0]) * (a[1] - b[1]) > 0 ? 'down' : 'up' }]
   })
   /** How a bridge stands: there once both its ends show; gold once its cell is learned. */
@@ -115,8 +155,7 @@
   // Panning and zooming. The view shows the comb point view.at in its middle, view.zoom times its size.
   const MOST_ZOOM = 2
   /** Out far enough to see all of it. */
-  const leastZoom = $derived(Math.max(0.2, Math.min(1, viewW / naturalW, viewH / naturalH)))
-  const centre = $derived(view.at ?? origin)
+  const leastZoom = $derived(Math.max(tree ? 0.1 : 0.2, Math.min(1, viewW / naturalW, viewH / naturalH)))
   /**
    * The zooms the comb steps through: each keeps an art pixel a whole number of screen pixels, so the comb stays
    * crisp, and the one far out enough to see all of it.
@@ -124,6 +163,9 @@
   const lowest = $derived(leastZoom >= 1 / PX ? Math.floor(leastZoom * PX) / PX : leastZoom)
   const levels = $derived([lowest, ...[0.5, 1, 1.5, 2].filter((z) => z > lowest)])
   const zoom = $derived(Math.min(MOST_ZOOM, Math.max(lowest, view.zoom)))
+  /** At the hive: the comb round it, or the tree hanging down from it. */
+  const home = $derived<[number, number]>(tree ? [treeHive[0], viewH / 2 / zoom] : combHive)
+  const centre = $derived(view.at ?? home)
   /** Keep the middle of the view over the comb. */
   const clampAt = ([x, y]: [number, number]): [number, number] => [Math.min(naturalW, Math.max(0, x)), Math.min(naturalH, Math.max(0, y))]
   const shift = $derived([Math.round(viewW / 2 - centre[0] * zoom), Math.round(viewH / 2 - centre[1] * zoom)])
@@ -142,10 +184,10 @@
   }
   function seeAll() {
     view.zoom = lowest
-    view.at = null
+    view.at = tree ? [treeW / 2, viewH / 2 / lowest] : null
   }
   function seeHive() {
-    view.zoom = 1
+    view.zoom = tree ? 0.5 : 1
     view.at = null
   }
 
@@ -242,10 +284,14 @@
     <h2><PixelSprite grid={HONEYCOMB} scale={1} />The hive's honeycomb</h2>
     <span class="pollen" title="Your pollen"><PixelSprite grid={ICONS.puff} scale={2} /><b>{pollen}</b></span>
     <span class="zoom">
+      <button class="small" class:on={!tree} aria-pressed={!tree} onclick={() => show('comb')}>Honeycomb</button>
+      <button class="small" class:on={tree} aria-pressed={tree} onclick={() => show('tree')}>Tree</button>
+    </span>
+    <span class="zoom">
       <button class="small" onclick={() => zoomStep(-1)} aria-label="Zoom out" title="Zoom out">−</button>
       <button class="small" onclick={() => zoomStep(1)} aria-label="Zoom in" title="Zoom in">+</button>
-      <button class="small" onclick={seeAll} title="See the whole comb">All</button>
-      <button class="small" onclick={seeHive} title="Back to the hive, at full size">Hive</button>
+      <button class="small" onclick={seeAll} title="See all of it">All</button>
+      <button class="small" onclick={seeHive} title="Back to the hive">Hive</button>
     </span>
     <button class="small" onclick={onclose} title="Back to the garden (H)">Close</button>
   </div>
@@ -254,6 +300,7 @@
   <div
     class="tree"
     class:grabbing
+    class:spread={tree}
     bind:this={viewport}
     bind:clientWidth={viewW}
     bind:clientHeight={viewH}
@@ -267,10 +314,20 @@
   >
    <div class="board" style="width: {naturalW}px; height: {naturalH}px; transform: {boardMove}">
     <svg class="comb" width={naturalW} height={naturalH} aria-hidden="true">
-      <!-- The whole comb in blank wax, each path in its own colour. -->
-      {#each CELLS as c (c.id)}<polygon class="wax {skill(c.skill).section}" points={hexPoints(spot(c))} />{/each}
+      {#if tree}
+        <!-- A band behind every tier of great upgrades, then the ways, each dark with its colour inside. -->
+        {#each TIERS as _, k (k)}<rect class="tier" x="0" y={treeAt(0, tierRow(k))[1] - 40} width={treeW} height="80" />{/each}
+        {#each WAYS as w (w.to)}{#each w.parts as [x, y, wide, high], n (n)}<rect class="way" x={x - 4} y={y - 4} width={wide + 8} height={high + 8} />{/each}{/each}
+        {#each wayOrder as w (w.to)}{#each w.parts as [x, y, wide, high], n (n)}<rect class="way {w.section}" class:learned={states[w.to] === 'learned'} x={x - 2} y={y - 2} width={wide + 4} height={high + 4} />{/each}{/each}
+      {:else}
+        <!-- The whole comb in blank wax, each path in its own colour. -->
+        {#each CELLS as c (c.id)}<polygon class="wax {skill(c.skill).section}" points={hexPoints(combSpot(c))} />{/each}
+      {/if}
     </svg>
-    {#each CELLS as c, k (c.id)}{#if states[k] !== 'hidden'}
+    {#if tree}
+      <span class="root" style="left: {treeHive[0] - (ICONS.hive[0].length * 4) / 2}px; top: {treeHive[1] - (ICONS.hive.length * 4) / 2}px"><PixelSprite grid={ICONS.hive} scale={4} /></span>
+    {/if}
+    {#each CELLS as c, k (c.id)}{#if tree || states[k] !== 'hidden'}
       {@const [x, y] = spot(c)}
       {@const icon = c.skill === 'queen' && states[k] !== 'learned' ? ICONS.hive : iconOf(c)}
       {@const [how, saved] = states[k].split(' ')}
@@ -291,12 +348,12 @@
         </span>
       </button>
     {/if}{/each}
-    <svg class="comb bridges" width={naturalW} height={naturalH} aria-hidden="true">
+    {#if !tree}<svg class="comb bridges" width={naturalW} height={naturalH} aria-hidden="true">
       {#each LINKS as l, k (k)}
         {@const how = linkState(l, states)}
         {#if how !== 'hidden'}<g class={how} transform="translate({l.at[0]} {l.at[1]}) scale({PX})">{#each BRIDGES[l.way] as [x, y, w, h, dark], n (n)}<rect {x} {y} width={w} height={h} class:dark />{/each}</g>{/if}
       {/each}
-    </svg>
+    </svg>{/if}
     {#if hovered}
       {@const c = cell(hovered)!}
       {@const how = states[CELLS.indexOf(c)]}
@@ -353,6 +410,40 @@
   .zoom {
     display: inline-flex;
     gap: var(--p);
+  }
+  .zoom .on {
+    background: #ffd84a;
+  }
+  /* The tree: a band of pale gold for every tier, and the ways between the cells. */
+  .tier {
+    fill: #ffd84a40;
+  }
+  .way {
+    fill: #6b4a22;
+  }
+  .way.flowers {
+    fill: #eec3bd;
+  }
+  .way.wild {
+    fill: #c3d9a4;
+  }
+  .way.bees {
+    fill: #ecd592;
+  }
+  .way.flowers.learned {
+    fill: #f0566e;
+  }
+  .way.wild.learned {
+    fill: #62b02c;
+  }
+  .way.bees.learned {
+    fill: #f5ac12;
+  }
+  .root {
+    position: absolute;
+    z-index: 2;
+    line-height: 0;
+    pointer-events: none;
   }
   /* The view onto the comb: fills the menu; drag it to look around. */
   .tree {
@@ -517,17 +608,34 @@
   .cell.great.ready .hex::after {
     background: #fff0a0;
   }
+  /* Bought, a great upgrade keeps standing out in a finished comb: a dark edge, a bright ring of gold round a middle filled
+     with its path's colour, like every cell bought, and a soft glow. Never pale, so it is never taken for one still to buy. */
   .cell.great.learned .hex::after {
     background: var(--honey);
   }
+  .cell.great.learned .hex {
+    background: #4a2a06;
+  }
+  .cell.great.learned .hex::before {
+    background: #ffe85a;
+  }
+  .cell.great.learned {
+    filter: drop-shadow(0 0 5px #ffd84acc);
+  }
   /* The next great upgrade of a branch, and the queen, still out of reach: dim. */
+  .cell.hidden .icon,
+  .tree.spread .cell.goal .icon {
+    opacity: 0.8;
+  }
   .cell.goal .icon {
     opacity: 0.4;
   }
-  .cell.goal.great .hex {
+  .cell.goal.great .hex,
+  .cell.hidden.great .hex {
     background: #b08a4a;
   }
-  .cell.goal.great .hex::before {
+  .cell.goal.great .hex::before,
+  .cell.hidden.great .hex::before {
     background: #e6cf90;
   }
   .cell.queen {

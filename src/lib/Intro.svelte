@@ -6,7 +6,7 @@
   import { SIDE, type Puff } from './garden'
   import { DIES, DRIED, ENDS, GARDEN, HIVE_DOWN, KINDS, LINES, QUEEN, intro, stage } from './film.svelte'
   import { logo } from './logo'
-  import { beePaint, faded, flowerPaint, footOf, gathererPaint, hivePaint, iconPaint, petalsOf, puffPaint, wiltPaint, WILTS } from './paint'
+  import { beePaint, castHive, castShadow, SHADOW_DARK, faded, flowerPaint, footOf, gathererPaint, hivePaint, iconPaint, petalsOf, puffPaint, wiltPaint, WILTS } from './paint'
   import { chime } from './sound.svelte'
   import { game } from './store.svelte'
   import { ease, hash, land } from './wake'
@@ -103,6 +103,7 @@
 
   // --- Drawing ---
 
+  const shade = document.createElement('canvas')
   const POLLEN = puffPaint({ kind: 'flower' } as Puff)
 
   function draw(dt: number) {
@@ -144,6 +145,20 @@
       if (q.behind === behind) stamp(iconPaint('queen'), q.x, q.y + Math.sin(time * 6), q.left)
     }
 
+    // The shadows of the hive and the flowers that still stand, all in one tone.
+    if (shade.width !== w || shade.height !== h) [shade.width, shade.height] = [w, h]
+    const dark = shade.getContext('2d')!
+    dark.clearRect(0, 0, w, h)
+    castHive(dark, Math.round(ox - iconPaint('hive').width / 2), Math.round(oy - 1 - iconPaint('hive').height / 2))
+    for (const f of flowers) {
+      const wilt = ease(time - f.dies, 0, f.takes)
+      if (ease(time - f.dies, f.takes + f.gone, f.takes + f.gone + 1.8) > 0.5) continue
+      const img = wilt ? wiltPaint(f.species, Math.round(wilt * WILTS)) : flowerPaint(f.species, 1)
+      castShadow(dark, img, Math.round(ox + f.x - img.width / 2), Math.round(oy + f.y - 1 - img.height / 2))
+    }
+    ctx.globalAlpha = SHADOW_DARK
+    ctx.drawImage(shade, 0, 0)
+    ctx.globalAlpha = 1
     for (let at = 0, n = 0; at < SIDE * SIDE; at++) {
       if (at === (SIDE * SIDE - 1) / 2) {
         swarm(true)

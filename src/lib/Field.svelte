@@ -4,20 +4,22 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, cometBurns, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, HUM_SECONDS, HUM_SPEED, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, sweep, brushes, handReach, buzz,
+    LEAP, RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, snowedIn, SILVER_HANGS, beamsOf, eddyAt, eddyGone, eddyWay, EDDY_TRAIL, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, HUM_SECONDS, HUM_SPEED, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, sweep, brushes, handReach, buzz,
   } from './garden'
-  import { answer, callerOf, catchNight } from './callers'
-  import { DITHER, PUFF_HUES, beePaint, budPaint, driftPaint, faded, flowerPaint, footOf, grassPaint, hivePaint, seasoned, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
+  import { answer, callerOf, catchNight, dragTo, headOf, letGo } from './callers'
+  import { growthStage } from './flowerSprite'
+  import { sprout, sproutOver, type Sprout } from './sprouts'
+  import { sunflower } from './sunflower'
+  import { DITHER, PUFF_HUES, beePaint, budPaint, castHive, castShadow, SHADOW_DARK, faded, flowerPaint, dyedPaint, footOf, grassPaint, hivePaint, gathererPaint, iconPaint, puffPaint, whitened } from './paint'
   import { chime, chord, leapNote, nightNote } from './sound.svelte'
   import { familyOf } from './species'
-  import type { News, Plant, Weather } from './garden'
+  import type { News, Plant, Seed, Shed, Weather } from './garden'
   import type { FamilyId, SpeciesId } from './species'
   import { game, news, refresh, ui, view } from './store.svelte'
-  import { BUZZ_WINDOW, CHASE_FULL, KIN_HUSH, RING_OUT, LINGER, RAIN_SECONDS, SHIMMER_TIMES, SUN_WIDE, falloff, type BeeId } from './skills'
+  import { BUZZ_WINDOWS, CHASE_FULL, DRAG_SECONDS, KIN_HUSH, MELT_SECONDS, SNOW_COVERS, RING_OUT, LINGER, RAIN_SECONDS, SHIMMER_TIMES, SUN_WIDE, falloff, type BeeId } from './skills'
   import { dotFor, pixel } from './dot.svelte'
-  import { CLOCK_SHOWS, butterfly, clock, glitter, shed, type Scale } from './flutter'
-  import { LOOP, SWARM, SWARM_LONG, queenAt } from './skills'
-  import { seasonAt, turnSeasons, type Season } from './seasons'
+  import { CLOCK_SHOWS, clock, glitter, type Scale } from './flutter'
+  import { SWARM, SWARM_LONG, queenAt } from './skills'
   import { intro } from './film.svelte'
   import { bladesAt, ease, land, type Blade } from './wake'
   import { crest, meadow, over, passed, type Spring } from './spring'
@@ -70,8 +72,6 @@
   /** How long each power shows, in seconds. */
   /** The colour of each bell's notes, and a colour made lighter by a share. */
   const BELL_NOTES: Partial<Record<SpeciesId, string>> = { snowdrop: '#d0e6ff', bluebell: '#8ab8ff', foxglove: '#ff8ad4', 'crown-imperial': '#ffb03a' }
-  /** What flies off a flower as its season turns. */
-  const TURNS = [['#ff9ac8', '#ffe0ec'], ['#ffe680', '#fff4b0'], ['#e8882c', '#c8402a'], ['#ffffff', '#c8e4f8']]
   const mixed = (hex: string, share: number) =>
     `rgb(${[1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) * (1 - share) + 255 * share)).join(',')})`
   const POWER_SHOWS: Record<FamilyId, number> = { daisy: 0.9, tulip: 1.2, rose: 1.3, lily: 1.1, bell: 1.7, iris: 1.4, orchid: 1.2 }
@@ -98,7 +98,7 @@
   /** The shimmer's colours, those of the northern lights. */
   const HUES = ['#7affb8', '#5af0e0', '#5ac0ff', '#9a90ff', '#d88aff', '#ff9ad0']
   /** Sparks going off: the puffs each leaps along, the seconds since, and what it caught. */
-  let sparks: { path: { x: number; y: number }[]; t: number; pollen: number; seed: number; word?: (typeof words)[number] }[] = []
+  let sparks: { path: { x: number; y: number }[]; t: number; seed: number; word?: (typeof words)[number] }[] = []
   /** The light on the bee that calls: how far it has come up, how dark it is round it, and where and whose it was last. */
   const lamp = { on: 0, dark: 0, x: 0, y: 0, orchid: false }
   /** A carpenter bee's hum running out: a small ring for a click, and the great one over the whole garden at the end. */
@@ -109,11 +109,15 @@
   let picks: { at: number; t: number; gold?: boolean }[] = []
   const GOLD = { light: '#ffd84a', pale: '#fffbe0' }
   const VIOLET = { light: '#e88af4', pale: '#ffe8ff' }
-  /** Seconds lightning takes from one puff to the next. */
-  const LEAP = 0.07
-  /** Dandelion clocks blown apart, each with the seconds since. */
-  let blossoms: { x: number; y: number; far: number; t: number }[] = []
-  /** Spring sweeping over the garden, and the wildflowers it leaves standing for a moment. */
+  /** Flowers special pollen has just shaken, the colour they flash in, and when; and for how many seconds. */
+  const flashes = new Map<number, { what: Shed; t: number }>()
+  const FLASH = 0.45
+  const SHED_COLOR: Record<Shed, string> = { golden: '#ffd84a', red: '#ff5a3c', violet: '#c878ff' }
+  /** Dandelions shooting up and bursting, each with the seconds since, and where its seeds land, in art pixels from it. */
+  let blossoms: { x: number; y: number; seeds: Seed[]; t: number }[] = []
+  /** Poppies and heather shooting up where their pollen was caught. */
+  let sprouts: Sprout[] = []
+  /** Heather sweeping over the garden, and the sprigs it leaves standing for a moment. */
   let springs: Spring[] = []
   /** The scales off the butterflies' wings. */
   let scales: Scale[] = []
@@ -147,6 +151,15 @@
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
     const over = isOpen(game, at) ? at : -1
     if (ui.hover !== over && !intro.scene) ui.hover = over
+    // An emerald bee held follows the pointer.
+    if (game.drag && !ui.paused) dragTo(game, spot().x, spot().y)
+  }
+  /** Let go of, an emerald bee lands where she is. */
+  function up(e: PointerEvent) {
+    if (!game.drag) return
+    point(e)
+    letGo(game, spot().x, spot().y, news)
+    refresh()
   }
   const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
@@ -165,7 +178,7 @@
       for (const p of caught) scatter(px(p.x), px(p.y), p.shines ? HUES[p.id % HUES.length] : p.kind === 'golden' ? '#ffc21a' : p.kind === 'silver' ? '#e8f0ff' : PUFF_HUES[p.hue ?? 0][1], p.kind === 'golden' || p.kind === 'silver' ? 14 : 5)
       // A hand that catches by itself never stops: one number for all of it, now and then.
       if (byItself) swept = { pollen: swept.pollen + pollen, gold: swept.gold || gold }
-      else caughtWord(pollen, gold)
+      else if (pollen > 0) caughtWord(pollen, gold)
       chime(gold ? 'gold' : caught.some((p) => p.kind === 'silver') ? 'gold' : 'catch')
       refresh()
     }
@@ -200,7 +213,8 @@
       ui.selected = HIVE
       return refresh()
     }
-    const opened = at >= 0 && openBud(game, at, news)
+    // Under the snow the buds sleep: a click there is for the crystals alone.
+    const opened = at >= 0 && !snowedIn(game) && openBud(game, at, news)
     if (opened) {
       if (game.unseen.length) ui.leaping = true
       refresh()
@@ -328,20 +342,25 @@
       ctx.fillRect(cx - 1, cy, 3, 1)
       ctx.fillRect(cx, cy - 1, 1, 3)
     }
-    /** What special pollen sets off, above the garden: spring's petals, butterflies, dandelions and leaping lightning. */
+    /** What special pollen sets off, above the garden: heather's spread, sunflowers, dandelions and leaping poppy petals. */
     function setLoose(t: number, dt: number, put: (x: number, y: number, w: number, h: number) => void, sx: (u: number) => number, sy: (u: number) => number) {
       if (!still) for (const w of springs) crest(weatherPen, w, WAVE_SPEED, (x, y) => [sx(px(x)), sy(px(y))], put)
-      // Butterflies, out of butterfly pollen, and the glitter off their wings.
-      for (const c of game.comets ?? []) if (c.left > 0) shed(scales, c.x, c.y, c.id % 2, dt)
       scales = glitter(weatherPen, scales, dt, (x, y) => [sx(px(x)), sy(px(y))], put)
-      for (const c of game.comets ?? []) butterfly(weatherPen, sx(px(c.x)), sy(px(c.y)), c.id % 2, t + c.id, cometBurns(c), put)
-      // Fertile pollen: a dandelion clock blown apart, its seeds sailing out as far as it reaches.
+      // Sunflower pollen: a sunflower opens where it was caught, and its gold runs out over the ground.
+      for (const sun of game.sunflowers ?? []) sunflower(weatherPen, sun, sx(px(sun.x)), sy(px(sun.y)), PATCH_ART, put)
+      // Poppy and heather pollen: the flower grows first.
+      for (const s of sprouts) {
+        s.t += dt
+        sprout(weatherPen, s, sx(px(s.x)), sy(px(s.y)), put)
+      }
+      sprouts = sprouts.filter((s) => !sproutOver(s))
+      // Dandelion pollen: a dandelion bursts, and its seeds sail to where they turn silver.
       for (const b of blossoms) {
         b.t += dt
-        clock(weatherPen, sx(px(b.x)), sy(px(b.y)), b.t, b.far * PATCH_ART, b.x * 31 + b.y * 17, put)
+        clock(weatherPen, sx(px(b.x)), sy(px(b.y)), b.t, b.seeds, put)
       }
       blossoms = blossoms.filter((b) => b.t < CLOCK_SHOWS)
-      // A spark's lightning: from puff to puff, each bursting as it is struck and telling how many times over it pays.
+      // Poppy pollen: red petals leap from flower to flower, each telling as it is struck how many times over it pays; at the end, thunder rolls.
       for (const l of sparks) {
         const before = Math.floor(l.t / LEAP)
         l.t += dt
@@ -349,35 +368,32 @@
         for (let k = before + 1; k <= now; k++) {
           const p = l.path[k]
           leapNote(k)
-          scatter(px(p.x), px(p.y), '#bff4ff', 8)
+          if (k === l.path.length - 1) chime('quake')
           // One number, climbing along with the lightning.
           words = words.filter((w) => w !== l.word)
-          words.push((l.word = { text: `×${k + 1}`, x: px(p.x), y: px(p.y) - 10, life: 0.8, size: 28 + Math.min(14, k * 1.4), color: '#bff4ff' }))
+          words.push((l.word = { text: `×${k + 1}`, x: px(p.x), y: px(p.y) - 10, life: 0.8, size: 28 + Math.min(14, k * 1.4), color: '#ffb0a0' }))
         }
-        if (now > before && now === l.path.length - 1) words.push({ text: `+${formatNumber(l.pollen)}`, x: px(l.path[now].x), y: px(l.path[now].y) - 44, life: 1.4, size: 40, color: '#ffffff' })
         for (let k = 1; k < l.path.length; k++) {
           const [a, b] = [l.path[k - 1], l.path[k]]
           const [x0, y0, x1, y1] = [sx(px(a.x)), sy(px(a.y)), sx(px(b.x)), sy(px(b.y))]
-          if (k > now) {
-            // Not struck yet: it waits, pale.
-            weatherPen.globalAlpha = 0.8
-            weatherPen.fillStyle = '#fff6c0'
-            put(x1 - 1, y1 - 1, 3, 3)
-            continue
-          }
-          const alpha = Math.max(0, 1 - (l.t - k * LEAP) / 0.55)
+          if (k > now) break
+          const since = l.t - k * LEAP
+          const alpha = Math.max(0, 1 - since / 0.7)
           if (!alpha) continue
+          // Petals along the leap, in a gentle arc, drifting down as they fade.
           const far = Math.hypot(x1 - x0, y1 - y0)
-          const bends = Math.max(2, Math.round(far / 6))
-          const jag = (n: number) => (n === 0 || n === bends ? 0 : (Math.abs((Math.sin(l.seed + k * 37.7 + n * 12.99 + Math.floor(l.t * 16) * 7.1) * 43758.5) % 1) - 0.5) * 8)
-          const points = Array.from({ length: bends + 1 }, (_, n) => [x0 + ((x1 - x0) * n) / bends - ((y1 - y0) / (far || 1)) * jag(n), y0 + ((y1 - y0) * n) / bends + ((x1 - x0) / (far || 1)) * jag(n)])
-          for (const [colour, w] of [['#3aa8ff', 3], ['#ffffff', 1]] as const) {
-            weatherPen.globalAlpha = alpha * (w > 1 ? 0.7 : 1)
-            weatherPen.fillStyle = colour
-            for (let n = 1; n < points.length; n++) {
-              const [[ax, ay], [bx, by]] = [points[n - 1], points[n]]
-              const many = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)))
-              for (let j = 0; j < many; j++) put(ax + ((bx - ax) * j) / many - (w - 1) / 2, ay + ((by - ay) * j) / many - (w - 1) / 2, w, w)
+          const many = Math.max(3, Math.round(far / 5))
+          for (let n = 0; n <= many; n++) {
+            const share = n / many
+            if (share > Math.min(1, since / (LEAP * 0.8))) break
+            const lift = Math.sin(share * Math.PI) * Math.min(10, far / 4)
+            const [x, y] = [x0 + (x1 - x0) * share, y0 + (y1 - y0) * share - lift + since * 14 * ((n % 3) - 1 + 1.5)]
+            weatherPen.globalAlpha = alpha
+            weatherPen.fillStyle = n % 3 === 0 ? '#ff7a5a' : n % 3 === 1 ? '#e02a20' : '#a8141a'
+            put(x - 1, y - 1, 2, 2)
+            if (n % 4 === 0) {
+              weatherPen.fillStyle = '#2b1010'
+              put(x, y, 1, 1)
             }
           }
         }
@@ -718,9 +734,6 @@
       }
       homing = homing.filter((h) => h.t < 1.2)
     }
-    /** The sunbeam last drawn, and how long it has shone, so it fades in. */
-    let sunAt: object | undefined
-    let sunFor: number | undefined
     /** How far dusk has fallen for a shimmer, from 0 to 1, and the field's clock when last drawn. */
     let dusk = 0
     /** The same for a shimmering puff on its way over the garden: the dark comes and goes with it. */
@@ -739,7 +752,7 @@
         sky.style.width = `${wide * dot}px`
         sky.style.height = `${high * dot}px`
       }
-      const clear = !queenOf(game) && !dusk && !gloom && !game.call && !game.drops?.length && lamp.on < 0.02 && !hums.length && !family && !game.bouquet && !picks.length && !homing.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.comets?.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length))
+      const clear = !queenOf(game) && !dusk && !gloom && !game.call && !game.drops?.length && lamp.on < 0.02 && !hums.length && !family && !game.bouquet && !picks.length && !homing.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.sunflowers?.length && !sprouts.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length && !w.snow && !w.eddies))
       // A clear sky is left alone: wiping an empty layer the size of the screen would still repaint it.
       if (clear && skyClear) return
       weatherPen.clearRect(0, 0, wide, high)
@@ -753,31 +766,10 @@
       const put = (x: number, y: number, w: number, h: number) => weatherPen.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
       // The shimmer comes last, so its dark lies over all the rest.
       setLoose(t, dt, put, sx, sy)
-      if (queenOf(game) && !still) drifting(t, put, wide, high, (x, y) => seasonOn((x - gx) / ratio, (y - gy) / ratio))
       if (w) weather(w, t, put, sx, sy, wide, high)
       spotlight(t, dt, put, sx, sy, wide, high)
       glimmers(t, dt, put, sx, sy, wide, high)
       nightBee(t, sx, sy)
-      weatherPen.globalAlpha = 1
-    }
-    /** The season at a point of the garden's units. */
-    const seasonOn = (x: number, y: number) => seasonAt((x - EDGE) / PATCH + lo - SIDE / 2, (y - EDGE) / PATCH + lo - SIDE / 2)
-    /** A few things in the air of each season: blossom, summer's glints, leaves and snow. */
-    function drifting(t: number, put: (x: number, y: number, w: number, h: number) => void, wide: number, high: number, seasonHere: (x: number, y: number) => Season) {
-      const dice = (k: number, n: number) => ((Math.sin(k * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1
-      for (let k = 0; k < Math.round((wide * high) / 1500); k++) {
-        const speed = 10 + 10 * dice(k, 1)
-        const fall = (t * speed + dice(k, 2) * (high + 10)) % (high + 10)
-        const x = (dice(k, 3) * wide + t * speed * 0.4 + Math.sin(t * (1 + dice(k, 4)) + k) * 5) % wide
-        const s = seasonHere(x, fall)
-        // Summer has fewer, and they rise and blink.
-        if (s === 1 && (k % 2 || Math.sin(t * 2 + k) < 0.2)) continue
-        weatherPen.globalAlpha = 0.9
-        weatherPen.fillStyle = s === 1 ? '#fff0a0' : '#ffffff'
-        if (s === 1) put(x, high - fall, 1, 1)
-        else if (s === 3) put(x, fall, k % 4 ? 1 : 2, k % 4 ? 1 : 2)
-        else weatherPen.drawImage(driftPaint(s, k), Math.round(x), Math.round(fall))
-      }
       weatherPen.globalAlpha = 1
     }
     /** The weather over the whole screen: showers, lightning, and a sunbeam. */
@@ -803,17 +795,6 @@
           const round = Math.floor(time / takes)
           const y = -10 + (time / takes - round) * (high + 10)
           const x = dice(k, round + 3) * (wide + high / 3) - (y + 10) / 3
-          // In winter it snows instead: slow flakes, each with a little sway.
-          if (seasonOn((x - rainAt[0]) / ratio, (Math.min(y, lands) - rainAt[1]) / ratio) === 3) {
-            const fall = (t * (near ? 34 : 22) + dice(k, 4) * (high + 10)) % (high + 10)
-            const aside = dice(k, 5) * wide + Math.sin(t * 1.3 + k) * 4
-            if (seasonOn((aside - rainAt[0]) / ratio, (fall - rainAt[1]) / ratio) !== 3) continue
-            weatherPen.globalAlpha = on * (near ? 0.95 : 0.7)
-            weatherPen.fillStyle = '#ffffff'
-            put(aside, fall, near ? 2 : 1, near ? 2 : 1)
-            weatherPen.fillStyle = '#d8eaff'
-            continue
-          }
           if (y < lands) {
             weatherPen.globalAlpha = alpha * on
             // A slanting streak: one pixel aside for every three down.
@@ -825,6 +806,25 @@
             put(x - 1 - hop, lands - hop, 1, 1)
             put(x + 1 + hop, lands - hop, 1, 1)
           }
+        }
+      }
+      // The swirls of the wind: each a thin, see-through line in a shape of its own, its tail thinning out behind it.
+      if (!still) for (const e of w.eddies ?? []) {
+        if (e.t < 0) continue
+        const [head, way] = [eddyGone(e), eddyWay(e)]
+        const drawn = new Set<number>()
+        for (let back = 0; back < EDDY_TRAIL; back += 0.02) {
+          const gone = head - back
+          if (gone < 0 || gone > way) continue
+          const [ex, ey] = eddyAt(e, gone)
+          const [x, y] = [Math.round(sx(px(ex))), Math.round(sy(px(ey)))]
+          if (drawn.has(y * 8192 + x)) continue
+          drawn.add(y * 8192 + x)
+          const left = Math.min(1, (1 - back / EDDY_TRAIL) * 2.2, (gone / way) * 8)
+          if ((((x * 7 + y * 13) % 8) + 8) % 8 / 8 >= left) continue
+          weatherPen.globalAlpha = 0.78 - 0.33 * (back / EDDY_TRAIL)
+          weatherPen.fillStyle = '#f4faff'
+          put(x, y, 1, 1)
         }
       }
       // Lightning: a flash over everything, and a jagged bolt slanting down with the rain onto the flower it strikes,
@@ -892,12 +892,9 @@
           zig(arc, 1)
         }
       }
-      if (w.sun) {
-        // A beam straight down from the top of the screen onto its spot, and a pool of light on the garden round it.
-        sunFor = sunFor === undefined || sunAt !== w.sun ? 0 : sunFor + 1 / 60
-        sunAt = w.sun
-        const on = Math.max(0, Math.min(1, w.sun.t / 0.8, sunFor / 0.5))
-        const [cx, cy] = [sx(px(w.sun.x)), sy(px(w.sun.y))]
+      for (const { x, y, on } of beamsOf(game)) {
+        // Each beam comes down from the top of the screen onto its spot, and a pool of light on the garden round it.
+        const [cx, cy] = [sx(px(x)), sy(px(y))]
         const reach = SUN_WIDE * PATCH * ratio
         weatherPen.fillStyle = '#fff2b0'
         /** An oval of light round the spot, `wide` across and lying flat as a pool on the ground; `from` 1 is the lower half only. */
@@ -913,10 +910,10 @@
           weatherPen.globalAlpha = alpha * on
           oval(reach * part, 1)
         }
-        // The beam slants down from the upper right, as the rain does, a pixel aside for every three down. Each band of it
+        // The beam slants down from the upper left, the way all shadows in the garden fall, a pixel aside for every three down. Each band of it
         // comes down to the spot and rounds off into the pool, so its foot is an oval, not a straight cut; the
         // narrowest, brightest band comes down the middle.
-        const aside = (y: number) => (cy - y) / 3
+        const aside = (y: number) => (y - cy) / 3
         for (const [part, alpha] of [[0.7, 0.12], [0.45, 0.12], [0.2, 0.17]]) {
           weatherPen.globalAlpha = alpha * on
           for (let y = 0; y < cy; y += 2) put(cx + aside(y) - reach * part, y, 2 * reach * part, 2)
@@ -928,7 +925,428 @@
           const y = ((k * 0.13 + t * 0.4) % 1) * cy
           if (Math.sin(t * 4 + k * 2) > 0.3) put(cx + aside(y) + Math.sin(t * 2 + k * 1.7) * reach * 0.5, y, 1, 1)
         }
-      } else sunFor = undefined
+      }
+      snowOver(w, t, put, sx, sy, wide, high)
+      fadeOuts(t, sx, sy)
+    }
+    /** What fades away on the snow: silver gathered in, and the crystals nobody caught as the snow goes. */
+    let fading: { what: 'crystal' | 'silver'; x: number; y: number; t: number }[] = []
+    /** The crystals lying on the snow last time it was drawn: when it melts, they fade out where they lay. */
+    let lying: { x: number; y: number }[] = []
+    const FADES: Record<'crystal' | 'silver', number> = { crystal: 1.4, silver: 0.8 }
+    function fadeOuts(t: number, sx: (u: number) => number, sy: (u: number) => number) {
+      fading = fading.filter((f) => t - f.t < FADES[f.what])
+      for (const f of fading) {
+        const left = 1 - (t - f.t) / FADES[f.what]
+        const [cx, cy] = [Math.round(sx(px(f.x))), Math.round(sy(px(f.y)))]
+        const img = iconPaint(f.what === 'crystal' ? 'flakePuff' : 'silverPuff')
+        if (f.what === 'crystal') {
+          weatherPen.globalAlpha = left
+          weatherPen.drawImage(halo(), cx - HALO, cy - HALO)
+        }
+        // Silver rises a little as it goes.
+        const up = f.what === 'silver' ? Math.round((1 - left) * 3) : 0
+        weatherPen.globalAlpha = 1
+        const faint = speckled(img, left)
+        weatherPen.drawImage(faint, cx - (img.width >> 1), cy - (img.height >> 1) - up)
+      }
+      weatherPen.globalAlpha = 1
+    }
+    /** Snow crystals just clicked: where, and when, for the flash of their bursting. */
+    let shatters: { x: number; y: number; t: number }[] = []
+    /** Seconds a snow crystal takes to come into being, pixel by pixel. */
+    const CRYSTAL_COMES = 0.9
+    /** How far a snow crystal's glow reaches, in pixels. */
+    const HALO = 7
+    let haloPaint: HTMLCanvasElement | undefined
+    /** A snow crystal's glow: a round aura of pale blue, strongest at the middle, in three soft steps of pixels. */
+    function halo(): HTMLCanvasElement {
+      if (haloPaint) return haloPaint
+      const c = (haloPaint = document.createElement('canvas'))
+      c.width = c.height = 2 * HALO + 1
+      const pen = c.getContext('2d')!
+      for (let y = -HALO; y <= HALO; y++) for (let x = -HALO; x <= HALO; x++) {
+        const d = Math.hypot(x, y)
+        if (d > HALO + 0.3) continue
+        pen.fillStyle = d < 3.5 ? 'rgba(140, 195, 255, 0.7)' : d < 5.5 ? 'rgba(115, 170, 245, 0.42)' : 'rgba(105, 155, 235, 0.2)'
+        pen.fillRect(x + HALO, y + HALO, 1, 1)
+      }
+      return c
+    }
+    const SPECKLED = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>()
+    /** A picture with only some of its pixels there yet, so many of every hundred: each pixel has its own moment, so they come one by one and stay. */
+    function speckled(img: HTMLCanvasElement, share: number): HTMLCanvasElement {
+      const step = Math.max(1, Math.min(100, Math.ceil(share * 100)))
+      const steps = SPECKLED.get(img) ?? new Map<number, HTMLCanvasElement>()
+      SPECKLED.set(img, steps)
+      let c = steps.get(step)
+      if (c) return c
+      c = document.createElement('canvas')
+      ;[c.width, c.height] = [img.width, img.height]
+      const pen = c.getContext('2d')!
+      pen.drawImage(img, 0, 0)
+      const picture = pen.getImageData(0, 0, c.width, c.height)
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (diceOf(x * 7.31 + y * 0.97, y * 3.3 + 5) * 100 >= step) picture.data[(y * c.width + x) * 4 + 3] = 0
+      pen.putImageData(picture, 0, 0)
+      steps.set(step, c)
+      return c
+    }
+    /** How far the snow has come down, from 0 to 1, and back to 0 as it melts. */
+    function snowShare(): number {
+      const sn = game.weather?.snow
+      if (!sn) return 0
+      return sn.melt !== undefined ? Math.max(0, 1 - sn.melt / MELT_SECONDS) : Math.min(1, (sn.since ?? SNOW_COVERS) / SNOW_COVERS)
+    }
+    /** The moment in the snowfall snow starts to lie on a flower: one by one, each with a little drift landing at its foot. */
+    const buriedAt = (at: number) => 0.22 + diceOf(at * 0.377, 23) * 0.4
+    const SNOWED = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>()
+    /** A flower with snow lying on it, so many pixels deep: on every petal and leaf that faces up, white on top and pale blue below, the flower still showing under it. */
+    function snowedOn(img: HTMLCanvasElement, deep: number): HTMLCanvasElement {
+      let all = SNOWED.get(img)
+      if (!all) SNOWED.set(img, (all = []))
+      if (all[deep]) return all[deep]
+      const c = (all[deep] = document.createElement('canvas'))
+      ;[c.width, c.height] = [img.width, img.height]
+      const pen = c.getContext('2d')!
+      pen.drawImage(img, 0, 0)
+      const picture = pen.getImageData(0, 0, c.width, c.height)
+      const d = picture.data
+      const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < c.width && y < c.height && d[(y * c.width + x) * 4 + 3] > 0
+      // How far below the open air each pixel lies: snow fills the top of every surface, as deep as it has fallen.
+      const below = new Int16Array(c.width * c.height)
+      for (let x = 0; x < c.width; x++) for (let y = 0, n = 0; y < c.height; y++) below[y * c.width + x] = n = solid(x, y) ? n + 1 : 0
+      const art = 1
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const n = below[y * c.width + x]
+        // Thin stems take only a speck: snow lies on what is wide enough to hold it.
+        if (!n || n > deep * art || !(solid(x - art, y) || solid(x + art, y))) continue
+        const i = (y * c.width + x) * 4
+        const [r, g, b] = n <= art ? [255, 255, 255] : n > (deep - 0.5) * art && deep > 1 ? [190, 208, 230] : [232, 240, 248]
+        ;[d[i], d[i + 1], d[i + 2]] = [r, g, b]
+      }
+      pen.putImageData(picture, 0, 0)
+      return c
+    }
+    const RGBA = (c: string, a = 255) => ((a << 24) | (parseInt(c.slice(5, 7), 16) << 16) | (parseInt(c.slice(3, 5), 16) << 8) | parseInt(c.slice(1, 3), 16)) >>> 0
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+    /** A tuft of snow: where it lies, how wide and high, and when in the snowfall it comes down; and whether a flake is seen falling onto it. */
+    type Tuft = { x: number; y: number; rx: number; ry: number; at: number; falls: boolean }
+    let pieces: Tuft[] = []
+    let piecesFor = ''
+    const blanket = document.createElement('canvas')
+    let blanketFor = ''
+    /**
+     * All the snow there will be, laid out once for the sky and the garden as they are: many small tufts over the meadow,
+     * near enough to run together as they fill out; and over every flower, packed close, so that it is buried.
+     */
+    function layOut(wide: number, high: number, sx: (u: number) => number, sy: (u: number) => number): Tuft[] {
+      const patch = PATCH * ratio
+      const flowers = game.plots.flatMap((p, at) => (p ? [at] : []))
+      const key = `${wide} ${high} ${Math.round(sx(0))} ${Math.round(sy(0))} ${patch.toFixed(2)} ${flowers.join(',')}`
+      if (key === piecesFor) return pieces
+      piecesFor = key
+      blanketFor = ''
+      const all: Tuft[] = []
+      let n = 0
+      const roll = () => diceOf(n++ * 0.6113, 17)
+      /** Tufts in a loose grid, each landing at its own moment. */
+      const tufts = (x0: number, y0: number, w: number, h: number, cell: number, skip: number, from: number, to: number, big: number) => {
+        for (let y = y0; y < y0 + h; y += cell * (0.8 + roll() * 0.4))
+          for (let x = x0 + roll() * cell; x < x0 + w; x += cell * (0.7 + roll() * 0.6)) {
+            if (roll() < skip) continue
+            const rx = big * (2.5 + roll() * 3.5)
+            all.push({ x: x + (roll() - 0.5) * cell, y: y + (roll() - 0.5) * cell, rx, ry: rx * (0.45 + roll() * 0.25), at: from + roll() * (to - from), falls: roll() < 0.45 })
+          }
+      }
+      tufts(-8, -8, wide + 16, high + 16, 4.2, 0.02, 0.08, 0.85, 1.35)
+      // The same snow lies over the garden as over the meadow: the tufts over a flower only come down together,
+      // one flower after another. Round the hive a hollow is left in it, by `clearing`.
+      const over = (at: number, p: Tuft, pad: number) => {
+        const { x, y } = middle(at)
+        const [cx, cy] = [sx(x), sy(y)]
+        return p.x + p.rx * pad > cx - patch * 0.45 && p.x - p.rx * pad < cx + patch * 0.45 && p.y + p.ry * pad > cy - patch * 0.62 && p.y - p.ry * pad < cy + patch * 0.42
+      }
+      hiveAt = [Math.round(sx(middle(HIVE).x)), Math.round(sy(middle(HIVE).y))]
+      for (const p of all) {
+        const at = flowers.find((at) => over(at, p, 0))
+        if (at !== undefined) [p.at, p.falls] = [buriedAt(at) + diceOf(p.x, p.y) * 0.2, diceOf(p.y, p.x) < 0.6]
+      }
+      pieces = all.sort((a, b) => a.at - b.at)
+      // Here and there a blade of grass or a dry stalk pokes up through the snow.
+      blades = []
+      for (let k = Math.round((wide * high) / 1000); k > 0; k--) {
+          const [x, y] = [Math.round(roll() * wide), Math.round(roll() * high)]
+          blades.push({ x, y, tall: 2 + Math.floor(roll() * 3), lean: roll() < 0.3 ? -1 : roll() < 0.5 ? 1 : 0, dry: roll() < 0.25 })
+        }
+      return pieces
+    }
+    const SNOW = { lit: RGBA('#ffffff'), high: RGBA('#f6f9fd'), mid: RGBA('#e6eef7'), low: RGBA('#d2dfed'), rim: RGBA('#b9cbe0'), foot: RGBA('#93abc9'), shade: RGBA('#173d1f', 80) }
+    /** How high in the snow each pixel lies, as far as it has come down: 0 is bare grass. */
+    let depth = new Float32Array(0)
+    /** Blades of grass and dry stalks poking up through the snow: where, how tall, which way they lean. */
+    let blades: { x: number; y: number; tall: number; lean: number; dry: boolean }[] = []
+    /** The hive's middle on the snow's layer. */
+    let hiveAt = [0, 0]
+    /**
+     * The clearing the warm hive keeps in the snow: a rounded hollow with an uneven edge, never quite the same on two sides.
+     * The snow thins towards it. Above, it ends close to the roof, so the foot of the flower standing there is covered.
+     */
+    function clearing(wide: number, high: number) {
+      const [cx, cy] = hiveAt
+      for (let y = Math.max(0, cy - 20); y <= Math.min(high - 1, cy + 20); y++)
+        for (let x = Math.max(0, cx - 24); x <= Math.min(wide - 1, cx + 24); x++) {
+          const [dx, dy] = [(x + 0.5 - cx) / 15.5, (y + 0.5 - cy) / 12.5]
+          const a = Math.atan2(dy, dx)
+          const edge = 0.97 + 0.05 * Math.sin(3 * a + 0.7) + 0.045 * Math.sin(5 * a + 2.1) + 0.03 * Math.sin(8 * a + 4)
+          const d = (Math.abs(dx) ** 2.5 + Math.abs(dy) ** 2.5) ** 0.4 / edge
+          const i = y * wide + x
+          if (d < 1) depth[i] = 0
+          else if (d < 1.3 && depth[i]) depth[i] *= 0.35 + 0.65 * ((d - 1) / 0.3)
+        }
+    }
+    /** Fills every bare speck too small to show with snow, finding them as connected pieces of bare ground. */
+    function fillSpecks(wide: number, high: number, least: number) {
+      const seen = new Uint8Array(wide * high)
+      const piece: number[] = []
+      for (let start = 0; start < depth.length; start++) {
+        if (depth[start] || seen[start]) continue
+        piece.length = 0
+        piece.push(start)
+        seen[start] = 1
+        for (let k = 0; k < piece.length && piece.length <= least; k++) {
+          const i = piece[k]
+          const [x, y] = [i % wide, (i / wide) | 0]
+          for (const j of [x > 0 ? i - 1 : -1, x < wide - 1 ? i + 1 : -1, y > 0 ? i - wide : -1, y < high - 1 ? i + wide : -1])
+            if (j >= 0 && !depth[j] && !seen[j]) {
+              seen[j] = 1
+              piece.push(j)
+            }
+        }
+        // Bare ground up to this size is snowed over.
+        if (piece.length > least) continue
+        // Snow drifted in, level with what lies round it.
+        for (const i of piece) depth[i] = Math.max(1, (depth[i - 1] || 0) * 0.5 + (i >= wide ? depth[i - wide] || 0 : 0) * 0.5)
+      }
+    }
+    /** Bare ground within `reach` pixels of the snow is snowed over, the nearest first; the edge is ragged. */
+    function closeIn(wide: number, high: number, reach: number) {
+      const far = new Float32Array(wide * high).fill(Infinity)
+      const queue: number[] = []
+      for (let i = 0; i < depth.length; i++) if (depth[i]) {
+        far[i] = 0
+        queue.push(i)
+      }
+      for (let k = 0; k < queue.length; k++) {
+        const i = queue[k]
+        const [x, y] = [i % wide, (i / wide) | 0]
+        for (const j of [x > 0 ? i - 1 : -1, x < wide - 1 ? i + 1 : -1, y > 0 ? i - wide : -1, y < high - 1 ? i + wide : -1])
+          if (j >= 0 && far[j] === Infinity) {
+            far[j] = far[i] + 1
+            queue.push(j)
+          }
+      }
+      for (const i of queue) {
+        if (!far[i]) continue
+        const [x, y] = [i % wide, (i / wide) | 0]
+        if (far[i] + diceOf(x * 0.31, y * 0.53) * 2.5 > reach) continue
+        depth[i] = Math.max(1, (x > 0 ? depth[i - 1] : 0) * 0.5 + (y > 0 ? depth[i - wide] : 0) * 0.5)
+      }
+    }
+    /**
+     * The snow as far as it has come down. The tufts are first heaped up together, each a mound, highest in its middle;
+     * then the whole is shaded as one: so tufts that touch run into one drift, lit along its top, shaded on its
+     * slopes, with a blue rim at its foot and a shadow on the grass below. Each tuft lands small and fills out.
+     */
+    function snowSheet(wide: number, high: number, share: number, lies: Tuft[]): HTMLCanvasElement {
+      const level = Math.round(share * 60) / 60
+      const key = `${wide} ${high} ${level}`
+      if (key === blanketFor) return blanket
+      blanketFor = key
+      if (depth.length !== wide * high) depth = new Float32Array(wide * high)
+      depth.fill(0)
+      for (const p of lies) {
+        if (p.at > level) break
+        const grown = 0.5 + 0.5 * Math.min(1, (level - p.at) / 0.12)
+        const [rx, ry] = [p.rx * grown, p.ry * grown]
+        for (let y = Math.max(0, Math.floor(p.y - ry - 1)); y <= Math.min(high - 1, Math.ceil(p.y + ry + 1)); y++)
+          for (let x = Math.max(0, Math.floor(p.x - rx - 1)); x <= Math.min(wide - 1, Math.ceil(p.x + rx + 1)); x++) {
+            const [dx, dy] = [(x - p.x) / rx, (y - p.y) / ry]
+            // Round above, flatter below, with a ragged rim.
+            const d = dx * dx + (dy < 0 ? dy * dy : dy * dy * 1.6) + (diceOf(x * 1.37, y * 0.71) - 0.5) * 0.35
+            if (d >= 1) continue
+            const i = y * wide + x
+            // A mound: highest a little above its middle, so its top faces the light.
+            const h = (1 - d) * ry + (p.y - y) * 0.35 + 1
+            if (h > depth[i]) depth[i] = h
+          }
+      }
+      // As the snow thickens, the bare ground between the tufts is snowed over, bigger and bigger bits, until none is left.
+      if (level > 0.35) fillSpecks(wide, high, Math.round(8 + 400 * ((level - 0.35) / 0.5) ** 2))
+      // And what is still open closes in from its rims, raggedly, a little more at a time, until it is gone.
+      if (level > 0.55) closeIn(wide, high, level >= 1 ? Infinity : 1 + 26 * ((level - 0.55) / 0.45) ** 2)
+      clearing(wide, high)
+      ;[blanket.width, blanket.height] = [wide, high]
+      const pen = blanket.getContext('2d')!
+      const picture = pen.createImageData(wide, high)
+      const out = new Uint32Array(picture.data.buffer)
+      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= wide || y >= high ? 0 : depth[y * wide + x])
+      for (let y = 0, i = 0; y < high; y++) for (let x = 0; x < wide; x++, i++) {
+        const h = depth[i]
+        if (!h) {
+          // The grass in a drift's shadow: longer below a high one.
+          if (at(x, y - 1) || at(x - 1, y - 1) || at(x, y - 2) > 3 || at(x, y - 3) > 5) out[i] = SNOW.shade
+          continue
+        }
+        if (!at(x, y + 1)) out[i] = SNOW.foot
+        else if (!at(x, y + 2)) out[i] = SNOW.rim
+        else if (!at(x, y - 1)) out[i] = SNOW.lit
+        else {
+          // Lit where the snow rises toward the top, shaded where it falls away below: the slope by the heights above and below.
+          const slope = at(x, y - 1) - at(x, y + 1) + (at(x - 1, y) - at(x + 1, y)) * 0.5
+          const tone = 1.6 - slope * 0.9 + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.8
+          out[i] = tone > 2.1 ? SNOW.lit : tone > 1.3 ? SNOW.high : tone > 0.6 ? SNOW.mid : tone > 0 ? SNOW.low : SNOW.rim
+        }
+      }
+      // The blades through the snow, standing up out of it as soon as snow lies round their foot: dark green, or straw if dry, with a speck of blue shadow.
+      for (const b of blades) {
+        if (!at(b.x, b.y)) continue
+        for (let k = 0; k < b.tall; k++) {
+          const [x, y] = [b.x + (k === b.tall - 1 ? b.lean : 0), b.y - k]
+          if (x >= 0 && y >= 0 && x < wide && y < high) out[y * wide + x] = RGBA(b.dry ? (k ? '#c9a45c' : '#9b7a3a') : k === b.tall - 1 ? '#5fae3c' : '#2f6e2a')
+        }
+        if (b.x + 1 < wide && b.y < high) out[b.y * wide + b.x + 1] = SNOW.foot
+      }
+      pen.putImageData(picture, 0, 0)
+      return blanket
+    }
+    /**
+     * Snow: it settles over everything, the meadow and the garden alike, speck by speck, until hardly anything else shows.
+     * Then snow crystals come up on it, glinting, to be clicked; at the melt it goes the way it came.
+     */
+    function snowOver(w: Weather, t: number, put: (x: number, y: number, w: number, h: number) => void, sx: (u: number) => number, sy: (u: number) => number, wide: number, high: number) {
+      const sn = w.snow
+      if (!sn) return
+      const melting = sn.melt !== undefined
+      const share = snowShare()
+      weatherPen.globalAlpha = 1
+      const lies = layOut(wide, high, sx, sy)
+      weatherPen.drawImage(snowSheet(wide, high, share, lies), 0, 0)
+      // The snow glitters, a pixel here and there catching the light for a moment.
+      if (share > 0.7 && depth.length === wide * high)
+        for (let k = Math.round((wide * high) / 500); k > 0; k--) {
+          const phase = (t * 0.7 + diceOf(k, 31) * 9) % 3
+          if (phase > 0.35) continue
+          const [x, y] = [Math.floor(diceOf(k, 32) * wide), Math.floor(diceOf(k, 33 + Math.floor((t * 0.7 + diceOf(k, 31) * 9) / 3)) * high)]
+          if (!depth[y * wide + x]) continue
+          weatherPen.fillStyle = '#ffffff'
+          put(x, y, 1, 1)
+          if (phase < 0.18) {
+            weatherPen.fillStyle = '#a9c8ea'
+            put(x - 1, y, 1, 1)
+            put(x + 1, y, 1, 1)
+            put(x, y - 1, 1, 1)
+            put(x, y + 1, 1, 1)
+          }
+        }
+      // While it comes down, a flake is seen falling onto many of the pieces just before they lie there.
+      // Falling snow passes behind the hive: none is drawn over it or touching its outline.
+      const behindHive = (x: number, y: number) => Math.abs(x - hiveAt[0]) < 13 && y > hiveAt[1] - (queenOf(game) ? 18 : 13) && y < hiveAt[1] + 10
+      if (!melting && share < 1) {
+        const FALL = 0.1
+        for (const p of lies) {
+          if (p.at <= share) continue
+          if (p.at > share + FALL) break
+          if (!p.falls) continue
+          const [x, y] = [p.x, p.y - p.ry - ((p.at - share) / FALL) * 46]
+          if (behindHive(x, y)) continue
+          weatherPen.fillStyle = '#ffffff'
+          put(x, y, 2, 2)
+          weatherPen.fillStyle = '#b9cbe0'
+          put(x + 1, y + 1, 1, 1)
+        }
+      }
+      // Flakes still coming down, thinning once it lies: white specks, now and then a bigger one.
+      if (!melting) {
+        const many = Math.round(((wide * high) / 1600) * (1 - 0.6 * Math.max(0, share - 0.6) / 0.4))
+        for (let k = 0; k < many; k++) {
+          const speed = 8 + 8 * diceOf(k, 4)
+          const y = (t * speed + diceOf(k, 5) * (high + 6)) % (high + 6)
+          const x = diceOf(k, 6) * wide
+          if (behindHive(x, y)) continue
+          weatherPen.fillStyle = '#ffffff'
+          if (k % 5) put(x, y, 1, 1)
+          else {
+            put(x, y, 2, 2)
+            weatherPen.fillStyle = '#c9d8ea'
+            put(x + 1, y + 1, 1, 1)
+          }
+        }
+      }
+      // No snow on the hive itself, neither lying nor falling: whatever came over it is taken off again.
+      {
+        const { x, y } = middle(HIVE)
+        weatherPen.globalCompositeOperation = 'destination-out'
+        weatherPen.globalAlpha = 1
+        for (const [img, up] of [[iconPaint('hive'), 1], ...(queenOf(game) ? [[iconPaint('crown'), 11]] : [])] as [HTMLCanvasElement, number][])
+          weatherPen.drawImage(img, Math.round(sx(0)) + Math.round(x * ratio - img.width / 2), Math.round(sy(0)) + Math.round(y * ratio - up - img.height / 2))
+        weatherPen.globalCompositeOperation = 'source-over'
+      }
+      // The crystals: each comes into being pixel by pixel where it lies, with a soft blue glow, and stays until it is clicked.
+      const crystal = iconPaint('flakePuff')
+      lying = []
+      for (const p of game.puffs) {
+        if (p.kind !== 'flake') continue
+        lying.push({ x: p.x, y: p.y })
+        const [cx, cy] = [Math.round(sx(px(p.x))), Math.round(sy(px(p.y)))]
+        // Each comes a moment after the last, fades in pixel by pixel high up, and drifts slowly down.
+        const age = p.age - diceOf(p.x * 3.1, p.y * 1.7) * 0.6
+        if (age <= 0) continue
+        // It comes into being one pixel after another, its glow with it, drifting the last few pixels down as it does.
+        const shown = Math.min(1, age / CRYSTAL_COMES)
+        const lift = Math.round((1 - shown) * 3)
+        // Then it bobs where it lies, rising and sinking a pixel.
+        const phase = t * 1.3 + p.sway * 5
+        const bob = shown < 1 ? 0 : Math.sin(phase) > 0.4 ? -1 : Math.sin(phase) < -0.4 ? 1 : 0
+        const [x, y] = [cx - (crystal.width >> 1), cy - (crystal.height >> 1) - lift + bob]
+        weatherPen.globalAlpha = shown
+        weatherPen.drawImage(halo(), cx - HALO, cy - HALO - lift + bob)
+        weatherPen.globalAlpha = 0.55 * shown
+        weatherPen.fillStyle = '#7d9cc6'
+        put(cx - 2, cy + 4, 5, 1)
+        weatherPen.globalAlpha = 1
+        weatherPen.drawImage(shown < 1 ? speckled(crystal, shown) : crystal, x, y)
+      }
+      // A crystal clicked flashes apart along its six arms, white to ice-blue.
+      shatters = shatters.filter((c) => t - c.t < 0.35)
+      for (const c of shatters) {
+        const age = (t - c.t) / 0.35
+        const [cx, cy] = [Math.round(sx(px(c.x))), Math.round(sy(px(c.y)))]
+        weatherPen.globalAlpha = 1 - age
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 2 + (k * Math.PI) / 3
+          for (const [r, colour] of [[2 + age * 9, '#ffffff'], [age * 9, '#8fc0f4']] as const) {
+            weatherPen.fillStyle = colour
+            put(cx + Math.cos(a) * r, cy - Math.sin(a) * r, 1, 1)
+          }
+        }
+      }
+      // The silver from the crystals, drawn on top of the snow, dissolving pixel by pixel as it flies out;
+      // all other pollen lies under the snow until it melts.
+      for (const p of game.puffs) {
+        if (!p.thrown) continue
+        const img = puffPaint(p)
+        const [cx, cy] = [Math.round(sx(px(p.x))), Math.round(sy(px(p.y)))]
+        const left = 1 - Math.max(0, (p.age - 0.15) / (SILVER_HANGS - 0.15))
+        if (left <= 0) continue
+        weatherPen.globalAlpha = 1
+        weatherPen.drawImage(left < 1 ? speckled(img, left) : img, cx - (img.width >> 1), cy - (img.height >> 1))
+      }
+      weatherPen.globalAlpha = 1
+      // The game's own panels stay clear of it, to be read and used.
+      for (const el of document.querySelectorAll('header .panel, aside .panel, footer button')) {
+        const r = el.getBoundingClientRect()
+        weatherPen.clearRect(Math.floor(r.left / dot), Math.floor(r.top / dot), Math.ceil(r.width / dot) + 1, Math.ceil(r.height / dot) + 1)
+      }
     }
     /** A soft pixel glow: stacked boxes, faint at the rim. */
     const glow = (x: number, y: number, size: number, color: string, alpha: number) => {
@@ -1037,10 +1455,40 @@
       return tuft
     }
 
-    /** The season each flower stands in, and when it last turned. */
-    const turned = new Map<number, { s: Season; at: number }>()
+    /** The shadows of the hive and every flower, on a layer of their own, so where two meet it gets no darker; painted anew only when a flower changes. */
+    const shade = document.createElement('canvas')
+    let shadeFor = ''
+    function shadows() {
+      const corner = (img: HTMLCanvasElement, x: number, y: number): [number, number] => [Math.round((x + aside) * ratio - img.width / 2), Math.round(y * ratio - img.height / 2)]
+      const share = game.weather?.snow ? snowShare() : 0
+      const casts: [HTMLCanvasElement, number][] = []
+      let key = `${canvas.width} ${aside}`
+      game.plots.forEach((p, at) => {
+        // One still to land has none yet, but the flower it takes the place of has; and one buried under the snow has none.
+        const coming = p && flights.find((f) => f.at === at && !f.held)
+        if (!p || at === HIVE || (coming && !coming.over) || (share && share >= buriedAt(at) + 0.3)) return
+        const [id, grown] = coming ? [coming.over!, 1] : [p.species, p.grown]
+        casts.push([flowerPaint(id, grown), at])
+        key += ` ${at} ${id} ${growthStage(grown)}`
+      })
+      if (key !== shadeFor) {
+        shadeFor = key
+        ;[shade.width, shade.height] = [canvas.width, canvas.height]
+        const pen = shade.getContext('2d')!
+        for (const [img, at] of casts) castShadow(pen, img, ...corner(img, middle(at).x, middle(at).y - ART))
+        castHive(pen, ...corner(iconPaint('hive'), middle(HIVE).x, middle(HIVE).y - ART))
+      }
+      ctx.globalAlpha = SHADOW_DARK
+      ctx.drawImage(shade, 0, 0)
+      // Darkest of all under the hive, between its feet.
+      const [left, top] = corner(iconPaint('hive'), middle(HIVE).x, middle(HIVE).y - ART)
+      ctx.fillStyle = '#10190f'
+      ctx.fillRect(left + 2, top + 16, 16, 1)
+      ctx.globalAlpha = 1
+    }
     function flowers(t: number) {
       const bent = swings()
+      shadows()
       game.plots.forEach((p, at) => {
         if (at === HIVE) {
           const { x, y } = middle(at)
@@ -1048,10 +1496,9 @@
           if (queenOf(game)) stamp(iconPaint('crown'), x, y - 11 * ART)
         }
         const { x, y } = middle(at)
-        const season = seasonAt((at % SIDE) + 0.5 - SIDE / 2, Math.floor(at / SIDE) + 0.75 - SIDE / 2)
         const tuft = at === HIVE ? undefined : tuftOf(p, at)
-        if (tuft) stamp(seasoned(tuft.back, season), x, y)
-        const before = () => tuft && stamp(seasoned(tuft.front, season), x, y)
+        if (tuft) stamp(tuft.back, x, y)
+        const before = () => tuft && stamp(tuft.front, x, y)
         if (!p) return before()
         // A seed on its way here: the flower it takes the place of stands until it lands.
         const coming = flights.find((f) => f.at === at && !f.held)
@@ -1070,16 +1517,16 @@
           glow(x, y - 8, 84, '#fff2b0', 0.32 * flash * (1 - p.woke / shines))
         // It shakes as it throws off another's seed.
         const shaken = t - (shakes.get(at) ?? -9)
-        const was = turned.get(at)
-        if (was?.s !== season) {
-          // Coming from the starting screen, all turn back at once, without a stir.
-          const stirs = was && !intro.room
-          turned.set(at, { s: season, at: stirs ? t : -9 })
-          if (stirs) for (const c of TURNS[season]) scatter(x, y, c, 4)
-        }
-        const img = seasoned(flowerPaint(p.species, p.grown, lean), season)
-        // It hops for joy as spring passes, and as its season turns.
-        const hops = !still && (t - turned.get(at)!.at < 0.22 || springs.some((w) => ((since) => since > 0 && since < 0.22)(passed(w, WAVE_SPEED, (at % SIDE) + 0.5, Math.floor(at / SIDE) + 0.5))))
+        // Snow settles on it, deeper and deeper as it falls, and thins away again as it melts.
+        const snowed = game.weather?.snow ? Math.min(4, Math.floor(((snowShare() - buriedAt(at) + 0.12) / 0.3) * 4)) : 0
+        // Once all its snow has come down it is buried: between the tufts only grass shows.
+        if (game.weather?.snow && snowShare() >= buriedAt(at) + 0.3) return before()
+        const own = flowerPaint(p.species, p.grown, lean)
+        const dye = flashes.get(at)
+        const worn = dye && t - dye.t < FLASH ? dyedPaint(own, dye.what) : own
+        const img = snowed > 0 ? snowedOn(worn, snowed) : worn
+        // It hops for joy as heather passes.
+        const hops = !still && (springs.some((w) => ((since) => since > 0 && since < 0.22)(passed(w, WAVE_SPEED, (at % SIDE) + 0.5, Math.floor(at / SIDE) + 0.5))))
         const bend = bent.get(at) ?? 0
         if (Math.abs(bend) >= 0.5 && shaken >= 0.4 && !hops) stampBent(img, x, y - ART, bend)
         else stamp(img, x + (shaken < 0.4 ? Math.sign(Math.sin(shaken * 50)) * ART : 0), y - (hops ? 3 : 1) * ART)
@@ -1168,8 +1615,8 @@
       // Until the first is caught, every puff glows: it is there to be clicked.
       const first = !game.pollens.length
       for (const p of game.puffs) {
-        // A shimmering one is drawn over the dark it brings, in `glimmers`.
-        if (p.kind === 'shimmer') continue
+        // A shimmering one is drawn over the dark it brings, in `glimmers`, and a snowflake over the snow.
+        if (p.kind === 'shimmer' || p.kind === 'flake' || p.thrown) continue
         const [x, y] = [px(p.x), px(p.y)]
         const share = Math.min(showing(p), p.age * 3 + (p.by ? 0 : 1), (life - p.age) / 2)
         const img = faded(puffPaint(p), share)
@@ -1210,24 +1657,17 @@
         // Buzzing: she trembles from side to side in a warm glow that fades as her buzz runs out.
         const buzzing = b.sits > 0 && (b.buzzing ?? 0) > 0
         const shiver = buzzing ? (Math.floor(t * 40) % 2 ? ART : -ART) : 0
-        if (buzzing) glow(px(b.x), px(b.y), 44, '#ffd84a', 0.4 * (b.buzzing! / BUZZ_WINDOW))
+        if (buzzing) glow(px(b.x), px(b.y), 44, '#ffd84a', 0.4 * (b.buzzing! / BUZZ_WINDOWS[rank(game, 'long-buzz')]))
         stamp(img, px(b.x) + shiver, px(b.y) + sway, b.left)
       })
     }
 
-    /** The queen on a flight: big and golden, sparks falling in her wake. */
+    /** The queen on a flight: big and golden. */
     function queenFlying(t: number) {
       const q = queenOf(game)
       const f = q?.flight
       if (!f) return
       const [x, y] = [px(f.x), px(f.y) + (still ? 0 : Math.sin(t * 6) * 4)]
-      // Sparks in her wake, scattered anew nine times a second by the field's clock, so a pause holds them.
-      const beat = Math.floor(t * 9)
-      const scattered = (k: number, n: number) => (Math.sin(beat * 12.9898 + k * 78.233 + n * 37.719) * 43758.5453) % 1
-      for (let k = 0; k < 9; k++) {
-        const at = queenAt(Math.max(f.from ?? 0, f.t - 0.08 - k * 0.06), wide)
-        if ((k + beat) % 2) twinkle(px(SIDE / 2 + at.x) + scattered(k, 0) * 26, px(SIDE / 2 + at.y) + scattered(k, 1) * 30, 4, k % 3 ? '#ffe680' : '#ffffff')
-      }
       // A golden edge all round her, so she stands out from her swarm.
       const [img, edge] = [enters(iconPaint('queen'), f.x), enters(whitened(iconPaint('queen'), '#ffd84a'), f.x)]
       if (!img || !edge) return
@@ -1255,22 +1695,66 @@
       const c = game.call
       const b = callerOf(game)
       if (!c || !b || game.shimmer > 0) return
-      const img = beePaint(c.kind === 'carpenter' ? 'carpenter-bee' : c.kind === 'orchid' ? 'orchid-bee' : 'mason-bee')
+      const img = beePaint(c.kind === 'carpenter' ? 'carpenter-bee' : c.kind === 'orchid' ? 'orchid-bee' : c.kind === 'emerald' ? 'emerald-bee' : c.kind === 'night' ? 'night-bee' : 'mason-bee')
+      const left = 'hit' in b ? Math.cos(b.way) < 0 : b.left
       const buzzes = c.kind === 'carpenter'
       const hop = still || buzzes ? 0 : Math.max(0, Math.sin(t * 7)) * 6
       // A carpenter bee's hum shakes her, the faster the more she has been clicked.
       const [x, y] = [px(b.x) + (buzzes && !still && Math.sin(t * (30 + (c.hits ?? 0) * 2)) > 0 ? ART : 0), px(b.y) - hop]
-      const color = buzzes ? GOLD.light : c.kind === 'orchid' ? '#f0a0ff' : '#9ad0ff'
-      // What it has brought hangs below it.
-      const has = 'holds' in b && b.holds ? iconPaint(`${b.holds}Puff`) : null
+      const color = buzzes ? GOLD.light : c.kind === 'orchid' ? '#f0a0ff' : c.kind === 'emerald' ? '#5cf0a0' : c.kind === 'night' ? '#b8a0ff' : '#9ad0ff'
       if (buzzes) glow(x, y, 48 + (c.hits ?? 0) * 1.4, GOLD.light, 0.4)
+      // An emerald bee lights up the flower she wants to be brought to.
+      if (c.kind === 'emerald' && 'at' in b && (b.at ?? -1) >= 0) landing(b.at!, t)
       const edge = whitened(img, Math.sin(t * 6) > 0 ? '#fffbe0' : color)
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) stamp(edge, x + dx * ART, y + dy * ART, b.left)
-      stamp(img, x, y, b.left)
-      if (has) stamp(has, x, y + (img.height / 2 + has.height / 2 - 2) * ART)
-      clockRing(ctx, Math.round(px(b.x) * ratio), Math.round((px(b.y) + (has ? 4 * ART : 0)) * ratio), has ? 17 : 14, c.t / c.of, color)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) stamp(edge, x + dx * ART, y + dy * ART, left)
+      stamp(img, x, y, left)
+      clockRing(ctx, Math.round(px(b.x) * ratio), Math.round(px(b.y) * ratio), 14, c.t / c.of, color)
       for (let k = 0; k < 4; k++) if ((k + Math.floor(t * 5)) % 3) twinkle(px(b.x) + 78 * Math.cos(t * 1.6 + k * 1.57), px(b.y) + 78 * Math.sin(t * 1.6 + k * 1.57), 4, k % 2 ? color : '#fffbe0')
       if (c.hits) write(`${c.hits}`, px(b.x), px(b.y) - 66, 30 + Math.min(CHASE_FULL, c.hits) * 0.5, '#ffe680')
+    }
+    /** The flower an emerald bee is to land on: a green glow, pulsing, round it. */
+    function landing(at: number, t: number) {
+      const m = middle(at)
+      glow(m.x, m.y, 120 + (still ? 0 : Math.sin(t * 6) * 10), '#5cf0a0', 0.22)
+      glow(m.x, m.y, 70, '#d8ffe4', 0.22)
+    }
+    /**
+     * The bees' games on the garden: a mason bee's trail, its next tile bright and the ones after fainter; an emerald bee
+     * dragged, the flowers she has flown over marked and the one she is for lit up; and the flowers she has charged, glinting green.
+     */
+    function gameMarks(t: number) {
+      const tr = game.trail
+      if (tr) {
+        for (const at of tr.done) {
+          ctx.globalAlpha = 0.22
+          box(at, '#ffb020')
+        }
+        tr.ahead.forEach((at, k) => {
+          ctx.globalAlpha = k ? (k === 1 ? 0.3 : 0.16) : 0.5 + (still ? 0 : 0.18 * Math.sin(t * 12))
+          box(at, k ? '#ffe07a' : '#fff6c0')
+        })
+        ctx.globalAlpha = 1
+        const m = middle(tr.ahead[0])
+        clockRing(ctx, Math.round(m.x * ratio), Math.round(m.y * ratio), 16, tr.t / tr.of, '#ffe07a')
+      }
+      const d = game.drag
+      if (d) {
+        for (const at of d.path) {
+          ctx.globalAlpha = 0.25
+          box(at, '#5cf0a0')
+        }
+        ctx.globalAlpha = 1
+        if (d.at >= 0) {
+          landing(d.at, t)
+          const m = headOf(d.at)
+          clockRing(ctx, Math.round(px(m.x) * ratio), Math.round(px(m.y) * ratio), 16, d.t / DRAG_SECONDS, '#5cf0a0')
+        }
+      }
+      if (!still) game.plots.forEach((p, at) => {
+        if (!p?.charged || Math.sin(t * 5 + at) < 0) return
+        const m = middle(at)
+        twinkle(m.x + 30 * Math.cos(t * 2 + at), m.y - 26 + 12 * Math.sin(t * 3 + at), 4, at % 2 ? '#5cf0a0' : '#d8ffe4')
+      })
     }
     /** The numbers over an orchid bee's bouquet: the one whose turn it is large and white. */
     function bouquetMarks() {
@@ -1517,85 +2001,6 @@
     /** How far along its way a beam has come, in patches. */
     const beamGone = (n: { t: number }) => n.t * BEAM_SPEED
 
-    /**
-     * Silver whirlwinds, drawn in the round: a funnel narrow at the ground and wide at the top, its axis swaying like a
-     * rope, wrapped in streaks of wind that spin round it. The streaks behind it are drawn first, dim and grey, then its
-     * misty body, then the bright streaks in front, so it turns rather than flickers. Dust whirls at its foot over a
-     * shadow on the ground, and its top thins out into the air.
-     */
-    function twisters(t: number) {
-      const all = game.weather?.twisters ?? []
-      const was = ctx.globalAlpha
-      const dot = (x: number, y: number, n = 1) => fill(x - (n * ART) / 2, y - (n * ART) / 2, n * ART, n * ART)
-      for (const tw of all) {
-        const fade = was * Math.min(1, tw.t / 1.2, Math.max(0, tw.x - lo + 0.8))
-        if (fade <= 0) continue
-        const [gx, gy] = [px(tw.x), px(tw.y) + 12 * ART]
-        const seed = tw.vy * 50
-        // Each ring of the funnel, two art pixels above the last: where its middle is, how wide, and how solid.
-        const RINGS = 32
-        const rings = Array.from({ length: RINGS }, (_, i) => {
-          const s = i / (RINGS - 1)
-          const sway = Math.sin(t * 1.8 + s * 2.6 + seed) * s * 7 + Math.sin(t * 3.1 + s * 5) * s * s * 3
-          return {
-            s,
-            x: gx + (sway + s * 4) * ART,
-            y: gy - i * 2 * ART,
-            rx: (2 + 20 * s ** 1.4) * ART,
-            // Thinner towards the top, where it frays out into the air.
-            body: Math.min(1, (1 - s) * 4),
-          }
-        })
-        // A shadow and a ring of dust on the ground at its foot.
-        ctx.globalAlpha = fade * 0.3
-        ctx.fillStyle = '#2c4a20'
-        for (let y = -2; y <= 2; y++) {
-          const half = 11 * ART * Math.sqrt(1 - (y / 2.5) ** 2)
-          fill(gx - half, gy + 2 * ART + y * ART, 2 * half, ART)
-        }
-        // The streaks of wind: arcs round each ring, turning faster low down, twisted a little ring to ring.
-        const streaks = (front: boolean) => {
-          for (const [i, r] of rings.entries()) {
-            if (i % 2) continue
-            const many = 3 + Math.round(r.rx / ART / 3)
-            const turn = t * (9 - r.s * 4) - r.s * 5
-            for (let k = 0; k < many; k++) {
-              const a0 = turn + (k / many) * Math.PI * 2 + i * 0.3
-              for (let j = 0; j < 6; j++) {
-                const a = a0 + j * 0.14
-                const depth = Math.sin(a)
-                if (depth > 0 !== front) continue
-                ctx.globalAlpha = fade * r.body * (front ? 0.7 + 0.3 * depth : 0.55)
-                ctx.fillStyle = front ? (j > 3 ? '#ffffff' : '#dbe5f2') : '#6f7e96'
-                dot(r.x + Math.cos(a) * r.rx, r.y + depth * r.rx * 0.28, front && j > 2 ? 2 : 1)
-              }
-            }
-          }
-        }
-        streaks(false)
-        // The misty body: brighter down its middle, so it looks round.
-        for (const r of rings) {
-          for (const [part, alpha, color] of [[1, 0.26, '#b8c6da'], [0.6, 0.22, '#e6edf7'], [0.25, 0.2, '#ffffff']] as const) {
-            ctx.globalAlpha = fade * r.body * alpha
-            ctx.fillStyle = color
-            fill(r.x - r.rx * part, r.y - ART, 2 * r.rx * part, 2 * ART)
-          }
-        }
-        streaks(true)
-        // Dust and bits of leaf caught up at its foot, whirled round and flung up and out.
-        for (let k = 0; k < 14; k++) {
-          const life = (t * 0.9 + k * 0.071) % 1
-          const a = t * 7 + k * 2.4
-          const out = (3 + life * 9 + (k % 3)) * ART
-          const up = life * (6 + (k % 4) * 3) * ART
-          const depth = Math.sin(a)
-          ctx.globalAlpha = fade * (1 - life) * (depth > 0 ? 0.9 : 0.45)
-          ctx.fillStyle = k % 4 === 0 ? '#7fae4a' : k % 4 === 1 ? '#e8f0fa' : '#c8b48a'
-          dot(gx + Math.cos(a) * out, gy - up + depth * out * 0.3)
-        }
-      }
-      ctx.globalAlpha = was
-    }
 
     /** What a power does in the air: beams of light, petals on the wind, a bell's sound running along its column. */
     function powerAir(t: number) {
@@ -1719,12 +2124,11 @@
 
     let [brought, sinceHome, sinceSwept, shake] = [0, 0, 0, 0]
     /** The weather and the meadow's seed as they were last frame: what began since has its sound. */
-    let was = { rain: false, sun: false, seed: false, twister: false }
+    let was = { rain: false, sun: false, seed: false }
     function happenings(dt: number) {
       const w = game.weather
-      const now = { rain: (w?.rain ?? 0) > 0, sun: !!w?.sun, seed: !!game.seed, twister: !!w?.twisters?.length }
+      const now = { rain: (w?.rain ?? 0) > 0, sun: !!w?.sun, seed: !!game.seed }
       for (const k of ['rain', 'sun', 'seed'] as const) if (now[k] && !was[k]) chime(k)
-      if (now.twister && !was.twister) chime('gust')
       was = now
       for (const n of news) {
         if (n.kind === 'home') brought += n.pollen
@@ -1743,23 +2147,51 @@
           const { x, y } = middle(n.at)
           scatter(x, y, '#ffffff', 8)
           scatter(x, y, '#8fc4ff', 8)
-        } else if (n.kind === 'quake') {
-          chime('quake')
-          shake = still ? 0 : 1.2
-          // Dust jumps up off the ground all over the garden.
-          for (let k = 0; k < 40; k++) scatter(EDGE + Math.random() * (SIZE - 2 * EDGE), EDGE + Math.random() * (SIZE - 2 * EDGE), '#c8a878', 1)
+        } else if (n.kind === 'snow') {
+          chime('glimmer')
+        } else if (n.kind === 'gathered') {
+          for (const p of n.spots) scatter(px(p.x), px(p.y), '#e8f0ff', 3)
+          const [x, y] = [n.spots.reduce((a, p) => a + p.x, 0) / n.spots.length, n.spots.reduce((a, p) => a + p.y, 0) / n.spots.length]
+          words.push({ text: `+${formatNumber(n.pollen)}`, x: px(x), y: px(y) - 16, life: 1, size: 24, color: '#e8f0ff' })
+        } else if (n.kind === 'shattered') {
+          chime('glimmer')
+          shatters.push({ x: n.x, y: n.y, t })
+        } else if (n.kind === 'melt') {
+          chime('shimmer')
+          for (const c of lying) fading.push({ what: 'crystal', x: c.x, y: c.y, t })
+          lying = []
+          for (let k = 0; k < 30; k++) scatter(EDGE + Math.random() * (SIZE - 2 * EDGE), EDGE + Math.random() * (SIZE - 2 * EDGE), '#e8f4ff', 1)
         } else if (n.kind === 'shimmer') chime('shimmer')
-        else if (n.kind === 'glimmer') chime('glimmer')
+        else if (n.kind === 'sunflower') chime('comet')
+        else if (n.kind === 'shed') {
+          // The flower shakes and flashes in the colour of what it gives.
+          if (n.what === 'golden') chime('gold')
+          shakes.set(n.at, t)
+          flashes.set(n.at, { what: n.what, t })
+          scatter(middle(n.at).x, middle(n.at).y - 12, SHED_COLOR[n.what], 6)
+        } else if (n.kind === 'tile') {
+          nightNote(n.k - 1)
+          scatter(middle(n.at).x, middle(n.at).y, '#ffe07a', 6)
+        } else if (n.kind === 'trailed') {
+          if (n.tiles.length) chime('gift')
+          for (const at of n.tiles) picks.push({ at, t: -0.2, gold: true })
+        } else if (n.kind === 'charged') {
+          if (n.done) chime('gift')
+          for (const at of n.done ? [...n.path, n.at] : []) scatter(middle(at).x, middle(at).y - 10, '#5cf0a0', 8)
+          if (!n.done) scatter(mouse.x, mouse.y, '#c8b8a0', 4)
+        }
         else if (n.kind === 'bloom') {
           chime('bloom')
-          blossoms.push({ x: n.x, y: n.y, far: n.far, t: 0 })
+          blossoms.push({ x: n.x, y: n.y, seeds: n.seeds.map((s) => ({ ...s, x: (s.x - n.x) * PATCH_ART, y: (s.y - n.y) * PATCH_ART })), t: 0 })
+        } else if (n.kind === 'shoots') {
+          chime('bloom')
+          sprouts.push({ what: n.what, x: n.x, y: n.y, t: 0 })
         } else if (n.kind === 'wave') {
           chime('wave')
           springs.push({ ...n.wave, end: n.wave.left, seed: Math.floor(Math.random() * 1000) })
         }
-        else if (n.kind === 'comet') chime('comet')
         else if (n.kind === 'lift') scatter(px(n.x), px(n.y), PUFF_HUES[n.hue][1], n.hue >= PUFF_HUES.length - 1 ? 8 : 3)
-        else if (n.kind === 'spark') sparks.push({ path: n.path, t: 0, pollen: n.pollen, seed: Math.random() * 100 })
+        else if (n.kind === 'spark') sparks.push({ path: n.path, t: 0, seed: Math.random() * 100 })
         else if (n.kind === 'homeward') {
           chime('homeward')
           homing.push(...n.from.map(({ x, y }, k) => ({ x, y, t: -(k % 12) * 0.03, hue: k })))
@@ -1770,7 +2202,7 @@
         else if (n.kind === 'answered') {
           chime('gift')
           if (n.kin?.length) family = { kin: n.kin, t: 0 }
-          for (const c of ['#fffbe0', n.by === 'orchid' ? '#e88af4' : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
+          for (const c of ['#fffbe0', n.by === 'orchid' ? '#e88af4' : n.by === 'night' ? '#b8a0ff' : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
         } else if (n.kind === 'bouquet') chime('call')
         else if (n.kind === 'picked') {
           nightNote(n.k)
@@ -1813,7 +2245,8 @@
             const { x, y } = middle(at)
             scatter(x, y - 10, POWER_COLOR[n.family], 3)
           }
-        } else if (n.kind === 'gust') {
+        } else if (n.kind === 'silvered') scatter(px(n.x), px(n.y), '#f4f8ff', 5)
+        else if (n.kind === 'gust') {
           chime('gust')
           for (let k = 0; k < 12; k++) streaks.push({ x: -Math.random() * 500, y: Math.random() * SIZE, life: 2.2, long: 60 + Math.random() * 120 })
         }
@@ -1847,7 +2280,6 @@
       t += dt
       fit()
       happenings(dt)
-      turnSeasons(intro.scene || (queenOf(game)?.flight?.t ?? 0) < 0 ? undefined : queenOf(game)?.flight?.t, wide)
       // With a feather's touch, pollen is caught wherever the cursor rests or passes.
       if (dt && near && brushes(game)) catchAt(spot().x, spot().y, true)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -1863,11 +2295,12 @@
       springs = springs.filter((w) => !over(w, WAVE_SPEED))
       flowers(t)
       powerAir(t)
+      gameMarks(t)
       aside = 0
       skies(t)
       hushed = Math.max(0, Math.min(1, hushed + (game.night ? 5 : -2) * dt))
       // While it shimmers: how many times over the hand earns, over the hive, once it has begun to climb.
-      if (!game.night && game.shimmer > 0 && game.ring?.caught) write(`×${(SHIMMER_TIMES[rank(game, 'bright-shimmer')] * shimmerHand(game)).toFixed(1)}`, px(DOOR.x), px(DOOR.y) - 84, 34, HUES[Math.floor(t * 8) % HUES.length])
+      if (!game.night && game.shimmer > 0 && game.ring?.caught) write(`×${(SHIMMER_TIMES[0] * shimmerHand(game)).toFixed(1)}`, px(DOOR.x), px(DOOR.y) - 84, 34, HUES[Math.floor(t * 8) % HUES.length])
       for (const s of streaks) {
         s.x += 620 * dt
         s.life -= dt
@@ -1883,7 +2316,6 @@
       queenFlying(t)
       calling(t)
       bouquetMarks()
-      twisters(t)
       ctx.globalAlpha = 1
       leaps(dt, t)
       for (const b of bits) {
@@ -1912,7 +2344,7 @@
   })
 </script>
 
-<svelte:window onpointermove={point} onpointerdown={beside} onblur={() => (onField = near = false)} />
+<svelte:window onpointermove={point} onpointerdown={beside} onpointerup={up} onblur={() => (onField = near = false)} />
 <svelte:document onpointerleave={() => (onField = near = false)} />
 
 <div class="holder" bind:this={holder}>

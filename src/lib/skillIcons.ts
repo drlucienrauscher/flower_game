@@ -1,6 +1,6 @@
 // A pixel icon for each cell of the honeycomb, every one its own. New bees shows the bee of its cell, and a family's cells
 // its flowers (see Honeycomb.svelte).
-import { BEE_SPRITES, GATHERER_SPRITES, ICONS } from './icons'
+import { BEE_SPRITES, GATHERER_SPRITES, ICONS, HEATHER, HEATHER_INKS, POPPY, POPPY_INKS, SUNFLOWER, SUNFLOWER_INKS } from './icons'
 import { PUFF_HUES } from './paint'
 import { createGrid, sprite, stamp, type PixelGrid } from './pixel'
 import { RING_OUT, CELLS, type BeeId, type PlainSkillId } from './skills'
@@ -251,17 +251,6 @@ const OLD = {
     'pp....oyyyo',
     '.......ooo.',
   ], { o: '#d0901a', y: '#ffd860', Y: '#fffbe0', p: '#d0609a' }),
-  gusts: sprite([
-    '.....www...',
-    '....w...w.y',
-    '........w..',
-    'wwwwwwww...',
-    '..y......y.',
-    'wwwwwwwwww.',
-    '..........w',
-    '.y..wwwwww.',
-    '......w....',
-  ], { w: '#7fa8c0', y: '#f6b820' }),
   'burst-scent': sprite([
     'y...y...y',
     '.y..y..y.',
@@ -624,6 +613,110 @@ const MOONPOT = art([
   '..kkkkkkk..',
 ], { k: '#1a1238', m: '#fff0a0', p: '#7a5cf0', P: '#c8b8ff', d: '#4a34b0' })
 const ZED = (c: string) => art(['zzzz', '..z.', '.z..', 'zzzz'], { z: c })
+const SMALL_SILVER = art(['.kk.', 'kWsk', 'kssk', '.kk.'], { k: '#4a5a78', W: '#ffffff', s: '#b8c8e8' })
+/** A line of wind through points of a curve, light above and blue below, so it shows on every cell. */
+const wisp = (w: number, h: number, ways: ((t: number) => [number, number])[]) => {
+  const g = createGrid(w, h)
+  const lines = ways.map((way) => Array.from({ length: 400 }, (_, k) => way(k / 399).map(Math.round)))
+  for (const [down, color] of [[1, '#3f7496'], [0, '#eef8ff']] as const)
+    for (const line of lines) for (const [x, y] of line) if (g[y + down]?.[x] !== undefined) g[y + down][x] = color
+  return g
+}
+/** A breeze running from x0 to x1, with one oval curl at `at`, that wide and that tall (below 0 it curls downwards). */
+const curling = (x0: number, x1: number, y: number, at: number, wide: number, tall: number, bow = 0) => (t: number): [number, number] => {
+  const [a, b] = [0.3, 0.7]
+  if (t < a) return [x0 + (at - x0) * (t / a), y + bow * (1 - t / a) ** 2]
+  if (t > b) return [at + (x1 - at) * ((t - b) / (1 - b)), y - bow * ((t - b) / (1 - b)) ** 2]
+  const turn = ((t - a) / (b - a)) * 2 * Math.PI
+  return [at + Math.sin(turn) * wide, y - (1 - Math.cos(turn)) * tall]
+}
+/** A breeze from x0 to x1 that rolls up at its end. */
+const rolled = (x0: number, x1: number, y: number, r: number) => (t: number): [number, number] => {
+  if (t < 0.5) return [x0 + (x1 - x0) * t * 2, y]
+  const turn = (t - 0.5) * 2 * 1.45 * Math.PI
+  return [x1 + Math.sin(turn) * r, y - (1 - Math.cos(turn)) * r]
+}
+/** A breeze that comes in low from the left and rolls up inwards, round and round. */
+const spiral = (cx: number, cy: number, wide: number, tall: number) => (t: number): [number, number] => {
+  if (t < 0.12) return [(cx * t) / 0.12, cy + tall]
+  const share = (t - 0.12) / 0.88
+  const [turn, r] = [share * 1.9 * 2 * Math.PI, 1 - share * 0.72]
+  return [cx + Math.sin(turn) * wide * r, cy + Math.cos(turn) * tall * r]
+}
+/** Rays of sun from one point, each to a spot of its own and widening on its way, over a clear grid. */
+const rays = (w: number, h: number, x0: number, y0: number, to: [number, number][], wide: number) => {
+  const g = createGrid(w, h)
+  for (const [x1, y1] of to) {
+    const long = Math.hypot(x1 - x0, y1 - y0)
+    const [ax, ay] = [(x1 - x0) / long, (y1 - y0) / long]
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const along = (x - x0) * ax + (y - y0) * ay
+        const off = Math.abs((x - x0) * ay - (y - y0) * ax)
+        const half = 0.6 + (wide * along) / long
+        if (along > 0 && along <= long && off <= half) g[y][x] = off > half - 1 ? '#eea020' : '#fff3a8'
+      }
+  }
+  return g
+}
+const SMALL_SUN = art(['..ooo..', '.oyyyo.', 'oyWWyyo', 'oyWyyyo', 'oyyyyyo', '.oyyyo.', '..ooo..'], { o: '#d07810', y: '#ffd040', W: '#fffbe0' })
+const LIT_DAISY = art(['.kwk.', 'kwwwk', 'wwywk', 'kwwwk', '.kgk.', '..g..', '.gg..'], { k: '#5a5070', w: '#ffffff', y: '#f6a820', g: '#2f7a30' })
+const SMALL_CLOUD = art(['...kkk....', '..kwwwkk..', '.kwwwwwwk.', 'kwwwwwwwwk', 'kcccccccck', '.kkkkkkkk.'], { k: '#5a6f90', w: '#ffffff', c: '#c4d2e4' })
+/** A pointed church window of coloured glass, the sun standing in it. */
+const CHURCH_WINDOW = art([
+  '.......k.......',
+  '......kyk......',
+  '.....kyYyk.....',
+  '....krykybk....',
+  '...krrykybbk...',
+  '..krrkyyykbbk..',
+  '..krkoooookbk..',
+  '.krkooyyyookbk.',
+  '.kkooyYYYyookk.',
+  '.kpoyYWWYYyogk.',
+  '.kpoyYWWYYyogk.',
+  '.kpoyYYYYYyogk.',
+  '.kkooyYYYyookk.',
+  '.kvkooyyyookgk.',
+  '.kvvkoookkkggk.',
+  '.kvvvkykrrkggk.',
+  '.kkkkkykkkkkkk.',
+  '.kbbbkykpppkrk.',
+  '.kbbbkykpppkrk.',
+  'kkkkkkkkkkkkkkk',
+  'kssssssssssssSk',
+  'kkkkkkkkkkkkkkk',
+], { k: '#2e2440', y: '#ffd040', Y: '#ffec90', W: '#ffffff', o: '#f0902a', r: '#e04458', b: '#4a8ae0', p: '#e070b0', g: '#4caa5c', v: '#8a5ad0', s: '#b8b0c4', S: '#8a8298' })
+/** A tulip bent over by the wind. */
+const BENT_TULIP = art([
+  '.......kkk..',
+  '......krRrk.',
+  '.....kgrRrrk',
+  '....g.krrRrk',
+  '...g...krrk.',
+  '..g.....kk..',
+  '..g.........',
+  '.kgk........',
+  'kglgk.......',
+  '.kkk........',
+], { k: '#5a1420', r: '#e0384a', R: '#ff8a90', g: '#2f7a30', l: '#6ab84a' })
+/** A weathercock, turned into the west wind. */
+const WEATHERCOCK = art([
+  '..k.......rr...',
+  '.kbk.....kbbk..',
+  '.kbbk....kbWkoo',
+  '.kbBbk..kbbbk..',
+  '..kbBbkkbBbbk..',
+  '..kbBBbbBBbk...',
+  '...kbbBBbbk....',
+  '....kkbbkk.....',
+  'kk....kk.....k.',
+  'kbkkkkkkkkkkkbk',
+  'kk....kk.....k.',
+  '......kk.......',
+  '......kk.......',
+  '.....kkkk......',
+], { k: '#4a2a18', b: '#c8743a', B: '#f0b078', W: '#ffffff', r: '#d83848', o: '#e88a30' })
 /** Silver in a drop of quicksilver, or with the moon in it. */
 const SILVER = (moon: boolean) => moon
   ? group(20, 18, [[MOON(1), 7, 0], [ICONS.silverPuff, 0, 18 - ICONS.silverPuff.length]])
@@ -631,10 +724,11 @@ const SILVER = (moon: boolean) => moon
 
 const RAYS = { r: '#ff6a7a', o: '#ffa040', y: '#ffe060', g: '#5ad080', b: '#5ab0ff', p: '#b47aff', W: '#ffffff' }
 const PAINTS = { y: '#ffe680', o: '#ff9a3c', r: '#ff6470', v: '#c08cff', b: '#6cc4ff', e: '#7dffc0' }
-const SPRING = { p: '#ff6ab0', w: '#ffffff', v: '#9a70f0', y: '#ffd030', o: '#b86a18', g: '#4aa83a', d: '#2a6a2c' }
 const DOWN = { w: '#ffffff', s: '#7a6a3a', b: '#6a3e18', g: '#2f7d32' }
-const WING = { k: '#2a1a20', o: '#ff8a1e', w: '#ffffff', e: '#a86a10', q: '#1a2050', b: '#3a9aff' }
-const ZAP = art(['...c', '..c.', '.ccc', '..c.', '.c..'], { c: '#3aa8ff' })
+const POPPY_HEAD = art(POPPY, POPPY_INKS)
+const PETAL = art(['.rr', 'rRr', 'rr.'], POPPY_INKS)
+const SPRIG = art(HEATHER, { ...HEATHER_INKS, p: '#c060c0', P: '#f4a8ec', g: '#3f8f34' })
+const STANDING = art([...SUNFLOWER, '...g...', '.gGg...', '..gg.g.', '...gGg.', '...gg..', '...g...', '...g...'], { ...SUNFLOWER_INKS, g: '#2f7a30', G: '#5cb84a' })
 
 const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   // Flowers
@@ -849,6 +943,17 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'night-bees': [BEE_SPRITES['night-bee']],
   'night-glow': [group(17, 13, [[MOON(1), 0, 0], [STARLET, 12, 2]]), group(18, 14, [[MOON(2), 0, 1], [STARLET, 13, 0], [STARLET, 15, 8]]), group(23, 23, [[halo(23, [8, 11], '#9a7cff'), 0, 0], [MOON(3), 5, 5]])],
   'night-honey': [MOONPOT, group(21, 19, [[MOONPOT, 0, 9], [MOONPOT, 10, 9], [MOONPOT, 5, 0]])],
+  // The bees' games, deeper: a longer buzz, flowers shaken beside hers, a longer chase, silver in it, a richer bouquet.
+  'long-buzz': [1, 2].map((n) => group(19, 15, [[BEE_SPRITES.bumblebee, 0, 3], ...at(art(['z.z', '.z.', 'z.z'], { z: '#ffd84a' }), n > 1 ? [[13, 0], [16, 5], [13, 10]] : [[14, 2], [14, 8]])])),
+  'buzz-wake': [group(21, 14, [[PUFF(0), 0, 8], [BEE_SPRITES.bumblebee, 6, 0], [PUFF(0), 16, 8]])],
+  'long-chase': [group(21, 13, [[LOOPS(21), 0, 10], [BEE_SPRITES['carpenter-bee'], 7, 0]])],
+  'chase-silver': [group(19, 14, [[BEE_SPRITES['carpenter-bee'], 0, 0], [ICONS.silverPuff, 11, 5]])],
+  'rich-bouquet': [2, 3].map((n) => group(21, 17, [[BEE_SPRITES['orchid-bee'], 6, 0], ...at(PUFF(n + 1), n > 2 ? [[0, 12], [8, 13], [16, 12]] : [[3, 12], [13, 12]])])),
+  // The emerald bee's flight: the flower she lands on lights up; and her charge runs deeper.
+  'emerald-target': [group(15, 18, [[BEE_SPRITES['emerald-bee'], 4, 0], [inHalo(PUFF(5), 11, [5], '#2ad07a'), 2, 7]])],
+  'emerald-charge': [group(17, 14, [[PUFF(3), 0, 5], [ARROW, 6, 0], [PUFF(5), 12, 5], [STARLET, 7, 10]])],
+  // Keen eyes: one more tile of the trail lit ahead.
+  'mason-sight': [group(20, 13, [[BEE_SPRITES['mason-bee'], 0, 0], ...at(art(['ss', 'ss'], { s: '#ffe07a' }), [[11, 9], [14, 9], [17, 9]])])],
   'night-calm': [group(19, 17, [[BEE_SPRITES['night-bee'], 0, 6], [ZED('#7a5cf0'), 12, 2]]), group(21, 20, [[BEE_SPRITES['night-bee'], 0, 9], [ZED('#7a5cf0'), 11, 6], [ZED('#b8a0ff'), 16, 0], [STARLET, 1, 1]])],
   baskets: [
     OLD.baskets,
@@ -1072,33 +1177,18 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     ], { k: '#8a5a10', y: '#f6c430', Y: '#ffe070', W: '#ffffff' }),
   ],
   'swift-scent': [OLD['swift-scent']],
+  // The wind bends a tulip; then a gale streams along full of silver; then the west wind turns the weathercock.
   gusts: [
-    OLD.gusts,
-    art([
-      '...kkkk....',
-      '..kwwwwkk..',
-      '.kwwWwwwwk.',
-      'kwwwwwwwwwk',
-      '.kkkkYkkkk.',
-      '....YY.....',
-      '...YY..y...',
-      '....Y....y.',
-      '...Y..y....',
-    ], { w: '#dfe8f0', W: '#ffffff', k: '#5a6a80', Y: '#ffe040', y: '#f6b820' }),
-    // A whirlwind, spinning pollen up with it.
-    art([
-      'kkkkkkkkk.y',
-      '.wwwwwwwk..',
-      'y.kkkkkk...',
-      '...wwwwk.y.',
-      '....kkk....',
-      '.y..wwk....',
-      '.....k..y..',
-      '....wk.....',
-      '.....k.....',
-    ], { w: '#dfe8f0', k: '#7fa8c0', y: '#f6b820' }),
+    group(20, 17, [[wisp(20, 17, [rolled(0, 9, 5, 2), rolled(1, 5, 12, 1.5)]), 0, 0], [BENT_TULIP, 7, 7], [SMALL_SILVER, 15, 1]]),
+    group(24, 18, [[wisp(24, 18, [rolled(0, 8, 5, 0), rolled(4, 15, 10, 0), rolled(0, 6, 15, 0), rolled(12, 19, 4, 1.8), rolled(12, 20, 15, 1.6)]), 0, 0], [SMALL_SILVER, 8, 3], [SMALL_SILVER, 15, 8], [SMALL_SILVER, 6, 13], [SMALL_SILVER, 0, 8]]),
+    group(24, 21, [[wisp(24, 21, [rolled(0, 6, 5, 2), rolled(0, 5, 17, 2)]), 0, 0], [WEATHERCOCK, 8, 6], [SMALL_SILVER, 12, 0], [SMALL_SILVER, 0, 9], [SMALL_SILVER, 19, 2], [SMALL_SILVER, 18, 17]]),
   ],
-  // A cloud, raining harder at each rank.
+  // A silver puff caught in a curl of the wind; then a breeze that dances up and down; then one great curl, rolling inwards with silver all along it.
+  eddies: [
+    group(23, 15, [[wisp(23, 15, [curling(0, 22, 12, 10, 6, 5, 1)]), 0, 0], [ICONS.silverPuff, 6, 3]]),
+    group(25, 19, [[wisp(25, 19, [curling(0, 13, 10, 7, 4, 4.4, 2), curling(12, 24, 9, 17, 5, -3.6, -2)]), 0, 0], [SMALL_SILVER, 5, 4], [SMALL_SILVER, 15, 12], [SMALL_SILVER, 19, 2]]),
+    group(26, 23, [[wisp(26, 23, [spiral(14, 11, 11, 9.5)]), 0, 0], [SMALL_SILVER, 12, 9], [SMALL_SILVER, 19, 5], [SMALL_SILVER, 5, 5], [SMALL_SILVER, 0, 13], [SMALL_SILVER, 18, 17]]),
+  ],
   quicksilver: [SILVER(false), SILVER(true)],
   petrichor: [art([
     '..b.....b....b.',
@@ -1236,70 +1326,94 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       'y....y....y',
     ], { Y: '#f6a820', y: '#ffd84a', W: '#fffbe0' }),
   ],
-  // Ground cracking open, wider at each rank.
-  quake: [
+  // A snow cloud and its flakes, then a drift settling under them, then the garden snowed in.
+  snow: [
     art([
-      '...........',
-      '...y...y...',
-      '...........',
-      'ggggggggggg',
-      'GGGGkGGGGGG',
-      'dddddkddddd',
-      'ddddkdddddd',
-      'DDDDDkDDDDD',
-    ], { g: '#5aa040', G: '#3c7a2c', d: '#8a6a44', D: '#5a4028', k: '#2c2018', y: '#ffd84a' }),
+      '...kkk.....',
+      '..kcCCk.kk.',
+      '.kccCckcck.',
+      'kccccccccck',
+      '.kkkkkkkkk.',
+      '..f....f...',
+      '.fff..fff..',
+      '..f....f...',
+      '.....f.....',
+      '....fff....',
+      '.....f.....',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0', f: '#ffffff', F: '#bfe0ff', b: '#5aa0e8' }),
     art([
-      '..y.....y..',
-      '....y.y....',
-      '...........',
-      'gggggg.gggg',
-      'GGGGkk.GGGG',
-      'dddkddkdddd',
-      'ddkdddkkddd',
-      'DDDkDDDDkDD',
-    ], { g: '#5aa040', G: '#3c7a2c', d: '#8a6a44', D: '#5a4028', k: '#2c2018', y: '#ffd84a' }),
+      '...kkk.....',
+      '..kcCCk.kk.',
+      '.kccCckcck.',
+      'kccccccccck',
+      '.kkkkkkkkk.',
+      '..f....f...',
+      '.fff..fff..',
+      '..f..f.f...',
+      '....fff....',
+      '..FFFfFFF..',
+      'FFfffffffFF',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0', f: '#ffffff', F: '#bfe0ff', b: '#5aa0e8' }),
     art([
-      'y..y...y..y',
-      '...y.y..y..',
-      'gggg...gggg',
-      'gGGk...kGGG',
-      'GGkdd.ddkGG',
-      'ddkddkdddkd',
-      'dkdddkddddk',
-      'DkDDDDkDDDk',
-    ], { g: '#5aa040', G: '#3c7a2c', d: '#8a6a44', D: '#5a4028', k: '#2c2018', y: '#ffd84a' }),
+      '.f...f...f.',
+      'fff.fff.fff',
+      '.f...f...f.',
+      '...f...f...',
+      '..fff.fff..',
+      '...f...f...',
+      '....FFF....',
+      '..FFfffFF..',
+      '.Ffffffff F'.replace(' ', 'F'),
+      'Fffffffffff',
+      'FFFFFFFFFFF',
+    ], { k: '#4a5570', c: '#aab6cc', C: '#e4ecf6', y: '#ffc21a', Y: '#fff2a0', f: '#ffffff', F: '#bfe0ff', b: '#5aa0e8' }),
   ],
+  // A big flake, then a flurry of them, glinting silver.
+  snowflakes: [
+    art([
+      '....f....',
+      '.f..f..f.',
+      '..f.f.f..',
+      '...fFf...',
+      'ffffFffff',
+      '...fFf...',
+      '..f.f.f..',
+      '.f..f..f.',
+      '....f....',
+    ], { f: '#e8f4ff', F: '#ffffff' }),
+    group(17, 15, [[art(['....f....', '.f..f..f.', '..f.f.f..', '...fFf...', 'ffffFffff', '...fFf...', '..f.f.f..', '.f..f..f.', '....f....'], { f: '#e8f4ff', F: '#ffffff' }), 0, 0], [art(['..f..', 'f.f.f', '.fFf.', 'f.f.f', '..f..'], { f: '#cfe6ff', F: '#ffffff' }), 11, 2], [art(['..f..', 'f.f.f', '.fFf.', 'f.f.f', '..f..'], { f: '#cfe6ff', F: '#ffffff' }), 9, 10]]),
+  ],
+  // Snow melting, and its water running out in a glinting line.
+  meltwater: [1, 2].map((n) => art([
+    '..FFFFFFF..',
+    '.FfffffffF.',
+    'Fffffffffff',
+    'bbbbbbbbbbb',
+    'BWbbBbbWbbB',
+    n > 1 ? 'bbbbbbbbbbb' : '...........',
+    n > 1 ? 'bBbbWbbBbbW' : '...........',
+  ], { f: '#ffffff', F: '#bfe0ff', b: '#3a8ad8', B: '#7ac0ff', W: '#e8f8ff' })),
+  // A sun behind a cloud, with rain and snow falling from it: more of the sky the more it changes.
+  // The sun shines on two daisies at once; then breaks through between the clouds; then through a church window.
+  beams: [
+    group(23, 20, [[rays(23, 20, 3, 3, [[9, 15], [19, 9]], 1.8), 0, 0], [SMALL_SUN, 0, 0], [LIT_DAISY, 7, 13], [LIT_DAISY, 18, 7]]),
+    group(24, 21, [[rays(24, 21, 9, 3, [[7, 20], [15, 20], [22, 17]], 2), 0, 0], [SMALL_SUN, 6, 0], [SMALL_CLOUD, 0, 3], [SMALL_CLOUD, 12, 2]]),
+    CHURCH_WINDOW,
+  ],
+  skies: [1, 2, 3].map((n) => art([
+    '.y.Y.......',
+    '..YYY......',
+    'yYYWYYy....',
+    '..YYccc....',
+    '.YcCCCCc...',
+    '..cCCCCCcc.',
+    '.cCCCCCCCCc',
+    '.ccccccccc.',
+    n > 1 ? '..b..b..b..' : '...........',
+    n > 2 ? '.b..w..b..w' : n > 1 ? '.b.....b...' : '...........',
+  ], { Y: '#ffc21a', y: '#ffe680', W: '#fffbe0', c: '#8fa6c4', C: '#e8f0f8', b: '#3a8ad8', w: '#ffffff' })),
   'burst-scent': [OLD['burst-scent']],
   'big-bursts': [OLD['big-bursts']],
-  shimmer: [OLD.shimmer, group(13, 10, [[OLD.shimmer, 0, 3], [OLD.shimmer, 5, 0]]), group(16, 12, [[OLD.shimmer, 0, 6], [OLD.shimmer, 7, 6], [OLD.shimmer, 3, 0]])],
-  'long-shimmer': [OLD['long-shimmer'], group(15, 7, [[OLD['long-shimmer'], 0, 0], [OLD['long-shimmer'], 8, 0]])],
-  // Rays of every colour, then a blaze of them.
-  'bright-shimmer': [
-    art([
-      '.....r.....',
-      '..p..r..o..',
-      '...p...o...',
-      '....WWW....',
-      'bb.WWWWW.yy',
-      '....WWW....',
-      '...b...g...',
-      '..b..g..g..',
-      '.....g.....',
-    ], RAYS),
-    art([
-      'p....r....o',
-      '.p...r...o.',
-      '..ppprooo..',
-      '..pWWWWWo..',
-      '..bWWWWWy..',
-      'bbbWWWWWyyy',
-      '..bWWWWWy..',
-      '..bWWWWWg..',
-      '..bbbgggg..',
-      '.b...g...g.',
-      'b....g....g',
-    ], RAYS),
-  ],
   // Pollen in the colour found, with the plain yellow it stands out from.
   colours: [1, 2, 3, 4, 5].map((hue) => {
     const [[e, b], [E, B]] = [PUFF_HUES[hue], PUFF_HUES[0]]
@@ -1366,7 +1480,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   ],
   spark: [
     ICONS.sparkPuff,
-    group(16, 15, [[ICONS.sparkPuff, 0, 4], [ZAP, 11, 0]]),
+    group(18, 16, [[ICONS.sparkPuff, 7, 0], [ICONS.sparkPuff, 0, 5]]),
   ],
   bloom: [ICONS.bloomPuff, group(18, 16, [[ICONS.bloomPuff, 7, 0], [ICONS.bloomPuff, 0, 5]])],
   // The seeds of a dandelion on the wind, then a whole head of them blown apart.
@@ -1398,76 +1512,32 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     ], DOWN),
   ],
   wave: [ICONS.wavePuff, group(18, 16, [[ICONS.wavePuff, 7, 0], [ICONS.wavePuff, 0, 5]])],
-  // A row of wildflowers, then a hill full of them.
+  // Three sprigs of heather on the moor, then a whole hill of it.
   'wide-wave': [
+    group(23, 12, [[SPRIG, 0, 3], [SPRIG, 8, 0], [art(['g', 'g', 'g'], { g: '#3f8f34' }), 11, 8], [SPRIG, 16, 3], [art(['d'.repeat(23)], { d: '#5a3a7a' }), 0, 11]]),
     art([
-      '.p...w...v...y.',
-      'pyp.wyw.vyv.yoy',
-      '.p...w...v...y.',
-      '.g...g...g...g.',
-      'gg..gg..gg..gg.',
-      'ddddddddddddddd',
-    ], SPRING),
-    art([
-      '......w........',
-      '.....wyw..v....',
-      '..p...w..vyv...',
-      '.pyp.ggg..v.y..',
-      '..pggggggggyoy.',
-      '.gggpggggwggyg.',
-      'gggpypggwywgggg',
-      'ggggpggggwggggg',
-      'ddddddddddddddd',
-    ], SPRING),
+      '........p..........',
+      '.......pPp...p.....',
+      '...p...pgp..pPp....',
+      '..pPp.vvgvvvpgp....',
+      '..pgpvvpvvpvvgvv...',
+      '...gvvpvvvvvpvvvvp.',
+      '.vvvvvvvpvvvvvvpPpv',
+      'vvpvvpvvvvvpvvvpgpv',
+      'vvvvvvvvpvvvvpvvgvv',
+      'ddddddddddddddddddd',
+    ], { ...HEATHER_INKS, v: '#9458c8', d: '#5a3a7a', g: '#3f8f34' }),
   ],
   comet: [ICONS.cometPuff, group(18, 16, [[ICONS.cometPuff, 7, 0], [ICONS.cometPuff, 0, 5]])],
-  // One butterfly at the end of its looping way, then two.
+  // A sunflower turning to the sun, then a field of them.
   'long-comet': [
-    art([
-      '.........kk.kk.',
-      '........kookook',
-      '...ee...kowkwok',
-      '..e..e...kokok.',
-      '.e....e.kookook',
-      'e.....e..kk.kk.',
-      '.......e.e.....',
-      '........e......',
-    ], WING),
-    art([
-      '.kk.kk.........',
-      'kookook........',
-      'kowkwok........',
-      '.kokok...qq.qq.',
-      'kookook.qbbqbbq',
-      '.kk.kk..qbwqwbq',
-      '..e......qbqbq.',
-      '...e.e..qbbqbbq',
-      '....e.e..qq.qq.',
-    ], WING),
+    group(18, 17, [[art(['..o..', '.oyo.', 'oyWyo', '.oyo.', '..o..'], { o: '#f0901a', y: '#ffd040', W: '#fffbe0' }), 13, 0], [STANDING, 0, 3]]),
+    group(23, 17, [[STANDING, 8, 0], [art(['g', 'g'], { g: '#2f7a30' }), 11, 14], [STANDING, 0, 2], [STANDING, 16, 2]]),
   ],
-  // Lightning from puff to puff, and on to more of them.
+  // Petals of a poppy leaping to a puff, and in a storm to more of them.
   'spark-chain': [
-    art([
-      'yy..........',
-      'yyc.........',
-      '...c..yy....',
-      '....ccyy....',
-      '........c...',
-      '.........c..',
-      '..........yy',
-      '..........yy',
-    ], { y: '#ffe680', c: '#3aa8ff' }),
-    art([
-      'yy.......yyy',
-      'yyc....ccyWy',
-      '...c..c..yyy',
-      '....yyc.c...',
-      '....yy..c...',
-      '...c...c....',
-      '..c.yyyc....',
-      'yyccyWy.....',
-      'yy..yyy.....',
-    ], { y: '#ffe680', c: '#3aa8ff', W: '#ffffff' }),
+    group(19, 15, [[POPPY_HEAD, 0, 0], [PETAL, 8, 1], [PETAL, 11, 4], [PETAL, 13, 7], [PUFF(0), 12, 9]]),
+    group(23, 20, [[POPPY_HEAD, 8, 6], [PETAL, 6, 5], [PETAL, 16, 5], [PETAL, 6, 12], [PETAL, 15, 13], [PUFF(0), 0, 0], [PUFF(0), 16, 0], [PUFF(0), 0, 14], [PUFF(0), 16, 14]]),
   ],
 
   // The hand: rings of reach round the cursor, growing wider; then a feather that catches as it passes.

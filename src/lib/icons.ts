@@ -21,6 +21,39 @@ function grain(colors: { o: string; b: string; B: string; d: string }, sign: str
   return g
 }
 
+/** The flowers in the grains of special pollen, for the honeycomb's pictures too. */
+export const POPPY = [
+  '.rr.rr.',
+  'rRRrRRr',
+  'rRRkRRr',
+  '.rkykr.',
+  'rRRkRRr',
+  'rRRrRRr',
+  '.rr.rr.',
+]
+export const POPPY_INKS = { r: '#f0301e', R: '#ff6a48', k: '#1e1018', y: '#e8d070' }
+export const HEATHER = [
+  '...P...',
+  '..pPp..',
+  '.pPgp..',
+  '..pgPp.',
+  '.pPgpp.',
+  '.ppgPp.',
+  '...gp..',
+  '...g...',
+]
+export const HEATHER_INKS = { p: '#f490d8', P: '#ffd4f4', g: '#86d060' }
+export const SUNFLOWER = [
+  'y.yYy.y',
+  '.yYYYy.',
+  'yYbbbYy',
+  'YYbBbYY',
+  'yYbbbYy',
+  '.yYYYy.',
+  'y.yYy.y',
+]
+export const SUNFLOWER_INKS = { y: '#f6a010', Y: '#ffd83a', b: '#5a3010', B: '#94582a' }
+
 export const ICONS: Record<string, PixelGrid> = {
   /** Two bars: pause the garden. */
   pause: sprite(['oooo.oooo', ...Array(6).fill('oyyo.oyyo'), 'oooo.oooo'], { o: '#2b1d14', y: '#f6c430' }),
@@ -82,15 +115,25 @@ export const ICONS: Record<string, PixelGrid> = {
     '.oyaaaao.',
     '..ooooo..',
   ], { o: '#7a3a00', y: '#ffb01a', Y: '#ffd95a', w: '#ffffff', W: '#fff2b0', a: '#e87a10' }),
-  /** A silver puff, from a whirlwind: catch one and every other comes along. */
+  /** A silver puff, from the wind and the snow crystals. */
   silverPuff: sprite([
     '..o.o..',
-    '.oyyyo.',
-    'oywyyyo',
-    '.yyyyy.',
-    'oyyyyyo',
+    '.oWwso.',
+    'oWwssdo',
+    '.wssdd.',
+    'osddDDo',
     '.o.o.o.',
-  ], { o: '#5a6a80', y: '#d8e4f0', w: '#ffffff' }),
+  ], { o: '#3e4c66', W: '#ffffff', w: '#e6edf6', s: '#b6c2d4', d: '#8b99b2', D: '#66748f' }),
+  /** A snow crystal on the snow, to be clicked before the melt: deep blue arms, a pale ice heart, white at its middle. */
+  flakePuff: sprite([
+    '...o...',
+    '.o.c.o.',
+    '..cCc..',
+    'ocCWCco',
+    '..cCc..',
+    '.o.c.o.',
+    '...o...',
+  ], { o: '#1f4a96', c: '#2f5fb0', C: '#8fc0f4', W: '#ffffff' }),
   /** A burst puff: fat and lumpy, ready to pop. */
   burstPuff: sprite([
     '..o.o.o..',
@@ -110,17 +153,9 @@ export const ICONS: Record<string, PixelGrid> = {
     'ss...ooyyyo',
     '.......oyo.',
   ], { o: '#e0a826', y: '#ffe680', w: '#fffbe0', s: '#fff2b0' }),
-  /** Thunder pollen: a bolt in a grain as dark as a storm. */
-  sparkPuff: grain({ o: '#26307a', b: '#4a5cc0', B: '#8fa2f0', d: '#37459c' }, [
-    '...yyy.',
-    '..yyy..',
-    '.yyW...',
-    '.yyyyy.',
-    '...yy..',
-    '..yy...',
-    '..y....',
-  ], { y: '#ffe23a', W: '#ffffff' }),
-  /** Fertile pollen: a dandelion gone to seed, in a grain as green as grass. */
+  /** Poppy pollen: a scarlet poppy with its black heart, in a grain of deep red. */
+  sparkPuff: grain({ o: '#5a0e1c', b: '#8e1a2c', B: '#c04450', d: '#701424' }, POPPY, POPPY_INKS),
+  /** Dandelion pollen: a dandelion gone to seed, in a grain as green as grass. */
   bloomPuff: grain({ o: '#2a6a2e', b: '#58b044', B: '#a4e080', d: '#3f8f38' }, [
     '.w.w.w.',
     'w.www.w',
@@ -130,25 +165,10 @@ export const ICONS: Record<string, PixelGrid> = {
     '...s...',
     '...s...',
   ], { w: '#ffffff', b: '#8a5a30', s: '#1f5a28' }),
-  /** Spring pollen: a white blossom in a rosy grain. */
-  wavePuff: grain({ o: '#b83a78', b: '#ff86ba', B: '#ffc4de', d: '#e0609c' }, [
-    '.ww.ww.',
-    'wwwwwww',
-    '.wwyww.',
-    '..yoy..',
-    '.wwyww.',
-    'wwwwwww',
-    '.ww.ww.',
-  ], { w: '#ffffff', y: '#ffd83a', o: '#f09a10' }),
-  /** Butterfly pollen: a small butterfly in a grain as blue as the sky. */
-  cometPuff: grain({ o: '#3a86b8', b: '#9adcf8', B: '#e0f6ff', d: '#6cbce4' }, [
-    'oo...oo',
-    'oyokoyo',
-    'oookooo',
-    '.ookoo.',
-    '.oykyo.',
-    '.oo.oo.',
-  ], { o: '#f06a10', y: '#ffd040', k: '#2a1a20' }),
+  /** Heather pollen: a sprig hung with pink bells, in a grain as purple as the moor. */
+  wavePuff: grain({ o: '#3e2068', b: '#6c40a4', B: '#9c74d0', d: '#543086' }, HEATHER, HEATHER_INKS),
+  /** Sunflower pollen: a sunflower in a grain as blue as the sky it follows the sun across. */
+  cometPuff: grain({ o: '#2a6aa8', b: '#6ab4ec', B: '#b8e2ff', d: '#4a92d0' }, SUNFLOWER, SUNFLOWER_INKS),
   /** Shimmering pollen: pale and rosy (the field gives it its rays and glitter). */
   shimmerPuff: sprite([
     '..o.o..',

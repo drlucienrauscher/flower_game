@@ -1,9 +1,10 @@
 // Gardens laid out to show one family's power each, opened with ?garden=<family> (daisy, tulip, rose, lily, bell,
 // iris, orchid). Every other flower in them is a plain one whose own power never comes round. ?garden=endgame opens
 // the garden at its end: every cell of the honeycomb learnt and every family at its finest, woven through each other.
-import { HIVE, SIDE, grow, isOpen, newGarden, sprout, type Garden } from './garden'
+import { HIVE, SIDE, airEdges, airWidth, grow, isOpen, newGarden, sprout, sweep, type Garden, type News, type Puff } from './garden'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { CELLS, type Ranks } from './skills'
+import { CELLS, PUFF_EVERY, type Ranks } from './skills'
+import { ICONS } from './icons'
 import { POLLEN_KINDS } from './pollen'
 
 /** Where the shown family's flowers stand, as [row, column] in the 9 by 9 garden; the hive is at [4, 4]. */
@@ -53,23 +54,31 @@ function woven(ranks: Ranks): Garden {
 }
 
 /**
- * Gardens for the weather, opened with ?garden=wind, sun, rain, shimmer or pollen: the woven garden, its flowers' powers held back, and
- * the weather coming round every few seconds; silver whirlwinds, a sunbeam, showers with lightning, or shimmering puffs.
+ * Gardens for the weather, opened with ?garden=wind, sun, rain, snow or pollen: the woven garden, its flowers' powers held back, and
+ * the weather coming round every few seconds; wind, a sunbeam, showers with lightning and thunder, or snow.
  */
 const WEATHER: Record<string, Ranks> = {
-  wind: { gusts: 3 },
-  sun: { sunbeam: 3 },
+  wind: { gusts: 1, eddies: 3 },
+  sun: { sunbeam: 3, beams: 3 },
   rain: { rain: 3, lightning: 3 },
-  shimmer: { shimmer: 1 },
-  // Not weather, but for the eye as well: pollen in every colour, sparks, seeds, spring and butterflies, with bees to set them off.
+  snow: { snow: 3, snowflakes: 2, meltwater: 2 },
+  // Not weather, but for the eye as well: pollen in every colour, poppies, dandelions, heather and sunflowers, with bees to set them off.
   pollen: { colours: 4, painted: 1, spark: 2, 'spark-chain': 1, bloom: 2, 'wide-bloom': 1, wave: 2, 'wide-wave': 2, comet: 2, 'long-comet': 2, gatherers: 4, wings: 2 },
 }
 function weather(name: string): Garden {
+  // snow1, sun2 and so on are the same garden, each with a save of its own.
+  name = name.replace(/\d$/, '')
   const s = woven({ pollen: 1, buds: 1, land: 3, ...WEATHER[name] })
   for (const f of FAMILIES) s.powers[f.id] = -1e12
   s.weather!.soon = true
-  s.nextShimmer = 2
-  ;[s.weather!.nextTwister, s.weather!.nextSun, s.weather!.nextRain] = [1, 1, 1]
+  s.weather!.nextSky = 1
+  // Snow and nothing else, coming and going, so it can be watched settling and melting.
+  if (name === 'snow') Object.assign(s.weather!, { only: 'snow' })
+  // Time between two winds for yellow pollen to gather, so the swirls have some to turn.
+  if (name === 'wind') {
+    Object.assign(s.weather!, { only: 'gusts', nextSky: 6 })
+    for (const p of s.plots) if (p) p.since = Math.random() * PUFF_EVERY[0] * 3.3
+  }
   return s
 }
 
@@ -130,48 +139,104 @@ function pollen(kind: 'bloom' | 'wave' | 'comet'): Garden {
   return s
 }
 
+/**
+ * Every special pollen at the press of a button, opened with ?garden=specials: nothing happens in it by itself, but
+ * its flowers give pollen.
+ */
+export const SHOWN = [
+  { id: 'spark', name: 'Poppy', picture: ICONS.sparkPuff },
+  { id: 'bloom', name: 'Dandelion', picture: ICONS.bloomPuff },
+  { id: 'wave', name: 'Heather', picture: ICONS.wavePuff },
+  { id: 'comet', name: 'Sunflower', picture: ICONS.cometPuff },
+  { id: 'burst', name: 'Bursting', picture: ICONS.burstPuff },
+  { id: 'swift', name: 'Swift', picture: ICONS.swiftPuff },
+  { id: 'shimmer', name: 'Shimmer', picture: ICONS.shimmerPuff },
+] as const
+export type Shown = (typeof SHOWN)[number]['id']
+function specials(): Garden {
+  const s = woven({ pollen: 1, land: 3, colours: 4 })
+  for (const f of FAMILIES) s.powers[f.id] = -1e12
+  // Only the buttons send special pollen, also once a reload has given back the upgrades the stronger ones grow from.
+  s.gaps = { spark: 1e9, bloom: 1e9, wave: 1e9, comet: 1e9 }
+  s.nextWild = 1e9
+  return s
+}
+/** The upgrades that make special pollen stronger: all of them, or none. */
+export function enrich(s: Garden, all: boolean) {
+  for (const id of ['spark-chain', 'wide-bloom', 'wide-wave', 'long-comet', 'big-bursts'] as const)
+    if (all) s.ranks[id] = Math.max(...CELLS.filter((c) => c.skill === id).map((c) => c.n))
+    else delete s.ranks[id]
+}
+/** Send a special pollen into the garden, with plain pollen enough round a shimmer to work on. Returns its number, or nothing for swift pollen, which only flies by. */
+export function sendOut(s: Garden, kind: Shown): number | undefined {
+  const put = (p: Pick<Puff, 'kind' | 'x' | 'y'> & Partial<Puff>) => (s.puffs.push({ vx: 0, vy: 0, age: 1, sway: Math.random() * 6, worth: 1, ...p, id: ++s.lastId }), s.lastId)
+  if (kind === 'shimmer') for (let n = s.puffs.filter((p) => p.kind === 'flower').length; n < 50; n++)
+    put({ kind: 'flower', x: 0.3 + Math.random() * (SIDE - 0.6), y: 0.3 + Math.random() * (SIDE - 0.6), ...(n % 3 === 0 ? { hue: 1 + (n % 4) } : {}) })
+  const [from] = airEdges(s)
+  if (kind === 'swift') {
+    for (let k = 0; k < 6; k++) put({ kind, x: from - 0.3 - k * 1.1, y: from + 0.5 + Math.random() * (airWidth(s) - 1), vx: (2.1 * airWidth(s)) / 7, age: 0 })
+    return
+  }
+  // Heather from the west, right across; the others from about the middle.
+  return put({ kind, x: kind === 'wave' ? 0.7 : SIDE / 2 + (Math.random() - 0.5) * 3, y: SIDE / 2 - (kind === 'wave' ? 0 : 1.2 + Math.random()) })
+}
+/** Catch it, as the hand would, if it is still there. */
+export function catchShown(s: Garden, id: number, news: News[]): boolean {
+  const p = s.puffs.find((q) => q.id === id)
+  if (p) sweep(s, p.x, p.y, Math.random, news)
+  return !!p
+}
+
 /** A shimmer without end, opened with ?garden=dark, with all else that can happen over the garden going on under its dark. */
 function dark(): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, bloom: 1, 'wide-bloom': 1, wave: 1, 'wide-wave': 1, comet: 1, 'long-comet': 2, spark: 2, 'spark-chain': 1, rain: 3, lightning: 3, sunbeam: 3, gusts: 3, gatherers: 4, wings: 2 })
+  const s = woven({ pollen: 1, land: 2, colours: 4, bloom: 1, 'wide-bloom': 1, wave: 1, 'wide-wave': 1, comet: 1, 'long-comet': 2, spark: 2, 'spark-chain': 1, rain: 3, lightning: 3, sunbeam: 3, gusts: 3, eddies: 3, gatherers: 4, wings: 2 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   s.shimmer = 1e9
-  Object.assign(s.weather!, { soon: true, nextRain: 2, nextSun: 1, nextTwister: 3, shows: { kind: 'bloom', next: 2, turns: true } })
+  Object.assign(s.weather!, { soon: true, nextSky: 1, shows: { kind: 'bloom', next: 2, turns: true } })
   return s
 }
 
-/** The bees that call, and the emerald bees, opened with ?garden=callers; and the night bees' game with ?garden=night, a shimmer every few seconds. */
+/** The bees that call, opened with ?garden=callers; and the night bees' game with ?garden=night, the night bee by every few seconds. */
 function callers(): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 2, scouts: 2, 'scout-trips': 2, 'orchid-bees': 2, 'orchid-scent': 2, 'orchid-quick': 2, 'mason-bees': 1, 'mason-quick': 2, 'emerald-bees': 2, 'emerald-gems': 2 })
+  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 1, scouts: 1, 'scout-trips': 2, 'orchid-bees': 1, 'orchid-scent': 2, 'orchid-quick': 2, 'mason-bees': 1, 'mason-quick': 2, 'emerald-bees': 1, 'emerald-gems': 2 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   for (const f of FAMILIES) s.powers[f.id] = -1e12
   s.gaps = { spark: 1e9, bloom: 1e9, wave: 1e9, comet: 1e9 }
   return s
 }
 function night(): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, shimmer: 1, 'night-bees': 1, 'night-glow': 1, gatherers: 3 })
+  const s = woven({ pollen: 1, land: 2, colours: 4, 'night-bees': 1, 'night-glow': 1, gatherers: 3 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   for (const f of FAMILIES) s.powers[f.id] = -1e12
   s.weather!.soon = true
-  s.nextShimmer = 2
+  return s
+}
+
+/** A garden from its very start, opened with ?garden=rich: no upgrade learnt, but pollen enough for the whole honeycomb. */
+function rich(): Garden {
+  const s = newGarden()
+  s.pollen = 1e33
   return s
 }
 
 /** A showcase garden for a family's power, the garden at its end, a garden for the weather, or none. Their meadows are awake. */
 export function showcase(name: string): Garden | null {
+  if (/^rich\d?$/.test(name)) return rich()
   const s = shownAs(name)
   if (s) s.made = 1e18
   return s
 }
 function shownAs(name: string): Garden | null {
-  if (name === 'endgame') return endgame()
+  if (name.startsWith('endgame')) return endgame()
   if (name === 'lightning') return lightning()
   if (name === 'spark') return spark()
   if (name === 'bells') return bells()
   if (name === 'dark') return dark()
   if (name === 'callers') return callers()
   if (name === 'night') return night()
+  if (/^specials\d?$/.test(name)) return specials()
   if (name in SHOWS) return pollen(SHOWS[name as keyof typeof SHOWS])
-  if (WEATHER[name]) return weather(name)
+  if (WEATHER[name.replace(/\d$/, '')]) return weather(name)
   const shown = FAMILIES.find((f) => f.id === name)?.id
   if (!shown) return null
   const filler: FamilyId = shown === 'daisy' ? 'tulip' : 'daisy'

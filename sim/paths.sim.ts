@@ -21,6 +21,10 @@ const FOLLOW = ({ active: 0.3, casual: 0.6, idle: 1.5 } as any)[env.HAND ?? 'cas
 const [SURE, LESS] = ({ active: [1, 0.012], casual: [0.95, 0.025], idle: [0.8, 0.05] } as any)[env.HAND ?? 'casual']
 /** Seconds to find the next flower of an orchid bee's bouquet, and the chance of the wrong one. */
 const [PICK, WRONG] = ({ active: [0.6, 0.05], casual: [1, 0.12], idle: [2, 0.3] } as any)[env.HAND ?? 'casual']
+/** Seconds to click the next tile of a mason bee's trail, and the chance of missing it. */
+const [TILE, SLIP] = ({ active: [0.4, 0.03], casual: [0.65, 0.08], idle: [1.4, 0.3] } as any)[env.HAND ?? 'casual']
+/** Seconds to drag an emerald bee to her flower, and the chance of letting go of her elsewhere. */
+const [DRAG, DROP] = ({ active: [1, 0.04], casual: [1.8, 0.12], idle: [3.5, 0.35] } as any)[env.HAND ?? 'casual']
 /** Buds it opens at each look round. */
 const BUDS = ({ active: 4, casual: 5, idle: 3 } as any)[env.HAND ?? 'casual']
 /** Seconds between two clicks on a buzzing bumblebee, as fast as the hand goes; an idle hand never starts one. */
@@ -68,6 +72,25 @@ function live(s: any, rng: any, seconds: number, c: any) {
       C.answer(s, (bq.kin[k] % 9) + 0.5, Math.floor(bq.kin[k] / 9) + 0.4, rng, news)
       log(right ? 'bouquet click' : 'bouquet miss')
       c.pick = s.time + PICK
+    }
+    // A mason bee's trail: each bright tile clicked in its turn, until the hand slips or the trail runs out.
+    const tr = s.trail
+    if (tr !== c.tr) { c.tr = tr; c.tile = s.time + TILE }
+    if (tr && s.time >= c.tile) {
+      const at = rng() < SLIP ? -1 : tr.ahead[0]
+      C.answer(s, at < 0 ? 0.2 : (at % 9) + 0.5, at < 0 ? 0.2 : Math.floor(at / 9) + 0.5, rng, news)
+      log(at < 0 ? 'trail miss' : 'trail click')
+      c.tile = s.time + TILE
+    }
+    // An emerald bee held: dragged across to her flower and let go there, or now and then somewhere else.
+    const dg = s.drag
+    if (dg !== c.dg) { c.dg = dg; c.drop = s.time + DRAG }
+    if (dg && s.time >= c.drop) {
+      const b = s.emeralds[dg.k]
+      const [tx, ty] = rng() < DROP || dg.at < 0 ? [0.2, 0.2] : [(dg.at % 9) + 0.5, Math.floor(dg.at / 9) + 0.4]
+      for (let n = 1; n <= 12; n++) C.dragTo(s, b.x + ((tx - b.x) * n) / 12, b.y + ((ty - b.y) * n) / 12)
+      C.letGo(s, tx, ty, news)
+      log('drag')
     }
     const bee = s.night?.bee
     if (bee !== c.bee) { c.bee = bee; c.quick = EYE * (0.75 + rng() * 0.5) }
@@ -160,6 +183,13 @@ const WAYS: any = {
   flowers: first('flowers'), nature: first('wild'), bees: first('bees'),
   cheapest: (s: any, open: any[]) => byPrice(s, open)[0],
 }
+/** prefer=<golden tile> takes it as soon as it is in reach, avoid=<golden tile> only once no other is; the rest spread evenly. */
+const wayOf = (way: string) => {
+  const [how, id] = way.split('=')
+  if (how === 'prefer') return path((s, open) => inReach(open).find((c) => c.skill === id) ?? few(s, open))
+  if (how === 'avoid') return path((s, open) => few(s, open.filter((c) => c.skill !== id)) ?? few(s, open))
+  return WAYS[way]
+}
 /** What each great upgrade in reach is worth now: the garden lives on with it and without. */
 function tryGreats(s: any, way: string) {
   const run = (id?: string) => { let sum = 0; for (let k = 0; k < 4; k++) { const c = structuredClone(s); if (id) { c.ranks[id] = 1 } const m = c.made; live(c, dice(k + 70), 150, clock()); sum += c.made - m } return sum }
@@ -195,7 +225,7 @@ function play(way: string, seed: number) {
     live(s, rng, 0.5, clocks)
     for (let n = 0; n < 5; n++) {
       const open = openCells(s)
-      if (!want || way !== 'random') want = WAYS[way](s, open, roll)
+      if (!want || way !== 'random') want = wayOf(way)(s, open, roll)
       if (!want || !canLearn(s, want)) break
       buys.push([s.time, want.id, priceOf(s.ranks, want), s.time - last, skill(want.skill).section])
       // What it adds from here on, and what comes in without it.

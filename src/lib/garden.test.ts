@@ -1,17 +1,18 @@
-import { BUD_WAIT, PUFF_EVERY, RAIN_SECONDS, RAIN_TIMES, SUN_SHINE, TWISTER_SECONDS, BEAT, ROUND, BUZZ_POWER, BUZZ_SECONDS, BUZZ_WINDOW } from './skills'
+import { GILD_PUFFS, BLOOM_SEEDS, HAND_REACH, BUD_WAIT, PUFF_EVERY, RAIN_SECONDS, RAIN_TIMES, SUN_SHINE, BEAT, ROUND, BUZZ_POWER, BUZZ_SECONDS, BUZZ_WINDOW, DRAG_SECONDS, TRAIL_AHEAD, SNOWFLAKES } from './skills'
 import { describe, expect, test } from 'vitest'
-import {
+import { beamsOf,
   HIVE, DOOR, gate, MOST_PUFFS, CHIME_GAP, HUM_SECONDS, hiveTimes, airEdges, recentRates, kindOf, pulse, wander, usePower, SIDE, giftOf, beAway, sitsFor, beesOf, boostOf, budSize, queenOf, gardenRate, isOpen, learn,
-  rowCol, newGarden, nextKind, buzz, beatGap, strengthOf, openBud, openCells, paidFor, plantFirst, rateOf, sprout, step, shimmerHand, sweep, valueOf, cometBurns, CLOCK_GROWS, shimmerShows, type Garden, type News, type Puff, powerAt, streamWay, SEED_FAR,
+  rowCol, newGarden, nextKind, buzz, beatGap, strengthOf, openBud, openCells, paidFor, plantFirst, rateOf, sprout, step, shimmerHand, sweep, valueOf, CLOCK_GROWS, SPROUTS, type Garden, type News, type Puff, powerAt, streamWay, SEED_FAR,
 } from './garden'
 import { formatDuration, formatNumber, formatTimes } from './format'
 import { FAMILIES, POWER_KIND, SPECIES, familyOf, hasPower, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { COLOUR_TIMES, SILVER_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, CHASE_FULL, FINDS, KIN_HUSH, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, COMES, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, type SkillId } from './skills'
+import { TIERS, layTree, tierRow } from './tree'
+import { COLOUR_TIMES, SILVER_TIMES, SPECIALS, SPECIAL_GAP, GOLD_TIMES, colourShares, SPARK_JUMPS, SHIMMER_HAND, SHIMMER_STEP, SHIMMER_SECONDS, SHIMMER_CROSSES, SHIMMER_TIMES, BURST_SECONDS, POWER_EVERY, RING_WAKES, CELLS, CHASE_FULL, FINDS, KIN_HUSH, FAMILY_STEP, KIND_TIMES, BEE_TIMES, NATURE_TIMES, GIFT, GREATS, ALL_GREATS, LOOP, COMES, queenAt, MASON_LOAD, ORCHID_KIN, SELF_SHARE, PETRICHOR, priceOf, inSight, SKILLS, cell, cellBefore, cellFlower, levelOf, ranksFromShop, skill, waitsFor, familiesInOrder, greatClimb, keptRanks, withRoots, TRYING, type SkillId } from './skills'
 import { CELL_ICONS } from './skillIcons'
 import { suits } from './layout'
 import { rarityOf } from './rarity'
 import { alive, bladesAt, land, lateAt, tend, wakeFor, wakeOf } from './wake'
-import { answer, callerOf, catchNight, nightShows, type CallerKind } from './callers'
+import { answer, callerOf, catchNight, dragTo, letGo, nightShows, type CallerKind } from './callers'
 
 /** The same chances every time. */
 function dice(seed = 1) {
@@ -435,7 +436,7 @@ describe("the flowers' powers", () => {
     run(s, 1.5)
     expect(s.plots[at(1, 1)]!.woke).toBeDefined()
   })
-  test("an orchid's sparks wander off, waking the flowers they pass, and the flower where one stops uses its power", () => {
+  test("an orchid's sparks wander off, waking the flowers they pass, and set off no power where they stop", () => {
     const s = grand([[4, 4, 'flying-duck-orchid'], [2, 5, 'red-tulip'], [0, 5, 'common-daisy'], [1, 4, 'red-tulip']])
     s.ranks.pollen = 1
     Object.assign(s.powers, { daisy: -Infinity, tulip: -Infinity })
@@ -445,11 +446,10 @@ describe("the flowers' powers", () => {
     const n = news[0] as Extract<News, { kind: 'power' }>
     expect(n.paths!.map((p) => p.path)).toEqual([[at(4, 4), at(4, 5), at(3, 5), at(2, 5), at(1, 5), at(0, 5)]])
     expect(n.woke).toEqual([at(2, 5), at(0, 5)])
-    // It stops on a daisy, whose rings go out once the spark is there.
+    // It stops on a daisy, which only wakes.
     const later: News[] = []
     for (let t = 0; t < 2.5; t += 0.05) step(s, 0.05, () => 0, later)
-    expect(later.some((m) => m.kind === 'power' && m.family === 'daisy' && m.from === at(0, 5))).toBe(true)
-    expect(s.plots[at(1, 4)]!.woke).toBeDefined()
+    expect(later.some((m) => m.kind === 'power' && m.family === 'daisy')).toBe(false)
     // A longer walk stops where the garden ends; more sparks go off each their own way, and split.
     s.ranks['spread-orchid'] = 3
     s.ranks['sparks-orchid'] = 2
@@ -511,7 +511,7 @@ describe("the flowers' powers", () => {
     sweep(s, 2.5, 2.5)
     expect(s.pollens).toEqual(['blue', 'swift', 'yellow'])
   })
-  test("the bells' song plays their columns from east to west, one chord a column, and wakes the column", () => {
+  test("the bells' song rings one column at a time, from east to west, one chord a column, and wakes the column", () => {
     const s = grand([[1, 6, 'snowdrop'], [5, 6, 'snowdrop'], [3, 2, 'snowdrop'], [7, 6, 'common-daisy'], [0, 2, 'common-daisy'], [3, 4, 'common-daisy']])
     Object.assign(s.powers, { daisy: -Infinity })
     const rings: { at: number; woke: number[]; beat: number; chord?: number[] }[] = []
@@ -520,12 +520,17 @@ describe("the flowers' powers", () => {
       step(s, 0.05, dice(), news)
       for (const n of news) if (n.kind === 'power' && n.family === 'bell') rings.push({ at: n.from, woke: n.woke, beat: k, chord: n.chord })
     }
-    expect(rings.map((n) => n.at)).toEqual([at(1, 6), at(5, 6), at(3, 2)])
-    expect(rings.map((n) => n.woke)).toEqual([[at(7, 6)], [], [at(0, 2)]])
-    // A chord of the column's two bells, then, a beat on (columns with no bell are left out), the next.
-    expect(rings.map((n) => n.chord)).toEqual([[1, 5], undefined, [3]])
-    expect(rings[1].beat).toBe(rings[0].beat)
-    expect((rings[2].beat - rings[0].beat) * 0.05).toBeCloseTo(CHIME_GAP, 1)
+    expect(rings.map((n) => n.at)).toEqual([at(1, 6), at(5, 6)])
+    expect(rings.map((n) => n.woke)).toEqual([[at(7, 6)], []])
+    // A chord of the column's two bells; the next time the song comes, the next column west with bells.
+    expect(rings.map((n) => n.chord)).toEqual([[1, 5], undefined])
+    const next: number[] = []
+    for (let k = 0; k < 4000 && !next.length; k++) {
+      const news: News[] = []
+      step(s, 0.05, dice(k + 2), news)
+      for (const n of news) if (n.kind === 'power' && n.family === 'bell') next.push(n.from)
+    }
+    expect(next).toEqual([at(3, 2)])
   })
   test('an upgrade turns a flower of its family into the next kind when its bud opens, and finds it', () => {
     const s = begun()
@@ -802,17 +807,79 @@ describe('pollen', () => {
     run(s, 3.5, dice(), news)
     expect(s.bouquet).toBeUndefined()
   })
-  test('a mason bee brings special pollen the garden knows, and clicked sets off more than one', () => {
-    const s = planted({ 1: 'common-daisy', 8: 'common-daisy' })
-    Object.assign(s.ranks, { bloom: 1, 'mason-bees': 1 })
+  test('a mason bee lights a trail: its bright tile clicked, it runs on, and at its end every flower clicked uses its power', () => {
+    const fl = speciesIn('daisy')[POWER_KIND].id
+    const s = planted(Object.fromEntries(Array.from({ length: 49 }, (_, n) => [n, fl])))
+    Object.assign(s.ranks, { 'mason-bees': 1, 'kind-daisy': POWER_KIND })
     s.nextWild = 1e9
-    s.gaps = { bloom: 1e9 }
+    s.powers.daisy = -1e9
     const b = untilCall(s, 'mason')
-    expect(s.masons[0].holds).toBe('bloom')
+    expect(answer(s, b.x, b.y, dice())).toBe(true)
+    const t = s.trail!
+    const first = t.of
+    expect(t.ahead).toHaveLength(1 + TRAIL_AHEAD[0])
     const news: News[] = []
-    expect(answer(s, b.x, b.y, dice(), news)).toBe(true)
-    expect(news.filter((n) => n.kind === 'bloom')).toHaveLength(MASON_LOAD[0])
-    expect(s.masons[0].doing).toBe('seek')
+    const clicked: number[] = []
+    for (let n = 0; n < 4; n++) {
+      const at = s.trail!.ahead[0]
+      clicked.push(at)
+      const [r, c] = rowCol(at)
+      expect(answer(s, c + 0.5, r + 0.5, dice(n), news)).toBe(true)
+    }
+    expect(s.trail!.done).toEqual(clicked)
+    expect(s.trail!.of).toBeLessThan(first)
+    // A click off the trail ends it.
+    const off = s.plots.findIndex((p, at) => p && !s.trail!.ahead.includes(at) && !clicked.includes(at))
+    answer(s, (off % SIDE) + 0.5, Math.floor(off / SIDE) + 0.5, dice(), news)
+    expect(s.trail).toBeUndefined()
+    const done = news.find((n): n is Extract<News, { kind: 'trailed' }> => n.kind === 'trailed')!
+    expect(done.tiles.sort()).toEqual(clicked.sort())
+    run(s, 0.4, dice(), news)
+    expect(news.filter((n) => n.kind === 'power').length).toBeGreaterThanOrEqual(clicked.length)
+  })
+  test('an emerald bee dragged onto her flower charges it and the flowers she flew over: their pollen comes finer', () => {
+    const s = planted({ 0: 'common-daisy', 1: 'common-daisy', 2: 'common-daisy', 3: 'common-daisy', 4: 'common-daisy' })
+    Object.assign(s.ranks, { 'emerald-bees': 1, colours: 1 })
+    s.nextWild = 1e9
+    const b = untilCall(s, 'emerald') as { x: number; y: number; at?: number }
+    const to = b.at!
+    expect(to).toBeGreaterThanOrEqual(0)
+    expect(answer(s, b.x, b.y)).toBe(true)
+    expect(s.drag).toBeDefined()
+    const [r, c] = rowCol(to)
+    const news: News[] = []
+    for (let n = 0; n <= 10; n++) dragTo(s, b.x + ((c + 0.5 - b.x) * n) / 10, b.y + ((r + 0.4 - b.y) * n) / 10)
+    letGo(s, c + 0.5, r + 0.4, news)
+    expect(news.some((n) => n.kind === 'charged' && n.done)).toBe(true)
+    expect(s.plots[to]!.charged).toBeGreaterThan(0)
+    s.plots[to]!.since = 99
+    s.puffs = []
+    step(s, 0.1, dice())
+    expect(s.puffs.filter((p) => p.by === s.plots[to]!.id).every((p) => (p.hue ?? 0) >= 1)).toBe(true)
+  })
+  test('an emerald bee let go off her flower charges nothing, and one held too long slips away', () => {
+    const s = planted({ 0: 'common-daisy', 4: 'common-daisy', 24: 'common-daisy' })
+    Object.assign(s.ranks, { 'emerald-bees': 1 })
+    s.nextWild = 1e9
+    const b = untilCall(s, 'emerald')
+    answer(s, b.x, b.y)
+    const news: News[] = []
+    letGo(s, -5, -5, news)
+    expect(news.some((n) => n.kind === 'charged' && !n.done)).toBe(true)
+    expect(s.plots.some((p) => p?.charged)).toBe(false)
+    const again = untilCall(s, 'emerald')
+    answer(s, again.x, again.y)
+    run(s, DRAG_SECONDS + 0.3)
+    expect(s.drag).toBeUndefined()
+  })
+  test('the night bee comes by day, and clicked, night falls', () => {
+    const s = planted({ 0: 'common-daisy' })
+    Object.assign(s.ranks, { 'night-bees': 1 })
+    s.nextWild = 1e9
+    const b = untilCall(s, 'night')
+    expect(answer(s, b.x, b.y)).toBe(true)
+    expect(s.shimmer).toBeGreaterThan(0)
+    expect(s.night).toBeDefined()
   })
   test('only one bee calls at a time, and none while the garden shimmers', () => {
     const s = planted({ 1: speciesIn('tulip')[POWER_KIND].id, 8: speciesIn('tulip')[POWER_KIND].id, 20: 'common-daisy' })
@@ -874,9 +941,8 @@ describe('pollen', () => {
   describe('the night bees', () => {
     const night = () => {
       const s = planted({ 23: 'common-daisy' })
-      Object.assign(s.ranks, { 'night-bees': 1, shimmer: 1 })
+      Object.assign(s.ranks, { 'night-bees': 1 })
       s.nextWild = 1e9
-      s.nextShimmer = 1e9
       s.puffs = [puff(1, 1, 1, 'shimmer')]
       sweep(s, 1, 1)
       return s
@@ -972,19 +1038,19 @@ describe('pollen', () => {
     expect(s.bees).toHaveLength(2)
     expect(beesOf(s, 'gatherers')).toBe(2)
   })
-  test('the queen flies one infinity after another, lying and standing by turns, each from the hive and back to it without a corner', () => {
+  test('the queen flies one lying infinity after another, each from the hive and back to it without a corner', () => {
     const near = (t: number) => Math.hypot(queenAt(t, 9).x, queenAt(t, 9).y)
     for (const k of [0, 1, 2, 3]) expect(near(k * LOOP)).toBeCloseTo(0)
     const span = (k: number, way: 'x' | 'y') => Math.max(...Array.from({ length: 200 }, (_, n) => Math.abs(queenAt((k + n / 200) * LOOP, 9)[way])))
     expect(span(0, 'x')).toBeGreaterThan(1.9 * span(0, 'y'))
-    expect(span(1, 'y')).toBeGreaterThan(1.9 * span(1, 'x'))
+    expect(span(1, 'x')).toBeGreaterThan(1.9 * span(1, 'y'))
     const heads = (t: number) => Math.atan2(queenAt(t + 0.01, 9).y - queenAt(t, 9).y, queenAt(t + 0.01, 9).x - queenAt(t, 9).x)
     for (let t = 0; t < 4 * LOOP; t += 0.02) {
       const turn = Math.abs(heads(t + 0.02) - heads(t))
       expect(Math.min(turn, 2 * Math.PI - turn), `${t}`).toBeLessThan(0.08)
     }
   })
-  test('the queen never lands: the flowers she comes over use their powers and bloom richer, and her swarm catches pollen', () => {
+  test('the queen only flies: no flower she passes is set off or made richer, and her swarm catches nothing', () => {
     const s = withBees(planted({ 30: speciesIn('tulip')[POWER_KIND].id, 50: speciesIn('tulip')[POWER_KIND].id, 48: 'common-daisy', 32: 'common-daisy' }), {})
     s.nextWild = 1e9
     s.powers.tulip = -1e9
@@ -996,14 +1062,12 @@ describe('pollen', () => {
     const before = s.pollen
     run(s, 2 * LOOP, dice(), news)
     expect(queenOf(s)!.flight!.t).toBeCloseTo(2 * LOOP, 0)
-    expect(news.some((n) => n.kind === 'power' && n.family === 'tulip')).toBe(true)
-    expect(s.plots.filter((p) => p && boostOf(p) > 1).length).toBeGreaterThan(1)
-    expect(s.pollen).toBeGreaterThan(before)
-    // What only the hand can catch she leaves.
+    expect(s.plots.filter((p) => p && boostOf(p) > 1).length).toBe(0)
     const at = queenOf(s)!.flight!
-    s.puffs = [puff(at.x, at.y, 1, 'shimmer')]
-    run(s, 1)
-    expect(s.puffs.some((p) => p.kind === 'shimmer')).toBe(true)
+    s.puffs = [puff(at.x, at.y, 1)]
+    step(s, 0.1, dice())
+    expect(s.puffs).toHaveLength(1)
+    void before
   })
   test('the grand garden is nine patches wide, the hive still in its middle', () => {
     const s = begun()
@@ -1019,8 +1083,8 @@ describe('pollen', () => {
       s.nextWild = 1e9
       s.ranks.rain = 1
     }
-    dry.weather!.nextRain = 1e9
-    wet.weather!.nextRain = 0.05
+    dry.weather!.nextSky = 1e9
+    wet.weather!.nextSky = 0.05
     run(dry, 10)
     run(wet, 10)
     expect(wet.weather!.rain).toBeGreaterThan(0)
@@ -1029,24 +1093,97 @@ describe('pollen', () => {
     run(wet, RAIN_SECONDS - 9)
     expect(wet.weather!.rain).toBe(0)
   })
-  test('an earthquake makes every flower use its power at once', () => {
-    const s = planted({ 23: 'common-daisy', 9: 'common-daisy' })
+  test('snow covers everything, keeps the pollen under it, brings up crystals to click, and melts with all the flowers stored at once', () => {
+    const s = planted({ 0: 'common-daisy', 3: 'common-daisy' })
     s.nextWild = 1e9
-    s.powers.daisy = -1e9
-    s.ranks.quake = 1
-    s.ranks['kind-daisy'] = POWER_KIND
-    for (const p of s.plots) if (p?.species === 'common-daisy') p.species = speciesIn('daisy')[POWER_KIND].id
-    s.weather!.nextQuake = 0.05
+    Object.assign(s.ranks, { snow: 1, snowflakes: 1 })
+    s.puffs = [puff(3, 3, 5)]
+    s.weather!.nextSky = 0.05
     const news: News[] = []
     run(s, 0.3, dice(), news)
-    expect(news.some((n) => n.kind === 'quake')).toBe(true)
-    expect(news.filter((n) => n.kind === 'power')).toHaveLength(2)
+    expect(news.some((n) => n.kind === 'snow')).toBe(true)
+    expect(s.puffs).toHaveLength(0)
+    for (const p of s.plots) if (p) p.since = 99
+    run(s, 2, dice(), news)
+    expect(s.puffs).toHaveLength(0)
+    expect(s.plots[k(0)]!.store ?? 0).toBeGreaterThan(0)
+    // Once it covers everything, crystals come up on it, still, and each one clicked is silver pollen.
+    run(s, 1.5, dice(), news)
+    const crystal = s.puffs.find((p) => p.kind === 'flake')!
+    expect([crystal.vx, crystal.vy]).toEqual([0, 0])
+    sweep(s, crystal.x, crystal.y)
+    expect(s.pollens).toContain('silver')
+    run(s, 10, dice(), news)
+    expect(news.some((n) => n.kind === 'melt')).toBe(true)
+    expect(s.puffs.some((p) => p.kind === 'flake')).toBe(false)
+    expect(s.puffs.some((p) => p.worth === 5)).toBe(true)
+    expect(s.puffs.filter((p) => p.kind === 'flower').length).toBeGreaterThan(1)
+  })
+  test('a snow crystal clicked bursts into six silver pollen, and the last one ends the snow', () => {
+    const s = planted({ 0: 'common-daisy' })
+    s.nextWild = 1e9
+    Object.assign(s.ranks, { snow: 1, snowflakes: 1 })
+    s.weather!.nextSky = 0.05
+    run(s, 4)
+    const crystals = s.puffs.filter((p) => p.kind === 'flake')
+    expect(crystals.length).toBe(SNOWFLAKES[1])
+    sweep(s, crystals[0].x, crystals[0].y)
+    expect(s.puffs.filter((p) => p.kind === 'silver')).toHaveLength(6)
+    // The hand cannot take it; it gathers itself in a moment later.
+    sweep(s, crystals[0].x, crystals[0].y)
+    expect(s.puffs.filter((p) => p.kind === 'silver')).toHaveLength(6)
+    const before = s.pollen
+    run(s, 1.5)
+    expect(s.puffs.filter((p) => p.kind === 'silver')).toHaveLength(0)
+    expect(s.pollen).toBeGreaterThan(before)
+    for (const c of crystals.slice(1)) sweep(s, c.x, c.y)
+    step(s, 0.1, dice())
+    expect(s.weather!.snow?.melt).toBeDefined()
+  })
+  test('plain snow is short and brings no crystals, and every flower wakes as it melts', () => {
+    const s = planted({ 0: 'common-daisy', 3: 'common-daisy' })
+    s.nextWild = 1e9
+    s.ranks.snow = 1
+    s.weather!.nextSky = 0.05
+    const news: News[] = []
+    run(s, 5, dice(), news)
+    expect(s.puffs.some((p) => p.kind === 'flake')).toBe(false)
+    run(s, 2, dice(), news)
+    expect(news.some((n) => n.kind === 'melt')).toBe(true)
+    // Each flower's wake comes out as one rich puff.
+    const rich = s.puffs.filter((p) => p.kind === 'flower').map((p) => p.worth)
+    expect(rich.length).toBeGreaterThan(1)
+    expect(Math.max(...rich)).toBeGreaterThan(rateOf(s, k(0)) * 5)
+  })
+  test('the sky turns to wind, sun, rain and snow in turn, as often as the changing skies say, whatever else is learned', () => {
+    const turns = (ranks: Garden['ranks']) => {
+      const s = planted({ 0: 'common-daisy' })
+      s.nextWild = 1e9
+      Object.assign(s.ranks, ranks)
+      const order: string[] = []
+      let was = { gust: false, sun: false, rain: false, snow: false }
+      for (let n = 0; n < 6000; n++) {
+        const news: News[] = []
+        step(s, 0.1, dice(n + 1), news)
+        const w = s.weather!
+        const now = { gust: news.some((x) => x.kind === 'gust'), sun: !!w.sun, rain: w.rain > 0, snow: !!w.snow }
+        for (const key of ['gust', 'sun', 'rain', 'snow'] as const) if (now[key] && !was[key]) order.push(key)
+        was = { ...now, gust: false }
+      }
+      return order
+    }
+    const order = turns({ gusts: 1, sunbeam: 1, rain: 1, snow: 1 })
+    expect(order.length).toBeGreaterThan(6)
+    order.forEach((x, n) => expect(x).toBe(['gust', 'sun', 'rain', 'snow'][n % 4]))
+    // More ranks of a weather make it no more frequent; the changing skies do.
+    expect(turns({ gusts: 3, eddies: 3, sunbeam: 3, rain: 3, snow: 3 })).toHaveLength(order.length)
+    expect(turns({ gusts: 1, sunbeam: 1, rain: 1, snow: 1, skies: 3 }).length).toBeGreaterThan(order.length)
   })
   test('a sunbeam comes down on a flower and turns the pollen in its light golden, and none further off', () => {
     const s = planted({ 10: 'common-daisy' })
     s.nextWild = 1e9
     s.ranks.sunbeam = 1
-    s.weather!.nextSun = 0.05
+    s.weather!.nextSky = 0.05
     const [r, c] = rowCol(k(10))
     const [lo, hi] = airEdges(s)
     const far = c + 0.5 > (lo + hi) / 2 ? lo + 0.3 : hi - 0.3
@@ -1062,16 +1199,60 @@ describe('pollen', () => {
     const s = planted({ 10: 'common-daisy' })
     s.ranks.pollen = 1
     s.ranks.gusts = 1
-    s.nextGust = 0.05
+    s.weather!.nextSky = 0.05
     s.nextWild = 1e9
     run(s, 0.2)
     expect(s.puffs.length).toBeGreaterThan(10)
     expect(s.puffs.every((p) => p.kind === 'silver')).toBe(true)
     s.puffs = []
-    s.nextGust = 1e9
+    s.weather!.nextSky = 1e9
     s.nextWild = 0.05
     for (let k = 0; k < 40; k++) run(s, 0.1, dice(k))
     expect(s.puffs.filter((p) => !p.by).every((p) => p.kind !== 'golden')).toBe(true)
+  })
+  test('with more beams several come down, each on a flower of its own, one after another, and all go again', () => {
+    const s = planted({ 0: 'common-daisy', 6: 'common-daisy', 42: 'common-daisy', 48: 'common-daisy', 10: 'common-daisy' })
+    s.nextWild = 1e9
+    Object.assign(s.ranks, { sunbeam: 1, beams: 2 })
+    s.weather!.nextSky = 0.05
+    run(s, 0.3)
+    expect(beamsOf(s)).toHaveLength(1)
+    run(s, 1.5)
+    const beams = beamsOf(s)
+    expect(beams).toHaveLength(3)
+    expect(new Set(beams.map((b) => `${b.x} ${b.y}`)).size).toBe(3)
+    const p = puff(beams[2].x, beams[2].y, 5)
+    ;[p.age, p.vx, p.vy] = [-10, 0, 0]
+    s.puffs = [p]
+    run(s, 0.1)
+    expect(p.kind).toBe('golden')
+    run(s, SUN_SHINE[1])
+    expect(s.weather!.sun).toBeUndefined()
+  })
+  test('silver pollen is caught puff by puff: one caught leaves the others in the air', () => {
+    const s = planted({ 10: 'common-daisy' })
+    s.puffs = [puff(1, 1, 5), puff(6, 6, 5)]
+    for (const p of s.puffs) p.kind = 'silver'
+    expect(sweep(s, 1, 1).caught).toHaveLength(1)
+    expect(s.puffs).toHaveLength(1)
+  })
+  test('swirls of the wind turn the pollen they pass silver, and none without them', () => {
+    const blown = (eddies: number) => {
+      const s = planted({ 10: 'common-daisy' })
+      s.nextWild = 1e9
+      Object.assign(s.ranks, { gusts: 1, eddies })
+      s.weather!.nextSky = 0.05
+      const [r, c] = rowCol(k(10))
+      s.puffs = [puff(c + 0.5, r + 0.5, 5), puff(c + 0.7, r + 0.5, 5)]
+      for (const p of s.puffs) [p.age, p.vx, p.vy] = [-10, 0, 0]
+      const ids = s.puffs.map((p) => p.id)
+      const news: News[] = []
+      run(s, 6, dice(), news)
+      expect(s.weather!.eddies).toBeUndefined()
+      return [s.puffs.filter((p) => ids.includes(p.id)).map((p) => p.kind), news.filter((n) => n.kind === 'silvered').length]
+    }
+    expect(blown(0)).toEqual([['wild', 'wild'], 0])
+    expect(blown(1)).toEqual([['silver', 'silver'], 2])
   })
   test('lightning is learned by itself: it strikes flowers while it rains, and each uses its power', () => {
     const s = begun()
@@ -1083,39 +1264,20 @@ describe('pollen', () => {
     s.ranks.pollen = 1
     Object.assign(s.ranks, { rain: 1, lightning: 2 })
     for (const f of FAMILIES) s.powers[f.id] = -1e12
-    s.weather!.nextRain = 0.05
+    s.weather!.nextSky = 0.05
     const news: News[] = []
     run(s, RAIN_SECONDS, dice(), news)
     const bolts = news.filter((n) => n.kind === 'bolt')
     expect(bolts.length).toBeGreaterThan(0)
     expect(news.filter((n) => n.kind === 'power' && n.family === 'daisy').length).toBe(bolts.length)
   })
-  test('silver whirlwinds come with the silver gales; catch one silver puff and every one comes to the hand', () => {
-    const s = planted({})
-    s.nextWild = 1e9
-    s.nextGust = 1e9
-    s.ranks.pollen = 1
-    s.ranks.gusts = 2
-    s.weather!.nextTwister = 0.05
-    run(s, 0.2)
-    const tw = s.weather!.twisters!
-    expect(tw).toHaveLength(1)
-    s.puffs = [puff(tw[0].x + 0.1, tw[0].y, 5), puff(tw[0].x + 0.2, tw[0].y, 5)]
-    for (const p of s.puffs) [p.age, p.vx, p.vy] = [-10, 0, 0]
-    run(s, 0.1)
-    expect(s.puffs.map((p) => p.kind)).toEqual(['silver', 'silver'])
-    s.puffs[1].x += 4
-    expect(sweep(s, s.puffs[0].x, s.puffs[0].y).caught).toHaveLength(2)
-    run(s, TWISTER_SECONDS + 2)
-    expect(s.weather!.twisters).toHaveLength(0)
-  })
   test('gusts blow in a crowd, and the air never overflows', () => {
     const s = planted(Object.fromEntries(Array.from({ length: 49 }, (_, i) => i).filter((i) => i !== 24).map((i) => [i, 'common-daisy'])))
-    s.ranks.gusts = 5
+    Object.assign(s.ranks, { gusts: 3, skies: 3 })
     const news: News[] = []
     run(s, 120, dice(), news)
     expect(news.some((n) => n.kind === 'gust')).toBe(true)
-    expect(s.puffs.length).toBeGreaterThan(100)
+    expect(s.puffs.length).toBeGreaterThan(60)
     expect(s.puffs.length).toBeLessThan(MOST_PUFFS + 60)
   })
   test('time away brings what the bees were bringing, up to eight hours', () => {
@@ -1123,6 +1285,21 @@ describe('pollen', () => {
     s.income = 2
     expect(beAway(s, 100)).toBe(200)
     expect(beAway(s, 1e9)).toBe(2 * 8 * 3600)
+  })
+})
+
+describe('the tree of upgrades', () => {
+  const { places, columns } = layTree()
+  test('every cell has a place of its own, below the one it grows from', () => {
+    expect(places.size).toBe(CELLS.length)
+    const all = [...places.values()]
+    for (const [k, [x, y]] of all.entries()) for (const [x2, y2] of all.slice(k + 1)) expect(y !== y2 || Math.abs(x - x2) >= 1).toBe(true)
+    for (const [x] of all) expect(x >= 0 && x <= columns).toBe(true)
+    for (const c of CELLS) if (cell(c.from)) expect(places.get(c.id)![1], c.id).toBeGreaterThan(places.get(c.from)![1])
+  })
+  test('the great upgrades of a tier stand on one row', () => {
+    TIERS.forEach((tier, k) => { for (const id of tier) expect(places.get(`${id}-1`)![1], id).toBe(tierRow(k)) })
+    expect(TIERS.flat()).toHaveLength(ALL_GREATS.length)
   })
 })
 
@@ -1142,12 +1319,14 @@ describe('the honeycomb', () => {
   test('the comb is one big hexagon without a gap, the queen in its middle, and every cell right beside the one it grows from', () => {
     expect(cell('queen-1')!.at).toEqual([0, 0])
     const far = (c: (typeof CELLS)[number]) => Math.max(Math.abs(c.at[0]), Math.abs(c.at[1]), Math.abs(c.at[0] + c.at[1]))
-    expect(Math.max(...CELLS.map(far))).toBe(8)
-    expect(CELLS).toHaveLength(1 + 3 * 8 * 9)
+    // While upgrades are being tried, some cells stand off its edge; but every place on it is taken, and none twice.
+    expect(CELLS.filter((c) => !TRYING.includes(c.skill))).toHaveLength(1 + 3 * 8 * 9)
+    expect(CELLS.filter((c) => far(c) <= 8)).toHaveLength(1 + 3 * 8 * 9)
+    expect(new Set(CELLS.map((c) => c.at.join())).size).toBe(CELLS.length)
     for (const c of CELLS) if (c.skill !== 'queen') expect(touching(c.at, cell(c.from)?.at ?? [0, 0]), c.id).toBe(true)
   })
   test('each path is a third of the comb, and no path keeps another waiting', () => {
-    for (const path of ['flowers', 'wild', 'bees'] as const) expect(CELLS.filter((c) => c.skill !== 'queen' && skill(c.skill).section === path)).toHaveLength(72)
+    for (const path of ['flowers', 'wild', 'bees'] as const) expect(CELLS.filter((c) => c.skill !== 'queen' && !TRYING.includes(c.skill) && skill(c.skill).section === path)).toHaveLength(72)
     for (const c of CELLS) if (cell(c.from)) expect(skill(cell(c.from)!.skill).section, c.id).toBe(skill(c.skill).section)
   })
   test('the great upgrades all cost the same, more with every one bought; the queen waits for all of them', () => {
@@ -1228,7 +1407,7 @@ describe('the honeycomb', () => {
   })
   test('a garden from the first shop keeps what it bought, each cell with those it grows from', () => {
     const ranks = ranksFromShop({ bees: 9, soil: 22, baskets: 10, gusts: 3, land: 2, 'like-rose': 4 })
-    expect(ranks).toMatchObject({ gatherers: 6, soil: 6, baskets: 4, gusts: 1, land: 2 })
+    expect(ranks).toMatchObject({ gatherers: 6, soil: 6, baskets: 4, gusts: 3, land: 2 })
     for (const c of CELLS) if ((ranks[c.skill] ?? 0) >= c.n && c.from !== 'hive') expect(ranks[cell(c.from)!.skill], c.id).toBeGreaterThanOrEqual(cell(c.from)!.n)
     expect(ranksFromShop({})).toEqual({})
   })
@@ -1339,29 +1518,41 @@ describe('what the skills do', () => {
     expect(colourShares(5, 4).reduce((a, b) => a + b)).toBeLessThanOrEqual(0.85)
     expect(Math.max(...COLOUR_TIMES)).toBeLessThan(Math.min(GOLD_TIMES[0], SILVER_TIMES[0]))
   })
-  test('a spark in the hand leaps from puff to puff, each paying once more than the last; a bee sets it off too', () => {
-    const s = s0()
-    s.ranks.spark = 1
-    const row = Array.from({ length: 9 }, (_, k) => ({ ...puff(2 + k * 0.7, 2), id: k + 1 }))
-    row[0].kind = 'spark'
-    s.puffs = [...row, { ...puff(1, 8), id: 99 }]
-    const news: News[] = []
-    const { pollen } = sweep(s, 1.7, 2, dice(), news)
-    // The spark itself, and six leaps: 1 + 2 + … + 7.
-    expect(SPARK_JUMPS[0]).toBe(6)
-    // The spark is special pollen, the rest is wild: all worth more with a great upgrade of nature.
-    expect(pollen).toBeCloseTo(28 * NATURE_TIMES)
-    expect(s.pollen).toBeCloseTo(28 * NATURE_TIMES)
-    expect(s.puffs.map((p) => p.id)).toEqual([8, 9, 99])
-    expect((news.find((n) => n.kind === 'spark') as Extract<News, { kind: 'spark' }>).path).toHaveLength(7)
-    // A bee's spark pays the same, and needs no hand.
-    const b = s0()
+  test('poppy petals leap from flower to flower, each giving red pollen at once, worth once more than the last; a bee sets them off too', () => {
+    const daisies = (n: number) => planted(Object.fromEntries(Array.from({ length: n }, (_, k) => [k, 'common-daisy'])))
+    const leaps = (s: Garden, seconds = SPROUTS + 1) => {
+      s.nextWild = 1e9
+      s.ranks.spark = 1
+      for (const p of s.plots) if (p) p.since = -1e9
+      const at = s.plots.findIndex(Boolean)
+      s.puffs = [{ ...puff((at % SIDE) + 0.5, Math.floor(at / SIDE) + 0.5), kind: 'spark', id: 1 }]
+      const news: News[] = []
+      sweep(s, s.puffs[0].x, s.puffs[0].y, dice(), news)
+      // The poppy grows first, and nothing leaps before it is in bloom.
+      run(s, SPROUTS - 0.2, dice(), news)
+      expect(news.map((n) => n.kind)).toEqual(['shoots'])
+      run(s, seconds, dice(), news)
+      return { news, red: s.puffs.filter((p) => p.hue === 2) }
+    }
+    const s = daisies(7)
+    const { news, red } = leaps(s)
+    expect(red).toHaveLength(SPARK_JUMPS[0])
+    // Six leaps, to six flowers, though the hand has swept the air empty.
+    expect(new Set(red.map((p) => p.by)).size).toBe(6)
+    const worth = red.map((p) => p.worth).sort((a, b) => a - b)
+    worth.forEach((w, k) => expect(w / worth[0]).toBeCloseTo((k + 2) / 2))
+    expect(news.filter((n) => n.kind === 'shed')).toHaveLength(6)
+    // With two flowers the petals leap to and fro; with one they reach it once.
+    expect(leaps(daisies(2)).red).toHaveLength(6)
+    expect(leaps(daisies(1)).red).toHaveLength(1)
+    // A bee's poppy leaps as well.
+    const b = planted({ 30: 'common-daisy', 31: 'common-daisy', 32: 'common-daisy' })
     Object.assign(b.ranks, { spark: 1, gatherers: 3 })
-    for (const p of b.plots) if (p) p.grown = 0
-    b.puffs = [{ ...puff(4, 5), kind: 'spark', id: 7 }, { ...puff(4.6, 5), id: 8, age: -1e9 }, { ...puff(5.2, 5), id: 9, age: -1e9 }]
+    for (const p of b.plots) if (p) p.since = -1e9
+    b.puffs = [{ ...puff(4, 5), kind: 'spark', id: 7 }]
     const flashes: News[] = []
     run(b, 6, dice(), flashes)
-    expect((flashes.find((n) => n.kind === 'spark') as Extract<News, { kind: 'spark' }>).pollen).toBeCloseTo(5 * NATURE_TIMES)
+    expect(flashes.filter((n) => n.kind === 'shed').length).toBeGreaterThan(0)
   })
   test('special pollen comes only once it is bought, never more often than its gap, and gold too only once learned', () => {
     const seen = (ranks: Garden['ranks']) => {
@@ -1382,75 +1573,70 @@ describe('what the skills do', () => {
     expect(Object.keys(all).sort()).toEqual(['bloom', 'comet', 'flower', 'spark', 'wave'])
     for (const x of SPECIALS) expect(all[x], x).toBeLessThanOrEqual(1200 / SPECIAL_GAP[x][2] + 1)
   })
-  test('fertile pollen grows a dandelion, and as its seeds fly the puffs round it split, each as rich as it was', () => {
-    const s = s0()
-    for (const p of s.plots) if (p) p.grown = 0
-    s.ranks.bloom = 1
-    s.puffs = [{ ...puff(3, 3), kind: 'bloom', id: 1 }, { ...puff(3.9, 3, 8), id: 2, hue: 4 }, { ...puff(6, 3, 5), id: 3 }]
-    sweep(s, 2.9, 3)
-    run(s, CLOCK_GROWS - 0.2)
-    expect(s.puffs).toHaveLength(2)
-    run(s, 0.4)
-    expect(s.puffs.filter((p) => p.hue === 4).map((p) => p.worth)).toEqual([8, 8, 8])
-    expect(s.puffs).toHaveLength(4)
-  })
-  test('spring turns all pollen in its way into the next colour, as far as the garden knows them; it can sweep wider, the last turning it twice', () => {
-    const wash = (ranks: Garden['ranks']) => {
+  test('dandelion pollen grows a dandelion, whose seeds turn into silver pollen where they land, even in a full garden', () => {
+    const burst = (ranks: Garden['ranks'], x = 4.5, y = 4.5) => {
       const s = s0()
       for (const p of s.plots) if (p) p.grown = 0
-      Object.assign(s.ranks, { wave: 1, colours: 4, land: 3, ...ranks })
-      s.puffs = [{ ...puff(2, 4.5), kind: 'wave', id: 1 }, { ...puff(5, 4.5), id: 2 }, { ...puff(5.5, 4.5, 8), id: 3, hue: 4 }, { ...puff(5.5, 7.2), id: 4 }]
-      sweep(s, 1.9, 4.5, () => 0.5)
-      run(s, 5)
-      return [2, 3, 4].map((id) => s.puffs.find((p) => p.id === id)!).map((p) => [p.kind, p.hue, p.worth])
+      Object.assign(s.ranks, { bloom: 1, land: 3, ...ranks })
+      s.puffs = [{ ...puff(x, y), kind: 'bloom', id: 1 }]
+      sweep(s, x, y)
+      run(s, CLOCK_GROWS + 0.5)
+      expect(s.puffs).toHaveLength(0)
+      run(s, 1.1)
+      expect(s.clocks).toHaveLength(0)
+      expect(s.puffs.every((p) => p.kind === 'silver')).toBe(true)
+      return s
     }
-    // Blue is as far as four colours go; green, the last, never turns golden.
-    expect(wash({})).toEqual([['wild', 1, 2], ['wild', 4, 8], ['wild', undefined, 1]])
-    expect(wash({ colours: 5 })[1]).toEqual(['wild', 5, (8 * COLOUR_TIMES[5]) / COLOUR_TIMES[4]])
-    expect(wash({ 'wide-wave': 1 })).toEqual([['wild', 1, 2], ['wild', 4, 8], ['wild', undefined, 1]])
-    expect(wash({ 'wide-wave': 2 })).toEqual([['wild', 2, COLOUR_TIMES[2]], ['wild', 4, 8], ['wild', 2, COLOUR_TIMES[2]]])
+    const s = burst({})
+    expect(s.puffs).toHaveLength(BLOOM_SEEDS[0])
+    // Most of them lie beyond the reach of the click that caught it.
+    expect(s.puffs.filter((p) => Math.hypot(p.x - 4.5, p.y - 4.5) > HAND_REACH[0]).length).toBeGreaterThan(BLOOM_SEEDS[0] * 0.8)
+    const full = s0()
+    for (const p of full.plots) if (p) p.grown = 0
+    Object.assign(full.ranks, { bloom: 1, land: 3 })
+    full.puffs = [{ ...puff(4.5, 4.5), kind: 'bloom', id: 1 }, ...Array.from({ length: MOST_PUFFS }, (_, n) => ({ ...puff(1, 8), id: 100 + n }))]
+    sweep(full, 4.5, 4.5)
+    run(full, CLOCK_GROWS + 1.6)
+    expect(full.puffs.filter((p) => p.kind === 'silver')).toHaveLength(BLOOM_SEEDS[0])
+    expect(burst({ 'wide-bloom': 2 }).puffs).toHaveLength(BLOOM_SEEDS[2])
+    // At the edge the seeds turn back into the garden.
+    const [lo, hi] = airEdges(s)
+    for (const p of burst({}, lo + 0.2, hi - 0.2).puffs) for (const v of [p.x, p.y]) expect(v > lo && v < hi).toBe(true)
   })
-  test('a butterfly flies off as it likes, lifts each puff once, and leaves', () => {
-    const s = s0()
-    for (const p of s.plots) if (p) p.grown = 0
-    Object.assign(s.ranks, { comet: 1, colours: 4, land: 3, linger: 2 })
-    s.puffs = [{ ...puff(4.5, 4.5), kind: 'comet', id: 1 }, ...Array.from({ length: 81 }, (_, k) => ({ ...puff((k % 9) + 0.5, Math.floor(k / 9) + 0.95), id: 10 + k }))]
-    sweep(s, 4.5, 4.4)
-    expect(s.comets).toHaveLength(1)
-    run(s, 2.5)
-    const hues = s.puffs.map((p) => p.hue ?? 0)
-    expect(hues.filter((h) => h === 1).length).toBeGreaterThan(8)
-    expect(Math.max(...hues)).toBe(1)
-    // Its time up, it burns out slowly, still within sight.
+  test('heather shakes violet pollen out of the flowers it passes, ever wider, at the last two puffs each', () => {
+    const wash = (n: number) => {
+      const s = s0()
+      s.nextWild = 1e9
+      Object.assign(s.ranks, { pollen: 1, land: 3, wave: 1, 'wide-wave': n })
+      s.plots = s.plots.map((_, at) => (isOpen(s, at) ? { ...sprout('common-daisy', 1), since: -1e9, id: 100 + at } : null))
+      s.puffs = [{ ...puff(0.7, 4.5), kind: 'wave', id: 1 }]
+      sweep(s, 0.7, 4.5, () => 0.5)
+      run(s, 5, () => 0.5)
+      const from = s.puffs.filter((p) => p.hue === 3)
+      return { puffs: from.length, flowers: new Set(from.map((p) => p.by)).size }
+    }
+    const [first, second, last] = [wash(0), wash(1), wash(2)]
+    expect(first.flowers).toBeGreaterThan(5)
+    expect(first.puffs).toBe(first.flowers)
+    expect(second.flowers).toBeGreaterThan(first.flowers)
+    expect(last.flowers).toBeGreaterThan(second.flowers)
+    expect(last.puffs).toBe(2 * last.flowers)
+  })
+  test('sunflower pollen shakes golden pollen out of the flowers near it at once, and leaves the rest alone', () => {
+    const s = planted({ 0: 'common-daisy', 1: 'common-daisy', 48: 'common-daisy' })
+    s.nextWild = 1e9
+    s.ranks.comet = 1
+    for (const p of s.plots) if (p) p.since = -1e9
+    const near = s.plots.flatMap((p, at) => (p ? [at] : []))
+    const [r, c] = [Math.floor(near[0] / SIDE), near[0] % SIDE]
+    s.puffs = [{ ...puff(c + 0.5, r + 0.5), kind: 'comet', id: 1 }]
+    sweep(s, c + 0.5, r + 0.5, dice())
+    expect(s.sunflowers).toHaveLength(1)
     run(s, 1.2)
-    const [lo, hi] = airEdges(s)
-    expect(cometBurns(s.comets![0])).toBeLessThan(1)
-    expect(Math.min(s.comets![0].x - lo, hi - s.comets![0].x, s.comets![0].y - lo, hi - s.comets![0].y)).toBeGreaterThan(-0.5)
-    run(s, 2)
-    expect(s.comets).toHaveLength(0)
-  })
-  test('a shimmering puff comes in its time, and only the hand can catch it', () => {
-    const s = s0()
-    s.ranks.shimmer = 1
-    s.nextShimmer = 0.1
-    const news: News[] = []
-    run(s, 0.3, dice(), news)
-    expect(news.some((n) => n.kind === 'glimmer')).toBe(true)
-    expect(s.puffs.filter((p) => p.kind === 'shimmer').length).toBe(1)
-    expect(s.nextShimmer).toBeGreaterThan(80)
-    s.ranks.gatherers = 3
-    // It crosses from the left edge to the right one, fades away there, and is gone.
-    const one = s.puffs.find((p) => p.kind === 'shimmer')!
-    const [lo, hi] = airEdges(s)
-    expect(one.x).toBeLessThan(lo + 1)
-    run(s, SHIMMER_CROSSES / 2)
-    expect([s.puffs.includes(one), shimmerShows(one)]).toEqual([true, 1])
-    run(s, SHIMMER_CROSSES / 2 - 0.8)
-    expect(one.x).toBeGreaterThan(hi - 1.5)
-    expect(shimmerShows(one)).toBeLessThan(0.4)
-    run(s, 1)
-    expect(s.puffs.some((p) => p.kind === 'shimmer')).toBe(false)
-    expect(s.shimmer).toBe(0)
+    expect(s.puffs.every((p) => p.kind === 'golden')).toBe(true)
+    expect(near.map((at) => s.puffs.filter((p) => p.by === s.plots[at]!.id).length)).toEqual([GILD_PUFFS[0], GILD_PUFFS[0], 0])
+    run(s, 3)
+    expect(s.sunflowers).toHaveLength(0)
   })
   test('eager buds make smaller buds', () => {
     const s = begun()

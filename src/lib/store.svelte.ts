@@ -98,7 +98,7 @@ export function load(text: string | null): Garden | null {
   // The garden lays itself out now: no patch is kept for a family, and no seed is carried.
   for (const gone of ['drifts', 'wishes']) delete (s as unknown as Record<string, unknown>)[gone]
   // Spring and butterflies on their way are not kept either.
-  ;[s.waves, s.comets, s.clocks] = [[], [], []]
+  ;[s.waves, s.sunflowers, s.clocks, s.sprouts, s.leaps] = [[], [], [], [], []]
   s.scouts ??= []
   s.orchids ??= []
   s.masons ??= []
@@ -113,12 +113,16 @@ export function load(text: string | null): Garden | null {
   delete (s as { chains?: unknown }).chains
   s.lost ??= 0
   s.weather ??= newWeather()
+  delete s.weather.eddies
+  // What sunflower pollen gathered before it gilded flowers.
+  delete (s as unknown as Record<string, unknown>).swirls
   const known = new Set<string>(SPECIES.map((x) => x.id))
   withFewerFlowers(s)
   s.plots = s.plots.map((p) => (p && known.has(p.species) ? p : null))
   s.codex = s.codex.filter((id) => known.has(id))
   s.unseen = s.unseen.filter((id) => known.has(id))
   for (const p of s.plots) if (p) {
+    delete (p as { gilded?: number }).gilded
     if (p.bud && !known.has(p.bud)) delete p.bud
     // From when flowers had stars.
     delete (p as { stars?: number }).stars
@@ -186,6 +190,25 @@ export function load(text: string | null): Garden | null {
     delete old['self-open']
     if ((old.sunbeam ?? 0) < 2) delete old['pure-gold']
     s.fixes.push('colour-ladder')
+  }
+  // The seasons: earthquakes and shimmering pollen are gone, and there is one bee of each kind, each with its own game.
+  // What was paid for what is gone comes back.
+  if (!s.fixes.includes('seasons')) {
+    const gone = Object.keys(s.paid ?? {}).filter((id) => {
+      const [, skill, n] = id.match(/^(.*)-(\d+)$/) ?? []
+      return ['quake', 'shimmer', 'long-shimmer', 'bright-shimmer'].includes(skill)
+        || (['pollinators', 'scouts', 'orchid-bees', 'emerald-bees', 'mason-bees'].includes(skill) && Number(n) > 1)
+    })
+    for (const id of gone) {
+      s.pollen += s.paid![id] ?? 0
+      delete s.paid![id]
+    }
+    for (const id of ['quake', 'shimmer', 'long-shimmer', 'bright-shimmer']) delete old[id]
+    for (const id of ['pollinators', 'scouts', 'orchid-bees', 'emerald-bees', 'mason-bees']) if ((old[id] ?? 0) > 1) old[id] = 1
+    s.puffs = s.puffs.filter((p) => p.kind !== 'shimmer')
+    for (const gone of ['comets', 'nextShimmer']) delete (s as unknown as Record<string, unknown>)[gone]
+    if (s.weather) delete (s.weather as unknown as Record<string, unknown>).nextQuake
+    s.fixes.push('seasons')
   }
   s.ranks = withRoots(keptRanks(s.ranks))
   // Opening a garden once forgot the order its great upgrades were bought in, and with it their small cells' prices.

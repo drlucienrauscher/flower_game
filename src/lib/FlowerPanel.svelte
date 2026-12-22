@@ -28,7 +28,6 @@
         rows: [
           { what: `${s.bees.length} ${s.bees.length === 1 ? 'honeybee brings' : 'honeybees bring'}`, has: s.bees.length > 0, a: r.gatherers },
           { what: `${s.pollinators.length} ${s.pollinators.length === 1 ? 'bumblebee adds' : 'bumblebees add'}`, has: s.pollinators.length > 0, a: r.pollinators },
-          { what: 'The queen adds', has: !!rank(s, 'queen'), a: r.queen },
           { what: `${s.scouts.length} ${s.scouts.length === 1 ? 'carpenter bee gives' : 'carpenter bees give'}`, has: s.scouts.length > 0, a: r.scouts },
         ].filter((x) => x.has).map((x) => ({ ...x, a: x.a * 60 })),
         lost: r.lost * 60, share: Math.round((100 * r.lost) / Math.max(1e-9, r.gatherers + r.lost)), bees: s.bees.length > 0,

@@ -20,14 +20,14 @@ export type SpreadId = `spread-${FamilyId}` | 'sparks-orchid' | 'split-orchid'
 export type SkillId =
   | 'pollen' | 'buds' | 'eager-buds' | 'bud-burst' | 'ripe-buds' | 'soil' | 'land' | 'busy' | 'full-bloom' | KindId | CrossId | SpreadId
   | 'gatherers' | 'baskets' | 'wings' | 'wide-sweep' | 'rest' | 'waggle'
-  | 'pollinators' | 'buzz' | 'deep-buzz' | 'deep-drink' | 'long-visit'
-  | 'scouts' | 'scout-trips' | 'scout-dance' | 'scout-gold' | 'scout-self'
-  | 'orchid-bees' | 'orchid-scent' | 'orchid-quick' | 'orchid-self'
-  | 'emerald-bees' | 'emerald-lift' | 'emerald-gems' | 'emerald-wide'
-  | 'mason-bees' | 'mason-load' | 'mason-quick' | 'mason-self'
+  | 'pollinators' | 'buzz' | 'deep-buzz' | 'deep-drink' | 'long-visit' | 'long-buzz' | 'buzz-wake'
+  | 'scouts' | 'scout-trips' | 'scout-dance' | 'scout-gold' | 'scout-self' | 'long-chase' | 'chase-silver'
+  | 'orchid-bees' | 'orchid-scent' | 'orchid-quick' | 'orchid-self' | 'rich-bouquet'
+  | 'emerald-bees' | 'emerald-lift' | 'emerald-gems' | 'emerald-wide' | 'emerald-target' | 'emerald-charge'
+  | 'mason-bees' | 'mason-load' | 'mason-quick' | 'mason-self' | 'mason-sight'
   | 'night-bees' | 'night-glow' | 'night-honey' | 'night-calm'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'pure-gold' | 'painted-buds' | 'swift-scent' | 'burst-scent' | 'big-bursts' | 'reach' | 'brush' | 'colours' | 'painted'
-  | 'gusts' | 'quicksilver' | 'rain' | 'petrichor' | 'lightning' | 'quake' | 'sunbeam' | 'shimmer' | 'long-shimmer' | 'bright-shimmer'
+  | 'gusts' | 'eddies' | 'quicksilver' | 'rain' | 'petrichor' | 'lightning' | 'sunbeam' | 'beams' | 'snow' | 'snowflakes' | 'meltwater' | 'skies'
   | Special | 'spark-chain' | 'wide-bloom' | 'wild-garden' | 'wide-wave' | 'long-comet'
   | 'queen'
 
@@ -78,21 +78,21 @@ export const VISIT = [10, 15, 20]
  * all); how near the click must be; and, by the buzz cells learned, every how many clicks the flower uses its power too.
  */
 export const BUZZ_SECONDS = 4
-/** Seconds a bumblebee buzzes once clicked: every click in it counts, and then she flies on. */
-export const BUZZ_WINDOW = 2
+/** Seconds a bumblebee buzzes once clicked, by rank of the long buzz: every click in it counts, and then she flies on. */
+export const BUZZ_WINDOWS = [2, 2.6, 3.2]
+export const BUZZ_WINDOW = BUZZ_WINDOWS[0]
+/** How hard each click of a humming buzz wakes the flowers beside hers. */
+export const BUZZ_WAKE = 0.25
 export const BUZZ_REACH = 0.5
 export const BUZZ_POWER = [0, 5, 3, 1]
-/** The queen, who never lands: how much more the flowers she passes over give, and for how many seconds. */
-export const NUPTIAL_LIFT = 2
-export const NUPTIAL_LASTS = 30
-/** Seconds she takes to fly one infinity. Each starts and ends at the hive, one lying, the next standing, and brings the next season. */
+/** Seconds she takes to fly one infinity, lying on its side, from the hive round and back to it. */
 export const LOOP = 10
 /** The bees that stream after her: how many, and how many seconds of her flight the swarm is long. */
 export const SWARM = 60
 export const SWARM_LONG = 3.2
 /** Seconds she takes to come home, once, in from the left; her flight counts up to its start meanwhile. */
 export const COMES = 3
-/** Where she is after so many seconds, in patches from the hive, in a garden so many patches wide. Twice as long as wide, both figures cross the hive at the same slant, so one flows into the next. */
+/** Where she is after so many seconds, in patches from the hive, in a garden so many patches wide: an infinity twice as wide as high, round and round. */
 export function queenAt(t: number, wide: number) {
   if (t < 0) {
     // In a bow that flows into the first figure.
@@ -102,7 +102,7 @@ export function queenAt(t: number, wide: number) {
   const w = ((t % LOOP) / LOOP) * 2 * Math.PI
   const long = (wide / 2 - 0.95) * Math.sin(w)
   const across = ((wide / 2 - 0.95) / 2) * Math.sin(2 * w)
-  return Math.floor(t / LOOP) % 2 ? { x: across, y: long } : { x: long, y: across }
+  return { x: long, y: across }
 }
 
 /**
@@ -125,7 +125,10 @@ export const FINDS = [0, 12]
  * hum the first click gives, and each after it a tenth of that more, up to a full hum's clicks; how near a click has to be,
  * and how near one was still meant for her, in patches. Every so many clicks she flies faster, up to the fastest.
  */
-export const CHASE_LOSE = 1.6
+export const CHASE_LOSES = [1.6, 2.2]
+export const CHASE_LOSE = CHASE_LOSES[0]
+/** With silver dust, every so many clicks of a chase shake a silver pollen loose. */
+export const CHASE_SILVER = 4
 export const CHASE_FULL = 30
 export const CHASE_STEP = 10
 export const CHASE_FASTER = 0.25
@@ -139,8 +142,9 @@ export const KIN_HUSH = 1.4
 /** Orchid bees: seconds one flies between two flowers it likes, and how many flowers use their power when it is clicked, the one it sits on and its nearest kin. */
 export const ORCHID_REST = [22, 16, 11]
 export const ORCHID_KIN = [2, 3, 5, 8]
-/** How many times its burst each of them gives besides, for a click. */
-export const ORCHID_BURST = 5
+/** How many times its burst each of them gives besides, for a click, by rank of the rich bouquet. */
+export const ORCHID_BURSTS = [5, 8, 12]
+export const ORCHID_BURST = ORCHID_BURSTS[0]
 /**
  * The orchid bee's bouquet: clicked, it numbers the flowers it would set off, and they have to be clicked in that order. Seconds
  * for the first, and for each one after; how near a click has to be, in patches. Each one clicked uses its power; all of them
@@ -149,10 +153,29 @@ export const ORCHID_BURST = 5
 export const BOUQUET_FIRST = 3
 export const BOUQUET_STEP = 1.7
 export const BOUQUET_REACH = 0.6
-/** Mason bees: seconds one looks for special pollen, and how many go off when it is clicked. */
+/**
+ * The mason bee's trail of light: seconds she works before she calls from a flower; clicked, a trail lights up from it,
+ * the tile to click bright and those after it fainter, showing the way (one more with keen eyes). Seconds the first tile
+ * waits, each after it a share of that, never less than the least. Every flower on a tile clicked uses its power at once
+ * when the trail ends, and bursts so many times besides, by rank of the dusty bellies.
+ */
 export const MASON_REST = [26, 19, 13]
-export const MASON_LOAD = [2, 3, 4]
-/** Emerald bees: how many colours on they turn a puff, how far to their sides, the chance it becomes a special pollen instead, and the seconds between two of those. */
+export const TRAIL_AHEAD = [2, 3]
+export const TRAIL_FIRST = 1.1
+export const TRAIL_FASTER = 0.86
+export const TRAIL_LEAST = 0.38
+export const MASON_LOAD = [0, 3, 6]
+/**
+ * The emerald bee's flight: now and then she lights up, and a flower a few patches off with her; dragged onto it, every
+ * flower she flew over, and that one, is charged for so many seconds, its pollen so many colours finer, by rank of the
+ * deep charge. Seconds between two, and seconds the drag may take.
+ */
+export const EMERALD_REST = 28
+export const CHARGE_SECONDS = 20
+export const CHARGE_LIFTS = [1, 2]
+export const DRAG_SECONDS = 5
+/** How near her flower she has to be let go, in patches. */
+export const DRAG_REACH = 0.7
 /** Emerald bees lift each puff they pass one colour up; polished, what they lift is worth this much more again. */
 export const EMERALD_POLISH = [1, 1.5, 2.2]
 export const EMERALD_WIDE = [0.5, 0.75, 1.1]
@@ -168,8 +191,8 @@ export const NIGHT_FADES = 0.94
 export const NIGHT_LEAST = [0.55, 0.65, 0.75]
 export const NIGHT_HONEY = [0.5, 1, 2]
 export const NIGHT_GLOW = [0, 0.03, 0.05, 0.08]
-/** Seconds between two shimmers the night bees bring, until the garden has shimmering pollen of its own. */
-export const NIGHT_EVERY = 300
+/** Seconds between two visits of the night bee by day: clicked, night falls, and the game begins. */
+export const NIGHT_EVERY = 120
 /** By day they gather, as this many honeybees more. */
 export const NIGHT_BY_DAY = 2
 /** How much further honeybees reach for every other kind of bee in the hive, in patches. */
@@ -182,7 +205,7 @@ export const LINGER = [20, 24, 28, 32]
 export const wildTimes = (n: number) => (1 + 0.35 * Math.min(n, 6)) * 1.3 ** Math.max(0, n - 6)
 /** Golden pollen, from the sun and the carpenter bee's finds, is worth this much more: above every colour, and above silver. */
 export const GOLD_TIMES = [30, 45, 65, 90, 130]
-/** Silver pollen, from the wind, is worth this much more, above every colour; and catching one catches them all. */
+/** Silver pollen, from the wind, is worth this much more, above every colour. */
 export const SILVER_TIMES = [24, 36, 54]
 /** Seconds after a shower in which buds drink: every puff caught swells them twice. */
 export const PETRICHOR = 25
@@ -207,46 +230,54 @@ export const SPECIALS = ['spark', 'bloom', 'wave', 'comet'] as const
 export type Special = (typeof SPECIALS)[number]
 export const SPECIAL_SHARE: Record<Special, number[]> = { spark: [0, 0.01, 0.015], bloom: [0, 0.01, 0.015], wave: [0, 0.01, 0.015], comet: [0, 0.01, 0.015] }
 export const SPECIAL_GAP: Record<Special, number[]> = { spark: [0, 8, 5], bloom: [0, 10, 6], wave: [0, 20, 10], comet: [0, 20, 10] }
-/** How far round it a bloom splits puffs, in patches, and into how many each. */
-export const BLOOM_FAR = [1.2, 1.9, 2.8]
-export const BLOOM_INTO = 3
+/** Seeds that fly off a dandelion, each a silver pollen where it lands, by rank of the wishes; and how far off the furthest lands, in patches. */
+export const BLOOM_SEEDS = [30, 45, 64]
+export const BLOOM_FAR = [2.2, 2.6, 3]
 /** How wide the cone opens in which spring spreads from spring pollen, in degrees, by rank. */
 export const WAVE_WIDE = [40, 60, 85]
-/** How many colours on it turns the pollen it passes, by rank. */
-export const WAVE_LIFTS = [1, 1, 2]
-/** Butterfly pollen: the seconds a butterfly flies before it is off, the seconds that takes, how far to its sides it lifts pollen, and how many fly at once. */
-export const COMET_FLIES = [3, 5, 5]
-export const COMET_FADES = 1.6
-export const COMET_WIDE = 1.1
-export const COMET_MANY = [1, 1, 2]
-/** Sparks: how many puffs the lightning jumps to, and how far a jump, in patches. Each jump pays once more than the last. */
+/** Violet puffs each flower it passes gives at once, by rank. */
+export const WAVE_PUFFS = [1, 1, 2]
+/** Sunflower pollen: how far round it flowers give golden pollen, in patches, and how many puffs each gives at once, by rank of the turning heads. */
+export const GILD_FAR = [1.3, 1.9, 2.6]
+export const GILD_PUFFS = [2, 2, 3]
+/** Poppy pollen: how many flowers its petals leap to, and how far a leap, in patches. The red pollen of each is worth once more than the last. */
 export const SPARK_JUMPS = [6, 14, 28]
 export const SPARK_FAR = 2.5
 export const SWIFT = [0, 0.07, 0.11, 0.15]
 export const BURST = [0, 0.05, 0.08, 0.12]
 export const BURST_BITS = [8, 10, 12, 16]
-export const GUSTS = [0, 90, 75, 60, 40, 25, 15]
-/** Seconds between showers, by rank of rain. */
-export const RAIN_EVERY = [0, 100, 75, 60]
+/** Silver puffs in a gust, by rank of the wind. */
+export const GUST_PUFFS = [0, 18, 26, 36]
+/** Swirls that curl through the garden with every wind, by rank of the eddies; and how far round it one turns pollen silver, in patches. */
+export const EDDIES = [0, 3, 5, 8]
+export const EDDY_REACH = 0.6
+/** Upgrades still being tried, whose cells may stand off the edge of the comb until they find a place on it. */
+export const TRYING: string[] = ['skies', 'beams']
+/** Seconds between two turns of the sky, to sun, rain or snow, by rank of the changing skies; and before its first. */
+export const SKY_EVERY = [60, 45, 34, 25]
+export const FIRST_SKY = 20
 /** How long a shower lasts, and how much more the flowers' pollen is worth in it, by rank. */
 export const RAIN_SECONDS = 12
 export const RAIN_TIMES = [1, 2, 2.6, 3.4]
-/** Seconds between sunbeams, by rank. */
-export const SUN_EVERY = [0, 60, 50, 40]
 /** Seconds a sunbeam shines on its spot, by rank, and how far its light reaches round it, in patches. */
 export const SUN_SHINE = [0, 6, 9, 12]
 export const SUN_WIDE = 1.5
-/** Silver whirlwinds, which come with the stronger gusts: how many at once, by level of gusts, and the seconds between them; the seconds one takes to cross, and how far it reaches. */
-export const twistersAt = (level: number) => (level >= 6 ? 2 : level >= 5 ? 1 : 0)
-export const TWISTER_EVERY = 50
-export const TWISTER_SECONDS = 10
-export const TWISTER_WIDE = 0.8
-/** Seconds between earthquakes, by rank: each wakes every flower's power at once. */
-export const QUAKE_EVERY = [0, 150, 120, 90]
-/** Seconds between shimmering puffs, by level. One is sure to come, and only the hand can catch it. */
-export const SHIMMER_EVERY = [0, 240, 180, 120]
-/** While the garden shimmers its pollen is worth more, and each puff caught by hand adds a share again, up to the most; by rank of bright shimmer. */
-export const SHIMMER_TIMES = [2, 3, 4]
+/** How many sunbeams come down at once, by rank of the beams, and the seconds each comes after the last. */
+export const BEAMS = [1, 2, 3, 5]
+export const BEAM_AFTER = 0.5
+/** Seconds the snow lies, all pollen kept under it, from when its crystals would come down onto it until it melts. */
+export const SNOW_STILL = 3
+/** How hard every flower wakes as the snow melts, by rank of snow. */
+export const MELT_WAKE = [0, 3, 5, 8]
+/** Seconds the snow takes to cover everything, and to melt away again. */
+export const SNOW_COVERS = 4
+export const MELT_SECONDS = 2.4
+/** Snow crystals that come down on the snow once it covers everything, by rank of the snowflakes: each one clicked is a silver pollen. */
+export const SNOWFLAKES = [0, 16, 26]
+/** Seconds longer the snow lies, by rank of the long winter: time to catch more crystals. */
+export const SNOW_LONGER = [0, 1.5, 3]
+/** While the night lasts its pollen is worth more, and each puff caught by hand adds a share again, up to the most. */
+export const SHIMMER_TIMES = [2]
 export const SHIMMER_STEP = 0.02
 export const SHIMMER_HAND = 2
 /** How hard the light running out wakes each flower it reaches. */
@@ -373,9 +404,6 @@ export interface Skill {
 }
 
 const big = (x: number) => `×${formatTimes(x)}`
-/** So many bees of a kind, in words, and one of them. */
-const bees = (n: number, one: string) => (n === 1 ? `${/^[aeo]/.test(one) ? 'An' : 'A'} ${one} bee` : `${n} ${one} bees`)
-const each = (n: number) => (n === 1 ? 'it' : 'one')
 
 export const SKILLS: Skill[] = [
   // --- Flowers ---
@@ -435,44 +463,45 @@ export const SKILLS: Skill[] = [
   },
   { id: 'painted', section: 'wild', names: ['Painted meadow', 'Stained glass', 'Every colour', 'Rainbow meadow'], effect: (n) => `Coloured pollen is ×${PAINTED[n]} as common` },
   {
-    id: 'gusts', section: 'wild', names: ['Wind', 'Silver gales', 'Whirlwinds'], levels: [2, 5, 6],
-    effect: (n) =>
-      `A gust of silver pollen every ${capped(GUSTS[n], GUST_LEAST)[0]}s, worth ×${SILVER_TIMES[0]}${GUSTS[n] < GUST_LEAST ? `, ${big(capped(GUSTS[n], GUST_LEAST)[1])} as big` : ''}: catch one, and every silver puff comes with it` +
-      (twistersAt(n) ? `. Every ${TWISTER_EVERY}s ${twistersAt(n) > 1 ? 'two silver whirlwinds wander' : 'a silver whirlwind wanders'} across the garden, turning the pollen they touch silver` : ''),
+    id: 'gusts', section: 'wild', names: ['Wind', 'Silver gales', 'Gales from the west'],
+    effect: (n) => `The sky turns to wind: a gust of ${GUST_PUFFS[n]} silver pollen, worth ×${SILVER_TIMES[0]}`,
   },
+  { id: 'eddies', section: 'wild', names: ['Curling wind', 'Dancing wind', 'Whirling wind'], effect: (n) => `${EDDIES[n]} swirls curl through the garden with the wind, and turn the pollen they pass silver` },
   { id: 'quicksilver', section: 'wild', names: ['Quicksilver', 'Moonsilver'], effect: (n) => `Silver pollen is worth ×${SILVER_TIMES[n]}` },
-  { id: 'rain', section: 'wild', names: ['Summer rain', 'April showers', 'Monsoon'], effect: (n) => `Every ${RAIN_EVERY[n]}s a ${RAIN_SECONDS}s shower: the flowers' pollen is worth ×${RAIN_TIMES[n]}` },
+  { id: 'rain', section: 'wild', names: ['Summer rain', 'April showers', 'Monsoon'], effect: (n) => `The sky turns to rain: a ${RAIN_SECONDS}s shower, the flowers' pollen worth ×${RAIN_TIMES[n]}` },
   { id: 'petrichor', section: 'wild', names: ['Petrichor'], effect: () => `In a shower and for ${PETRICHOR}s after it, buds swell twice as fast` },
   { id: 'lightning', section: 'wild', names: ['Summer lightning', 'Thunder showers', 'Thunderstorms'], effect: (n) => `Lightning strikes ${LIGHTNING[n] === 1 ? 'a flower' : `${LIGHTNING[n]} flowers`} in every shower, and each uses its power` },
-  { id: 'quake', section: 'wild', names: ['Tremors', 'Earthquakes', 'Great quakes'], effect: (n) => `Every ${QUAKE_EVERY[n]}s the earth shakes, and every flower uses its power at once` },
-  { id: 'sunbeam', section: 'wild', names: ['Sunbeam', 'Sunbreak', 'Midsummer sun'], effect: (n) => `Every ${SUN_EVERY[n]}s a sunbeam comes down on a flower: for ${SUN_SHINE[n]}s all pollen in its light turns golden` },
+  { id: 'sunbeam', section: 'wild', names: ['Sunbeam', 'Sunbreak', 'Midsummer sun'], effect: (n) => `The sky turns to sun: a sunbeam comes down on a flower, and for ${SUN_SHINE[n]}s all pollen in its light turns golden` },
+  { id: 'beams', section: 'wild', names: ['Twin sunbeams', 'Break in the clouds', 'Cathedral of light'], effect: (n) => `${BEAMS[n]} sunbeams come down together, each on a flower of its own` },
+  { id: 'skies', section: 'wild', names: ['Changing skies', 'Restless skies', 'Wild skies'], effect: (n) => `The sky turns every ${SKY_EVERY[n]}s, to wind, sun, rain and snow in turn, each once learned` },
   {
-    id: 'shimmer', section: 'wild', names: ['Shimmering pollen', 'Shimmering days', 'Shimmering summer'],
-    effect: (n) => `A shimmering puff every ${SHIMMER_EVERY[n]}s, which only the hand can catch. Then the garden shimmers for ${SHIMMER_SECONDS[0]}s: flowers puff twice as fast, and pollen is worth ×${SHIMMER_TIMES[0]}, up to ×${SHIMMER_TIMES[0] * SHIMMER_HAND} the more is caught by hand`,
+    id: 'snow', section: 'wild', names: ['Snowfall', 'Deep snow', 'Snowed in'],
+    effect: (n) => `The sky turns to snow: it covers everything for ${SNOW_STILL}s, all still and its pollen kept. As it melts every flower wakes ×${MELT_WAKE[n]}`,
   },
-  { id: 'long-shimmer', section: 'wild', names: ['Long shimmer', 'Endless shimmer'], effect: (n) => `A shimmer lasts ${SHIMMER_SECONDS[n]}s` },
-  { id: 'bright-shimmer', section: 'wild', names: ['Bright shimmer', 'Blazing shimmer'], effect: (n) => `Shimmering pollen is worth ×${SHIMMER_TIMES[n]}, up to ×${SHIMMER_TIMES[n] * SHIMMER_HAND} by hand` },
+  { id: 'snowflakes', section: 'wild', names: ['Snow crystals', 'Hoar of crystals'], effect: (n) => `${SNOWFLAKES[n]} snow crystals come down on the snow: each one clicked bursts into 6 silver pollen` },
+  // Its id is from the meltwater that once had these cells.
+  { id: 'meltwater', section: 'wild', names: ['Long winter', 'Deep winter'], effect: (n) => `The snow lies ${SNOW_LONGER[n]}s longer` },
   {
-    id: 'spark', section: 'wild', names: ['Thunder pollen', 'Charged air'],
-    effect: (n) => `${special('spark', n)} is thunder pollen. Caught, lightning leaps from it to ${SPARK_JUMPS[0]} puffs and brings them home: the first pays ×2, the next ×3, and so on`,
+    id: 'spark', section: 'wild', names: ['Poppy pollen', 'Poppy fields'],
+    effect: (n) => `${special('spark', n)} is poppy pollen. Caught, a poppy shoots up and its petals leap to ${SPARK_JUMPS[0]} flowers, shaking red pollen out of each: the first pays ×2, the next ×3, and so on`,
   },
-  { id: 'spark-chain', section: 'wild', names: ['Long lightning', 'Chain lightning'], effect: (n) => `Thunder pollen's lightning leaps to ${SPARK_JUMPS[n]} puffs, the last paying ×${SPARK_JUMPS[n] + 1}` },
+  { id: 'spark-chain', section: 'wild', names: ['Thunderflowers', 'Scarlet storm'], effect: (n) => `Poppy petals leap to ${SPARK_JUMPS[n]} flowers, the last paying ×${SPARK_JUMPS[n] + 1}` },
   {
-    id: 'bloom', section: 'wild', names: ['Fertile pollen', 'Fertile season'],
-    effect: (n) => `${special('bloom', n)} is fertile pollen. Caught, a dandelion shoots up and is blown apart, and every puff within ${BLOOM_FAR[0]} patches splits into ${BLOOM_INTO} of the same kind`,
+    id: 'bloom', section: 'wild', names: ['Dandelion pollen', 'Dandelion meadow'],
+    effect: (n) => `${special('bloom', n)} is dandelion pollen. Caught, a dandelion shoots up and bursts, and its ${BLOOM_SEEDS[0]} seeds turn into silver pollen where they land`,
   },
-  { id: 'wide-bloom', section: 'wild', names: ['Far and wide', 'Seeds on the wind'], effect: (n) => `The dandelion's seeds fly ${BLOOM_FAR[n]} patches far` },
+  { id: 'wide-bloom', section: 'wild', names: ['Make a wish', 'A thousand wishes'], effect: (n) => `Dandelions burst into ${BLOOM_SEEDS[n]} seeds, each a silver pollen` },
   { id: 'wild-garden', section: 'wild', names: ['Wild garden', 'Flower fair'], effect: (n) => `Special pollen is ${percent(WILD_GARDEN[n])} more common for every family in bloom` },
   {
-    id: 'wave', section: 'wild', names: ['Spring pollen', 'High spring'],
-    effect: (n) => `${special('wave', n)} is spring pollen. Caught, spring spreads from it across the garden in a cone ${WAVE_WIDE[0]}° wide, and all pollen over the wildflowers turns into the next colour, blue into gold`,
+    id: 'wave', section: 'wild', names: ['Heather pollen', 'Heather moors'],
+    effect: (n) => `${special('wave', n)} is heather pollen. Caught, a heather grows there and spreads across the garden in a cone ${WAVE_WIDE[0]}° wide, shaking violet pollen out of every flower it passes`,
   },
-  { id: 'wide-wave', section: 'wild', names: ['Rolling meadows', 'Endless spring'], effect: (n) => `Spring spreads in a cone ${WAVE_WIDE[n]}° wide${WAVE_LIFTS[n] > 1 ? ', and turns pollen two colours on' : ''}` },
+  { id: 'wide-wave', section: 'wild', names: ['Purple hills', 'Endless heath'], effect: (n) => `Heather spreads in a cone ${WAVE_WIDE[n]}° wide${WAVE_PUFFS[n] > 1 ? `, and shakes ${WAVE_PUFFS[n]} puffs out of every flower` : ''}` },
   {
-    id: 'comet', section: 'wild', names: ['Butterfly pollen', 'Butterfly summer'],
-    effect: (n) => `${special('comet', n)} is butterfly pollen. Caught, a butterfly flutters wildly over the garden for ${COMET_FLIES[0]}s, and all pollen it passes turns into the next colour, blue into gold`,
+    id: 'comet', section: 'wild', names: ['Sunflower pollen', 'Sunflower summer'],
+    effect: (n) => `${special('comet', n)} is sunflower pollen. Caught, a sunflower opens and shakes ${GILD_PUFFS[0]} puffs of golden pollen out of every flower within ${GILD_FAR[0]} patches`,
   },
-  { id: 'long-comet', section: 'wild', names: ['Long flutter', 'Courtship dance'], effect: (n) => (n > 1 ? 'Two butterflies fly up from butterfly pollen' : `Butterflies flutter for ${COMET_FLIES[n]}s`) },
+  { id: 'long-comet', section: 'wild', names: ['Turning heads', 'Field of gold'], effect: (n) => `Sunflowers shake gold out of flowers within ${GILD_FAR[n]} patches${GILD_PUFFS[n] > GILD_PUFFS[n - 1] ? `, ${GILD_PUFFS[n]} puffs each` : ''}` },
 
   // --- Bees ---
   {
@@ -485,45 +514,53 @@ export const SKILLS: Skill[] = [
   { id: 'wide-sweep', section: 'bees', names: ['Wide sweep'], effect: () => `Honeybees reach ${SWEEP_REACH} patches further` },
   { id: 'waggle', section: 'bees', names: ['Waggle dance'], effect: () => `Honeybees reach ${WAGGLE} patches further for every other kind of bee in the hive` },
   {
-    id: 'pollinators', section: 'bees', names: ['Bumblebees', 'Bumblebee duo', 'Bumblebee band', 'Bumblebee swarm'], levels: [1, 2, 4, 8],
-    effect: (n) => `${n === 1 ? 'A bumblebee flies' : `${n} bumblebees fly`} from flower to flower, and the one it sits on gives ×${DRINK[0]}. Click her as she sits, fast: she buzzes for ${BUZZ_WINDOW}s, and every click shakes pollen out of it`,
+    id: 'pollinators', section: 'bees', names: ['Bumblebee'],
+    effect: () => `A bumblebee flies from flower to flower, and the one she sits on gives ×${DRINK[0]}. Click her as she sits, fast: she buzzes for ${BUZZ_WINDOW}s, and every click shakes pollen out of it`,
   },
-  { id: 'long-visit', section: 'bees', names: ['Long visits', 'Lazy afternoons'], effect: (n) => `Bumblebees stay ${VISIT[n]}s on each flower` },
+  { id: 'long-visit', section: 'bees', names: ['Long visits', 'Lazy afternoons'], effect: (n) => `The bumblebee stays ${VISIT[n]}s on each flower` },
+  { id: 'long-buzz', section: 'bees', names: ['Long buzz', 'Endless buzz'], effect: (n) => `Her buzz lasts ${BUZZ_WINDOWS[n]}s` },
+  { id: 'buzz-wake', section: 'bees', names: ['Humming flowers'], effect: () => 'Every click of a buzz wakes the flowers beside hers too' },
   { id: 'buzz', section: 'bees', names: ['Buzz pollination'], effect: () => `Every ${BUZZ_POWER[1]}th click of a buzz, the flower uses its power` },
   { id: 'deep-drink', section: 'bees', names: ['Deep drink', 'Nectar feast'], levels: [2, 5], effect: (n) => `The flower a bumblebee sits on gives ${big(DRINK[n])}` },
   { id: 'deep-buzz', section: 'bees', names: ['Deep buzz', 'Thunder buzz'], levels: [2, 3], effect: (n) => (BUZZ_POWER[n] > 1 ? `Every ${BUZZ_POWER[n]}rd click of a buzz, the flower uses its power` : 'Every click of a buzz, the flower uses its power') },
   {
-    id: 'scouts', section: 'bees', names: ['Carpenter bees', 'Carpenter pair', 'Carpenter troop'],
-    effect: (n) => `${bees(n, 'carpenter')} ${n === 1 ? 'comes' : 'come'} to hum about the garden. Follow ${each(n)} and keep clicking: every click shakes more pollen loose, and every ${CHASE_STEP} she flies faster`,
+    id: 'scouts', section: 'bees', names: ['Carpenter bee'],
+    effect: () => `A carpenter bee comes to hum about the garden. Follow her and keep clicking: every click shakes more pollen loose, and every ${CHASE_STEP} she flies faster`,
   },
+  { id: 'long-chase', section: 'bees', names: ['Steady wings'], effect: () => `She gets away only after ${CHASE_LOSES[1]}s without a click` },
+  { id: 'chase-silver', section: 'bees', names: ['Silver dust'], effect: () => `Every ${CHASE_SILVER}th click of a chase shakes a silver pollen loose` },
   { id: 'scout-trips', section: 'bees', names: ['Quick trips', 'Swift trips'], effect: (n) => `Carpenter bees come back after ${TRIP[n]}s` },
   { id: 'scout-dance', section: 'bees', names: ['Deep hum', 'Thundering hum'], effect: (n) => `Carpenter bees give ×${formatTimes(GIFT[n] / GIFT[0])} the pollen` },
   { id: 'scout-gold', section: 'bees', names: ['Golden finds'], effect: (n) => `Clicking a carpenter bee shakes loose up to ${FINDS[n]} puffs of golden pollen too` },
   { id: 'scout-self', section: 'bees', names: ['Restless wings'], effect: () => `A carpenter bee you don't click hums by itself, as strongly as after ${Math.round(SELF_SHARE * CHASE_FULL)} clicks` },
   {
-    id: 'orchid-bees', section: 'bees', names: ['Orchid bees', 'Orchid bee pair', 'Orchid bee trio'],
-    effect: (n) => `${bees(n, 'orchid')} ${n === 1 ? 'flies' : 'fly'} from flower to flower, and ${each(n)} glows on the flower it likes: click it, and its flower and the nearest of its kind light up, numbered: click them in order, and each uses its power`,
+    id: 'orchid-bees', section: 'bees', names: ['Orchid bee'],
+    effect: () => 'An orchid bee flies from flower to flower, and glows on the flower she likes: click her, and her flower and the nearest of its kind light up, numbered: click them in order, and each uses its power',
   },
+  { id: 'rich-bouquet', section: 'bees', names: ['Sweet bouquet', 'Grand bouquet'], effect: (n) => `Each flower of a bouquet bursts ×${ORCHID_BURSTS[n]}` },
   { id: 'orchid-scent', section: 'bees', names: ['Rare scent', 'Heavy scent', 'Intoxicating scent'], effect: (n) => `An orchid bee numbers ${ORCHID_KIN[n]} flowers` },
   { id: 'orchid-quick', section: 'bees', names: ['Keen feelers', 'Restless feelers'], effect: (n) => `An orchid bee finds a flower it likes every ${ORCHID_REST[n]}s` },
   { id: 'orchid-self', section: 'bees', names: ['Perfume makers'], effect: () => "An orchid bee you don't click sets off the flower it sits on by itself" },
   {
-    id: 'emerald-bees', section: 'bees', names: ['Emerald bees', 'Emerald pair', 'Emerald trio'],
-    effect: (n) => `${bees(n, 'emerald')} ${n === 1 ? 'glides' : 'glide'} over the garden: pollen ${each(n)} flies over turns into the next colour, now and then into a special pollen you have`,
+    id: 'emerald-bees', section: 'bees', names: ['Emerald bee'],
+    effect: () => `An emerald bee glides over the garden, and the pollen she flies over turns into the next colour. Now and then she lights up with a flower near by: drag her onto it, and every flower she flew over gives finer pollen for ${CHARGE_SECONDS}s`,
   },
+  { id: 'emerald-target', section: 'bees', names: ['Bright landing'], effect: () => 'The flower you bring her to uses its power' },
+  { id: 'emerald-charge', section: 'bees', names: ['Deep charge'], effect: () => `Charged flowers give pollen ${CHARGE_LIFTS[1]} colours finer` },
   { id: 'emerald-lift', section: 'bees', names: ['Polished pollen', 'Cut like gems'], effect: (n) => `Pollen an emerald bee lifts a colour is worth ×${EMERALD_POLISH[n]} more` },
   { id: 'emerald-gems', section: 'bees', names: ['Hidden gems', 'Gem dust', 'Crown jewels'], effect: (n) => `One in ${Math.round(1 / GEM_SHARE[n])} puffs under an emerald bee becomes special pollen, at most every ${GEM_GAP[n]}s` },
   { id: 'emerald-wide', section: 'bees', names: ['Green gleam', 'Green blaze'], effect: (n) => `Emerald bees turn all pollen within ${EMERALD_WIDE[n]} patches` },
   {
-    id: 'mason-bees', section: 'bees', names: ['Mason bees', 'Mason pair'],
-    effect: (n) => `${bees(n, 'mason')} ${n === 1 ? 'searches' : 'search'} the meadow for special pollen. With a find ${each(n)} glows: click it, and ${MASON_LOAD[0]} of a kind you have go off`,
+    id: 'mason-bees', section: 'bees', names: ['Mason bee'],
+    effect: () => 'A mason bee works from flower to flower, and glows on one now and then: click her, and a trail lights up from it. Click its bright tile, and the next, as fast as it goes: when it ends, every flower on a tile you clicked uses its power at once',
   },
-  { id: 'mason-load', section: 'bees', names: ['Dusty bellies', 'Heavy bellies'], effect: (n) => `A click on a mason bee sets off ${MASON_LOAD[n]} special pollens` },
-  { id: 'mason-quick', section: 'bees', names: ['Short search', 'Sharp eyes'], effect: (n) => `A mason bee finds special pollen every ${MASON_REST[n]}s` },
-  { id: 'mason-self', section: 'bees', names: ['Loose cargo'], effect: () => "A mason bee you don't click sets off one special pollen by itself" },
+  { id: 'mason-load', section: 'bees', names: ['Dusty bellies', 'Heavy bellies'], effect: (n) => `Every flower on her trail bursts ×${MASON_LOAD[n]} besides` },
+  { id: 'mason-quick', section: 'bees', names: ['Short search', 'Busy mason'], effect: (n) => `She glows every ${MASON_REST[n]}s` },
+  { id: 'mason-self', section: 'bees', names: ['Loose cargo'], effect: () => "A mason bee you don't click sets off the flower she sits on by herself" },
+  { id: 'mason-sight', section: 'bees', names: ['Keen eyes'], effect: () => `Her trail shows ${TRAIL_AHEAD[1]} tiles ahead` },
   {
-    id: 'night-bees', section: 'bees', names: ['Night bees'],
-    effect: () => `Night bees bring a shimmer every ${NIGHT_EVERY}s, sooner with shimmering pollen, and show in it one after another. Catch each before it fades: the shimmer goes on until one gets away. By day they gather like ${NIGHT_BY_DAY} honeybees`,
+    id: 'night-bees', section: 'bees', names: ['Night bee'],
+    effect: () => `Every ${NIGHT_EVERY}s a night bee comes by day: click her, and night falls. Night bees show one after another: catch each before it fades, and the night goes on until one gets away. By day she gathers like ${NIGHT_BY_DAY} honeybees`,
   },
   { id: 'night-glow', section: 'bees', names: ['Moonlight', 'Moonrise', 'Full moon'], effect: (n) => `Every night bee caught makes shining pollen worth ${percent(NIGHT_GLOW[n])} more` },
   { id: 'night-honey', section: 'bees', names: ['Moon honey', 'Midnight feast'], effect: (n) => `Night bees bring ×${NIGHT_HONEY[n] / NIGHT_HONEY[0]} the pollen, each more than the last` },
@@ -551,8 +588,8 @@ const cellsFor = (id: SkillId, level: number) => skill(id).names.filter((_, k) =
 /** The great upgrades, each the first cell of its skill, by path. On a path they come in two branches, one after another. */
 export const GREATS: Record<Section, SkillId[][]> = {
   flowers: [['cross-tulip', 'cross-lily', 'cross-iris'], ['cross-rose', 'cross-bell', 'cross-orchid']],
-  wild: [['gusts', 'rain', 'sunbeam', 'shimmer'], ['spark', 'bloom', 'wave', 'comet']],
-  bees: [['pollinators', 'orchid-bees', 'night-bees'], ['scouts', 'emerald-bees', 'mason-bees']],
+  wild: [['gusts', 'rain', 'sunbeam', 'snow'], ['spark', 'bloom', 'wave', 'comet']],
+  bees: [['pollinators', 'orchid-bees', 'mason-bees'], ['scouts', 'emerald-bees', 'night-bees']],
 }
 export const ALL_GREATS = Object.values(GREATS).flat(2)
 /** How many great upgrades of a path have been bought. */

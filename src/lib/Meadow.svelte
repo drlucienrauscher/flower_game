@@ -6,8 +6,6 @@
   import { pixel } from './dot.svelte'
   import { game, ui } from './store.svelte'
   import { HIVE_DOWN, intro, stage } from './film.svelte'
-  import { BLOCKS, seasonMap, seasonsReach, type Season } from './seasons'
-  import { brings } from './seasonArt'
   import { HIVE, SIDE, queenOf } from './garden'
   import { GROUNDS } from './icons'
   import { flowerPaint, footOf } from './paint'
@@ -20,7 +18,7 @@
   const P = $derived(pixel.dot)
   /** Frames a second for the wind: pixel art moves in steps, and fewer frames cost less. */
   const FPS = 6
-  /** And while the queen's seasons spread. */
+  /** And while the queen flies, and in the film. */
   const QUEEN_FPS = 12
   /** Seconds in which the whole page is looked over once for what has woken since, a band of it each frame. */
   const ROUND = 1
@@ -37,29 +35,6 @@
     still: number
     phase: number
   }
-
-  /** A spot where the seasons bring something: its block, its dice, how much gathers there, and what each season brings. */
-  interface Spot {
-    x: number
-    y: number
-    block: number
-    r: number
-    r2: number
-    drift: number
-    inside: boolean
-    made: (Brought | null | undefined)[]
-  }
-  interface Brought {
-    w: number
-    h: number
-    tones: Uint32Array
-    tall: boolean
-  }
-  /** There is no season where the queen is not. */
-  const NONE = 4
-  /** Seconds in which a season's things come up or go, and the longest one waits for its turn. */
-  const COMES_UP = 0.4
-  const WAITS = 0.7
 
   let canvas: HTMLCanvasElement
   /** Keeps the meadow within the page while the view moves away from it. */
@@ -182,15 +157,6 @@
     let shade = new Uint8Array(0)
     let late = new Float32Array(0)
     let dry = new Float32Array(0)
-    /** The season of each block, the one before, and when it turned. */
-    let shows = new Uint8Array(0)
-    let showed = new Uint8Array(0)
-    let turnedAt = new Float64Array(0)
-    /** Where the seasons bring things, from the top of the page down, one in each cell of so many pixels. */
-    const SPOT = 5
-    let spots: Spot[] = []
-    /** The blocks of the season map: where the first begins on the page, and how many there are. */
-    let grid = { x: 0, y: 0, l: 0, t: 0, w: 0, h: 0 }
     /** The ground in its colours, and what is drawn: the ground with every small thing on it. */
     let ground = new Uint32Array(0)
     let picture: ImageData | undefined
@@ -260,36 +226,13 @@
         const parched = noise(mx, my, 52, 65) * 0.75 + noise(mx, my, 13, 66) * 0.25
         if (parched > 0.69 && seam(mx, my, 17) < 0.8) dry[i] = parched - 0.57
       }
-      // The seasons are counted in blocks from the hive, too.
-      const size = PATCH_ART / BLOCKS
-      const [l, t] = [Math.floor(-ox / size), Math.floor(-oy / size)]
-      const was = { ...grid, shows }
-      grid = { x: ox + l * size, y: oy + t * size, l, t, w: Math.ceil((W - ox) / size) - l, h: Math.ceil((H - oy) / size) - t }
-      seasonsReach(grid.l, grid.t, grid.w, grid.h)
-      // Seen from closer by or further away, every block keeps the season it showed, and those new to the page that of the nearest.
-      shows = new Uint8Array(grid.w * grid.h).fill(NONE)
-      if (was.shows.length) for (let by = 0, n = 0; by < grid.h; by++) for (let bx = 0; bx < grid.w; bx++, n++) {
-        const [wx, wy] = [Math.max(0, Math.min(was.w - 1, bx + l - was.l)), Math.max(0, Math.min(was.h - 1, by + t - was.t))]
-        shows[n] = was.shows[wy * was.w + wx]
-      }
-      showed = new Uint8Array(shows.length).fill(NONE)
-      turnedAt = new Float64Array(shows.length).fill(-1e9)
-      spots = []
-      const half = (PATCH_ART * wide) / 2
-      for (let cy = Math.floor(-oy / SPOT); cy * SPOT < H - oy; cy++) for (let cx = Math.floor(-ox / SPOT); cx * SPOT < W - ox; cx++) {
-        const [mx, my] = [cx * SPOT + Math.floor(hash(cx, cy, 21) * SPOT), cy * SPOT + Math.floor(hash(cx, cy, 22) * SPOT)]
-        const [x, y] = [ox + mx, oy + my]
-        if (x < 0 || y < 0 || x >= W || y >= H) continue
-        const block = Math.floor((y - grid.y) / size) * grid.w + Math.floor((x - grid.x) / size)
-        spots.push({ x, y, block, r: hash(cx, cy, 23), r2: hash(cx, cy, 24), drift: noise(mx, my, 34, 81) * 0.7 + noise(mx, my, 11, 82) * 0.3, inside: Math.abs(mx) < half + 3 && my > -half - 1 && my < half + 12, made: [] })
-      }
       firstRow = Math.floor(-oy / CELL)
       rows = []
       if (land.wake < 0) live(0)
       wakeLines(0, H)
       edge()
       ;[line, done] = [0, '']
-      draw(performance.now())
+      draw()
     }
 
     /** Look over some lines of the page: how alive each spot is now, and what grows there. */
@@ -361,55 +304,13 @@
     /** The sliver of page beyond the last whole art pixel has the colour of the ground beside it. */
     const edge = () => document.documentElement.style.setProperty('--grass', GROUNDS[Math.round(alive(land.wake, 0.8) * (GROUNDS.length - 1))][2])
 
-    /** The meadow follows the queen's seasons, block by block. */
-    function turn(now: number) {
-      const map = seasonMap()
-      for (let n = 0; n < shows.length; n++) {
-        const s = map ? map[n] : NONE
-        // With the queen gone, as after starting over, her seasons melt away block by block; after the starting screen they come back so.
-        if (shows[n] === s || (!map && !intro.scene && Math.random() > 0.05) || (map && intro.room && Math.random() > 0.15)) continue
-        ;[showed[n], shows[n], turnedAt[n]] = [shows[n], s, now]
-      }
-    }
-
-    /** What a season brings to a spot, worked out as it is needed. */
-    function broughtTo(spot: Spot, s: number): Brought | null {
-      const made = spot.made[s]
-      if (made !== undefined) return made
-      const it = brings(s as Season, spot.r, spot.r2, spot.drift, spot.inside)
-      const w = it ? Math.max(...it.art.map((row) => row.length)) : 0
-      return (spot.made[s] = it && { w, h: it.art.length, tall: it.tall, tones: Uint32Array.from(it.art.flatMap((row) => Array.from({ length: w }, (_, x) => (row[x] ? packed(rgbOf(row[x]!)) : 0)))) })
-    }
-    /** The things of the seasons: what stands comes up out of the ground and bends in the wind, what lies settles bit by bit; and they go the same way. */
-    function bringOut(now: number, t: number) {
-      for (const spot of spots) {
-        const since = (now - turnedAt[spot.block]) / 1000
-        for (const [s, share] of [[showed[spot.block], 1 - since / COMES_UP], [shows[spot.block], still ? 1 : (since - spot.r2 * WAITS) / COMES_UP]]) {
-          if (s === NONE || share <= 0) continue
-          const it = broughtTo(spot, s)
-          if (!it) continue
-          const up = it.tall ? Math.max(1, Math.ceil(it.h * Math.min(1, share))) : it.h
-          const lean = it.tall && !still && Math.sin(t * 1.6 - spot.x * 0.045 + spot.y * 0.01) > 0.6 ? 1 : 0
-          const left = spot.x - (it.w >> 1)
-          for (let j = 0; j < up; j++) {
-            const y = spot.y - up + 1 + j
-            if (y < 0 || y >= H) continue
-            for (let i = 0; i < it.w; i++) {
-              const c = it.tones[j * it.w + i]
-              const x = left + i + (j < it.h - 2 ? lean : 0)
-              if (c && x >= 0 && x < W && (it.tall || share >= 1 || BAYER[(y & 3) * 4 + (x & 3)] < share * 16)) pixels[y * W + x] = c
-            }
-          }
-        }
-      }
-    }
-
+    /** The wind's own clock, in seconds: it stands while snow lies, so the grass holds still under it and sways on from there. */
+    let breeze = performance.now() / 1000
     /** The ground, then every small thing, its swaying pixels moved one pixel by the wind. */
-    function draw(now: number) {
+    function draw() {
       if (!picture) return
-      turn(now)
       pixels.set(ground)
-      const t = still ? 0 : now / 1000
+      const t = still ? 0 : breeze
       for (const row of rows) for (const deco of row) {
         // Gusts roll across the meadow left to right; between them, now and then a single stir.
         const lean = still ? 0 : Math.sin(t * 1.6 - deco.x * 0.045 + deco.y * 0.01) > 0.6 ? 1 : Math.sin(t * 2.3 + deco.phase) > 0.92 ? -1 : 0
@@ -417,7 +318,6 @@
         for (let k = 0; k < stands; k++) pixels[at[k]] = tones[k]
         for (let k = stands; k < at.length; k++) pixels[at[k] + lean] = tones[k]
       }
-      bringOut(now, t)
       ctx.putImageData(picture, 0, 0)
     }
 
@@ -434,9 +334,10 @@
       const fps = intro.scene ? (W * H > 150000 ? FPS : QUEEN_FPS) : still ? 1 : queenOf(game) ? QUEEN_FPS : FPS
       if (now - last < 1000 / fps || ui.paused) return
       live(Math.min(1, (now - last) / 1000))
+      if (!game.weather?.snow) breeze += Math.min(1, (now - last) / 1000)
       last = now
       wakeOn(fps)
-      draw(now)
+      draw()
     }
     raf = requestAnimationFrame(loop)
     return () => {

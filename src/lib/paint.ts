@@ -5,8 +5,6 @@ import { sprite, type PixelGrid } from './pixel'
 import type { Puff } from './garden'
 import type { FamilyId, SpeciesId } from './species'
 import type { BeeId } from './skills'
-import { FLAT } from './seasonArt'
-import type { Season } from './seasons'
 import type { Blade } from './wake'
 
 const DONE = new Map<string, HTMLCanvasElement>()
@@ -66,28 +64,31 @@ export function whitened(img: HTMLCanvasElement, color = '#f4f8ff'): HTMLCanvasE
   return c
 }
 
-const SEASONS = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>()
-/** A flower as it looks in a season: in winter snow lies on top of it. */
-export function seasoned(img: HTMLCanvasElement, s: Season): HTMLCanvasElement {
-  if (s !== 3) return img
-  let all = SEASONS.get(img)
-  if (!all) SEASONS.set(img, (all = []))
-  if (!all[s]) {
-    const c = (all[s] = document.createElement('canvas'))
-    ;[c.width, c.height] = [img.width, img.height]
-    const ctx = c.getContext('2d')!
-    ctx.drawImage(img, 0, 0)
-    const data = ctx.getImageData(0, 0, c.width, c.height)
-    const d = data.data
-    const row = c.width * 4
-    const bare = (i: number) => i < 0 || !d[i + 3]
-    for (let i = d.length - 4; i >= 0; i -= 4) {
-      if (!d[i + 3]) continue
-      if (bare(i - row)) [d[i], d[i + 1], d[i + 2]] = [244, 250, 255]
-    }
-    ctx.putImageData(data, 0, 0)
+/** From dark to light: the gold, red and violet a flower flashes in as special pollen shakes that colour out of it. */
+const DYES = {
+  golden: [[74, 40, 8], [176, 104, 12], [236, 160, 20], [255, 206, 48], [255, 236, 130], [255, 251, 224]],
+  red: [[74, 8, 16], [142, 20, 26], [200, 34, 30], [240, 68, 44], [255, 138, 106], [255, 222, 206]],
+  violet: [[48, 16, 82], [98, 44, 152], [146, 76, 206], [184, 118, 240], [216, 168, 255], [246, 232, 255]],
+}
+export type Dye = keyof typeof DYES
+const DYED = { golden: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), red: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(), violet: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>() }
+/** A flower dyed all over but for its green, from dark to light as it was. */
+export function dyedPaint(img: HTMLCanvasElement, dye: Dye): HTMLCanvasElement {
+  let c = DYED[dye].get(img)
+  if (c) return c
+  DYED[dye].set(img, (c = document.createElement('canvas')))
+  ;[c.width, c.height] = [img.width, img.height]
+  const pen = c.getContext('2d')!
+  pen.drawImage(img, 0, 0)
+  const picture = pen.getImageData(0, 0, c.width, c.height)
+  const d = picture.data
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]]
+    if (!d[i + 3] || (g > r * 1.1 && g > b * 1.1)) continue
+    ;[d[i], d[i + 1], d[i + 2]] = DYES[dye][Math.min(5, Math.floor(((r * 0.35 + g * 0.5 + b * 0.15) / 256) * 6))]
   }
-  return all[s]
+  pen.putImageData(picture, 0, 0)
+  return c
 }
 
 /** In how many steps a flower wilts. */
@@ -199,6 +200,40 @@ export function footOf(img: HTMLCanvasElement): number {
   return foot
 }
 
+// --- Shadows ---
+
+/** The sun stands high, in front and to the left: shadows are short, and lie close to the foot, to the right and a little towards the back. */
+const SHADOW = '#10190f'
+export const SHADOW_DARK = 0.34
+const CAST = new WeakMap<HTMLCanvasElement, [HTMLCanvasElement, number, number]>()
+/** The shadow of a flower: a small pool round its foot, as wide as the flower is, that runs out to the right and the back. */
+export function castShadow(pen: CanvasRenderingContext2D, img: HTMLCanvasElement, left: number, top: number) {
+  let cast = CAST.get(img)
+  if (!cast) {
+    const foot = footOf(img) + Math.round(img.height / 2)
+    const d = img.getContext('2d')!.getImageData(0, 0, img.width, img.height).data
+    const filled = (x: number, y: number) => d[(y * img.width + x) * 4 + 3] > 0
+    const columns = Array.from({ length: img.width }, (_, x) => x)
+    const stem = columns.filter((x) => filled(x, foot))
+    const wide = columns.filter((x) => Array.from({ length: foot + 1 }, (_, y) => y).some((y) => filled(x, y))).length
+    const [rx, ry] = [Math.max(2, wide * 0.5), Math.max(1, Math.min(2.4, wide * 0.16))]
+    const c = document.createElement('canvas')
+    ;[c.width, c.height] = [Math.ceil(rx * 2) + 1, Math.ceil(ry * 2 + rx * 0.4) + 1]
+    const [p, mx, my] = [c.getContext('2d')!, (c.width - 1) / 2, (c.height - 1) / 2]
+    p.fillStyle = SHADOW
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) if (((x - mx) / rx) ** 2 + ((y - my + (x - mx) * 0.2) / ry) ** 2 <= 1) p.fillRect(x, y, 1, 1)
+    // Its middle lies a little right of the stem.
+    CAST.set(img, (cast = [c, Math.round((stem[0] + stem[stem.length - 1]) / 2 - mx + wide * 0.2), Math.round(foot - my)]))
+  }
+  pen.drawImage(cast[0], left + cast[1], top + cast[2])
+}
+/** The hive's shadow, from the upper left corner of its picture: behind it to the right, and under it, as it stands on feet. */
+export function castHive(pen: CanvasRenderingContext2D, left: number, top: number) {
+  pen.fillStyle = SHADOW
+  for (const [row, from, to] of [[6, 19, 20], [7, 19, 21], [8, 19, 22], [9, 20, 23], [10, 20, 23], [11, 20, 23], [12, 20, 23], [13, 20, 23], [14, 19, 22], [15, 1, 22], [16, 1, 21], [17, 3, 19]]) pen.fillRect(left + from, top + row, to - from, 1)
+}
+
 /** Blades of grass from foot to tip: fresh, thin and dry. */
 const BLADES = [['#356b2e', '#4f8f3c', '#86bf5c'], ['#4c6a34', '#6c8a44', '#a0b463'], ['#6b6238', '#8d8049', '#b8a468']]
 /** Grass round a patch's middle, which is the picture's. */
@@ -243,8 +278,6 @@ const BUDS = [
   ['...kk...', '..kPpk..', '.kPPppk.', 'kPPppppk', 'kPPppppk', 'kGPppgpk', 'kGGggggk', '.kggggk.', '..ksk...', '..s.....'],
 ]
 export const gathererPaint = (kind: 'honeybee' | 'night-bee', full: boolean) => paint(`gatherer ${kind} ${full}`, () => GATHERER_SPRITES[kind][full ? 'full' : 'empty'])
-/** A petal, a leaf: what comes down through the air in a season. */
-export const driftPaint = (s: Season, k: number) => paint(`drift ${s} ${k % FLAT[s].length}`, () => FLAT[s][k % FLAT[s].length])
 export const beePaint = (kind: BeeId) => paint(`bee ${kind}`, () => BEE_SPRITES[kind])
 
 /** A family's pollen: its edge and its body. */
@@ -267,6 +300,7 @@ const wildGrid = (hue: number) => {
 export function puffPaint(p: Puff): HTMLCanvasElement {
   if (p.kind === 'golden') return iconPaint('goldenPuff')
   if (p.kind === 'silver') return iconPaint('silverPuff')
+  if (p.kind === 'flake') return iconPaint('flakePuff')
   if (p.kind === 'swift') return iconPaint('swiftPuff')
   if (p.kind === 'burst') return iconPaint('burstPuff')
   if (p.kind === 'shimmer') return iconPaint('shimmerPuff')
