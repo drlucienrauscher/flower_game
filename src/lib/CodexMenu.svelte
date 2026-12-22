@@ -7,7 +7,7 @@
   import { ICONS } from './icons'
   import { rarityOf } from './rarity'
   import { formatTimes } from './format'
-  import { goldTimes, rank, silverTimes, valueOf } from './garden'
+  import { darkTimes, goldTimes, rank, silverTimes, valueOf } from './garden'
   import { POLLEN_KINDS, type PollenId } from './pollen'
   import {
     BLOOM_SEEDS, BURST_BITS, COLOURS, COLOUR_TIMES, SPARK_JUMPS, GILD_FAR, GILD_PUFFS, WAVE_PUFFS, WAVE_WIDE,
@@ -29,7 +29,7 @@
   const worthOf = (id: PollenId): string | undefined =>
     id === 'yellow' ? '×1'
       : (COLOURS as readonly string[]).includes(id) ? `×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}`
-      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${silverTimes(game)}` : undefined
+      : id === 'swift' ? '×4' : id === 'golden' ? `×${formatTimes(goldTimes(game))}` : id === 'silver' ? `×${silverTimes(game)}` : id === 'dark' ? `×${formatTimes(darkTimes(game))}` : undefined
   /** What becomes of it, in a sentence or two, as the hive's upgrades stand. */
   const doesOf = (id: PollenId): string => {
     const [jumps, wide, long] = [SPARK_JUMPS[rank(game, 'spark-chain')], rank(game, 'wide-wave'), rank(game, 'long-comet')]
@@ -41,8 +41,9 @@
       case 'comet': return `Caught, a sunflower opens, and every flower within ${GILD_FAR[long]} patches gives ${GILD_PUFFS[long]} puffs of golden pollen at once.`
       case 'swift': return 'Blown in from the meadow, it races over the garden three times as fast as other pollen.'
       case 'burst': return `Blown in from the meadow. Caught, it bursts into ${BURST_BITS[rank(game, 'big-bursts')]} bits, each worth as much as it was.`
-      case 'golden': return 'The richest pollen of all. Sunbeams turn other pollen into it, the carpenter bee shakes it loose, and sunflowers shake it out of the flowers round them.'
+      case 'golden': return 'The richest pollen of the day. Sunbeams turn other pollen into it, the carpenter bee shakes it loose, and sunflowers shake it out of the flowers round them.'
       case 'silver': return 'Comes in on the wind, whose swirls turn other pollen silver, bursts from the snow crystals in the stillness of the snow, and grows where the seeds of a dandelion land.'
+      case 'dark': return 'The richest pollen of all. While the night lasts, every flower gives nothing else; what is still in the air at dawn settles in the garden and lies there until it is caught.'
       default: return `Flowers give it in place of yellow pollen, and each puff pays ×${COLOUR_TIMES[1 + (COLOURS as readonly string[]).indexOf(id)]}.`
     }
   }

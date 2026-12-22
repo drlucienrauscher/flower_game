@@ -297,9 +297,28 @@ const wildGrid = (hue: number) => {
   const [[e0, b0], [e, b]] = [PUFF_HUES[0], PUFF_HUES[hue]]
   return ICONS.puff.map((row) => row.map((c) => (c === e0 ? e : c === b0 ? b : c)))
 }
+const AURAS = new Map<number, HTMLCanvasElement>()
+/** The faint glow round a dark puff: a dark heart in a breath of violet, `far` art pixels wide. */
+export function auraPaint(far: number): HTMLCanvasElement {
+  let c = AURAS.get(far)
+  if (!c) {
+    AURAS.set(far, (c = document.createElement('canvas')))
+    c.width = c.height = far * 2 + 1
+    const pen = c.getContext('2d')!
+    for (const [r, color] of [[far, 'rgba(132, 88, 255, 0.12)'], [far - 2, 'rgba(150, 104, 255, 0.18)'], [far - 4, 'rgba(18, 6, 46, 0.55)']] as const) {
+      pen.fillStyle = color
+      for (let dy = -r; dy <= r; dy++) {
+        const half = Math.round(Math.sqrt(r * r - dy * dy))
+        pen.fillRect(far - half, far + dy, 2 * half + 1, 1)
+      }
+    }
+  }
+  return c
+}
 export function puffPaint(p: Puff): HTMLCanvasElement {
   if (p.kind === 'golden') return iconPaint('goldenPuff')
   if (p.kind === 'silver') return iconPaint('silverPuff')
+  if (p.kind === 'dark') return iconPaint('darkPuff')
   if (p.kind === 'flake') return iconPaint('flakePuff')
   if (p.kind === 'swift') return iconPaint('swiftPuff')
   if (p.kind === 'burst') return iconPaint('burstPuff')

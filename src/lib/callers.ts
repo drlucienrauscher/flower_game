@@ -1,26 +1,25 @@
 // The bees there is something to do with, each its own game. A bumblebee buzzes as fast as she is clicked (garden.ts); a
-// carpenter bee hums about the garden to be followed and clicked over and over; an orchid bee numbers a bouquet to click in
-// order; a mason bee lights a trail to click tile by tile; an emerald bee is dragged onto a flower; and a night bee, clicked,
+// carpenter bee hums about the garden to be followed and clicked over and over; an orchid bee sets a bouquet ringing, each flower
+// to be clicked as its ring closes; a mason bee has circles drawn round her; an emerald bee is dragged onto a flower; and a night bee, clicked,
 // brings the night, in which night bees show one after another and have to be caught before they fade. They call one at a
-// time, so there is never a search.
+// time, on one common clock: the rarer the bee, the seldomer it is her turn, and the more her game gives.
 import {
-  DOOR, fromLeft, SIDE, airEdges, around, beginShimmer, beside, famAt, flyTo, gardenRate, giftOf, drop, hiveTimes, isOpen, kinOf, lift, natureTimes, pay, rank, ringAt, rowCol, shakeGold, snowedIn, widthOf, type Garden, type News, type Rng, type Scout,
+  DOOR, fromLeft, handReach, SIDE, airEdges, beginShimmer, beside, buzz, flyTo, gardenRate, giftOf, drop, hiveTimes, isOpen, lift, natureTimes, pay, rank, ringAt, rowCol, shakeGold, snowedIn, widthOf, type Garden, type News, type Pollinator, type Rng, type Scout,
 } from './garden'
 import {
-  CALL_GAP, CALL_REACH, CALL_SECONDS, BOUQUET_FIRST, BOUQUET_REACH, BOUQUET_STEP, CHARGE_LIFTS, CHARGE_SECONDS, CHASE_CLICK, CHASE_FASTER, CHASE_FASTEST, CHASE_FULL, CHASE_LOSES, CHASE_NEAR, CHASE_REACH, CHASE_REST, CHASE_SILVER, CHASE_STEP, COLOURS, DRAG_REACH, DRAG_SECONDS, EMERALD_POLISH, EMERALD_REST, EMERALD_WIDE, GEM_GAP, GEM_SHARE, FINDS, KIN_HUSH, MASON_LOAD, MASON_REST, NIGHT_EVERY, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_BURSTS, ORCHID_KIN, ORCHID_REST, SELF_SECONDS, SELF_SHARE, SPECIALS, TRAIL_AHEAD, TRAIL_FASTER, TRAIL_FIRST, TRAIL_LEAST,
+  BEE_CLOCK, BEE_TURNS, CALL_REACH, CALL_SECONDS, BOUQUET_EARLY, BOUQUET_FIRST, BOUQUET_LATE, BOUQUET_PERFECT, BOUQUET_REACH, BOUQUET_STEP, GAME_ENDS, CHARGE_BURSTS, CHARGE_LIFTS, CHARGE_SECONDS, CHASE_CLICK, CHASE_FASTER, CHASE_FASTEST, CHASE_FULL, CHASE_LOSES, CHASE_NEAR, CHASE_REACH, CHASE_REST, CHASE_SILVER, CHASE_STEP, COLOURS, DRAG_REACH, DRAG_SECONDS, EMERALD_POLISH, EMERALD_WIDE, GEM_GAP, GEM_SHARE, FINDS, NIGHT_FADES, NIGHT_HONEY, NIGHT_LEAST, NIGHT_SHOWS, ORCHID_BURSTS, ORCHID_KIN, SPECIALS, CIRCLE_BURSTS, CIRCLE_MORE, CIRCLE_NEAR, CIRCLE_REACH, CIRCLE_SECONDS,
 } from './skills'
 import { hasPower } from './species'
 
-export type CallerKind = 'carpenter' | 'orchid' | 'mason' | 'emerald' | 'night'
+export type CallerKind = 'bumblebee' | 'carpenter' | 'orchid' | 'mason' | 'emerald' | 'night'
 
 /** An orchid bee or a mason bee: about its work, waiting until it may call, or calling. */
 export interface Caller {
   x: number
   y: number
   left: boolean
-  doing: 'seek' | 'wait' | 'call'
-  /** Seconds until it has found what it looks for; and those it still sits where it is. */
-  t: number
+  doing: 'seek' | 'call'
+  /** Seconds it still sits where it is. */
   sits: number
   tx: number
   ty: number
@@ -33,26 +32,34 @@ export interface Call {
   k: number
   t: number
   of: number
-  /** A carpenter bee's: how often she has been clicked, the pollen that gave, and the seconds until a click counts again. */
+  /** How many seconds it has gone on. */
+  on: number
+  /** A bumblebee's or a carpenter bee's: how often she has been clicked, the pollen that gave, and the seconds until a click counts again. */
   hits?: number
   given?: number
   rest?: number
+  /** An emerald bee let go of on her way: the flowers she has flown over so far. */
+  path?: number[]
 }
-/** An emerald bee: where it is and which way it glides, and the puffs it has turned; the seconds until she lights up with a flower, and which. */
+/** An emerald bee: where it is and which way it glides, and the puffs it has turned; and the flower she lights up with. */
 export interface Emerald {
   x: number
   y: number
   way: number
   bend: number
   hit: number[]
-  doing?: 'glide' | 'wait' | 'call'
-  t?: number
+  doing?: 'glide' | 'call'
   at?: number
 }
-/** A mason bee's trail of light: the tiles clicked, in order; those lit ahead, the first the one to click; and the seconds left for it, of how many. */
-export interface Trail {
-  done: number[]
-  ahead: number[]
+/** Circles drawn round a mason bee: which and where she is, how many are drawn, how far round the cursor is in the next one, and on what way it went there; and the seconds left, of how many. */
+export interface Circles {
+  k: number
+  x: number
+  y: number
+  count: number
+  turned: number
+  last?: number
+  path: { x: number; y: number }[]
   t: number
   of: number
 }
@@ -74,93 +81,124 @@ export interface Night {
   y?: number
 }
 
-export const newCaller = (s: Garden, rng: Rng): Caller => ({ ...fromLeft(s, rng), left: false, doing: 'seek', t: 2 + rng() * 6, sits: 0, tx: DOOR.x, ty: DOOR.y, at: -1 })
-export const newEmerald = (s: Garden, rng: Rng): Emerald => ({ ...fromLeft(s, rng), way: 0, bend: 0, hit: [], doing: 'glide', t: EMERALD_REST * (0.4 + rng() * 0.4) })
+export const newCaller = (s: Garden, rng: Rng): Caller => ({ ...fromLeft(s, rng), left: false, doing: 'seek', sits: 0, tx: DOOR.x, ty: DOOR.y, at: -1 })
+export const newEmerald = (s: Garden, rng: Rng): Emerald => ({ ...fromLeft(s, rng), way: 0, bend: 0, hit: [], doing: 'glide' })
 
-const SELF: Partial<Record<CallerKind, 'scout-self' | 'orchid-self' | 'mason-self'>> = { carpenter: 'scout-self', orchid: 'orchid-self', mason: 'mason-self' }
 /** The bees of a kind that may call. */
 const callersOf = (s: Garden, kind: CallerKind): { doing?: string; x: number; y: number }[] =>
-  kind === 'carpenter' ? s.scouts : kind === 'orchid' ? s.orchids : kind === 'mason' ? s.masons : kind === 'emerald' ? s.emeralds : s.nightBee ? [s.nightBee] : []
+  kind === 'bumblebee' ? s.pollinators : kind === 'carpenter' ? s.scouts : kind === 'orchid' ? s.orchids : kind === 'mason' ? s.masons : kind === 'emerald' ? s.emeralds : s.nightBee ? [s.nightBee] : []
 /** The bee that calls. */
-export const callerOf = (s: Garden, c = s.call): (Scout | Caller | Emerald) | undefined => c && (callersOf(s, c.kind)[c.k] as Scout | Caller | Emerald | undefined)
+export const callerOf = (s: Garden, c = s.call): (Pollinator | Scout | Caller | Emerald) | undefined => c && (callersOf(s, c.kind)[c.k] as Pollinator | Scout | Caller | Emerald | undefined)
 
-/** The kinds of bee with something to call for. */
-const waiting = (s: Garden): CallerKind[] => (['carpenter', 'orchid', 'mason', 'emerald', 'night'] as const).filter((kind) => callersOf(s, kind).some((b) => b.doing === 'wait'))
 /** A game is being played: no bee calls meanwhile. */
-const playing = (s: Garden) => s.shimmer > 0 || !!s.bouquet || !!s.trail || !!s.drag || snowedIn(s)
+const playing = (s: Garden) => s.shimmer > 0 || !!s.bouquet || !!s.circles || !!s.drag || snowedIn(s)
 
-/** A bee has something for the player: it calls, if no other does; and if one does, it waits, or does without once it can. */
-export function ask(s: Garden, kind: CallerKind, k: number, rng: Rng, news: News[]) {
-  if (playing(s)) return
-  const self = !!SELF[kind] && rank(s, SELF[kind]!) > 0
-  if (s.call || (s.quiet ?? 0) > 0) {
-    if (self && s.call) act(s, kind, k, false, rng, news)
+/** Whose turn is next: each kind comes round as often as its share of the turns, spread evenly; one just bought calls right away. */
+function nextTurn(s: Garden): CallerKind | undefined {
+  const kinds = (Object.keys(BEE_TURNS) as CallerKind[]).filter((kind) => callersOf(s, kind).length)
+  const all = kinds.reduce((n, kind) => n + BEE_TURNS[kind], 0)
+  const turns = (s.turns ??= {})
+  for (const kind of kinds) turns[kind] = (turns[kind] ?? all) + BEE_TURNS[kind]
+  const next = kinds.reduce<CallerKind | undefined>((best, kind) => (!best || turns[kind]! > turns[best]! ? kind : best), undefined)
+  if (next) turns[next]! -= all
+  return next
+}
+/** Seconds of peace between two games. */
+export const clockOf = (s: Garden) => BEE_CLOCK[rank(s, 'bee-clock')]
+/** Seconds a bee whose turn it is may take to find her place, before the turn goes on. */
+const COMES_WITHIN = 15
+/** A game is over: the clock starts anew once all it set off has died away. */
+function rest(s: Garden) {
+  ;[s.quiet, s.ending] = [clockOf(s), GAME_ENDS]
+}
+/** Whether a game's last bursts still fly, or a carpenter bee's last hum and the gold out of it. */
+const ending = (s: Garden) => (s.ending ?? 0) > 0 || s.scouts.some((b) => b.doing === 'buzz')
+/** The common clock: it stands still while a game is played and until it has died away, and when it has run down the next bee is on her way. */
+function clock(s: Garden, dt: number) {
+  if (ending(s)) {
+    s.quiet = clockOf(s)
+    if (!s.scouts.some((b) => b.doing === 'buzz')) s.ending = Math.max(0, (s.ending ?? 0) - dt)
     return
   }
-  // The kinds take turns, or the busiest would leave the others no room.
-  if (kind === s.called && waiting(s).some((x) => x !== kind)) return
-  s.called = kind
-  // A carpenter bee is there to be followed, so she always takes her time.
-  const t = self && kind !== 'carpenter' ? SELF_SECONDS : CALL_SECONDS
-  s.call = { kind, k, t, of: t }
+  s.quiet = Math.min(s.quiet ?? clockOf(s), clockOf(s)) - dt
+  if (!s.due && s.quiet <= 0) [s.due, s.quiet] = [nextTurn(s), 0]
+  else if (s.due && s.quiet < -COMES_WITHIN) [s.due, s.quiet] = [undefined, 1]
+}
+/** The bee whose turn it is has found her place: she calls. */
+export function ask(s: Garden, kind: CallerKind, k: number, news: News[]) {
+  if (s.due !== kind || s.call || playing(s)) return
+  delete s.due
+  s.call = { kind, k, t: CALL_SECONDS, of: CALL_SECONDS, on: 0 }
   callerOf(s)!.doing = 'call'
   news.push({ kind: 'call', by: kind })
 }
-/** The call runs on, unless the garden shimmers; unheard, the bee does it by itself if it can, or goes on its way. */
+/** The call runs on, unless the garden shimmers; unheard, the bee goes on her way. */
 export function calls(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (s.shimmer > 0) return
   const q = s.bouquet
-  if (q && (q.t -= dt) <= 0) bunched(s, false, rng, news)
-  if (s.trail && (s.trail.t -= dt) <= 0) trailed(s, news)
+  if (q) {
+    q.t += dt
+    while (s.bouquet && q.t > closesAt(q.next) + BOUQUET_LATE) {
+      news.push({ kind: 'missed', at: q.kin[q.next] })
+      onward(s, news)
+    }
+  }
+  if (s.circles && (s.circles.t -= dt) <= 0) circled(s, news)
   if (s.drag && (s.drag.t -= dt) <= 0) letGo(s, -99, -99, news)
-  s.quiet = Math.max(0, (s.quiet ?? 0) - dt)
   const c = s.call
-  if (!c) return
+  if (!c) return playing(s) ? undefined : clock(s, dt)
+  c.on += dt
   const b = callerOf(s, c)
   if (!b || b.doing !== 'call') return over(s)
   c.rest = Math.max(0, (c.rest ?? 0) - dt)
   if ((c.t -= dt) > 0) return
-  if (c.hits) return hum(s, rng, news)
+  if (c.hits && c.kind === 'carpenter') return hum(s, rng, news)
   over(s)
-  if (SELF[c.kind] && rank(s, SELF[c.kind]!)) return act(s, c.kind, c.k, false, rng, news)
+  if (c.kind === 'bumblebee') {
+    // Her buzz is over, or nobody came: she flies on.
+    delete b.doing
+    Object.assign(b, { sits: 0.001, after: c.hits ? 0.6 : 0 })
+    news.push(c.hits ? { kind: 'buzzedOut', x: b.x, y: b.y, pollen: c.given ?? 0 } : { kind: 'unheard', x: b.x, y: b.y })
+    return
+  }
   news.push({ kind: 'unheard', x: b.x, y: b.y })
   if (c.kind === 'carpenter') Object.assign(b, { doing: 'home', t: 2 })
-  else again(s, c.kind, b as Caller | Emerald)
+  else again(b as Caller | Emerald)
 }
-function over(s: Garden) {
+export function over(s: Garden) {
   delete s.call
-  s.quiet = CALL_GAP
+  rest(s)
 }
 /** Back to its work. */
-function again(s: Garden, kind: CallerKind, b: Caller | Emerald) {
-  if ('hit' in b) return Object.assign(b, { doing: 'glide', t: EMERALD_REST, at: -1 })
-  b.doing = 'seek'
-  b.t = kind === 'orchid' ? ORCHID_REST[rank(s, 'orchid-quick')] : kind === 'mason' ? MASON_REST[rank(s, 'mason-quick')] : s.weather?.soon ? 6 : NIGHT_EVERY
-  b.at = -1
-  b.sits = 0
+function again(b: Caller | Emerald) {
+  if ('hit' in b) return Object.assign(b, { doing: 'glide', at: -1 })
+  Object.assign(b, { doing: 'seek', at: -1, sits: 0 })
 }
-/** A click: whether it was on the bee that calls, which then does what it came for, better than by itself. */
+/** A click: whether it was on the bee that calls, which then does what it came for. */
 export function answer(s: Garden, x: number, y: number, rng: Rng = Math.random, news: News[] = []): boolean {
-  if (s.bouquet) return pick(s, x, y, rng, news)
-  if (s.trail) return tile(s, x, y, rng, news)
+  if (s.bouquet) return pick(s, x, y, news)
+  // The cursor draws: a click meanwhile is part of that.
+  if (s.circles) return true
   const b = callerOf(s)
-  // What is clicked just after her great hum was still meant for her.
+  // What is clicked just after her great hum, or a bumblebee's buzz, was still meant for her.
+  if (s.pollinators.some((o) => (o.after ?? 0) > 0 && Math.hypot(o.x - x, o.y - y) < CHASE_NEAR)) return true
   if (s.scouts.some((o) => o.doing === 'buzz' && (o.circled ?? 0) < 0.6 && Math.hypot(o.x - x, o.y - y) < CHASE_NEAR)) return true
   if (!s.call || !b || s.shimmer > 0) return false
+  if (s.call.kind === 'bumblebee') return buzz(s, x, y, rng, news)
   const { kind, k } = s.call
   const far = Math.hypot(b.x - x, b.y - y)
   if (kind === 'carpenter') return far < CHASE_REACH ? chased(s, rng, news) : !!s.call.hits && far < CHASE_NEAR
   if (kind === 'emerald') return grab(s, x, y)
   if (far > CALL_REACH) return false
   over(s)
-  act(s, kind, k, true, rng, news)
+  act(s, kind, k, rng, news)
   return true
 }
 /** The emerald bee that calls is taken hold of, to be dragged: whether she was. */
 export function grab(s: Garden, x: number, y: number): boolean {
   const b = s.call?.kind === 'emerald' ? s.emeralds[s.call.k] : undefined
   if (!b || Math.hypot(b.x - x, b.y - y) > CALL_REACH * 1.2) return false
-  s.drag = { k: s.call!.k, path: [], at: b.at ?? -1, t: DRAG_SECONDS }
+  s.drag = { k: s.call!.k, path: s.call!.path ?? [], at: b.at ?? -1, t: s.call!.path ? s.call!.t : DRAG_SECONDS }
   delete s.call
   return true
 }
@@ -174,52 +212,45 @@ export function dragTo(s: Garden, x: number, y: number) {
   const at = Math.floor(y) * SIDE + Math.floor(x)
   if (at >= 0 && at < SIDE * SIDE && Math.floor(x) >= 0 && Math.floor(x) < SIDE && (s.plots[at]?.grown ?? 0) >= 1 && !d.path.includes(at) && at !== d.at) d.path.push(at)
 }
-/** She is let go: on her flower, it and every flower she flew over are charged, and with a bright landing it uses its power; anywhere else, nothing is. */
+/** She is let go: on her flower, it and every flower she flew over are charged, and with a bright landing it uses its power; anywhere else she waits, to be taken hold of again, until her time is up. */
 export function letGo(s: Garden, x: number, y: number, news: News[] = []) {
   const d = s.drag
   if (!d) return
   delete s.drag
-  s.quiet = CALL_GAP
+  rest(s)
   const b = s.emeralds[d.k]
   const done = d.at >= 0 && Math.hypot(headOf(d.at).x - x, headOf(d.at).y - y) < DRAG_REACH
+  if (!done && b && d.t > 0.3) {
+    s.call = { kind: 'emerald', k: d.k, t: d.t, of: DRAG_SECONDS, on: DRAG_SECONDS - d.t, path: d.path }
+    b.doing = 'call'
+    return
+  }
   if (done) {
     for (const at of [...d.path, d.at]) {
       const p = s.plots[at]
       if (!p) continue
       ;[p.charged, p.charge] = [CHARGE_SECONDS, CHARGE_LIFTS[rank(s, 'emerald-charge')]]
-      ;(s.glints ??= []).push({ at, t: 0.02, times: 0, bright: 1.5 })
+      ;(s.glints ??= []).push({ at, t: 0.02, times: CHARGE_BURSTS[rank(s, 'emerald-charge')], bright: 2 })
     }
     if (rank(s, 'emerald-target') && hasPower(s.plots[d.at]?.species ?? 'common-daisy')) s.glints!.push({ at: d.at, t: 0.3, power: true })
   }
   news.push({ kind: 'charged', path: d.path, at: d.at, done })
-  if (b) again(s, 'emerald', b)
+  if (b) again(b)
 }
-/** The bee does what it came for, for a click or by itself. */
-function act(s: Garden, kind: CallerKind, k: number, clicked: boolean, rng: Rng, news: News[]) {
-  if (kind === 'carpenter') {
-    const b = s.scouts[k]
-    const pollen = giftOf(s) * SELF_SHARE
-    Object.assign(b, { doing: 'buzz', circled: 0, share: SELF_SHARE, gives: pollen })
-    news.push({ kind: 'buzz', x: b.x, y: b.y, hits: 0, pollen })
+/** Clicked, the bee does what she came for. */
+function act(s: Garden, kind: CallerKind, k: number, rng: Rng, news: News[]) {
+  if (kind !== 'night' && kind !== 'orchid' && kind !== 'mason') return
+  const b = kind === 'night' ? s.nightBee! : (kind === 'orchid' ? s.orchids : s.masons)[k]
+  news.push({ kind: 'answered', by: kind, x: b.x, y: b.y })
+  if (kind === 'night') beginShimmer(s, b.x, b.y, news)
+  else if (kind === 'orchid') ringFlowers(s, b.at, rng, news)
+  else {
+    // She stays where she is, and turns after the cursor.
+    b.doing = 'call'
+    s.circles = { k, x: b.x, y: b.y, count: 0, turned: 0, path: [], t: CIRCLE_SECONDS[rank(s, 'mason-sight')], of: CIRCLE_SECONDS[rank(s, 'mason-sight')] }
     return
   }
-  if (kind === 'night') {
-    const b = s.nightBee!
-    if (clicked) {
-      news.push({ kind: 'answered', by: kind, x: b.x, y: b.y })
-      beginShimmer(s, b.x, b.y, news)
-    }
-    return again(s, kind, b)
-  }
-  if (kind === 'emerald') return
-  const b = (kind === 'orchid' ? s.orchids : s.masons)[k]
-  const kin = kind !== 'orchid' ? undefined : clicked && hasPower(s.plots[b.at]?.species ?? 'common-daisy') ? numberKin(s, b.at, rng, news) : setOffKin(s, b.at, clicked ? ORCHID_KIN[rank(s, 'orchid-scent')] : 1, clicked)
-  if (clicked) news.push({ kind: 'answered', by: kind, x: b.x, y: b.y, kin })
-  if (kind === 'mason') {
-    if (clicked) beginTrail(s, b.at, rng)
-    else if (b.at >= 0 && hasPower(s.plots[b.at]?.species ?? 'common-daisy')) (s.glints ??= []).push({ at: b.at, t: 0.05, power: true })
-  }
-  again(s, kind, b)
+  again(b)
 }
 /** A click on the carpenter bee: she hums harder each time, and shakes more pollen loose. */
 function chased(s: Garden, rng: Rng, news: News[]) {
@@ -240,12 +271,12 @@ function chased(s: Garden, rng: Rng, news: News[]) {
   news.push({ kind: 'chased', x: b.x, y: b.y, hits: c.hits })
   return true
 }
-/** The end of the chase, once she gets away: one great hum runs out over the garden, the stronger the more she was clicked. */
+/** The end of the chase, once she gets away: in one last hum she shakes loose all she still carries, the more the more she was clicked. */
 function hum(s: Garden, rng: Rng, news: News[]) {
   const c = s.call!
   const b = callerOf(s, c) as Scout
   over(s)
-  const share = Math.max(c.hits! / CHASE_FULL, rank(s, 'scout-self') ? SELF_SHARE : 0)
+  const share = c.hits! / CHASE_FULL
   const pollen = giftOf(s) * share
   Object.assign(b, { doing: 'buzz', circled: 0, share, gives: pollen })
   news.push({ kind: 'buzz', x: b.x, y: b.y, hits: c.hits!, pollen: (c.given ?? 0) + pollen })
@@ -264,187 +295,149 @@ export function weave(s: Garden, b: Scout, dt: number, rng: Rng) {
   b.y += Math.sin(b.way) * quick * dt
   b.left = Math.cos(b.way) < 0
 }
-/**
- * A flower and its nearest kin use their power: for a click all at once, after a breath held while they light up; by
- * itself right away. With no power yet, it and those round it give a burst of pollen. Returns the ones that shine.
- */
-function setOffKin(s: Garden, at: number, many: number, clicked: boolean): number[] {
-  const f = famAt(s, at)
-  if (!f) return []
-  const wait = clicked ? KIN_HUSH : 0.05
+/** A flower an orchid bee has scented bursts with pollen; with the heady perfume it uses its power too. */
+function perfume(s: Garden, at: number, chained: boolean, times = 1) {
   s.glints ??= []
-  if (!hasPower(s.plots[at]!.species)) {
-    s.glints.push({ at, t: wait, times: 2 * many }, ...around(at).filter((i) => s.plots[i]).map((i) => ({ at: i, t: wait + 0.2, times: many / 2 })))
-    return [at]
-  }
-  const kin = kinOf(s, at, many)
-  kin.forEach((to, k) => {
-    s.glints!.push({ at: to, t: wait, power: true, chained: k > 0 })
-    if (clicked) s.glints!.push({ at: to, t: wait, times: ORCHID_BURSTS[rank(s, 'rich-bouquet')], bright: 2 })
-  })
-  return kin
+  if (rank(s, 'orchid-power') && hasPower(s.plots[at]?.species ?? 'common-daisy')) s.glints.push({ at, t: 0.02, power: true, chained })
+  s.glints.push({ at, t: 0.02, times: times * ORCHID_BURSTS[rank(s, 'rich-bouquet')], bright: 2 })
 }
-/** Clicked, an orchid bee numbers its flower and the nearest of its kind, the rest in an order of chance: the bouquet begins. */
-function numberKin(s: Garden, at: number, rng: Rng, news: News[]): number[] {
-  const rest = kinOf(s, at, ORCHID_KIN[rank(s, 'orchid-scent')]).filter((i) => i !== at)
+/** Clicked, an orchid bee sets ringing her flower and those in bloom nearest to it, of any family, the rest in an order of chance: the bouquet begins. */
+function ringFlowers(s: Garden, at: number, rng: Rng, news: News[]) {
+  const from = headOf(at)
+  const far = (i: number) => Math.hypot(headOf(i).x - from.x, headOf(i).y - from.y)
+  const rest = s.plots.flatMap((p, i) => (p && p.grown >= 1 && i !== at ? [i] : [])).sort((a, b) => far(a) - far(b) || a - b).slice(0, ORCHID_KIN[rank(s, 'orchid-scent')] - 1)
   for (let k = rest.length - 1; k > 0; k--) {
     const j = Math.floor(rng() * (k + 1))
     ;[rest[k], rest[j]] = [rest[j], rest[k]]
   }
   const kin = [at, ...rest]
-  s.bouquet = { kin, next: 0, t: BOUQUET_FIRST, of: BOUQUET_FIRST }
+  s.bouquet = { kin, next: 0, t: 0, hits: 0 }
   news.push({ kind: 'bouquet', kin })
-  return []
 }
 /** Where a flower's head is, for a click. */
 export const headOf = (at: number) => {
   const [r, c] = rowCol(at)
   return { x: c + 0.5, y: r + 0.4 }
 }
-/** A click in the bouquet: on the flower whose turn it is, it uses its power and bursts; on another of them, it is over. Elsewhere it is not for the bouquet. */
-export function pick(s: Garden, x: number, y: number, rng: Rng, news: News[]): boolean {
+/** When the ring of a bouquet's flower has closed on it, in seconds from the start. */
+export const closesAt = (k: number) => BOUQUET_FIRST + k * BOUQUET_STEP
+/**
+ * A click in the bouquet: on the flower whose ring closes next, it bursts, twice as rich if the ring has just closed. Too
+ * early, or on another of them, nothing happens. Elsewhere it is not for the bouquet.
+ */
+export function pick(s: Garden, x: number, y: number, news: News[]): boolean {
   const q = s.bouquet!
-  const k = q.kin.findIndex((at, i) => i >= q.next && Math.hypot(headOf(at).x - x, headOf(at).y - y) < BOUQUET_REACH)
-  if (k < 0) return false
-  if (k !== q.next) {
-    bunched(s, false, rng, news)
-    return true
-  }
-  const at = q.kin[k]
-  s.glints ??= []
-  s.glints.push({ at, t: 0.02, power: true, chained: k > 0 }, { at, t: 0.02, times: ORCHID_BURSTS[rank(s, 'rich-bouquet')], bright: 2 })
-  news.push({ kind: 'picked', at, k })
-  q.next++
-  q.t = q.of = BOUQUET_STEP
-  if (q.next >= q.kin.length) bunched(s, true, rng, news)
+  const near = (at: number) => Math.hypot(headOf(at).x - x, headOf(at).y - y) < BOUQUET_REACH
+  const [at, k] = [q.kin[q.next], q.next]
+  if (!near(at)) return q.kin.some(near)
+  const off = q.t - closesAt(k)
+  if (off < -BOUQUET_EARLY) return true
+  const perfect = Math.abs(off) <= BOUQUET_PERFECT
+  perfume(s, at, k > 0, perfect ? 2 : 1)
+  q.hits++
+  news.push({ kind: 'picked', at, k, perfect })
+  onward(s, news)
   return true
 }
-/** The bouquet is over: all of it clicked, every flower in it bursts once more. */
-function bunched(s: Garden, done: boolean, _rng: Rng, news: News[]) {
+/** On to the next ring; after the last, the bouquet is over, and if none was missed every flower in it bursts once more. */
+function onward(s: Garden, news: News[]) {
   const q = s.bouquet!
+  if (++q.next < q.kin.length) return
+  const done = q.hits === q.kin.length
   delete s.bouquet
-  s.quiet = CALL_GAP
+  rest(s)
   if (done) for (const [k, at] of q.kin.entries()) (s.glints ??= []).push({ at, t: 0.3 + 0.08 * k, times: ORCHID_BURSTS[rank(s, 'rich-bouquet')], bright: 2 })
   news.push({ kind: 'bunched', kin: q.kin, done })
 }
 
-// --- The mason bee's trail ---
+// --- The mason bee's circles ---
 
-/** The next tile of a trail: a patch beside the last, not on it already, a flower in bloom more likely than bare ground. */
-function nextTile(s: Garden, t: Trail, rng: Rng): number | undefined {
-  const last = t.ahead.at(-1) ?? t.done.at(-1)!
-  const free = beside(last).filter((at) => isOpen(s, at) && !t.done.includes(at) && !t.ahead.includes(at))
-  if (!free.length) return undefined
-  const weight = (at: number) => ((s.plots[at]?.grown ?? 0) >= 1 ? 3 : 1)
-  let roll = rng() * free.reduce((n, at) => n + weight(at), 0)
-  return free.find((at) => (roll -= weight(at)) < 0) ?? free[0]
-}
-/** The trail lights up from her flower: it is the first tile, and the next ones show the way. */
-function beginTrail(s: Garden, at: number, rng: Rng) {
-  if (at < 0) return
-  const t: Trail = { done: [], ahead: [at], t: TRAIL_FIRST * 1.6, of: TRAIL_FIRST * 1.6 }
-  s.trail = t
-  for (let k = 0; k < TRAIL_AHEAD[rank(s, 'mason-sight')]; k++) {
-    const next = nextTile(s, t, rng)
-    if (next !== undefined) t.ahead.push(next)
+/** Whether a place lies within a loop. */
+function within(path: { x: number; y: number }[], x: number, y: number) {
+  let is = false
+  for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
+    const [a, b] = [path[i], path[j]]
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) is = !is
   }
+  return is
 }
-/** A click on the trail: on its bright tile, it is clicked, and the trail runs on, quicker; anywhere else it is over. */
-function tile(s: Garden, x: number, y: number, rng: Rng, news: News[]): boolean {
-  const t = s.trail!
-  const at = Math.floor(y) * SIDE + Math.floor(x)
-  if (x < 0 || y < 0 || x >= SIDE || y >= SIDE) return false
-  if (at !== t.ahead[0]) {
-    trailed(s, news)
-    return true
-  }
-  t.done.push(t.ahead.shift()!)
-  news.push({ kind: 'tile', at, k: t.done.length })
-  const next = nextTile(s, t, rng)
-  if (next !== undefined) t.ahead.push(next)
-  if (!t.ahead.length) return trailed(s, news), true
-  t.t = t.of = Math.max(TRAIL_LEAST, TRAIL_FIRST * TRAIL_FASTER ** t.done.length)
-  return true
-}
-/** The trail ends: every flower on a tile clicked uses its power at once, and bursts besides. */
-function trailed(s: Garden, news: News[]) {
-  const t = s.trail!
-  delete s.trail
-  s.quiet = CALL_GAP
-  const load = MASON_LOAD[rank(s, 'mason-load')]
-  const tiles = t.done.filter((at) => (s.plots[at]?.grown ?? 0) >= 1)
-  s.glints ??= []
-  for (const at of tiles) {
-    if (hasPower(s.plots[at]!.species)) s.glints.push({ at, t: 0.25, power: true })
-    else s.glints.push({ at, t: 0.25, times: 2, bright: 1.5 })
-    if (load) s.glints.push({ at, t: 0.25, times: load, bright: 2 })
-  }
-  news.push({ kind: 'trailed', tiles })
-}
-
-/** Orchid bees: from flower to flower, tasting each, until one is found whose power they long for. */
-export function flyOrchids(s: Garden, dt: number, rng: Rng, news: News[]) {
-  const inBloom = (at: number) => (s.plots[at]?.grown ?? 0) >= 1
-  s.orchids.forEach((b, k) => {
-    if (b.at >= 0 && !inBloom(b.at)) {
-      if (b.doing === 'call') over(s)
-      ;[b.at, b.doing, b.sits] = [-1, 'seek', 0]
-    }
-    if (b.doing === 'call') return
-    if (b.doing === 'wait') return ask(s, 'orchid', k, rng, news)
-    b.t -= dt
-    if (b.at < 0) {
-      const all = s.plots.flatMap((_, at) => (inBloom(at) && !s.orchids.some((o) => o.at === at) ? [at] : []))
-      // Once its search is over, it goes for one with a power.
-      const strong = b.t <= 0 ? all.filter((at) => hasPower(s.plots[at]!.species)) : []
-      const from = strong.length ? strong : all
-      if (!from.length) return
-      b.at = from[Math.floor(rng() * from.length)]
-      b.sits = 1.2
-    }
-    const [r, c] = rowCol(b.at)
-    if (!flyTo(b, c + 0.5, r + 0.07, 1.6 * dt) || (b.sits -= dt) > 0) return
-    if (b.t > 0 || (!hasPower(s.plots[b.at]!.species) && s.plots.some((p) => p && p.grown >= 1 && hasPower(p.species)))) return void (b.at = -1)
-    b.doing = 'wait'
-    ask(s, 'orchid', k, rng, news)
+/**
+ * The cursor moves while a mason bee is circled. Each time it has gone all the way round her, the flowers inside the loop,
+ * as far as her reach, burst with pollen, and every circle gives more than the one before. Either way round counts.
+ */
+export function drawTo(s: Garden, x: number, y: number, news: News[] = []) {
+  const c = s.circles
+  if (!c) return
+  const [dx, dy] = [x - c.x, y - c.y]
+  // Right on top of her there is no telling which way it goes round.
+  if (Math.hypot(dx, dy) < CIRCLE_NEAR) return void delete c.last
+  const now = Math.atan2(dy, dx)
+  c.path.push({ x, y })
+  if (c.path.length > 240) c.path.shift()
+  const step = c.last === undefined ? 0 : Math.atan2(Math.sin(now - c.last), Math.cos(now - c.last))
+  c.last = now
+  c.turned += step
+  const b = s.masons[c.k]
+  if (b) b.left = dx < 0
+  if (Math.abs(c.turned) < 2 * Math.PI) return
+  c.count++
+  c.turned -= Math.sign(c.turned) * 2 * Math.PI
+  const loop = c.path
+  c.path = [{ x, y }]
+  const at = s.plots.flatMap((p, i) => {
+    const h = headOf(i)
+    const far = Math.hypot(h.x - c.x, h.y - c.y)
+    return p && p.grown >= 1 && far < CIRCLE_REACH && (i === b?.at || within(loop, h.x, h.y)) ? [i] : []
   })
+  const times = CIRCLE_BURSTS[rank(s, 'mason-load')] * (1 + CIRCLE_MORE * (c.count - 1))
+  for (const i of at) (s.glints ??= []).push({ at: i, t: 0.02, times, bright: 2 })
+  news.push({ kind: 'circle', x: c.x, y: c.y, count: c.count, loop, at })
 }
-/** Mason bees: from flower to flower, working each a while, until the time comes to call from one. */
-export function flyMasons(s: Garden, dt: number, rng: Rng, news: News[]) {
+/** The time is up: she flies on. */
+function circled(s: Garden, news: News[]) {
+  const c = s.circles!
+  delete s.circles
+  rest(s)
+  news.push({ kind: 'circled', x: c.x, y: c.y, count: c.count })
+  if (s.masons[c.k]) again(s.masons[c.k])
+}
+
+/** Orchid and mason bees: from flower to flower, a while on each; on her turn she calls from the next she comes to. */
+function flyCallers(s: Garden, kind: 'orchid' | 'mason', bees: Caller[], stay: number, pace: number, dt: number, rng: Rng, news: News[]) {
   const inBloom = (at: number) => (s.plots[at]?.grown ?? 0) >= 1
-  s.masons.forEach((b, k) => {
+  bees.forEach((b, k) => {
     if (b.at >= 0 && !inBloom(b.at)) {
       if (b.doing === 'call') over(s)
-      ;[b.at, b.doing, b.sits] = [-1, 'seek', 0]
+      again(b)
     }
     if (b.doing === 'call') return
-    if (b.doing === 'wait') return ask(s, 'mason', k, rng, news)
-    b.t -= dt
+    const due = s.due === kind
     if (b.at < 0) {
-      const all = s.plots.flatMap((_, at) => (inBloom(at) && !s.orchids.some((o) => o.at === at) ? [at] : []))
+      const far = (at: number) => Math.hypot(headOf(at).x - b.x, headOf(at).y - b.y)
+      let all = s.plots.flatMap((_, at) => (inBloom(at) && !s.orchids.some((o) => o.at === at) ? [at] : []))
+      // With somebody waiting for her, she goes to one near by.
+      if (due) all = all.sort((x, y) => far(x) - far(y)).slice(0, 6)
       if (!all.length) return
       b.at = all[Math.floor(rng() * all.length)]
-      b.sits = 2.5
+      b.sits = stay
     }
     const [r, c] = rowCol(b.at)
-    if (!flyTo(b, c + 0.5, r + 0.1, 1.5 * dt) || (b.sits -= dt) > 0) return
-    if (b.t > 0) return void (b.at = -1)
-    b.doing = 'wait'
-    ask(s, 'mason', k, rng, news)
+    if (!flyTo(b, c + 0.5, r + (kind === 'orchid' ? 0.07 : 0.1), pace * dt)) return
+    if (due) return ask(s, kind, k, news)
+    if ((b.sits -= dt) <= 0) b.at = -1
   })
 }
+export const flyOrchids = (s: Garden, dt: number, rng: Rng, news: News[]) => flyCallers(s, 'orchid', s.orchids, 1.2, 1.6, dt, rng, news)
+export const flyMasons = (s: Garden, dt: number, rng: Rng, news: News[]) => flyCallers(s, 'mason', s.masons, 2.5, 1.5, dt, rng, news)
 
-/** The night bee: away by day, until now and then she comes and waits on the garden to be clicked. */
-export function flyNight(s: Garden, dt: number, rng: Rng, news: News[]) {
+/** The night bee: away by day, until on her turn she comes and waits on the garden to be clicked. */
+export function flyNight(s: Garden, rng: Rng, news: News[]) {
   if (!rank(s, 'night-bees')) return void delete s.nightBee
-  const b = (s.nightBee ??= { ...fromLeft(s, rng), left: false, doing: 'seek', t: s.weather?.soon ? 2 : NIGHT_EVERY * (0.25 + rng() * 0.25), sits: 0, tx: 0, ty: 0, at: -1 })
-  if (b.doing === 'call') return
-  if (b.doing === 'wait') return ask(s, 'night', 0, rng, news)
-  if ((b.t -= dt) > 0) return
+  const b = (s.nightBee ??= { ...fromLeft(s, rng), left: false, doing: 'seek', sits: 0, tx: 0, ty: 0, at: -1 })
+  if (b.doing === 'call' || s.due !== 'night') return
   const [lo, hi] = airEdges(s)
   ;[b.x, b.y] = [lo + 1 + rng() * (hi - lo - 2), lo + 1 + rng() * (hi - lo - 2)]
-  b.doing = 'wait'
-  ask(s, 'night', 0, rng, news)
+  ask(s, 'night', 0, news)
 }
 
 /** A flower in bloom a few patches from a place, for an emerald bee to be brought to. */
@@ -460,13 +453,9 @@ function farFlower(s: Garden, x: number, y: number, rng: Rng): number {
 export function flyEmeralds(s: Garden, dt: number, rng: Rng, news: News[]) {
   if (!s.emeralds.length) return
   s.emeralds.forEach((b, k) => {
-    if (b.doing === 'call' || s.drag?.k === k) return
-    if (b.doing === 'wait') return ask(s, 'emerald', k, rng, news)
-    if ((b.t = (b.t ?? EMERALD_REST) - dt) > 0) return
+    if (b.doing === 'call' || s.drag?.k === k || s.due !== 'emerald') return
     b.at = farFlower(s, b.x, b.y, rng)
-    if (b.at < 0) return void (b.t = 5)
-    b.doing = 'wait'
-    ask(s, 'emerald', k, rng, news)
+    if (b.at >= 0) ask(s, 'emerald', k, news)
   })
   const [lo, hi] = airEdges(s)
   const [wide, polish, gems] = [EMERALD_WIDE[rank(s, 'emerald-wide')], EMERALD_POLISH[rank(s, 'emerald-lift')], rank(s, 'emerald-gems')]
@@ -503,7 +492,7 @@ export function flyEmeralds(s: Garden, dt: number, rng: Rng, news: News[]) {
 
 // --- The night bees ---
 
-/** The garden begins to shimmer: the night bees wake. */
+/** Night falls over the garden: the night bees wake. */
 export function nightFalls(s: Garden, normal: number) {
   if (s.night) s.night.normal = normal
   else if (rank(s, 'night-bees')) s.night = { count: 0, normal, wait: 0.8 }
@@ -544,12 +533,13 @@ function dawn(s: Garden, news: News[]) {
   s.shimmer = Math.max(n.normal, 0.01)
   delete s.night
 }
-/** A click while a night bee shows: on it, it is caught, and the next one shows; beside it, the game is over, once it has begun. */
+/** A click while a night bee shows: on it, it is caught, and the next one shows; beside it, the game is over, once it has begun, unless it was meant for dark pollen, in the air or lying there. */
 export function catchNight(s: Garden, x: number, y: number, news: News[] = []): boolean {
   const n = s.night
   if (!n?.bee) return false
   if (Math.hypot(n.bee.x - x, n.bee.y - y) > CALL_REACH) {
-    if (n.count) dawn(s, news)
+    const near = (p: { x: number; y: number }) => Math.hypot(p.x - x, p.y - y) < handReach(s)
+    if (n.count && !s.puffs.some((p) => p.kind === 'dark' && near(p)) && !s.drops?.some((d) => d.puff && near(d))) dawn(s, news)
     return false
   }
   n.count++
@@ -559,6 +549,16 @@ export function catchNight(s: Garden, x: number, y: number, news: News[] = []): 
   ;[n.x, n.y, n.wait] = [n.bee.x, n.bee.y, 0.12]
   delete n.bee
   return true
+}
+/** Whether a game is on, or a bee calls for one. */
+export const gameOn = (s: Garden) => playing(s) || !!s.call || ending(s)
+/** For the garden that shows the games: the clock stands still. */
+export function hush(s: Garden) {
+  if (!s.due) s.quiet = clockOf(s)
+}
+/** And now it is this one's turn. */
+export function bring(s: Garden, kind: CallerKind) {
+  ;[s.due, s.quiet] = [kind, 0]
 }
 /** Where a carpenter bee comes back to, until she may call: by the hive, where there is room to see it. */
 export const callPlace = (t: number) => {

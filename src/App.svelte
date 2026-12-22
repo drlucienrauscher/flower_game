@@ -10,6 +10,7 @@
   import PauseMenu from './lib/PauseMenu.svelte'
   import PixelSprite from './lib/PixelSprite.svelte'
   import SpecialButtons from './lib/SpecialButtons.svelte'
+  import GameButtons from './lib/GameButtons.svelte'
   import { installCursors } from './lib/cursors'
   import { formatDuration, formatNumber } from './lib/format'
   import { HIVE, airWidth, canLearn, gate, openCells, queenOf, widthOf } from './lib/garden'
@@ -24,7 +25,10 @@
   onMount(startLoop)
   const name = logo()
   /** Only in the garden that shows the special pollen: a button for each. */
-  const SPECIALS_SHOWN = /^specials\d?$/.test(new URLSearchParams(location.search).get('garden') ?? '')
+  const SHOWN = new URLSearchParams(location.search).get('garden') ?? ''
+  const SPECIALS_SHOWN = /^specials\d?$/.test(SHOWN)
+  /** And in the one that shows the bees' games. */
+  const GAMES_SHOWN = /^games\d?$/.test(SHOWN)
   // The cursor's pixels are the menus' (and the largest garden's), whatever the garden's size.
   installCursors(document.documentElement, 3)
 
@@ -132,6 +136,7 @@
   </section>
   <aside class:offstage={intro.scene}>
     {#if SPECIALS_SHOWN}<SpecialButtons />{/if}
+    {#if GAMES_SHOWN}<GameButtons />{/if}
     <FlowerPanel />
   </aside>
   {#if combOpen}<Honeycomb onclose={() => (combOpen = false)} />{/if}

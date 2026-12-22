@@ -158,8 +158,6 @@ const SOUNDS = {
   },
   /** A shimmering puff drifts in: two high glassy notes. */
   glimmer: () => run([1975.5, 2637], 0.14, 0.022, 0.7, 'sine'),
-  /** The shimmer ends and its colours run home: the slide, back down. */
-  homeward: () => run([1975.5, 1568, 1318.5, 987.8, 784, 659.3], 0.05, 0.03, 0.5, 'sine'),
   /** The bees bring their baskets home: a soft low hum. */
   home: () => note(196, context!.currentTime, 0.18, 0.012, 'sawtooth', 210),
   /** A gust of wind sweeps across. */

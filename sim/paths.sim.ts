@@ -19,10 +19,10 @@ const [CLICK, LOOK, HEARS, SOON, EYE] = HANDS[env.HAND ?? 'casual']
 const FOLLOW = ({ active: 0.3, casual: 0.6, idle: 1.5 } as any)[env.HAND ?? 'casual']
 /** How sure its click on her is, and how much less sure for every click before, as she speeds up. */
 const [SURE, LESS] = ({ active: [1, 0.012], casual: [0.95, 0.025], idle: [0.8, 0.05] } as any)[env.HAND ?? 'casual']
-/** Seconds to find the next flower of an orchid bee's bouquet, and the chance of the wrong one. */
-const [PICK, WRONG] = ({ active: [0.6, 0.05], casual: [1, 0.12], idle: [2, 0.3] } as any)[env.HAND ?? 'casual']
-/** Seconds to click the next tile of a mason bee's trail, and the chance of missing it. */
-const [TILE, SLIP] = ({ active: [0.4, 0.03], casual: [0.65, 0.08], idle: [1.4, 0.3] } as any)[env.HAND ?? 'casual']
+/** How many seconds apart its clicks on a bouquet's rings fall round the moment they close, and the chance of missing one. */
+const [PICK, WRONG] = ({ active: [0.3, 0.03], casual: [0.5, 0.1], idle: [0.9, 0.4] } as any)[env.HAND ?? 'casual']
+/** Circles a second round a mason bee. */
+const CIRCLES = ({ active: 2.2, casual: 1.4, idle: 0.5 } as any)[env.HAND ?? 'casual']
 /** Seconds to drag an emerald bee to her flower, and the chance of letting go of her elsewhere. */
 const [DRAG, DROP] = ({ active: [1, 0.04], casual: [1.8, 0.12], idle: [3.5, 0.35] } as any)[env.HAND ?? 'casual']
 /** Buds it opens at each look round. */
@@ -63,24 +63,21 @@ function live(s: any, rng: any, seconds: number, c: any) {
       const miss = chase && rng() > SURE - LESS * (s.call.hits ?? 0)
       if (C.answer(s, b.x + (miss ? 1 : 0), b.y, rng, news)) { if (first) seen.answered++; log(chase ? 'chase click' : `${kind} click`) }
       if (chase) c.answer = s.time + FOLLOW
+      // A bumblebee is clicked as fast as the hand goes until her buzz ends.
+      if (kind === 'bumblebee') c.answer = BUZZING ? s.time + BUZZING : Infinity
     }
     const bq = s.bouquet
-    if (bq !== c.bq) { c.bq = bq; c.pick = s.time + PICK }
-    if (bq && s.time >= c.pick) {
-      const k = rng() < WRONG ? Math.floor(rng() * bq.kin.length) : bq.next
-      const right = k === bq.next
-      C.answer(s, (bq.kin[k] % 9) + 0.5, Math.floor(bq.kin[k] / 9) + 0.4, rng, news)
-      log(right ? 'bouquet click' : 'bouquet miss')
-      c.pick = s.time + PICK
+    // A bouquet's rings: each clicked about as it closes, or missed.
+    if (bq && (bq !== c.bq || bq.next !== c.ring)) { ;[c.bq, c.ring] = [bq, bq.next]; c.pick = rng() < WRONG ? Infinity : C.closesAt(bq.next) + (rng() - 0.5) * PICK }
+    if (bq && bq.t >= c.pick) {
+      C.answer(s, (bq.kin[bq.next] % 9) + 0.5, Math.floor(bq.kin[bq.next] / 9) + 0.4, rng, news)
+      log('bouquet click')
     }
-    // A mason bee's trail: each bright tile clicked in its turn, until the hand slips or the trail runs out.
-    const tr = s.trail
-    if (tr !== c.tr) { c.tr = tr; c.tile = s.time + TILE }
-    if (tr && s.time >= c.tile) {
-      const at = rng() < SLIP ? -1 : tr.ahead[0]
-      C.answer(s, at < 0 ? 0.2 : (at % 9) + 0.5, at < 0 ? 0.2 : Math.floor(at / 9) + 0.5, rng, news)
-      log(at < 0 ? 'trail miss' : 'trail click')
-      c.tile = s.time + TILE
+    // Circles round a mason bee: one after another, as fast as the hand goes.
+    const ci = s.circles
+    if (ci) for (let k = 0; k < 4; k++) {
+      c.angle = (c.angle ?? 0) + (Math.PI * 2 * 0.1 * CIRCLES) / 4
+      C.drawTo(s, ci.x + Math.cos(c.angle), ci.y + Math.sin(c.angle), news)
     }
     // An emerald bee held: dragged across to her flower and let go there, or now and then somewhere else.
     const dg = s.drag
@@ -102,15 +99,7 @@ function live(s: any, rng: any, seconds: number, c: any) {
       c.click = s.time + CLICK
       let best = s.puffs[0]
       for (const p of s.puffs) if (p.kind === 'shimmer' || (best.kind !== 'shimmer' && p.worth > best.worth)) best = p
-      // A bumblebee sitting on a flower: a buzz once begun is clicked as fast as the hand goes, until it ends; a new one is
-      // begun when its clicks give more than catching the best puffs meanwhile.
-      const sits = s.pollinators.filter((o: any) => o.at >= 0 && o.sits > 0 && o.rest <= 0 && s.plots[o.at]?.grown >= 1)
-      const bb = sits.find((o: any) => o.buzzing > 0) ?? sits[0]
-      const buzzWorth = bb ? (G.rateOf(s, bb.at) * S.BUZZ_SECONDS * G.boostOf(s.plots[bb.at]) * G.hiveTimes(s) * CLICK) / BUZZING : 0
-      if (bb && BUZZING && (bb.buzzing > 0 || buzzWorth > (best && best.kind !== 'shimmer' ? best.worth : best ? Infinity : 0))) {
-        const was = s.pollen
-        if (G.buzz(s, bb.x, bb.y, rng, news)) { log('buzz'); c.click = s.time + BUZZING; if (c.keeps) minute().hand += s.pollen - was }
-      } else if (best) { const got = sweep(s, best.x, best.y, rng); log(best.kind === 'shimmer' ? 'shimmer click' : 'catch'); if (c.keeps) minute().hand += got.pollen }
+      if (best) { const got = sweep(s, best.x, best.y, rng); log(best.kind === 'shimmer' ? 'shimmer click' : 'catch'); if (c.keeps) minute().hand += got.pollen }
     }
     if (s.time >= c.look) {
       c.look = s.time + LOOK

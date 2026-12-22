@@ -3,7 +3,7 @@
 // the garden at its end: every cell of the honeycomb learnt and every family at its finest, woven through each other.
 import { HIVE, SIDE, airEdges, airWidth, grow, isOpen, newGarden, sprout, sweep, type Garden, type News, type Puff } from './garden'
 import { FAMILIES, SPECIES, familyOf, speciesIn, type FamilyId, type SpeciesId } from './species'
-import { CELLS, PUFF_EVERY, type Ranks } from './skills'
+import { CELLS, PUFF_EVERY, type Ranks, type SkillId } from './skills'
 import { ICONS } from './icons'
 import { POLLEN_KINDS } from './pollen'
 
@@ -196,9 +196,35 @@ function dark(): Garden {
   return s
 }
 
+/** Every bee's game, one after another without end, opened with ?garden=games, with a button for each. */
+export const GAMES = [
+  { id: 'bumblebee', name: 'Bumblebee', bee: 'bumblebee' },
+  { id: 'carpenter', name: 'Carpenter bee', bee: 'carpenter-bee' },
+  { id: 'orchid', name: 'Orchid bee', bee: 'orchid-bee' },
+  { id: 'mason', name: 'Mason bee', bee: 'mason-bee' },
+  { id: 'emerald', name: 'Emerald bee', bee: 'emerald-bee' },
+  { id: 'night', name: 'Night bee', bee: 'night-bee' },
+] as const
+export type Game = (typeof GAMES)[number]['id']
+/** What makes the games richer. */
+const DEEPER: SkillId[] = ['long-buzz', 'buzz-wake', 'buzz', 'deep-buzz', 'long-chase', 'chase-silver', 'scout-dance', 'scout-gold', 'rich-bouquet', 'orchid-scent', 'orchid-power', 'emerald-target', 'emerald-charge', 'emerald-lift', 'emerald-gems', 'emerald-wide', 'mason-load', 'mason-sight', 'night-glow', 'night-honey', 'night-calm']
+function games(): Garden {
+  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 1, scouts: 1, 'orchid-bees': 1, 'mason-bees': 1, 'emerald-bees': 1, 'night-bees': 1 })
+  s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
+  for (const f of FAMILIES) s.powers[f.id] = -1e12
+  s.gaps = { spark: 1e9, bloom: 1e9, wave: 1e9, comet: 1e9 }
+  return s
+}
+/** The upgrades of the bees' games: all of them, or none. */
+export function deepen(s: Garden, all: boolean) {
+  for (const id of DEEPER)
+    if (all) s.ranks[id] = Math.max(...CELLS.filter((c) => c.skill === id).map((c) => c.n))
+    else delete s.ranks[id]
+}
+
 /** The bees that call, opened with ?garden=callers; and the night bees' game with ?garden=night, the night bee by every few seconds. */
 function callers(): Garden {
-  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 1, scouts: 1, 'scout-trips': 2, 'orchid-bees': 1, 'orchid-scent': 2, 'orchid-quick': 2, 'mason-bees': 1, 'mason-quick': 2, 'emerald-bees': 1, 'emerald-gems': 2 })
+  const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 1, scouts: 1, 'bee-clock': 2, 'orchid-bees': 1, 'orchid-scent': 2, 'mason-bees': 1, 'emerald-bees': 1, 'emerald-gems': 2 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
   for (const f of FAMILIES) s.powers[f.id] = -1e12
   s.gaps = { spark: 1e9, bloom: 1e9, wave: 1e9, comet: 1e9 }
@@ -235,6 +261,7 @@ function shownAs(name: string): Garden | null {
   if (name === 'callers') return callers()
   if (name === 'night') return night()
   if (/^specials\d?$/.test(name)) return specials()
+  if (/^games\d?$/.test(name)) return games()
   if (name in SHOWS) return pollen(SHOWS[name as keyof typeof SHOWS])
   if (WEATHER[name.replace(/\d$/, '')]) return weather(name)
   const shown = FAMILIES.find((f) => f.id === name)?.id

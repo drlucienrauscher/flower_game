@@ -105,7 +105,10 @@ export function load(text: string | null): Garden | null {
   s.emeralds ??= []
   // Calls and the night's game are not kept.
   for (const gone of ['call', 'night']) delete (s as unknown as Record<string, unknown>)[gone]
-  for (const bees of [s.scouts, s.orchids, s.masons]) for (const b of bees) if (b.doing === 'call') b.doing = 'wait'
+  for (const b of s.scouts) if (b.doing === 'call') b.doing = 'wait'
+  for (const b of [...s.orchids, ...s.masons, ...(s.nightBee ? [s.nightBee] : [])]) b.doing = 'seek'
+  for (const b of s.emeralds) b.doing = 'glide'
+  for (const b of s.pollinators) delete b.doing
   s.powers ??= {}
   s.chimes = []
   // The codex once kept pollen by the family it came from; now all of that is plain yellow.
@@ -114,6 +117,8 @@ export function load(text: string | null): Garden | null {
   s.lost ??= 0
   s.weather ??= newWeather()
   delete s.weather.eddies
+  // The mason bee's trail made way for the circles.
+  for (const gone of ['trail', 'circles', 'bouquet']) delete (s as unknown as Record<string, unknown>)[gone]
   // What sunflower pollen gathered before it gilded flowers.
   delete (s as unknown as Record<string, unknown>).swirls
   const known = new Set<string>(SPECIES.map((x) => x.id))
@@ -209,6 +214,33 @@ export function load(text: string | null): Garden | null {
     for (const gone of ['comets', 'nextShimmer']) delete (s as unknown as Record<string, unknown>)[gone]
     if (s.weather) delete (s.weather as unknown as Record<string, unknown>).nextQuake
     s.fixes.push('seasons')
+  }
+  // Each kind of bee once had a time of its own, and cells to shorten it; now one clock counts for all of them. The best of
+  // those cells turns it, and what was paid for the rest comes back.
+  if (!s.fixes.includes('bee-clock')) {
+    const quick = ['scout-trips', 'orchid-quick', 'mason-quick']
+    const best = quick.reduce((a, b) => ((old[b] ?? 0) > (old[a] ?? 0) ? b : a))
+    if (old[best]) old['bee-clock'] = old[best]
+    for (const id of quick) {
+      for (const n of [1, 2]) {
+        const paid = s.paid?.[`${id}-${n}`]
+        if (paid === undefined) continue
+        if (id === best) s.paid![`bee-clock-${n}`] = paid
+        else s.pollen += paid
+        delete s.paid![`${id}-${n}`]
+      }
+      delete old[id]
+    }
+    s.fixes.push('bee-clock')
+  }
+  // Every bee's game is the hand's now: the cells that let a bee do without it are gone, and what was paid for them comes back.
+  if (!s.fixes.includes('hand-games')) {
+    for (const id of ['scout-self', 'orchid-self', 'mason-self']) {
+      s.pollen += s.paid?.[`${id}-1`] ?? 0
+      delete s.paid?.[`${id}-1`]
+      delete old[id]
+    }
+    s.fixes.push('hand-games')
   }
   s.ranks = withRoots(keptRanks(s.ranks))
   // Opening a garden once forgot the order its great upgrades were bought in, and with it their small cells' prices.

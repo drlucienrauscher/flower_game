@@ -4,7 +4,7 @@ import { puffGrid } from './paint'
 import type { PixelGrid } from './pixel'
 import type { Colour, Special } from './skills'
 
-export type PollenId = 'yellow' | Colour | Special | 'swift' | 'burst' | 'golden' | 'silver'
+export type PollenId = 'yellow' | Colour | Special | 'swift' | 'burst' | 'golden' | 'silver' | 'dark'
 
 export interface PollenKind {
   id: PollenId
@@ -42,4 +42,6 @@ export const POLLEN_KINDS: PollenKind[] = [
     lore: 'Bees knead it with nectar into bee bread, the food every young bee in the hive is raised on.' },
   { id: 'silver', name: 'Silver pollen', picture: () => ICONS.silverPuff,
     lore: 'A bee flies charged with static. Pollen leaps across the air to her before she even lands, and a flower can feel by its field that she has already been.' },
+  { id: 'dark', name: 'Dark pollen', picture: () => ICONS.darkPuff,
+    lore: 'Deep in the scarlet of a poppy lies pollen as dark as midnight. Bees that roll in it fly home with their baskets full of night.' },
 ]

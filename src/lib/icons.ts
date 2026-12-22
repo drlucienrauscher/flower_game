@@ -104,17 +104,6 @@ export const ICONS: Record<string, PixelGrid> = {
     'oyyyyyo',
     '.o.o.o.',
   ], { o: '#a86a00', y: '#ffc21a', w: '#ffffff' }),
-  /** What a carpenter bee drops: a big clump of amber pollen. */
-  dropPuff: sprite([
-    '..ooooo..',
-    '.oYyYyYo.',
-    'oYwWyyYyo',
-    'oyWyyYyao',
-    'oYyyYyyao',
-    'oyyYyyaao',
-    '.oyaaaao.',
-    '..ooooo..',
-  ], { o: '#7a3a00', y: '#ffb01a', Y: '#ffd95a', w: '#ffffff', W: '#fff2b0', a: '#e87a10' }),
   /** A silver puff, from the wind and the snow crystals. */
   silverPuff: sprite([
     '..o.o..',
@@ -124,6 +113,15 @@ export const ICONS: Record<string, PixelGrid> = {
     'osddDDo',
     '.o.o.o.',
   ], { o: '#3e4c66', W: '#ffffff', w: '#e6edf6', s: '#b6c2d4', d: '#8b99b2', D: '#66748f' }),
+  /** A dark puff, given only at night: black violet, with moonlight along its rim. */
+  darkPuff: sprite([
+    '..v.v..',
+    '.vVkkv.',
+    'vVWkkkv',
+    '.kkkkk.',
+    'vkkkddv',
+    '.v.v.v.',
+  ], { v: '#9a78f0', V: '#5a3cc0', W: '#8a68e8', k: '#1c0f42', d: '#0e0626' }),
   /** A snow crystal on the snow, to be clicked before the melt: deep blue arms, a pale ice heart, white at its middle. */
   flakePuff: sprite([
     '...o...',

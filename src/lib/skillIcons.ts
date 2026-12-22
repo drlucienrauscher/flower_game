@@ -51,19 +51,6 @@ const soil = (leaf: string, dark: string, light: string) => sprite([
 /** The icons drawn first, one for each skill as it was; the cells pick theirs below. */
 const OLD = {
   queen: ICONS.queen,
-  'scout-trips': sprite([
-    '.k.k.k.k...',
-    '...........',
-    'k.........k',
-    '...gGGg....',
-    'k.gGGGGg..k',
-    '..gGGGGg...',
-    'k..gGGg...k',
-    '.....kk....',
-    'k...kYYk..k',
-    '.....kk....',
-    '.k.k.k.k...',
-  ], { k: '#8a6a3a', g: '#4caa3c', G: '#8ad860', Y: '#ffe070' }),
   'scout-dance': sprite([
     '..yy...yy..',
     '.y..y.y..y.',
@@ -900,24 +887,13 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
     group(13, 11, [[BLOSSOM, 4, 3], ...at(tiny('bumblebee'), [[1, 0], [5, 0], [9, 0], [0, 4], [10, 4], [1, 8], [5, 9], [9, 8]])]),
   ],
   scouts: [BEE_SPRITES['carpenter-bee'], flock('carpenter-bee', 2), flock('carpenter-bee', 3)],
-  'scout-self': [group(20, 17, [...at(PUFF(0), [[0, 0], [14, 0], [0, 11], [14, 11]]), [BEE_SPRITES['carpenter-bee'], 3, 3]])],
   'orchid-bees': [BEE_SPRITES['orchid-bee'], flock('orchid-bee', 2), flock('orchid-bee', 3)],
   'orchid-scent': [
     inHalo(DROP, 15, [7], '#e88adc'),
     group(19, 13, [[DROP, 1, 0], [DROP, 13, 0], [DROP, 7, 6]]),
     group(23, 17, [[halo(17, [8], '#e88adc'), 3, 0], ...at(DROP, [[9, 0], [3, 5], [15, 5], [9, 10]])]),
   ],
-  'orchid-quick': [group(15, 16, [[FEELER(1), 7, 0], [BEE_SPRITES['orchid-bee'], 0, 5]]), group(19, 17, [[FEELER(2), 9, 0], [BEE_SPRITES['orchid-bee'], 3, 5], [WAVE, 0, 14]])],
-  'orchid-self': [group(19, 18, [[art([
-    '..kkk...',
-    '..kgk...',
-    '.kkkkk..',
-    'kPWwwpk.',
-    'kPwwwpk.',
-    'kPpppdk.',
-    'kppppdk.',
-    '.kkkkk..',
-  ], { k: '#5a1a5a', g: '#f0b828', P: '#ffd0f8', W: '#ffffff', w: '#f8e0ff', p: '#d860c8', d: '#a03a98' }), 0, 9], [BLOSSOM, 13, 0], ...at(art(['d'], { d: '#e88adc' }), [[8, 8], [10, 6], [12, 7], [7, 5], [10, 9]]), [mini('orchid-bee'), 2, 2]])],
+  'orchid-power': [group(21, 17, [[BEE_SPRITES['orchid-bee'], 0, 3], [DROP, 14, 0], [STARLET, 14, 11]])],
   'emerald-bees': [BEE_SPRITES['emerald-bee'], flock('emerald-bee', 2), flock('emerald-bee', 3)],
   // A colour up, polished: a glint on the lifted puff, then the green gem gleaming.
   'emerald-lift': [group(17, 10, [[PUFF(4), 0, 4], [ARROW, 6, 2], [PUFF(5), 12, 4], [STARLET, 14, 0]]), group(15, 12, [[STARLET, 0, 0], [PUFF(5), 5, 4], [STARLET, 11, 2], [STARLET, 3, 9]])],
@@ -925,21 +901,6 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'emerald-wide': [inHalo(mini('emerald-bee'), 15, [7], '#2ad07a'), inHalo(BEE_SPRITES['emerald-bee'], 23, [8, 11], '#2ad07a')],
   'mason-bees': [BEE_SPRITES['mason-bee'], flock('mason-bee', 2)],
   'mason-load': [BELLY(1), BELLY(2)],
-  'mason-quick': [
-    group(17, 16, [[BEE_SPRITES['mason-bee'], 0, 0], [art(['.kkkk..', 'kWwwwk.', 'kwwwwk.', 'kwwwwk.', '.kkkkk.', '.....kk'], { k: INK, W: '#ffffff', w: '#b8e4ff' }), 9, 9]]),
-    art([
-      '....kkkkkkk....',
-      '..kkwwwwwwwkk..',
-      '.kwwwbbbbbwwwk.',
-      'kwwwbBkkkbbwwwk',
-      'kwwbBkkWkkbbwwk',
-      'kwwbbkkkkkbbwwk',
-      '.kwwbbkkkbbwwk.',
-      '..kkwwbbbwwkk..',
-      '....kkkkkkk....',
-    ], { k: '#141c2b', w: '#eef8ff', b: '#4a8ad8', B: '#9acaff', W: '#ffffff' }),
-  ],
-  'mason-self': [group(19, 19, [[BEE_SPRITES['mason-bee'], 2, 0], [PUFF(4), 1, 12], [PUFF(2), 13, 13], [ICONS.burstPuff, 5, 10]])],
   'night-bees': [BEE_SPRITES['night-bee']],
   'night-glow': [group(17, 13, [[MOON(1), 0, 0], [STARLET, 12, 2]]), group(18, 14, [[MOON(2), 0, 1], [STARLET, 13, 0], [STARLET, 15, 8]]), group(23, 23, [[halo(23, [8, 11], '#9a7cff'), 0, 0], [MOON(3), 5, 5]])],
   'night-honey': [MOONPOT, group(21, 19, [[MOONPOT, 0, 9], [MOONPOT, 10, 9], [MOONPOT, 5, 0]])],
@@ -952,8 +913,7 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   // The emerald bee's flight: the flower she lands on lights up; and her charge runs deeper.
   'emerald-target': [group(15, 18, [[BEE_SPRITES['emerald-bee'], 4, 0], [inHalo(PUFF(5), 11, [5], '#2ad07a'), 2, 7]])],
   'emerald-charge': [group(17, 14, [[PUFF(3), 0, 5], [ARROW, 6, 0], [PUFF(5), 12, 5], [STARLET, 7, 10]])],
-  // Keen eyes: one more tile of the trail lit ahead.
-  'mason-sight': [group(20, 13, [[BEE_SPRITES['mason-bee'], 0, 0], ...at(art(['ss', 'ss'], { s: '#ffe07a' }), [[11, 9], [14, 9], [17, 9]])])],
+  'mason-sight': [inHalo(BEE_SPRITES['mason-bee'], 23, [8, 11], '#9ad0ff')],
   'night-calm': [group(19, 17, [[BEE_SPRITES['night-bee'], 0, 6], [ZED('#7a5cf0'), 12, 2]]), group(21, 20, [[BEE_SPRITES['night-bee'], 0, 9], [ZED('#7a5cf0'), 11, 6], [ZED('#b8a0ff'), 16, 0], [STARLET, 1, 1]])],
   baskets: [
     OLD.baskets,
@@ -1100,19 +1060,22 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
       '....g...g...',
     ], BUZZ_INKS),
   ],
-  'scout-trips': [
-    OLD['scout-trips'],
-    // Swift trips: a scout's wings blurred with speed.
-    art([
-      '....yy...yy.',
-      '...y..y.y..y',
-      'y.y....y....',
-      '.y.y...y....',
-      'y.y.y..y..W.',
-      '....y.y..WYW',
-      '.....y....W.',
-    ], { y: '#f08a3c', Y: '#ffd02a', W: '#fff2a0' }),
-  ],
+  // The bees' common clock: its hand on the morning, then on noon.
+  'bee-clock': [[[7, 4], [8, 5], [9, 5]], [[6, 3], [6, 4], [6, 5]]].map((hand) => group(19, 17, [[art([
+    '...kkkkkkk...',
+    '..kyyyryyyk..',
+    '.kywwwwwwwyk.',
+    'kywwwwwwwwwyk',
+    'kywwwwwwwwwyk',
+    'kywwwwwwwwwyk',
+    'krwwwwkwwwwrk',
+    'kywwwwwwwwwyk',
+    'kywwwwwwwwwyk',
+    'kywwwwwwwwwyk',
+    '.kywwwwwwwyk.',
+    '..kyyyryyyk..',
+    '...kkkkkkk...',
+  ], { k: INK, y: '#f0b828', r: '#a8642a', w: '#fff6d8' }), 0, 4], ...at(art(['k'], { k: INK }), hand.map(([x, y]) => [x, y + 4] as [number, number])), [mini('bumblebee'), 9, 0]])),
   'scout-dance': [
     OLD['scout-dance'],
     art([
