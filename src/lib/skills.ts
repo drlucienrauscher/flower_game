@@ -23,7 +23,7 @@ export type SkillId =
   | 'pollinators' | 'buzz' | 'deep-buzz' | 'deep-drink' | 'long-visit' | 'long-buzz' | 'buzz-wake'
   | 'bee-clock' | 'scouts' | 'scout-dance' | 'scout-gold' | 'long-chase' | 'chase-silver'
   | 'orchid-bees' | 'orchid-scent' | 'orchid-power' | 'rich-bouquet'
-  | 'emerald-bees' | 'emerald-lift' | 'emerald-gems' | 'emerald-wide' | 'emerald-target' | 'emerald-charge'
+  | 'emerald-bees' | 'emerald-lift' | 'emerald-gems' | 'emerald-target' | 'emerald-charge' | 'emerald-chain'
   | 'mason-bees' | 'mason-load' | 'mason-sight'
   | 'night-bees' | 'night-glow' | 'night-honey' | 'night-calm'
   | 'sweet-scent' | 'linger' | 'rich-meadow' | 'pure-gold' | 'painted-buds' | 'swift-scent' | 'burst-scent' | 'big-bursts' | 'reach' | 'brush' | 'colours' | 'painted'
@@ -74,16 +74,19 @@ export const DRINK = [2, 2.5, 3, 3.5, 4, 5]
 /** How many seconds a pollinator stays on each flower. */
 export const VISIT = [10, 15, 20]
 /**
- * A click on a bumblebee as she calls: she buzzes, and the flower shakes out this many seconds of its pollen (boost and
- * all); how near the click must be; and, by the buzz cells learned, every how many clicks the flower uses its power too.
+ * The bumblebee, clicked on her turn, buzzes, and the cursor is swiped back and forth over her: each swipe shakes this many
+ * seconds of its pollen out of her flower (boost and all). How far to either side of her a swipe has to go, and how near past
+ * her, in patches; and, by the buzz cells learned, every how many swipes the flower uses its power too.
  */
-export const BUZZ_SECONDS = 12
-/** And the seconds until the next click counts. */
+export const BUZZ_SECONDS = 15
+export const SWIPE_OUT = 0.45
+export const SWIPE_NEAR = 0.4
+/** And the seconds until the next swipe counts. */
 export const BUZZ_REST = 0.07
-/** Seconds a bumblebee buzzes once clicked, by rank of the long buzz: every click in it counts, and then she flies on. */
+/** Seconds a bumblebee buzzes once clicked, by rank of the long buzz: every swipe in it counts, and then she flies on. */
 export const BUZZ_WINDOWS = [5, 6.5, 8]
 export const BUZZ_WINDOW = BUZZ_WINDOWS[0]
-/** How hard each click of a humming buzz wakes the flowers beside hers. */
+/** How hard each swipe of a humming buzz wakes the flowers beside hers. */
 export const BUZZ_WAKE = 0.25
 export const BUZZ_REACH = 0.7
 export const BUZZ_POWER = [0, 12, 8, 5]
@@ -110,7 +113,7 @@ export function queenAt(t: number, wide: number) {
 /**
  * A bee that calls glows, and waits for a click: never two at once. Seconds it waits.
  */
-export const CALL_SECONDS = 10
+export const CALL_SECONDS = 6
 /** The bees' common clock: seconds of peace between the end of one game and the next bee, by rank. */
 export const BEE_CLOCK = [15, 10, 5]
 /** Seconds until all a game set off has died away: only then does the clock start. */
@@ -120,44 +123,47 @@ export const BEE_TURNS = { bumblebee: 4, carpenter: 3, orchid: 2, mason: 2, emer
 /** How near to it a click has to be, in patches. */
 export const CALL_REACH = 0.6
 /** How many seconds of what the bees bring home her full hum gives at the end; and the golden puffs a full chase brings. */
-export const GIFT = [18, 26, 36]
+export const GIFT = [36, 52, 72]
 export const FINDS = [0, 12]
 /**
  * Following a carpenter bee: the chase has no end but the player's. She gets away once so many seconds go by without a click
  * that counts. The clicks that fill her hum (it grows on past them), and the seconds between two that count; the share of her
  * hum the first click gives, and each after it a tenth of that more, up to a full hum's clicks; how near a click has to be,
- * and how near one was still meant for her, in patches. Every so many clicks she flies faster, up to the fastest.
+ * and how near one was still meant for her, in patches. She
+ * sets out so many times as fast as she hums about, and each click makes her that much faster, without end; and each click
+ * takes that share off the time she gives, down to the least: sooner or later she always gets away.
  */
 export const CHASE_LOSES = [1.6, 2.2]
 export const CHASE_LOSE = CHASE_LOSES[0]
 /** With silver dust, every so many clicks of a chase shake a silver pollen loose. */
 export const CHASE_SILVER = 4
 export const CHASE_FULL = 30
-export const CHASE_STEP = 10
-export const CHASE_FASTER = 0.25
-export const CHASE_FASTEST = 2.5
+export const CHASE_STARTS = 1.5
+export const CHASE_FASTER = 0.15
+export const CHASE_TIGHTER = 0.015
+export const CHASE_LEAST = 0.4
 export const CHASE_REST = 0.1
 export const CHASE_CLICK = 0.02
 export const CHASE_REACH = 0.75
 export const CHASE_NEAR = 1.5
-/** How many flowers an orchid bee sets ringing: the one she sits on and those nearest to it, of any family. */
-export const ORCHID_KIN = [3, 4, 6, 9]
-/** How many times its burst each of them gives besides, for a click, by rank of the rich bouquet. */
-export const ORCHID_BURSTS = [15, 30, 50]
-export const ORCHID_BURST = ORCHID_BURSTS[0]
+/** How many times its burst a flower gives for a note of an orchid bee's song played right, by rank of the rich bouquet. */
+export const ORCHID_BURSTS = [15, 40, 80]
 /**
- * The orchid bee's bouquet: a ring closes in on one flower after another. Seconds until the first has closed, between two,
- * and that a ring takes to close; how early and how late a click still counts, and how near to the moment it is perfect and
- * gives twice as much; how near a click has to be, in patches. Each flower clicked bursts, and with the heady perfume uses
- * its power too; none missed, they all burst again.
+ * The orchid bee's song: on how many flowers she sings it at most, how many notes the first has, and the fewest there can be. Played
+ * right, the next is a note longer; if not, a note shorter. Seconds until her first note, that she sings, however many
+ * notes there are, the least between two, after the last, and that the hand may wait before each; how near a click has to be, in patches; and how many times richer than a single note
+ * they all ring once more at the end, by rank of the scent.
  */
-export const BOUQUET_FIRST = 1.5
-export const BOUQUET_STEP = 0.8
-export const BOUQUET_CLOSES = 1.3
-export const BOUQUET_EARLY = 0.45
-export const BOUQUET_LATE = 0.3
-export const BOUQUET_PERFECT = 0.14
-export const BOUQUET_REACH = 0.6
+export const SONG_FLOWERS = 4
+export const SONG_STARTS = 3
+export const SONG_LEAST = 2
+export const SONG_FIRST = 0.7
+export const SONG_LASTS = 2
+export const SONG_LEAST_STEP = 0.12
+export const SONG_ENDS = 0.4
+export const SONG_WAITS = 4
+export const SONG_REACH = 0.5
+export const SONG_ENCORE = [1, 1.5, 2, 3]
 /**
  * The mason bee: clicked, she stays, and circles are drawn round her with the cursor, as many as fit into the seconds, by
  * rank of the long dance. Each bursts the flowers inside it so many times, by rank of the dusty bellies, and each circle
@@ -169,34 +175,34 @@ export const CIRCLE_MORE = 0.1
 export const CIRCLE_REACH = 2
 export const CIRCLE_NEAR = 0.3
 /**
- * The emerald bee's flight: on her turn she lights up, and a flower a few patches off with her; dragged onto it, every
- * flower she flew over, and that one, is charged for so many seconds, its pollen so many colours finer, by rank of the
- * deep charge. Seconds the drag may take.
+ * The emerald bee's flight: clicked on her turn, a flower a few patches off lights up, or by rank of the chain
+ * several all over the meadow; led to each, it is charged for so many seconds, its pollen so many colours finer, by rank of the
+ * deep charge. Seconds there are for all of them, by the same rank.
  */
+export const CHAIN = [1, 3, 6]
 export const CHARGE_SECONDS = 20
 export const CHARGE_LIFTS = [1, 2]
-/** How many times its burst each flower she charges gives at once, by rank of the deep charge. */
-export const CHARGE_BURSTS = [10, 40]
-export const DRAG_SECONDS = 5
+/** How many times its burst each flower she charges gives at once, and again with all of them connected. */
+export const CHARGE_BURST = 20
+export const DRAG_SECONDS = [1.5, 2.4, 3.4]
 /** How near her flower she has to be let go, in patches. */
 export const DRAG_REACH = 0.7
-/** Emerald bees lift each puff they pass one colour up; polished, what they lift is worth this much more again. */
-export const EMERALD_POLISH = [1, 1.5, 2.2]
-export const EMERALD_WIDE = [0.5, 0.75, 1.1]
-export const GEM_SHARE = [0.01, 0.02, 0.03, 0.05]
-export const GEM_GAP = [20, 13, 8, 5]
+/** What a flower she has charged gives is worth this much more, by rank of the polish; and the share of its puffs that are special pollen, by rank of the gems. */
+export const EMERALD_POLISH = [1, 1.25, 1.5]
+export const GEM_SHARE = [0, 1 / 25, 1 / 12, 1 / 6]
 /**
- * Night bees, in a shimmer: the first shows for so many seconds, and each after it for a share of the one before, but never less
- * than the least. The shimmer goes on until one gets away. Each brings so many seconds of the flowers' pollen, times how
+ * Night bees, in a shimmer: a ring closes on the first in so many seconds, and on each after it in a share of that, but never less
+ * than the least. How early and how late a click still counts, and how near to the moment it is perfect and gives twice as much. The shimmer goes on until one gets away. Each brings so many seconds of the flowers' pollen, times how
  * many have been caught, and makes shining pollen worth this much more.
  */
-export const NIGHT_SHOWS = [1.7, 2.1, 2.6]
+export const NIGHT_SHOWS = [1.4, 1.8, 2.3]
+export const NIGHT_EARLY = 0.4
+export const NIGHT_LATE = 0.2
+export const NIGHT_PERFECT = 0.12
 export const NIGHT_FADES = 0.94
-export const NIGHT_LEAST = [0.55, 0.65, 0.75]
+export const NIGHT_LEAST = [0.4, 0.5, 0.6]
 export const NIGHT_HONEY = [0.5, 1, 2]
 export const NIGHT_GLOW = [0, 0.03, 0.05, 0.08]
-/** By day they gather, as this many honeybees more. */
-export const NIGHT_BY_DAY = 2
 /** How much further honeybees reach for every other kind of bee in the hive, in patches. */
 export const WAGGLE = 0.06
 /** Seconds between two puffs of wild pollen (more often while there is no other), and of a flower. */
@@ -518,39 +524,39 @@ export const SKILLS: Skill[] = [
   { id: 'waggle', section: 'bees', names: ['Waggle dance'], effect: () => `Honeybees reach ${WAGGLE} patches further for every other kind of bee in the hive` },
   {
     id: 'pollinators', section: 'bees', names: ['Bumblebee'],
-    effect: () => `A bumblebee flies from flower to flower, and the one she sits on gives ×${DRINK[0]}. When it is her turn, click her as fast as you can: she buzzes for ${BUZZ_WINDOW}s, and every click shakes pollen out of her flower`,
+    effect: () => `A bumblebee flies from flower to flower, and the one she sits on gives ×${DRINK[0]}. When it is her turn, click her, then swipe back and forth over her: she buzzes for ${BUZZ_WINDOW}s, and every swipe shakes pollen out of her flower`,
   },
   { id: 'bee-clock', section: 'bees', names: ['Morning hum', 'Midsummer hum'], effect: (n) => `A bee calls for you every ${BEE_CLOCK[n]}s` },
   { id: 'long-visit', section: 'bees', names: ['Long visits', 'Lazy afternoons'], effect: (n) => `The bumblebee stays ${VISIT[n]}s on each flower` },
   { id: 'long-buzz', section: 'bees', names: ['Long buzz', 'Endless buzz'], effect: (n) => `Her buzz lasts ${BUZZ_WINDOWS[n]}s` },
-  { id: 'buzz-wake', section: 'bees', names: ['Humming flowers'], effect: () => 'Every click of a buzz wakes the flowers beside hers too' },
-  { id: 'buzz', section: 'bees', names: ['Buzz pollination'], effect: () => `Every ${BUZZ_POWER[1]}th click of a buzz, the flower uses its power` },
+  { id: 'buzz-wake', section: 'bees', names: ['Humming flowers'], effect: () => 'Every swipe of a buzz wakes the flowers beside hers too' },
+  { id: 'buzz', section: 'bees', names: ['Buzz pollination'], effect: () => `Every ${BUZZ_POWER[1]}th swipe of a buzz, the flower uses its power` },
   { id: 'deep-drink', section: 'bees', names: ['Deep drink', 'Nectar feast'], levels: [2, 5], effect: (n) => `The flower a bumblebee sits on gives ${big(DRINK[n])}` },
-  { id: 'deep-buzz', section: 'bees', names: ['Deep buzz', 'Thunder buzz'], levels: [2, 3], effect: (n) => (BUZZ_POWER[n] > 1 ? `Every ${BUZZ_POWER[n]}th click of a buzz, the flower uses its power` : 'Every click of a buzz, the flower uses its power') },
+  { id: 'deep-buzz', section: 'bees', names: ['Deep buzz', 'Thunder buzz'], levels: [2, 3], effect: (n) => (BUZZ_POWER[n] > 1 ? `Every ${BUZZ_POWER[n]}th swipe of a buzz, the flower uses its power` : 'Every swipe of a buzz, the flower uses its power') },
   {
     id: 'scouts', section: 'bees', names: ['Carpenter bee'],
-    effect: () => `A carpenter bee comes to hum about the garden. Follow her and keep clicking: every click shakes more golden pollen loose, and every ${CHASE_STEP} she flies faster`,
+    effect: () => `A carpenter bee hums about the garden. On her turn, follow her and keep clicking: every click shakes more golden pollen loose, and makes her fly faster`,
   },
-  { id: 'long-chase', section: 'bees', names: ['Steady wings'], effect: () => `She gets away only after ${CHASE_LOSES[1]}s without a click` },
+  { id: 'long-chase', section: 'bees', names: ['Steady wings'], effect: () => `You have ×${formatTimes(CHASE_LOSES[1] / CHASE_LOSES[0])} the time to catch up with her` },
   { id: 'chase-silver', section: 'bees', names: ['Silver dust'], effect: () => `Every ${CHASE_SILVER}th click of a chase shakes a silver pollen loose` },
   { id: 'scout-dance', section: 'bees', names: ['Deep hum', 'Thundering hum'], effect: (n) => `Carpenter bees give ×${formatTimes(GIFT[n] / GIFT[0])} the pollen` },
   { id: 'scout-gold', section: 'bees', names: ['Golden finds'], effect: (n) => `Clicking a carpenter bee shakes loose up to ${FINDS[n]} more puffs of golden pollen` },
   {
     id: 'orchid-bees', section: 'bees', names: ['Orchid bee'],
-    effect: () => 'An orchid bee flies from flower to flower, and glows on the flower she likes: click her, and her flower and those nearest to it light up one after another, a ring closing in on each: click it as its ring closes, and it bursts with pollen. Right on the moment, it gives twice as much',
+    effect: () => `An orchid bee flies from flower to flower, and glows on the flower she likes: click her, and she sings a song on a few flowers all over the meadow. Play it after her, and every note bursts with pollen. Get it all right, and her next song is a note longer; get it wrong, and it is a note shorter`,
   },
-  { id: 'rich-bouquet', section: 'bees', names: ['Sweet bouquet', 'Grand bouquet'], effect: (n) => `Each flower of a bouquet bursts ×${ORCHID_BURSTS[n]}` },
-  { id: 'orchid-scent', section: 'bees', names: ['Rare scent', 'Heavy scent', 'Intoxicating scent'], effect: (n) => `An orchid bee numbers ${ORCHID_KIN[n]} flowers` },
-  { id: 'orchid-power', section: 'bees', names: ['Heady perfume'], effect: () => 'Each flower of a bouquet uses its power too' },
+  { id: 'rich-bouquet', section: 'bees', names: ['Sweet bouquet', 'Grand bouquet'], effect: (n) => `Each note of her song bursts its flower ×${ORCHID_BURSTS[n]}` },
+  { id: 'orchid-scent', section: 'bees', names: ['Rare scent', 'Heavy scent', 'Intoxicating scent'], effect: (n) => `A song played right rings once more at the end, ×${SONG_ENCORE[n]} as rich` },
+  { id: 'orchid-power', section: 'bees', names: ['Heady perfume'], effect: () => 'Each note of her song uses its flower\'s power too' },
   {
     id: 'emerald-bees', section: 'bees', names: ['Emerald bee'],
-    effect: () => `An emerald bee glides over the garden, and the pollen she flies over turns into the next colour. On her turn she lights up with a flower near by: drag her onto it, and every flower she flew over gives finer pollen for ${CHARGE_SECONDS}s`,
+    effect: () => `An emerald bee glides over the garden. On her turn, click her: a flower near by lights up, and she follows your cursor. Bring her there within ${DRAG_SECONDS[0]}s, and it bursts with pollen, and what it gives for ${CHARGE_SECONDS}s is a colour finer`,
   },
-  { id: 'emerald-target', section: 'bees', names: ['Bright landing'], effect: () => 'The flower you bring her to uses its power' },
-  { id: 'emerald-charge', section: 'bees', names: ['Deep charge'], effect: () => `Charged flowers give pollen ${CHARGE_LIFTS[1]} colours finer` },
-  { id: 'emerald-lift', section: 'bees', names: ['Polished pollen', 'Cut like gems'], effect: (n) => `Pollen an emerald bee lifts a colour is worth ×${EMERALD_POLISH[n]} more` },
-  { id: 'emerald-gems', section: 'bees', names: ['Hidden gems', 'Gem dust', 'Crown jewels'], effect: (n) => `One in ${Math.round(1 / GEM_SHARE[n])} puffs under an emerald bee becomes special pollen, at most every ${GEM_GAP[n]}s` },
-  { id: 'emerald-wide', section: 'bees', names: ['Green gleam', 'Green blaze'], effect: (n) => `Emerald bees turn all pollen within ${EMERALD_WIDE[n]} patches` },
+  { id: 'emerald-target', section: 'bees', names: ['Bright landing'], effect: () => 'Each flower you bring her to uses its power' },
+  { id: 'emerald-chain', section: 'bees', names: ['Green thread', 'Emerald necklace'], effect: (n) => `${CHAIN[n]} flowers light up all over the meadow: connect them in their order within ${DRAG_SECONDS[n]}s` },
+  { id: 'emerald-charge', section: 'bees', names: ['Deep charge'], effect: () => `Pollen of flowers you bring her to is ${CHARGE_LIFTS[1]} colours finer` },
+  { id: 'emerald-lift', section: 'bees', names: ['Polished pollen', 'Cut like gems'], effect: (n) => `Flowers you bring her to give pollen worth ×${EMERALD_POLISH[n]} as much for ${CHARGE_SECONDS}s` },
+  { id: 'emerald-gems', section: 'bees', names: ['Hidden gems', 'Gem dust', 'Crown jewels'], effect: (n) => `One in ${Math.round(1 / GEM_SHARE[n])} puffs of a flower you brought her to is special pollen, for ${CHARGE_SECONDS}s` },
   {
     id: 'mason-bees', section: 'bees', names: ['Mason bee'],
     effect: () => 'A mason bee works from flower to flower, and glows on one when it is her turn: click her, and draw circles round her as fast as you can. Every circle makes the flowers in it burst with pollen, each more than the last',
@@ -559,11 +565,11 @@ export const SKILLS: Skill[] = [
   { id: 'mason-sight', section: 'bees', names: ['Long dance'], effect: () => `You have ${CIRCLE_SECONDS[1]}s to draw circles round her` },
   {
     id: 'night-bees', section: 'bees', names: ['Night bee'],
-    effect: () => `The rarest to call is the night bee, by day: click her, and night falls, in which every flower gives dark pollen, worth ×${DARK_TIMES} as much as gold. Night bees show one after another: catch each before it fades, and the night goes on until one gets away. By day she gathers like ${NIGHT_BY_DAY} honeybees`,
+    effect: () => `The night bee is the rarest to call. On her turn, click her, and night falls, in which every flower gives dark pollen, worth ×${DARK_TIMES} as much as gold. Night bees show one after another, a ring closing on each: catch her as it closes, right on the moment for twice as much, and the night goes on until one gets away`,
   },
   { id: 'night-glow', section: 'bees', names: ['Moonlight', 'Moonrise', 'Full moon'], effect: (n) => `Every night bee caught makes the night's dark pollen worth ${percent(NIGHT_GLOW[n])} more` },
   { id: 'night-honey', section: 'bees', names: ['Moon honey', 'Midnight feast'], effect: (n) => `Night bees bring ×${NIGHT_HONEY[n] / NIGHT_HONEY[0]} the pollen, each more than the last` },
-  { id: 'night-calm', section: 'bees', names: ['Drowsy wings', 'Dreaming wings'], effect: (n) => `The first night bee stays ${NIGHT_SHOWS[n]}s, and none less than ${NIGHT_LEAST[n]}s` },
+  { id: 'night-calm', section: 'bees', names: ['Drowsy wings', 'Dreaming wings'], effect: (n) => `The first ring takes ${NIGHT_SHOWS[n]}s to close, and none less than ${NIGHT_LEAST[n]}s` },
 
   // --- The last cell, in the middle of the comb ---
   {

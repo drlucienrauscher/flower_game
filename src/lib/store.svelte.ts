@@ -105,7 +105,11 @@ export function load(text: string | null): Garden | null {
   s.emeralds ??= []
   // Calls and the night's game are not kept.
   for (const gone of ['call', 'night']) delete (s as unknown as Record<string, unknown>)[gone]
-  for (const b of s.scouts) if (b.doing === 'call') b.doing = 'wait'
+  // Carpenter bees once flew off into the meadow and came back; now they stay about the garden.
+  for (const b of s.scouts) {
+    b.doing = 'fly'
+    for (const gone of ['t', 'tx', 'ty']) delete (b as unknown as Record<string, unknown>)[gone]
+  }
   for (const b of [...s.orchids, ...s.masons, ...(s.nightBee ? [s.nightBee] : [])]) b.doing = 'seek'
   for (const b of s.emeralds) b.doing = 'glide'
   for (const b of s.pollinators) delete b.doing
@@ -118,7 +122,7 @@ export function load(text: string | null): Garden | null {
   s.weather ??= newWeather()
   delete s.weather.eddies
   // The mason bee's trail made way for the circles.
-  for (const gone of ['trail', 'circles', 'bouquet']) delete (s as unknown as Record<string, unknown>)[gone]
+  for (const gone of ['trail', 'circles', 'bouquet', 'song', 'drag']) delete (s as unknown as Record<string, unknown>)[gone]
   // What sunflower pollen gathered before it gilded flowers.
   delete (s as unknown as Record<string, unknown>).swirls
   const known = new Set<string>(SPECIES.map((x) => x.id))
@@ -241,6 +245,15 @@ export function load(text: string | null): Garden | null {
       delete old[id]
     }
     s.fixes.push('hand-games')
+  }
+  // An emerald bee works on the flowers she is brought to, and no longer on all she passes: how far she reaches is nothing now.
+  if (!s.fixes.includes('emerald-reach')) {
+    for (const n of [1, 2]) {
+      s.pollen += s.paid?.[`emerald-wide-${n}`] ?? 0
+      delete s.paid?.[`emerald-wide-${n}`]
+    }
+    delete old['emerald-wide']
+    s.fixes.push('emerald-reach')
   }
   s.ranks = withRoots(keptRanks(s.ranks))
   // Opening a garden once forgot the order its great upgrades were bought in, and with it their small cells' prices.

@@ -35,6 +35,13 @@ function endgame(): Garden {
   return woven(ranks)
 }
 
+/** The same garden just before its end, opened with ?garden=queenless: only the queen has not come yet. */
+function queenless(): Garden {
+  const s = endgame()
+  delete s.ranks.queen
+  return s
+}
+
 /** The seven families at their finest, woven through each other, with the skills given. */
 function woven(ranks: Ranks): Garden {
   const s = newGarden()
@@ -207,7 +214,7 @@ export const GAMES = [
 ] as const
 export type Game = (typeof GAMES)[number]['id']
 /** What makes the games richer. */
-const DEEPER: SkillId[] = ['long-buzz', 'buzz-wake', 'buzz', 'deep-buzz', 'long-chase', 'chase-silver', 'scout-dance', 'scout-gold', 'rich-bouquet', 'orchid-scent', 'orchid-power', 'emerald-target', 'emerald-charge', 'emerald-lift', 'emerald-gems', 'emerald-wide', 'mason-load', 'mason-sight', 'night-glow', 'night-honey', 'night-calm']
+const DEEPER: SkillId[] = ['long-buzz', 'buzz-wake', 'buzz', 'deep-buzz', 'long-chase', 'chase-silver', 'scout-dance', 'scout-gold', 'rich-bouquet', 'orchid-scent', 'orchid-power', 'emerald-target', 'emerald-charge', 'emerald-chain', 'emerald-lift', 'emerald-gems', 'mason-load', 'mason-sight', 'night-glow', 'night-honey', 'night-calm']
 function games(): Garden {
   const s = woven({ pollen: 1, land: 2, colours: 4, spark: 1, bloom: 1, wave: 1, comet: 1, gatherers: 3, pollinators: 1, scouts: 1, 'orchid-bees': 1, 'mason-bees': 1, 'emerald-bees': 1, 'night-bees': 1 })
   s.plots = s.plots.map((p, at) => (isOpen(s, at) ? p : null))
@@ -254,6 +261,7 @@ export function showcase(name: string): Garden | null {
 }
 function shownAs(name: string): Garden | null {
   if (name.startsWith('endgame')) return endgame()
+  if (name === 'queenless') return queenless()
   if (name === 'lightning') return lightning()
   if (name === 'spark') return spark()
   if (name === 'bells') return bells()

@@ -460,11 +460,8 @@ export const BEE_SPRITES: Record<BeeId, PixelGrid> = {
   'night-bee': ICONS.nightBee,
 }
 
-/** A night bee that gathers by day: smaller, like the honeybees beside it, its legs bare or with a sack of pollen. */
-const SMALL_NIGHT = ['...ww.ww....', '..wWWwWWw...', '..kkkkkkk...', '.kpPkpPkkk..', 'kpPkppkyyYk.', 'kppkppkyYyk.', '.kdkddkkyk..', '..kkkkkkk...']
 const NIGHT = { k: '#1a1238', p: '#7a5cf0', P: '#b8a0ff', d: '#4a34b0', w: '#a898f0', W: '#f4f0ff', y: '#ffe680', Y: '#ffffff', S: '#f08a24', Z: '#ffe680', X: '#c0601a' }
 /** The bees that gather, smaller than the rest. */
 export const GATHERER_SPRITES = {
   honeybee: { empty: ICONS.gatherer, full: ICONS.gathererFull },
-  'night-bee': { empty: sprite([...SMALL_NIGHT, '...k..k.....'], NIGHT), full: sprite([...SMALL_NIGHT, '..kSZSSk....', '..kSSSXk....', '...kXXk.....'], NIGHT) },
 }

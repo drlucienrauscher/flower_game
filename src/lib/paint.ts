@@ -277,7 +277,7 @@ const BUDS = [
   ['..kk..', '.kPpk.', 'kPppgk', 'kGpggk', '.kggk.', '..ks..', '..s...'],
   ['...kk...', '..kPpk..', '.kPPppk.', 'kPPppppk', 'kPPppppk', 'kGPppgpk', 'kGGggggk', '.kggggk.', '..ksk...', '..s.....'],
 ]
-export const gathererPaint = (kind: 'honeybee' | 'night-bee', full: boolean) => paint(`gatherer ${kind} ${full}`, () => GATHERER_SPRITES[kind][full ? 'full' : 'empty'])
+export const gathererPaint = (kind: 'honeybee', full: boolean) => paint(`gatherer ${kind} ${full}`, () => GATHERER_SPRITES[kind][full ? 'full' : 'empty'])
 export const beePaint = (kind: BeeId) => paint(`bee ${kind}`, () => BEE_SPRITES[kind])
 
 /** A family's pollen: its edge and its body. */

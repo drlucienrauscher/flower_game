@@ -19,16 +19,16 @@ const [CLICK, LOOK, HEARS, SOON, EYE] = HANDS[env.HAND ?? 'casual']
 const FOLLOW = ({ active: 0.3, casual: 0.6, idle: 1.5 } as any)[env.HAND ?? 'casual']
 /** How sure its click on her is, and how much less sure for every click before, as she speeds up. */
 const [SURE, LESS] = ({ active: [1, 0.012], casual: [0.95, 0.025], idle: [0.8, 0.05] } as any)[env.HAND ?? 'casual']
-/** How many seconds apart its clicks on a bouquet's rings fall round the moment they close, and the chance of missing one. */
-const [PICK, WRONG] = ({ active: [0.3, 0.03], casual: [0.5, 0.1], idle: [0.9, 0.4] } as any)[env.HAND ?? 'casual']
+/** Seconds between two notes it plays of an orchid bee's song, and for every note over three, the chance of a wrong one. */
+const [PICK, WRONG] = ({ active: [0.45, 0.01], casual: [0.7, 0.02], idle: [1.4, 0.08] } as any)[env.HAND ?? 'casual']
 /** Circles a second round a mason bee. */
 const CIRCLES = ({ active: 2.2, casual: 1.4, idle: 0.5 } as any)[env.HAND ?? 'casual']
-/** Seconds to drag an emerald bee to her flower, and the chance of letting go of her elsewhere. */
-const [DRAG, DROP] = ({ active: [1, 0.04], casual: [1.8, 0.12], idle: [3.5, 0.35] } as any)[env.HAND ?? 'casual']
+/** Seconds to lead an emerald bee to her first flower, a little more than half that to each other, and the chance of missing one. */
+const [DRAG, DROP] = ({ active: [0.6, 0.04], casual: [0.85, 0.1], idle: [1.4, 0.3] } as any)[env.HAND ?? 'casual']
 /** Buds it opens at each look round. */
 const BUDS = ({ active: 4, casual: 5, idle: 3 } as any)[env.HAND ?? 'casual']
-/** Seconds between two clicks on a buzzing bumblebee, as fast as the hand goes; an idle hand never starts one. */
-const BUZZING = ({ active: 0.12, casual: 0.2, idle: 0 } as any)[env.HAND ?? 'casual']
+/** Seconds between two swipes over a buzzing bumblebee, as fast as the hand goes; an idle hand never starts one. */
+const BUZZING = ({ active: 0.17, casual: 0.25, idle: 0 } as any)[env.HAND ?? 'casual']
 const seen = { calls: 0, answered: 0, nights: [] as number[], shimmer: 0, /** Each great hum: the clicks it had, and how many seconds of all that came in lately it was worth. */ hums: [] as number[][],
   /** The diary, kept in the game itself and not in trials: what there was to do, [time, what, 1 if the player did it], and by the minute what the hand caught, what carpenter bees gave and what came in, in all. */
   diary: [] as any[], minutes: [] as any[] }
@@ -61,17 +61,19 @@ function live(s: any, rng: any, seconds: number, c: any) {
       const b = C.callerOf(s)
       const [chase, first, kind] = [s.call.kind === 'carpenter', !s.call.hits, s.call.kind]
       const miss = chase && rng() > SURE - LESS * (s.call.hits ?? 0)
-      if (C.answer(s, b.x + (miss ? 1 : 0), b.y, rng, news)) { if (first) seen.answered++; log(chase ? 'chase click' : `${kind} click`) }
+      if (s.call.swipe) { c.side = -(c.side ?? 1); C.swipeTo(s, b.x + c.side * 0.7, b.y, rng, news); log('swipe') }
+      else if (C.answer(s, b.x + (miss ? 1 : 0), b.y, rng, news)) { if (first) seen.answered++; log(chase ? 'chase click' : `${kind} click`) }
       if (chase) c.answer = s.time + FOLLOW
-      // A bumblebee is clicked as fast as the hand goes until her buzz ends.
+      // A bumblebee is swiped over as fast as the hand goes until her buzz ends.
       if (kind === 'bumblebee') c.answer = BUZZING ? s.time + BUZZING : Infinity
     }
-    const bq = s.bouquet
-    // A bouquet's rings: each clicked about as it closes, or missed.
-    if (bq && (bq !== c.bq || bq.next !== c.ring)) { ;[c.bq, c.ring] = [bq, bq.next]; c.pick = rng() < WRONG ? Infinity : C.closesAt(bq.next) + (rng() - 0.5) * PICK }
-    if (bq && bq.t >= c.pick) {
-      C.answer(s, (bq.kin[bq.next] % 9) + 0.5, Math.floor(bq.kin[bq.next] / 9) + 0.4, rng, news)
-      log('bouquet click')
+    // A song: played after her, a note at a time; the longer it is, the surer a wrong one.
+    const so = s.song
+    if (so && so.heard >= so.notes.length && s.time >= (c.note ?? 0)) {
+      const at = so.kin[(so.notes[so.next] + (rng() < WRONG * Math.max(0, so.notes.length - 3) ? 1 : 0)) % so.kin.length]
+      C.answer(s, (at % 9) + 0.5, Math.floor(at / 9) + 0.4, rng, news)
+      c.note = s.time + PICK
+      log('song click')
     }
     // Circles round a mason bee: one after another, as fast as the hand goes.
     const ci = s.circles
@@ -79,18 +81,17 @@ function live(s: any, rng: any, seconds: number, c: any) {
       c.angle = (c.angle ?? 0) + (Math.PI * 2 * 0.1 * CIRCLES) / 4
       C.drawTo(s, ci.x + Math.cos(c.angle), ci.y + Math.sin(c.angle), news)
     }
-    // An emerald bee held: dragged across to her flower and let go there, or now and then somewhere else.
+    // An emerald bee held: dragged to her first flower and on to the next, or now and then beside it.
     const dg = s.drag
     if (dg !== c.dg) { c.dg = dg; c.drop = s.time + DRAG }
     if (dg && s.time >= c.drop) {
-      const b = s.emeralds[dg.k]
-      const [tx, ty] = rng() < DROP || dg.at < 0 ? [0.2, 0.2] : [(dg.at % 9) + 0.5, Math.floor(dg.at / 9) + 0.4]
-      for (let n = 1; n <= 12; n++) C.dragTo(s, b.x + ((tx - b.x) * n) / 12, b.y + ((ty - b.y) * n) / 12)
-      C.letGo(s, tx, ty, news)
+      const to = dg.goals[dg.got.length]
+      if (rng() > DROP) C.dragTo(s, (to % 9) + 0.5, Math.floor(to / 9) + 0.4, news)
+      c.drop = s.time + DRAG * 0.55
       log('drag')
     }
     const bee = s.night?.bee
-    if (bee !== c.bee) { c.bee = bee; c.quick = EYE * (0.75 + rng() * 0.5) }
+    if (bee !== c.bee) { c.bee = bee; c.quick = Math.max(EYE * (0.75 + rng() * 0.5), (bee?.closes ?? 0) + (rng() - 0.5) * 0.4) }
     if (bee && bee.age >= c.quick) { C.catchNight(s, bee.x, bee.y, news); log('night click') }
     for (const n of news) if (n.kind === 'dawn') seen.nights.push(n.count)
       else if (n.kind === 'buzz') seen.hums.push([s.time, n.hits, n.pollen / pace(s)])

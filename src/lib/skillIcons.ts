@@ -559,6 +559,8 @@ const flock = (kind: BeeId, many: number) => many > 2 ? group(22, 23, [[BEE_SPRI
 
 /** A puff of plain pollen in a colour, as in the garden. */
 const PUFF = (hue: number) => art(['.bb..', 'bWbbe', 'bbbbe', '.eee.'], { e: PUFF_HUES[hue][0], b: PUFF_HUES[hue][1], W: '#fffbe0' })
+/** A few lights in a row, between two things that are connected. */
+const THREAD = (n: number) => art([Array.from({ length: n }, (_, k) => (k % 2 ? '.' : 'g')).join('')], { g: '#5cf0a0' })
 const ARROW = art(['..a..', '.aaa.', 'aaaaa', '..a..', '..a..'], { a: '#3a9a4a' })
 /** Light round something in the middle: so many pixels out, dashed. */
 const halo = (size: number, rings: number[], color: string) => {
@@ -898,7 +900,6 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   // A colour up, polished: a glint on the lifted puff, then the green gem gleaming.
   'emerald-lift': [group(17, 10, [[PUFF(4), 0, 4], [ARROW, 6, 2], [PUFF(5), 12, 4], [STARLET, 14, 0]]), group(15, 12, [[STARLET, 0, 0], [PUFF(5), 5, 4], [STARLET, 11, 2], [STARLET, 3, 9]])],
   'emerald-gems': [inHalo(GREEN_GEM, 13, [6], '#5cf0a0'), group(17, 15, [[GREEN_GEM, 0, 0], [PUFF(2), 11, 1], [PUFF(4), 1, 9], [RED_GEM, 9, 8]]), group(21, 17, [[ICONS.crown, 7, 0], [RED_GEM, 0, 6], [GREEN_GEM, 7, 10], [BLUE_GEM, 14, 6]])],
-  'emerald-wide': [inHalo(mini('emerald-bee'), 15, [7], '#2ad07a'), inHalo(BEE_SPRITES['emerald-bee'], 23, [8, 11], '#2ad07a')],
   'mason-bees': [BEE_SPRITES['mason-bee'], flock('mason-bee', 2)],
   'mason-load': [BELLY(1), BELLY(2)],
   'night-bees': [BEE_SPRITES['night-bee']],
@@ -912,6 +913,10 @@ const ICONS_OF: Record<PlainSkillId, PixelGrid[]> = {
   'rich-bouquet': [2, 3].map((n) => group(21, 17, [[BEE_SPRITES['orchid-bee'], 6, 0], ...at(PUFF(n + 1), n > 2 ? [[0, 12], [8, 13], [16, 12]] : [[3, 12], [13, 12]])])),
   // The emerald bee's flight: the flower she lands on lights up; and her charge runs deeper.
   'emerald-target': [group(15, 18, [[BEE_SPRITES['emerald-bee'], 4, 0], [inHalo(PUFF(5), 11, [5], '#2ad07a'), 2, 7]])],
+  'emerald-chain': [
+    group(21, 15, [[PUFF(5), 0, 9], [THREAD(5), 5, 7], [PUFF(5), 8, 0], [THREAD(5), 12, 7], [PUFF(5), 15, 9]]),
+    group(23, 18, [[PUFF(5), 0, 6], [PUFF(5), 8, 0], [PUFF(5), 17, 5], [PUFF(5), 3, 13], [PUFF(5), 14, 13], [STARLET, 9, 8]]),
+  ],
   'emerald-charge': [group(17, 14, [[PUFF(3), 0, 5], [ARROW, 6, 0], [PUFF(5), 12, 5], [STARLET, 7, 10]])],
   'mason-sight': [inHalo(BEE_SPRITES['mason-bee'], 23, [8, 11], '#9ad0ff')],
   'night-calm': [group(19, 17, [[BEE_SPRITES['night-bee'], 0, 6], [ZED('#7a5cf0'), 12, 2]]), group(21, 20, [[BEE_SPRITES['night-bee'], 0, 9], [ZED('#7a5cf0'), 11, 6], [ZED('#b8a0ff'), 16, 0], [STARLET, 1, 1]])],

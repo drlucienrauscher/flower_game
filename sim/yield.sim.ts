@@ -6,7 +6,7 @@ import * as C from '../src/lib/callers'
 import { speciesIn, FAMILIES } from '../src/lib/species'
 const dice = (seed: number) => { let z = (seed * 7919 + 12345) % 2147483647; return () => (z = (z * 16807) % 2147483647) / 2147483647 }
 const BEES = { pollinators: 1, scouts: 1, 'orchid-bees': 1, 'mason-bees': 1, 'emerald-bees': 1, 'night-bees': 1 }
-const DEEP = { 'long-buzz': 2, 'buzz-wake': 1, buzz: 1, 'deep-buzz': 2, 'long-chase': 1, 'chase-silver': 1, 'scout-dance': 2, 'scout-gold': 1, 'rich-bouquet': 2, 'orchid-scent': 3, 'orchid-power': 1, 'emerald-target': 1, 'emerald-charge': 1, 'emerald-lift': 2, 'emerald-gems': 3, 'emerald-wide': 2, 'mason-load': 2, 'mason-sight': 1, 'night-glow': 3, 'night-honey': 2, 'night-calm': 2 }
+const DEEP = { 'long-buzz': 2, 'buzz-wake': 1, buzz: 1, 'deep-buzz': 2, 'long-chase': 1, 'chase-silver': 1, 'scout-dance': 2, 'scout-gold': 1, 'rich-bouquet': 2, 'orchid-scent': 3, 'orchid-power': 1, 'emerald-target': 1, 'emerald-charge': 1, 'emerald-chain': +(process.env.CHAIN ?? 2), 'emerald-lift': 2, 'emerald-gems': 3, 'mason-load': 2, 'mason-sight': 1, 'night-glow': 3, 'night-honey': 2, 'night-calm': 2 }
 function garden(ranks: any, kinds: number): Garden {
   const s = newGarden()
   Object.assign(s.ranks, { pollen: 1, land: 2, colours: 3, gatherers: 3 }, BEES, ranks)
@@ -18,7 +18,11 @@ function garden(ranks: any, kinds: number): Garden {
 function play(s: Garden, kind: C.CallerKind | '', seed: number, seconds: number) {
   const rng = dice(seed), from = s.made, news: any[] = []
   if (kind) C.bring(s, kind)
-  let next = 0, held = 0, over = 0, sure = 1, nights = 0, first = true, long = 0, angle = 0, ring = -1, aim = 0
+  // The song's length once it has settled: what this hand can just about play.
+  if (kind === 'orchid') s.songLong = +(process.env.SONG ?? 3)
+  let next = 0, held = 0, over = 0, sure = 1, nights = 0, hits = 0, first = true, long = 0, angle = 0, side = 1
+  // Where the carpenter bee was at each of the last steps: the eye is behind.
+  const seen: { x: number; y: number }[] = []
   for (let t = 0; t < seconds; t += 0.05) {
     if (!kind || (!first && !s.call)) s.quiet = 99
     const was = news.length
@@ -27,22 +31,32 @@ function play(s: Garden, kind: C.CallerKind | '', seed: number, seconds: number)
     const b = C.callerOf(s) as any
     if (C.gameOn(s)) long += 0.05
     if (b && first) { first = false; next = t + 1 }
+    if (b && kind === 'carpenter') { seen.push({ x: b.x, y: b.y }); hits = Math.max(hits, s.call!.hits ?? 0) }
     if (t >= next) {
       if (b) {
-        const miss = kind === 'carpenter' && rng() > 0.95 - 0.02 * (s.call!.hits ?? 0)
-        C.answer(s, b.x + (miss ? 1 : 0), b.y, rng, news)
-        next = t + (kind === 'carpenter' ? 0.45 : kind === 'bumblebee' ? 0.15 : 0.9); held = t
+        // A carpenter bee is aimed at where she would be by what was seen of her a moment ago, and a little beside that.
+        const [o, p] = [seen.at(-5) ?? b, seen.at(-4) ?? b]
+        const off = () => (rng() + rng() + rng() - 1.5) * 0.6
+        if (kind === 'carpenter') C.answer(s, p.x + (p.x - o.x) * 3 + off(), p.y + (p.y - o.y) * 3 + off(), rng, news)
+        else if (s.call!.swipe) { side = -side; C.swipeTo(s, b.x + side * 0.7, b.y, rng, news) }
+        else C.answer(s, b.x, b.y, rng, news)
+        next = t + (kind === 'carpenter' ? +(process.env.CLICKS ?? 0.3) : kind === 'bumblebee' ? 0.2 : 0.9); held = t
       }
-      if (s.drag && t > held + 1.3) { const [e, h] = [s.emeralds[s.drag.k], C.headOf(s.drag.at)]; const [x, y] = [e.x, e.y]; for (let n = 1; n <= 12; n++) C.dragTo(s, x + ((h.x - x) * n) / 12, y + ((h.y - y) * n) / 12); C.letGo(s, h.x, h.y, news) }
+      // Dragged to her first flower, then on to the next, a little less than half a second each and more to begin.
+      if (s.drag && t > held + (s.drag.got.length ? 0.42 : 0.7)) {
+        const to = C.headOf(s.drag.goals[s.drag.got.length])
+        C.dragTo(s, to.x, to.y, news)
+        held = t
+      }
     }
     // One and a half circles a second round the mason bee, a patch from her.
     if (s.circles) for (let n = 0; n < 4; n++) { angle += (Math.PI * 2 * 1.5 * 0.05) / 4; C.drawTo(s, s.circles.x + Math.cos(angle) * 1.2, s.circles.y + Math.sin(angle) * 1.2, news); if (!s.circles) break }
-    // Rings: clicked near the moment they close, now and then not at all.
-    const q = s.bouquet
-    if (q && q.next !== ring) { ring = q.next; aim = rng() < 0.06 ? 9 : (rng() - 0.5) * 0.5 }
-    if (q && q.t >= C.closesAt(q.next) + aim) { const h = C.headOf(q.kin[q.next]); C.answer(s, h.x, h.y, rng, news) }
+    // The song: played after her, a note every 0.6 s; the longer it is, the surer a wrong one.
+    const q = s.song
+    if (q && q.heard >= q.notes.length && t >= next) { const wrong = rng() < 0.015 * Math.max(0, q.notes.length - 3); const h = C.headOf(q.kin[(q.notes[q.next] + (wrong ? 1 : 0)) % q.kin.length]); C.answer(s, h.x, h.y, rng, news); next = t + 0.6 }
+    // Rings round night bees: clicked near the moment they close, if the eye is quick enough.
     const nb = s.night?.bee
-    if (nb && nb.age === 0) sure = 0.62 + rng() * 0.5
+    if (nb && nb.age === 0) sure = Math.max(0.55 + rng() * 0.4, nb.closes + (rng() - 0.5) * 0.45)
     if (nb && nb.age >= sure) C.catchNight(s, nb.x, nb.y, news)
     // A hand that is not at a game catches the best puff there is, twice a second.
     if (!C.gameOn(s) && t >= over) {
@@ -52,7 +66,7 @@ function play(s: Garden, kind: C.CallerKind | '', seed: number, seconds: number)
       if (best) sweep(s, best.x, best.y, rng)
     }
   }
-  return { made: s.made - from, nights, long }
+  return { made: s.made - from, nights: nights || hits, long }
 }
 const lines: string[] = []
 test('yields', () => {

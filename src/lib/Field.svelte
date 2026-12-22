@@ -4,9 +4,9 @@
   import { flushSync, onMount } from 'svelte'
   import { formatNumber } from './format'
   import {
-    LEAP, RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, snowedIn, SILVER_HANGS, beamsOf, eddyAt, eddyGone, eddyWay, EDDY_TRAIL, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, HUM_SECONDS, queenOf, SIDE, airEdges, nightHands, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, sweep, brushes, handReach,
+    LEAP, RING_SPEED, WAVE_SPEED, ringPast, shimmerHand, shimmerShows, snowedIn, SILVER_HANGS, beamsOf, eddyAt, eddyGone, eddyWay, EDDY_TRAIL, BEAM_SPEED, PETAL_SPEED, STREAM_SPEED, SUN_SPEED, DOOR, HIVE, HUM_SECONDS, queenOf, SIDE, airEdges, boostOf, budSize, isNewBud, isOpen, openBud, plantFirst, rank, ringOf, rowCol, sweep, brushes, handReach,
   } from './garden'
-  import { answer, callerOf, catchNight, closesAt, dragTo, drawTo, headOf, letGo } from './callers'
+  import { answer, callerOf, catchNight, dragTo, swipeTo, drawTo, headOf, songStep } from './callers'
   import { growthStage } from './flowerSprite'
   import { sprout, sproutOver, type Sprout } from './sprouts'
   import { sunflower } from './sunflower'
@@ -16,7 +16,7 @@
   import type { News, Plant, Seed, Shed, Weather } from './garden'
   import type { FamilyId, SpeciesId } from './species'
   import { game, news, refresh, ui, view } from './store.svelte'
-  import { BOUQUET_CLOSES, BOUQUET_LATE, BOUQUET_PERFECT, CHASE_FULL, DRAG_SECONDS, MELT_SECONDS, SNOW_COVERS, RING_OUT, LINGER, RAIN_SECONDS, SUN_WIDE, falloff, type BeeId } from './skills'
+  import { CHASE_FULL, MELT_SECONDS, NIGHT_PERFECT, SONG_WAITS, SNOW_COVERS, RING_OUT, LINGER, RAIN_SECONDS, SUN_WIDE, falloff, type BeeId } from './skills'
   import { dotFor, pixel } from './dot.svelte'
   import { CLOCK_SHOWS, clock, glitter, type Scale } from './flutter'
   import { SWARM, SWARM_LONG, queenAt } from './skills'
@@ -99,11 +99,13 @@
   const NIGHT = 0.76
   const MOONLIGHT = ['#9a78f0', '#c8b4ff', '#e8e0ff']
   /** The shimmer's colours. */
+  /** The colours of the four notes of an orchid bee's song. */
+  const NOTES = ['#ff8ac4', '#ffd860', '#7ae0ff', '#b48aff']
   const HUES = ['#7affb8', '#5af0e0', '#5ac0ff', '#9a90ff', '#d88aff', '#ff9ad0']
   /** Sparks going off: the puffs each leaps along, the seconds since, and what it caught. */
   let sparks: { path: { x: number; y: number }[]; t: number; seed: number; word?: (typeof words)[number] }[] = []
   /** The light on the bee that calls: how far it has come up, how dark it is round it, and where and whose it was last. */
-  const lamp = { on: 0, dark: 0, x: 0, y: 0, to: -1 }
+  const lamp = { on: 0, dark: 0, x: 0, y: 0, goals: [] as number[], got: [] as number[], from: undefined as { x: number; y: number } | undefined }
   /** Circles just closed round a mason bee, flying apart. */
   let loops: { x: number; y: number; loop: { x: number; y: number }[]; t: number }[] = []
   /** When the chase that is on, or was the last game, began: only the gold it shook loose shines over its dusk. */
@@ -111,8 +113,8 @@
   /** A carpenter bee's hum running out: a small ring for a click, and the great one over the whole garden at the end. */
   let hums: { x: number; y: number; t: number; great: boolean }[] = []
   /** The flowers an orchid bee has set off, and the seconds since. */
-  /** Flowers of an orchid bee's bouquet clicked in their turn, and the seconds since; and how long ago it ended, all of it or not. */
-  let picks: { at: number; t: number; gold?: boolean }[] = []
+  /** Flowers of an orchid bee's song that have just rung, and the seconds since: sung by her, or played by the hand, or all at the end. */
+  let picks: { at: number; t: number; gold?: boolean; sung?: boolean }[] = []
   const GOLD = { light: '#ffd84a', pale: '#fffbe0' }
   const EMERALD = { light: '#5cf0a0', pale: '#d8ffe4' }
   const SKY = { light: '#8ac4ff' }
@@ -156,18 +158,12 @@
     near = !intro.scene && (onField || mouse.x < 0 || mouse.y < 0 || mouse.x > SIZE || mouse.y > SIZE)
     const [c, r] = [Math.floor(spot().x), Math.floor(spot().y)]
     const at = r >= 0 && c >= 0 && r < SIDE && c < SIDE ? r * SIDE + c : -1
-    const over = isOpen(game, at) && !game.circles ? at : -1
+    const over = isOpen(game, at) && !game.circles && !game.call?.swipe ? at : -1
     if (ui.hover !== over && !intro.scene) ui.hover = over
-    // An emerald bee held follows the pointer.
-    if (game.drag && !ui.paused) dragTo(game, spot().x, spot().y)
+    // An emerald bee, once clicked, follows the pointer.
+    if (game.drag && !ui.paused) dragTo(game, spot().x, spot().y, news)
+    if (game.call?.swipe && !ui.paused) swipeTo(game, spot().x, spot().y, Math.random, news)
     if (game.circles && !ui.paused) drawTo(game, spot().x, spot().y, news)
-  }
-  /** Let go of, an emerald bee lands where she is. */
-  function up(e: PointerEvent) {
-    if (!game.drag) return
-    point(e)
-    letGo(game, spot().x, spot().y, news)
-    refresh()
   }
   const spot = () => ({ x: (mouse.x - EDGE) / PATCH + lo, y: (mouse.y - EDGE) / PATCH + lo })
 
@@ -450,25 +446,80 @@
       const held = game.drag && game.emeralds[game.drag.k]
       const ring = game.circles
       const b = game.shimmer > 0 ? undefined : held ?? (ring ? game.masons[ring.k] : callerOf(game))
-      if (b) Object.assign(lamp, { x: b.x, y: b.y, to: held ? game.drag!.at : c?.kind === 'emerald' && 'at' in b ? b.at ?? -1 : -1 })
-      const wants = !b ? 0 : held || ring || c?.hits || c?.path || (c?.on ?? 0) < 3 ? 0.6 : 0.2
+      if (b) Object.assign(lamp, { x: b.x, y: b.y, goals: game.drag?.goals ?? [], got: game.drag?.got ?? [], from: game.drag?.from })
+      const wants = !b ? 0 : held || ring || c?.hits || c?.swipe || (c?.on ?? 0) < 3 ? 0.6 : 0.2
       const toward = (v: number, to: number) => v + (to - v) * Math.min(1, dt * 4)
       ;[lamp.on, lamp.dark] = [toward(lamp.on, b ? 1 : 0), toward(lamp.dark, wants)]
       const [x, y] = [sx(px(lamp.x)), sy(px(lamp.y))]
       if (lamp.on > 0.02) {
-        const goal = lamp.to < 0 ? undefined : { x: sx(middle(lamp.to).x), y: sy(middle(lamp.to).y) - 2 }
-        darken(lamp.dark, [{ x, y, r: 34 + Math.min(14, (ring?.count ?? 0) * 1.5) + (still ? 0 : Math.sin(t * 2)) }, ...(goal ? [{ ...goal, r: 30 }] : [])], wide, high)
-        if (goal) {
-          const beat = still ? 0 : Math.sin(t * 6) * 2
+        const goals = lamp.goals.map((at) => ({ x: sx(middle(at).x), y: sy(middle(at).y) - 2, got: lamp.got.includes(at) }))
+        darken(lamp.dark, [{ x, y, r: 34 + Math.min(14, (ring?.count ?? 0) * 1.5) + (still ? 0 : Math.sin(t * 2)) }, ...goals.map((g) => ({ ...g, r: goals.length > 1 ? 24 : 30 }))], wide, high)
+        // An emerald bee is the first of her own row: the ring that will beat round each flower beats round her.
+        if (c?.kind === 'emerald') {
+          const [beat, u] = still ? [0, 0.5] : [Math.sin(t * 6) * 2, (t * 0.9) % 1]
           weatherPen.globalAlpha = lamp.on
           weatherPen.fillStyle = EMERALD.light
-          circle(put, goal.x, goal.y, 22 + beat, 2)
+          circle(put, x, y, 22 + beat, 2)
           weatherPen.fillStyle = EMERALD.pale
-          circle(put, goal.x, goal.y, 18 + beat, 1)
+          circle(put, x, y, 18 + beat, 1)
+          weatherPen.globalAlpha = lamp.on * u
+          circle(put, x, y, 24 + 26 * (1 - u), 1)
+        }
+        const next = goals[lamp.got.length]
+        // Faint lines show the way still to go, from each flower to the one after it.
+        if (goals.length > 1) {
+          const rest = [{ x, y }, ...goals.slice(lamp.got.length)]
+          weatherPen.fillStyle = EMERALD.pale
+          rest.forEach((p, k) => {
+            if (!k) return
+            const o = rest[k - 1]
+            const far = Math.hypot(p.x - o.x, p.y - o.y)
+            // They end at the rings; the one she is on is lit up by the lights below.
+            weatherPen.globalAlpha = lamp.on * (k === 1 ? 0.9 : 0.55)
+            for (let v = k === 1 ? 14 : 20; v < far - 20; v++) if (v % 6 < 4) put(o.x + ((p.x - o.x) * v) / far, o.y + ((p.y - o.y) * v) / far, 2, 2)
+          })
+        }
+        // Her thread runs from where she set out through the flowers she has been to, and on to her.
+        if (lamp.from && lamp.got.length) {
+          const way = [{ x: sx(px(lamp.from.x)), y: sy(px(lamp.from.y)) }, ...lamp.got.map((at) => ({ x: sx(middle(at).x), y: sy(middle(at).y) - 2 })), ...(held ? [{ x, y }] : [])]
+          way.forEach((p, k) => {
+            if (!k) return
+            const o = way[k - 1]
+            const n = Math.max(1, Math.round(Math.max(Math.abs(p.x - o.x), Math.abs(p.y - o.y))))
+            for (let v = 0; v < n; v++) {
+              // Lights run along it.
+              const lit = !still && (v - Math.floor(t * 40)) % 14 === 0
+              weatherPen.globalAlpha = lamp.on
+              weatherPen.fillStyle = lit ? '#ffffff' : EMERALD.light
+              put(o.x + ((p.x - o.x) * v) / n - (lit ? 1 : 0), o.y + ((p.y - o.y) * v) / n - (lit ? 1 : 0), lit ? 4 : 2, lit ? 4 : 2)
+            }
+          })
+        }
+        for (const goal of goals) {
+          const beat = still ? 0 : Math.sin(t * 6) * 2
+          weatherPen.globalAlpha = lamp.on
+          if (goal.got) {
+            weatherPen.fillStyle = GOLD.light
+            circle(put, goal.x, goal.y, 16, 3)
+            continue
+          }
+          const small = goals.length > 1 ? 4 : 0
+          // The next one beats; those after it wait their turn.
+          if (goal !== next) {
+            weatherPen.globalAlpha = lamp.on * 0.6
+            weatherPen.fillStyle = EMERALD.light
+            circle(put, goal.x, goal.y, 17, 1)
+            continue
+          }
+          weatherPen.fillStyle = EMERALD.light
+          circle(put, goal.x, goal.y, 22 - small + beat, 2)
+          weatherPen.fillStyle = EMERALD.pale
+          circle(put, goal.x, goal.y, 18 - small + beat, 1)
           // Another ring closes in on it, over and over.
           const u = still ? 0.5 : (t * 0.9) % 1
           weatherPen.globalAlpha = lamp.on * u
-          circle(put, goal.x, goal.y, 24 + 26 * (1 - u), 1)
+          circle(put, goal.x, goal.y, 24 - small + (goals.length > 1 ? 12 : 26) * (1 - u), 1)
+          // Lights show the way to it.
           const far = Math.hypot(goal.x - x, goal.y - y)
           const [ux, uy] = [(goal.x - x) / (far || 1), (goal.y - y) / (far || 1)]
           for (let v = 16 + (still ? 0 : (t * 30) % 8); v < far - 22; v += 8) {
@@ -480,6 +531,16 @@
             put(qx - 1, qy - 1, 3, 3)
             weatherPen.fillStyle = '#ffffff'
             put(qx, qy, 1, 1)
+          }
+        }
+        // Her time runs out round her, wherever she is.
+        if (game.drag) {
+          const dots = 150
+          weatherPen.globalAlpha = 1
+          weatherPen.fillStyle = game.drag.t < game.drag.of * 0.35 ? '#ff6a9a' : '#fff2b0'
+          for (let k = 0; k < (dots * game.drag.t) / game.drag.of; k++) {
+            const a = -Math.PI / 2 - (k / dots) * 2 * Math.PI
+            put(x + Math.cos(a) * 23 - 1, y + Math.sin(a) * 23 - 1, 3, 3)
           }
         }
         for (let k = 0; k < 14; k++) {
@@ -517,6 +578,20 @@
           put(x + Math.cos(a) * 25 - 1, y + Math.sin(a) * 25 - 1, k < 6 ? 4 : 3, k < 6 ? 4 : 3)
         }
       }
+      // The swipes over a bumblebee; until the first, a light goes back and forth over her to show the way.
+      if (c?.swipe) {
+        const way = c.swipe.path
+        weatherPen.fillStyle = GOLD.light
+        thread(way, (k) => k / way.length, 3)
+        weatherPen.fillStyle = '#ffffff'
+        thread(way.slice(-4), () => 1, 2)
+        if (!c.hits) for (let k = 0; k < 24; k++) {
+          const u = still ? k / 24 - 0.5 : Math.sin(t * 7 - k * 0.05)
+          weatherPen.globalAlpha = 1 - k / 24
+          weatherPen.fillStyle = k < 5 ? '#ffffff' : GOLD.light
+          put(x + u * 30 - 1, y - 1, k < 3 ? 4 : 3, k < 3 ? 4 : 3)
+        }
+      }
       for (const l of loops) {
         l.t += dt
         const out = 1 + l.t * 0.9
@@ -536,21 +611,36 @@
         circle(put, hx, hy, r, h.great ? 2 : 1)
       }
       hums = hums.filter((h) => h.t < 0.5)
-      // The bouquet: out of the dark one flower after another lights up, and a ring closes in on it, the next one's the tightest.
-      const bq = game.bouquet
-      if (bq) {
-        const rings = bq.kin.flatMap((at, k) => {
-          const left = closesAt(k) - bq.t
-          return k >= bq.next && left < BOUQUET_CLOSES ? [{ x: sx(middle(at).x), y: sy(middle(at).y) - 3, left, now: k === bq.next, r: 22 }] : []
+      // The song: her flowers stand out of the dark, each in its own colour; the one that rings shines. In the hand's turn
+      // their rings are bright, and one runs out with the time there is. The dots over the garden are its notes.
+      const song = game.song
+      if (song) {
+        const bee = game.orchids[song.k]
+        const mine = song.heard >= song.notes.length
+        const heads = song.kin.map((at) => ({ x: sx(middle(at).x), y: sy(middle(at).y) - 3, r: 21, at }))
+        darken(0.6 * Math.min(1, song.t * 4), [...heads, ...(bee ? [{ x: sx(px(bee.x)), y: sy(px(bee.y)), r: 18 }] : [])], wide, high)
+        heads.forEach((p, n) => {
+          const rings = picks.some((pk) => pk.at === p.at && pk.t < (mine ? 0.35 : Math.min(0.35, songStep(song.notes.length) * 0.8)))
+          weatherPen.globalAlpha = rings ? 1 : mine ? 0.9 : 0.4
+          weatherPen.fillStyle = rings ? '#ffffff' : NOTES[n]
+          circle(put, p.x, p.y, 15, rings ? 3 : 2)
         })
-        darken(0.6, rings, wide, high)
-        for (const p of rings.reverse()) {
-          const on = Math.min(1, (BOUQUET_CLOSES - p.left) / 0.25) * Math.min(1, (BOUQUET_LATE + p.left) / 0.2)
-          weatherPen.globalAlpha = on * (p.now ? 1 : 0.75)
-          weatherPen.fillStyle = Math.abs(p.left) <= BOUQUET_PERFECT ? GOLD.light : p.now ? '#ffffff' : VIOLET.pale
-          circle(put, p.x, p.y, 14, 2)
-          weatherPen.fillStyle = Math.abs(p.left) <= BOUQUET_PERFECT ? GOLD.light : VIOLET.light
-          circle(put, p.x, p.y, 15 + 36 * Math.max(0, p.left / BOUQUET_CLOSES), 2)
+        const top = Math.round(sy(px(airEdges(game)[0]))) - 14
+        const middleOf = Math.round(sx(px(DOOR.x)))
+        song.notes.forEach((_, k) => {
+          const x = middleOf + Math.round((k - (song.notes.length - 1) / 2) * 7)
+          weatherPen.globalAlpha = 1
+          weatherPen.fillStyle = '#1c1430'
+          put(x - 1, top - 1, 6, 6)
+          weatherPen.fillStyle = k < song.next ? GOLD.light : mine || k < song.heard ? '#ffffff' : VIOLET.pale
+          if (k < song.next || (!mine && k < song.heard)) put(x, top, 4, 4)
+          else for (const [dx, dy, w, h] of [[0, 0, 4, 1], [0, 3, 4, 1], [0, 0, 1, 4], [3, 0, 1, 4]]) put(x + dx, top + dy, w, h)
+        })
+        // The time left, as a line under the dots.
+        if (mine) {
+          const long = song.notes.length * 7 - 1
+          weatherPen.fillStyle = song.wait < 1.3 ? '#ff8ab0' : '#ffe680'
+          put(middleOf - Math.round(((song.notes.length - 1) / 2) * 7), top + 8, Math.round(long * Math.min(1, song.wait / SONG_WAITS)), 2)
         }
       }
       for (const pk of picks) {
@@ -559,6 +649,8 @@
         weatherPen.globalAlpha = Math.max(0, 1 - pk.t / 0.5)
         weatherPen.fillStyle = '#ffffff'
         circle(put, x, y, 4 + pk.t * 50, 2)
+        // Sung by her, it only rings; played by the hand, it bursts.
+        if (pk.sung) continue
         for (let n = 0; n < (pk.gold ? 40 : 24); n++) {
           const [a, v] = [diceOf(pk.at * 31 + n, 1) * 2 * Math.PI, 30 + 45 * diceOf(pk.at * 31 + n, 2)]
           weatherPen.globalAlpha = Math.max(0, 1 - pk.t / 1.5)
@@ -569,30 +661,30 @@
       picks = picks.filter((pk) => pk.t < 1.5)
       weatherPen.globalAlpha = 1
     }
-    /** What lies in the garden: the gold under the night's dark, like all pollen of the day, and the dark pollen over it. */
-    function fallen(which: 'old' | 'new' | 'night', t: number, put: (x: number, y: number, w: number, h: number) => void, sx: (u: number) => number, sy: (u: number) => number) {
-      // What a carpenter bee has dropped, and the night left behind, lies over the dark and over all the rest: it hops as it lands, glints, and waits for the hand.
+    /** What lies in the garden, on the garden itself under the bees; or, while a game brings the dark, what shines through it on the weather's layer over them. */
+    function fallen(which: 'old' | 'new' | 'night', t: number, on: CanvasRenderingContext2D, put: (x: number, y: number, w: number, h: number) => void, sx: (u: number) => number, sy: (u: number) => number) {
+      // What a carpenter bee has dropped, and the night left behind: it hops as it lands, glints, and waits to be caught.
       const clump = iconPaint('goldenPuff')
       for (const d of game.drops ?? []) {
         if (which !== (d.puff ? 'night' : game.time - d.age > chaseFrom ? 'new' : 'old')) continue
         if (d.puff) {
           const [aura, img] = [auraPaint(7), puffPaint(d.puff)]
           const [x, y] = [Math.round(sx(px(d.x))), Math.round(sy(px(d.y)))]
-          weatherPen.globalAlpha = 1
-          weatherPen.drawImage(aura, x - (aura.width >> 1), y - (aura.height >> 1))
-          weatherPen.drawImage(img, x - (img.width >> 1), y - (img.height >> 1))
+          on.globalAlpha = 1
+          on.drawImage(aura, x - (aura.width >> 1), y - (aura.height >> 1))
+          on.drawImage(img, x - (img.width >> 1), y - (img.height >> 1))
           continue
         }
         const hop = still || d.age > 0.9 ? 0 : Math.abs(Math.sin((d.age / 0.45) * Math.PI)) * (d.age < 0.45 ? 14 : 5)
         const [qx, qy] = [Math.round(sx(px(d.x))), Math.round(sy(px(d.y)) - hop)]
-        weatherPen.fillStyle = GOLD.light
+        on.fillStyle = GOLD.light
         // Its glow goes once it lies still, or so many together would be one yellow cloud.
-        weatherPen.globalAlpha = 0.3 * Math.max(0, Math.min(1, 2 - d.age))
-        if (d.age < 2) disc(weatherPen, qx, qy, 7)
-        weatherPen.globalAlpha = 1
-        weatherPen.drawImage(clump, qx - (clump.width >> 1), qy - (clump.height >> 1))
+        on.globalAlpha = 0.3 * Math.max(0, Math.min(1, 2 - d.age))
+        if (d.age < 2) disc(on, qx, qy, 7)
+        on.globalAlpha = 1
+        on.drawImage(clump, qx - (clump.width >> 1), qy - (clump.height >> 1))
         if (Math.sin(t * 5 + d.sway * 3) > 0.95) {
-          weatherPen.fillStyle = '#ffffff'
+          on.fillStyle = '#ffffff'
           put(qx + 1, qy - 4, 5, 1)
           put(qx + 3, qy - 6, 1, 5)
         }
@@ -726,6 +818,9 @@
       skiesAt = t
       dusk = game.shimmer > 0 ? Math.min(1, dusk + dt / 0.4) : Math.max(0, dusk - dt / 0.9)
       gloom = Math.max(0, gloom - dt / 0.9, ...game.puffs.map((p) => (p.kind === 'shimmer' ? shimmerShows(p) : 0)))
+      // Lying pollen is under the dusk of a call and the dark of the night, but for the gold of the chase that is on, and dark pollen by night. Once the dusk has lifted, all of it is under the bees again.
+      if (game.call) chaseFrom = game.call.kind === 'carpenter' ? game.time - game.call.on - 0.05 : Infinity
+      if (dusk || (!game.call && lamp.on < 0.02)) chaseFrom = Infinity
       // The layer keeps the garden's art pixels, lined up with them.
       const [wide, high] = [Math.ceil(innerWidth / dot) + 1, Math.ceil(innerHeight / dot) + 1]
       if (sky.width !== wide || sky.height !== high) {
@@ -733,7 +828,7 @@
         sky.style.width = `${wide * dot}px`
         sky.style.height = `${high * dot}px`
       }
-      const clear = !queenOf(game) && !dusk && !gloom && !game.call && !game.drops?.length && lamp.on < 0.02 && !hums.length && !loops.length && !game.bouquet && !picks.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.sunflowers?.length && !sprouts.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length && !w.snow && !w.eddies))
+      const clear = !queenOf(game) && !dusk && !gloom && !game.call && lamp.on < 0.02 && !hums.length && !loops.length && !game.song && !picks.length && !sparks.length && !blossoms.length && !springs.length && !scales.length && !game.sunflowers?.length && !sprouts.length && (!w || (w.rain <= 0 && !w.sun && !bolts.length && !w.snow && !w.eddies))
       // A clear sky is left alone: wiping an empty layer the size of the screen would still repaint it.
       if (clear && skyClear) return
       weatherPen.clearRect(0, 0, wide, high)
@@ -748,15 +843,10 @@
       // The shimmer comes last, so its dark lies over all the rest.
       setLoose(t, dt, put, sx, sy)
       if (w) weather(w, t, put, sx, sy, wide, high)
-      // Lying pollen is under the dusk of a call and the dark of the night, but for the gold of the chase that is on, and dark pollen by night.
-      if (game.call) chaseFrom = game.call.kind === 'carpenter' ? game.time - game.call.on - 0.05 : Infinity
-      if (dusk) chaseFrom = Infinity
-      fallen('old', t, put, sx, sy)
-      if (!dusk) fallen('night', t, put, sx, sy)
       spotlight(t, dt, put, sx, sy, wide, high)
-      fallen('new', t, put, sx, sy)
+      fallen('new', t, weatherPen, put, sx, sy)
       glimmers(t, dt, put, sx, sy, wide, high)
-      if (dusk) fallen('night', t, put, sx, sy)
+      if (dusk) fallen('night', t, weatherPen, put, sx, sy)
       nightBee(t, sx, sy)
       weatherPen.globalAlpha = 1
     }
@@ -1627,11 +1717,12 @@
           for (let k = 0; k < 3; k++) twinkle(x + 34 * Math.cos(t * 1.5 + k * 2.1), y + 30 * Math.sin(t * 1.5 + k * 2.1), 4, '#ffffff')
         }
       }
-      const nights = game.bees.length - nightHands(game)
-      for (const [k, b] of game.bees.entries()) {
+    }
+    function honeybees(t: number) {
+      for (const b of game.bees) {
         if (b.rest > 0) continue
         const bob = still ? 0 : Math.sin(t * 9 + b.x) * 3
-        const img = enters(gathererPaint(k < nights ? 'honeybee' : 'night-bee', b.full > 0), b.x)
+        const img = enters(gathererPaint('honeybee', b.full > 0), b.x)
         if (img) stamp(img, px(b.x), px(b.y) + bob, b.left)
       }
     }
@@ -1680,8 +1771,8 @@
       const b = callerOf(game)
       if (!c || !b || game.shimmer > 0) return
       const img = beePaint(c.kind === 'bumblebee' ? 'bumblebee' : c.kind === 'carpenter' ? 'carpenter-bee' : c.kind === 'orchid' ? 'orchid-bee' : c.kind === 'emerald' ? 'emerald-bee' : c.kind === 'night' ? 'night-bee' : 'mason-bee')
-      const left = 'hit' in b ? Math.cos(b.way) < 0 : b.left
-      const buzzes = c.kind === 'carpenter' || (c.kind === 'bumblebee' && !!c.hits)
+      const left = 'left' in b ? b.left : Math.cos(b.way) < 0
+      const buzzes = c.kind === 'carpenter' || (c.kind === 'bumblebee' && !!c.swipe)
       const hop = still || buzzes || c.kind === 'bumblebee' ? 0 : Math.max(0, Math.sin(t * 7)) * 6
       // A carpenter bee's hum shakes her, the faster the more she has been clicked.
       const [x, y] = [px(b.x) + (buzzes && !still && Math.sin(t * (30 + (c.hits ?? 0) * 2)) > 0 ? ART : 0), px(b.y) - hop]
@@ -1708,25 +1799,13 @@
         clockRing(ctx, Math.round(x * ratio), Math.round(y * ratio), 14, ring.t / ring.of, SKY.light)
         if (ring.count) write(`${ring.count}`, x, y - 66, 34 + Math.min(26, ring.count * 1.5), '#e4f2ff')
       }
-      const d = game.drag
-      if (d) {
-        for (const at of d.path) {
-          ctx.globalAlpha = 0.25
-          box(at, '#5cf0a0')
-        }
-        ctx.globalAlpha = 1
-        if (d.at >= 0) {
-          const m = headOf(d.at)
-          clockRing(ctx, Math.round(px(m.x) * ratio), Math.round(px(m.y) * ratio), 16, d.t / DRAG_SECONDS, '#5cf0a0')
-        }
-      }
       if (!still) game.plots.forEach((p, at) => {
         if (!p?.charged || Math.sin(t * 5 + at) < 0) return
         const m = middle(at)
         twinkle(m.x + 30 * Math.cos(t * 2 + at), m.y - 26 + 12 * Math.sin(t * 3 + at), 4, at % 2 ? '#5cf0a0' : '#d8ffe4')
       })
     }
-    /** Orchid and mason bees about their work, and emerald bees, a trail of green glints behind them. */
+    /** Orchid and mason bees about their work, the night bee by day, and emerald bees, a trail of green glints behind them. */
     function wanderers(t: number) {
       const called = game.call ? callerOf(game) : undefined
       const go = (kind: BeeId, b: { x: number; y: number; left: boolean }, k: number, sits = false) => {
@@ -1736,9 +1815,10 @@
       game.orchids.forEach((b, k) => go('orchid-bee', b, k, b.at >= 0 && b.sits < 1.2))
       game.masons.forEach((b, k) => go('mason-bee', b, k + 5))
       game.emeralds.forEach((b, k) => {
-        for (let n = 1; n < 6; n++) if ((n + Math.floor(t * 7)) % 2) twinkle(px(b.x) - Math.cos(b.way) * (18 + n * 11), px(b.y) - Math.sin(b.way) * (18 + n * 11) + Math.sin(t * 5 + n * 2) * 4, n < 3 ? 4 : 3, n % 2 ? '#5cf0a0' : '#d8ffe4')
-        go('emerald-bee', { x: b.x, y: b.y, left: Math.cos(b.way) < 0 }, k + 9)
+        for (let n = 1; n < 6 && !((b.sits ?? 0) > 0); n++) if ((n + Math.floor(t * 7)) % 2) twinkle(px(b.x) - Math.cos(b.way) * (18 + n * 11), px(b.y) - Math.sin(b.way) * (18 + n * 11) + Math.sin(t * 5 + n * 2) * 4, n < 3 ? 4 : 3, n % 2 ? '#5cf0a0' : '#d8ffe4')
+        go('emerald-bee', { x: b.x, y: b.y, left: Math.cos(b.way) < 0 }, k + 9, (b.sits ?? 0) > 0)
       })
+      if (game.nightBee && game.shimmer <= 0) go('night-bee', game.nightBee, 13, game.nightBee.sits > 0)
     }
     /** The night bee that shows, over the shimmer's dark: two bright eyes first, then all of it, fading as its time runs out. */
     function nightBee(t: number, sx: (u: number) => number, sy: (u: number) => number) {
@@ -1761,7 +1841,19 @@
       const edge = faded(whitened(all, '#efe6ff'), share)
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) draw(edge, dx, dy)
       draw(faded(all, share))
-      clockRing(weatherPen, x, y, 14, left, left < 0.35 ? '#ff8ab0' : '#ffe680')
+      // A ring closes in on her: gold is the moment to click.
+      const off = b.closes - b.age
+      const ring = (r: number, w: number) => {
+        const dots = Math.round(2 * Math.PI * r * 1.4)
+        for (let k = 0; k < dots; k++) weatherPen.fillRect(Math.round(x + Math.cos((k / dots) * 2 * Math.PI) * r), Math.round(y + Math.sin((k / dots) * 2 * Math.PI) * r), w, w)
+      }
+      const now = Math.abs(off) <= NIGHT_PERFECT
+      weatherPen.globalAlpha = Math.min(1, b.age / 0.1, (b.life - b.age) / 0.1)
+      weatherPen.fillStyle = now ? '#ffd23a' : '#ffffff'
+      ring(14, 2)
+      weatherPen.fillStyle = now ? '#ffd23a' : '#b48aff'
+      ring(15 + 36 * Math.max(0, off / b.closes), 2)
+      weatherPen.globalAlpha = 1
     }
 
     /** The swarm that streams after the queen: each bee keeps its place along her way, and weaves about it. */
@@ -1782,17 +1874,17 @@
       }
     }
 
-    /** The carpenter bees: in the air on their way, and trembling in a glow as one lets go of her great hum. */
+    /** The carpenter bees: about the garden, and trembling in a glow as one lets go of her great hum. */
     function scouts(t: number) {
       game.scouts.forEach((b, k) => {
-        if (b.doing === 'home' || b.doing === 'away' || b.doing === 'call') return
+        if (b.doing === 'call') return
         const [x, y] = [px(b.x), px(b.y)]
         const great = b.doing === 'buzz'
         const share = great ? 1 : showing({ x: b.x, y: b.y, sway: k * 0.13 })
         const img = faded(beePaint('carpenter-bee'), share)
         if (!img) return
         if (great) glow(x, y, 45 * Math.max(0, 1 - (b.circled ?? 0) / HUM_SECONDS), GOLD.light, 0.4)
-        const sway = still ? 0 : Math.sin(t * 11 + k * 3) * 3
+        const sway = still ? 0 : (b.sits ?? 0) > 0 ? (Math.sin(t * 5 + k) > 0.6 ? ART : 0) : Math.sin(t * 11 + k * 3) * 3
         stamp(img, x + (great && !still && Math.sin(t * 80) > 0 ? ART : 0), y + sway, b.left)
       })
     }
@@ -2138,9 +2230,13 @@
           }
         } else if (n.kind === 'circled') {
           if (n.count) chime('gift')
+        } else if (n.kind === 'linked') {
+          nightNote(n.k)
+          scatter(middle(n.at).x, middle(n.at).y - 10, '#5cf0a0', 12)
+          scatter(middle(n.at).x, middle(n.at).y - 10, GOLD.light, 6)
         } else if (n.kind === 'charged') {
           if (n.done) chime('gift')
-          for (const at of n.done ? [...n.path, n.at] : []) scatter(middle(at).x, middle(at).y - 10, '#5cf0a0', 8)
+          for (const at of n.done ? n.goals : []) scatter(middle(at).x, middle(at).y - 10, '#5cf0a0', 8)
           if (!n.done) scatter(mouse.x, mouse.y, '#c8b8a0', 4)
         }
         else if (n.kind === 'bloom') {
@@ -2159,17 +2255,21 @@
         else if (n.kind === 'call') chime('call')
         else if (n.kind === 'answered') {
           chime('gift')
-          for (const c of ['#fffbe0', n.by === 'orchid' ? '#e88af4' : n.by === 'night' ? '#b8a0ff' : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
-        } else if (n.kind === 'bouquet') chime('call')
-        else if (n.kind === 'picked') {
+          for (const c of ['#fffbe0', n.by === 'orchid' ? '#e88af4' : n.by === 'night' ? '#b8a0ff' : n.by === 'emerald' ? EMERALD.light : n.by === 'bumblebee' ? GOLD.light : '#8ac4ff']) scatter(px(n.x), px(n.y), c, 12)
+        } else if (n.kind === 'song') chime('call')
+        else if (n.kind === 'note' || n.kind === 'played') {
           nightNote(n.k)
-          picks.push({ at: n.at, t: 0, gold: n.perfect })
-        } else if (n.kind === 'missed') scatter(middle(n.at).x, middle(n.at).y - 10, '#c8b8a0', 5)
-        else if (n.kind === 'bunched') {
+          picks.push({ at: n.at, t: 0, sung: n.kind === 'note' })
+        } else if (n.kind === 'sung') {
           if (n.done) {
             chime('gift')
             for (const at of n.kin) picks.push({ at, t: -0.3, gold: true })
-          } else for (const at of n.kin) scatter(middle(at).x, middle(at).y - 20, '#c8b8a0', 3)
+          } else {
+            // The flower that was next rings alone.
+            chime('dawn')
+            picks.push({ at: n.at, t: 0, sung: true })
+            for (const at of n.kin) scatter(middle(at).x, middle(at).y - 20, '#c8b8a0', 3)
+          }
         } else if (n.kind === 'chased') {
           nightNote(n.hits - 1)
           hums.push({ x: n.x, y: n.y, t: 0, great: false })
@@ -2190,6 +2290,7 @@
         } else if (n.kind === 'caughtNight') {
           nightNote(n.count - 1)
           scatter(px(n.x), px(n.y), HUES[n.count % HUES.length], 16)
+          if (n.perfect) scatter(px(n.x), px(n.y), GOLD.light, 16)
           words.push({ text: `${n.count}`, x: px(n.x), y: px(n.y) - 26, life: 1, size: 34 + Math.min(16, n.count), color: '#ffe680', night: true }, { text: `+${formatNumber(n.pollen)}`, x: px(n.x), y: px(n.y) + 14, life: 1, size: 24, color: '#e8dcff', night: true })
         } else if (n.kind === 'dawn') {
           chime('dawn')
@@ -2266,10 +2367,17 @@
         fill(s.x, s.y, s.long, 3)
       }
       streaks = streaks.filter((s) => s.life > 0)
+      // Pollen first, lying and in the air, and all bees over it.
+      const lie = (x: number, y: number, w: number, h: number) => ctx.fillRect(Math.round(x), Math.round(y), w, h)
+      const at = (units: number) => units * ratio
+      fallen('old', t, ctx, lie, at, at)
+      if (!dusk) fallen('night', t, ctx, lie, at, at)
+      ctx.globalAlpha = 1
+      air(t)
+      honeybees(t)
       pollinators(t)
       scouts(t)
       wanderers(t)
-      air(t)
       swarm(t)
       queenFlying(t)
       calling(t)
@@ -2301,7 +2409,7 @@
   })
 </script>
 
-<svelte:window onpointermove={point} onpointerdown={beside} onpointerup={up} onblur={() => (onField = near = false)} />
+<svelte:window onpointermove={point} onpointerdown={beside} onblur={() => (onField = near = false)} />
 <svelte:document onpointerleave={() => (onField = near = false)} />
 
 <div class="holder" bind:this={holder}>
